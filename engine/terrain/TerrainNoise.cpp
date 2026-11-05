@@ -441,6 +441,92 @@ RegionFields regionFieldsAt(const TerrainParams& params, f32 x, f32 z) {
     return fields;
 }
 
+f32 grassPresenceCeiling(const TerrainParams& params, f32 minX, f32 minZ,
+                         f32 maxX, f32 maxZ) {
+    if (!params.biomes || params.biomes->table.empty()) {
+        return 1.0f; // the neutral biome everywhere
+    }
+    const BiomeSet& set = *params.biomes;
+    f32 tableMax = 0.0f;
+    for (const BiomeParams& b : set.table) {
+        tableMax = glm::max(tableMax, b.grassPresence);
+    }
+    if (!params.base || !set.indices.empty()) {
+        return tableMax; // painted map or no baked regions: any id
+    }
+    // The cross of regionFieldsAt reaches 32 m past every sample.
+    constexpr f32 kCross = 32.0f;
+    const f32 gMinX = minX - kCross;
+    const f32 gMinZ = minZ - kCross;
+    const f32 gMaxX = maxX + kCross;
+    const f32 gMaxZ = maxZ + kCross;
+    f32 ceiling = 0.0f;
+    bool covered = false; // some region holds the WHOLE grown rect
+    const auto visit = [&](const TerrainRegion& r) {
+        if (r.width < 2 || r.height < 2 || r.originX > gMaxX ||
+            r.originX + r.spanX() < gMinX || r.originZ > gMaxZ ||
+            r.originZ + r.spanZ() < gMinZ) {
+            return;
+        }
+        if (r.contains(gMinX, gMinZ) && r.contains(gMaxX, gMaxZ)) {
+            covered = true;
+        }
+        if (r.biome.empty() || r.maskWidth < 2 || r.maskHeight < 2) {
+            ceiling = tableMax; // biomeAt falls back to the painted id
+            return;
+        }
+        const Vec2 uv0 = maskTexelOf(r, gMinX, gMinZ);
+        const Vec2 uv1 = maskTexelOf(r, gMaxX, gMaxZ);
+        const i32 w = static_cast<i32>(r.maskWidth);
+        const i32 h = static_cast<i32>(r.maskHeight);
+        const i32 c0 = glm::clamp(
+            static_cast<i32>(std::floor(uv0.x)) - 1, 0, w - 1);
+        const i32 c1 =
+            glm::clamp(static_cast<i32>(std::ceil(uv1.x)) + 1, 0, w - 1);
+        const i32 r0 = glm::clamp(
+            static_cast<i32>(std::floor(uv0.y)) - 1, 0, h - 1);
+        const i32 r1 =
+            glm::clamp(static_cast<i32>(std::ceil(uv1.y)) + 1, 0, h - 1);
+        for (i32 row = r0; row <= r1; ++row) {
+            for (i32 col = c0; col <= c1; ++col) {
+                const size_t id = glm::min<size_t>(
+                    r.biome[static_cast<size_t>(row) * r.maskWidth +
+                            static_cast<size_t>(col)],
+                    set.table.size() - 1);
+                ceiling = glm::max(ceiling, set.table[id].grassPresence);
+            }
+        }
+    };
+    const TerrainBase& base = *params.base;
+    if (base.cellIndex.empty()) {
+        for (const auto& region : base.regions) {
+            visit(*region);
+        }
+    } else {
+        const i32 cx0 = static_cast<i32>(
+            std::floor(gMinX / TerrainBase::kIndexCell));
+        const i32 cx1 = static_cast<i32>(
+            std::floor(gMaxX / TerrainBase::kIndexCell));
+        const i32 cz0 = static_cast<i32>(
+            std::floor(gMinZ / TerrainBase::kIndexCell));
+        const i32 cz1 = static_cast<i32>(
+            std::floor(gMaxZ / TerrainBase::kIndexCell));
+        for (i32 cz = cz0; cz <= cz1; ++cz) {
+            for (i32 cx = cx0; cx <= cx1; ++cx) {
+                const auto it = base.cellIndex.find(TerrainBase::cellKey(cx, cz));
+                if (it == base.cellIndex.end()) {
+                    continue;
+                }
+                for (const u32 i : it->second) {
+                    visit(*base.regions[i]);
+                }
+            }
+        }
+    }
+    // A point off every region reads the painted (neutral) id.
+    return covered ? ceiling : tableMax;
+}
+
 RegionShading regionShadingAt(const TerrainParams& params, f32 x, f32 z) {
     RegionShading shading;
     shading.fields = regionFieldsAt(params, x, z);

@@ -218,16 +218,19 @@ int scatterBench(char** argv, int argc) {
              static_cast<f64>(instances) / chunks);
     for (size_t f = 0; f < 7; ++f) {
         const render::ScatterTiming::Row& row = timing.rows[f];
-        if (row.candidates == 0) {
+        if (row.candidates == 0 && row.skipped == 0) {
             continue;
         }
-        LOG_INFO("scatter-bench:   {:<7} candidates {:>6.0f}/chunk | past "
+        LOG_INFO("scatter-bench:   {:<7} skipped {:>3} chunks | candidates "
+                 "{:>6.0f}/chunk | past "
                  "gates {:>5.1f} % | accepted {:>6.1f}/chunk | ground "
                  "{:>5.2f} ms | water {:>5.2f} ms | accept {:>5.2f} ms per "
                  "chunk ({:.1f} us per accept call)",
-                 familyName(f), static_cast<f64>(row.candidates) / chunks,
-                 100.0 * static_cast<f64>(row.gated) /
-                     static_cast<f64>(row.candidates),
+                 familyName(f), row.skipped,
+                 static_cast<f64>(row.candidates) / chunks,
+                 row.candidates > 0 ? 100.0 * static_cast<f64>(row.gated) /
+                                          static_cast<f64>(row.candidates)
+                                    : 0.0,
                  static_cast<f64>(row.accepted) / chunks, row.groundMs / chunks,
                  row.waterMs / chunks, row.acceptMs / chunks,
                  row.gated > 0 ? 1000.0 * row.acceptMs /

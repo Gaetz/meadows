@@ -295,6 +295,18 @@ struct RegionFields {
 };
 RegionFields regionFieldsAt(const TerrainParams& params, f32 x, f32 z);
 
+// An EXACT upper bound of regionFieldsAt(x, z).grassPresence over every
+// point of the rect: the largest grassPresence among the biome ids any
+// sample of the rect can read — the ±32 m cross of regionFieldsAt, the
+// bilinear / nearest texel neighbourhood grown by one texel, and every
+// region intersecting the grown rect (a superset of what regionAt picks
+// per point). The table's own maximum where a point of the grown rect
+// may fall off the baked masks. The scatter skips a rule whose grass
+// threshold no candidate of the chunk can reach (grass <= presence by
+// the weight rule) — docs/CPU-PERF.md Z3.
+f32 grassPresenceCeiling(const TerrainParams& params, f32 minX, f32 minZ,
+                         f32 maxX, f32 maxZ);
+
 // materialWeightsAt with the region fields the CALLER already sampled at
 // the SAME (x, z) — the grass cell loop needs both the weights and the
 // fields, and regionFieldsAt (5 biomeBlended) is the expensive half.

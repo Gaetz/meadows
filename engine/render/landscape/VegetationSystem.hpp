@@ -687,6 +687,7 @@ struct ScatterTiming {
         u64 candidates { 0 };
         u64 gated { 0 }; // past sea / slope / tree line / water
         u64 accepted { 0 };
+        u64 skipped { 0 }; // chunks the grass-presence ceiling skipped
         f64 groundMs { 0.0 };
         f64 waterMs { 0.0 };
         f64 acceptMs { 0.0 };

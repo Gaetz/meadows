@@ -115,6 +115,10 @@ struct ScatterRule {
     // Plants/mass: acceptance by species slot (tall grass, fern,
     // dandelion, shrub) — each density tunes independently.
     f32 speciesAccept[4];
+    // The accept's own grass-weight floor (0 = none): the chunk skips
+    // the rule outright when its grass-presence ceiling is under it —
+    // no candidate could pass (terrain::grassPresenceCeiling).
+    f32 grassFloor;
     // Draws the rule's acceptance; may rewrite `out`.
     bool (*accept)(const ChunkScatter&, const ScatterRule&, const Candidate&,
                    HashRng&, Placement& out);
@@ -282,7 +286,7 @@ bool preAcceptDebris(const ChunkScatter& chunk, const Candidate& c,
 bool acceptPlant(const ChunkScatter& chunk, const ScatterRule& rule,
                  const Candidate& c, HashRng& rng, Placement& out) {
     if (terrain::materialWeightsAt(chunk.params, c.x, c.z, c.h, c.n).grass <
-        0.55f) {
+        rule.grassFloor) {
         return false;
     }
     const f32 forest = forestAt(chunk.params, c.x, c.z);
@@ -317,12 +321,12 @@ bool acceptPlant(const ChunkScatter& chunk, const ScatterRule& rule,
 }
 
 // Bushes: grassy ground, biased toward forest edges.
-bool acceptBush(const ChunkScatter& chunk, const ScatterRule&,
+bool acceptBush(const ChunkScatter& chunk, const ScatterRule& rule,
                 const Candidate& c, HashRng& rng, Placement&) {
     // 0.5 keeps bushes alive in the alpine biome (grassPresence 0.6);
     // arid scrub stays excluded.
     if (terrain::materialWeightsAt(chunk.params, c.x, c.z, c.h, c.n).grass <
-        0.5f) {
+        rule.grassFloor) {
         return false;
     }
     // Clumps gate everything (bushes come in family groups); the
@@ -361,6 +365,7 @@ constexpr ScatterRule kRules[] = {
       .textured = false,
       .rigid = false,
       .speciesAccept = {},
+      .grassFloor = 0.0f,
       .accept = acceptTree,
       .preAccept = nullptr },
     // Rocks: shoreline boulders stay (0.5 m), no cliff faces; the
@@ -382,6 +387,7 @@ constexpr ScatterRule kRules[] = {
       .textured = true,
       .rigid = true,
       .speciesAccept = {},
+      .grassFloor = 0.0f,
       .accept = acceptRock,
       .preAccept = nullptr },
     // Pebbles: decimated scans, rigid; short reach — a near-field read.
@@ -400,6 +406,7 @@ constexpr ScatterRule kRules[] = {
       .textured = true,
       .rigid = true,
       .speciesAccept = {},
+      .grassFloor = 0.0f,
       .accept = acceptPebble,
       .preAccept = nullptr },
     // Forest-floor debris: scanned, rigid; the long reach keeps it out
@@ -419,6 +426,7 @@ constexpr ScatterRule kRules[] = {
       .textured = true,
       .rigid = true,
       .speciesAccept = {},
+      .grassFloor = 0.0f,
       .accept = acceptDebris,
       .preAccept = preAcceptDebris },
     // Hero plants: textured cutouts that sway; density leans on the
@@ -439,6 +447,7 @@ constexpr ScatterRule kRules[] = {
       .textured = true,
       .rigid = false,
       .speciesAccept = { 0.18f, 0.32f, 0.20f, 0.14f },
+      .grassFloor = 0.55f,
       .accept = acceptPlant,
       .preAccept = nullptr },
     // Mass tier: the same species as cheap clones, denser and shorter.
@@ -457,6 +466,7 @@ constexpr ScatterRule kRules[] = {
       .textured = true,
       .rigid = false,
       .speciesAccept = { 0.35f, 0.55f, 0.35f, 0.25f },
+      .grassFloor = 0.55f,
       .accept = acceptPlant,
       .preAccept = nullptr },
     // Bushes: no sea or slope gate (the grass weight gates them); small
@@ -476,6 +486,7 @@ constexpr ScatterRule kRules[] = {
       .textured = false,
       .rigid = false,
       .speciesAccept = {},
+      .grassFloor = 0.5f,
       .accept = acceptBush,
       .preAccept = nullptr },
 };
@@ -632,7 +643,20 @@ VegetationSystem::VariantBuckets scatterProps(const TerrainParams& params,
             : terrain::WaterBodiesSubset {};
     const ChunkScatter chunk { params, chunkWater, buckets, treeFadeEnd,
                                timing };
+    // The chunk's grass-presence ceiling: a rule whose grass floor lies
+    // above it cannot accept a single candidate (grass <= presence),
+    // so its whole candidate loop is skipped — same buckets, same draws
+    // for every other rule (each candidate seeds its own rng).
+    const f32 presenceCeiling = terrain::grassPresenceCeiling(
+        params, originX, originZ, originX + TerrainSystem::kChunkSize,
+        originZ + TerrainSystem::kChunkSize);
     for (const ScatterRule& rule : kRules) {
+        if (rule.grassFloor > 0.0f && presenceCeiling < rule.grassFloor) {
+            if (timing) {
+                ++timing->rows[static_cast<size_t>(rule.family)].skipped;
+            }
+            continue;
+        }
         scatterRule(
             chunk, rule, cx, cz, [](u32) { return true; },
             [&](Candidate& c) {

@@ -548,3 +548,29 @@ dérivée analytique de la base bicubique ne serait PAS bit-exacte (golden
 plus cher par chunk (13 ms au boot, 49 runs) : même banc à écrire sur sa
 boucle de cellules ; (4) au boot : lightmap 2 × 1,7 s, farTerrain
 2 × 1,2 s (dont le rejeu d'arbres sur 81 × 81 chunks), waterSim ~160 ms/s.
+
+### Z3b — le plafond de présence d'herbe par chunk (2026-11-05)
+
+La piste (1) de Z3, faite. Le poids d'herbe de la règle des matériaux est
+`max(1 − rock − snow − sand − cliff, 0) × grassPresence`, donc
+**grass ≤ grassPresence** ; et `regionFieldsAt` ne lit la présence que
+dans les ids de biome du masque cuit autour de ses cinq points (le point
+et la croix ±32 m, bilinéaire sur 4 texels, ou le texel le plus proche).
+`terrain::grassPresenceCeiling(params, rect)` = le max de la table sur
+les ids des texels du rect élargi de 32 m et d'un texel, sur toute
+région qui intersecte le rect élargi (sur-ensemble de ce que `regionAt`
+choisit point par point) ; le max de la table entière si un point peut
+tomber hors des masques (biomeAt → id peint) ou si une carte peinte
+existe. Chaque règle porte désormais son plancher d'herbe
+(`ScatterRule::grassFloor` : plante et masse 0,55, buisson 0,5, les
+accept lisent ce champ au lieu de leur littéral) ; `scatterProps` saute
+une règle dont le plancher dépasse le plafond du chunk — aucun candidat
+ne pouvait passer, et chaque candidat sème son propre rng : les autres
+règles ne voient rien. Bit-exact par construction, golden scatter
+inchangé (`10031847806692189656`), mêmes instances au banc (91 967 sur
+l'anneau, 7 914 à (5125, 3830)). Les biomes de (0,0) sous 0,55 :
+Aride 0,25, Toundra 0,4, Forêt dense 0,5 — **750 des 841 chunks de
+l'anneau du spawn sautent les trois règles** (60 sur 81 à (5125, 3830)).
+Banc : anneau 29 × 29 **2,35 → 1,27 ms/chunk** (médiane 1,16, max 2,9) ;
+(5125, 3830) 2,28 → 1,45. Reste : les cailloux (1 225 candidats, 1,0 ms)
+et les arbres/rochers (0,1).
