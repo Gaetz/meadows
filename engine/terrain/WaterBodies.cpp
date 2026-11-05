@@ -24,6 +24,14 @@ void riverSurfaceSegments(const RiverSurface& river, size_t first,
     for (size_t i = first; i < end; ++i) {
         const RiverNode& a = river.nodes[i];
         const RiverNode& b = river.nodes[i + 1];
+        // Cheap reject first: a point outside the segment's bounds
+        // grown by its widest reach is farther than 1.4 x any half-width
+        // along it — the distance test below would drop it anyway.
+        const f32 reach = 1.4f * glm::max(a.halfWidth, b.halfWidth);
+        if (x < glm::min(a.x, b.x) - reach || x > glm::max(a.x, b.x) + reach ||
+            z < glm::min(a.z, b.z) - reach || z > glm::max(a.z, b.z) + reach) {
+            continue;
+        }
         const f32 abx = b.x - a.x;
         const f32 abz = b.z - a.z;
         const f32 len2 = abx * abx + abz * abz;

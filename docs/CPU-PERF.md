@@ -599,3 +599,30 @@ de patch sur toutes les cellules, 2 bruits ; fields + poids + eau sur
 la moitié ; les coins), les brins 1,2 ms. Rien de bit-exact évident
 au-delà : réduire le masque de patch ou les fields par cellule change
 les valeurs — décision dev, pas une dédup.
+
+### Z3d — le FarTerrain au boot : le rejeu d'arbres et la marche des segments (2026-11-05)
+
+Instrument : chaque bake du FarTerrain imprime son recensement de
+phases (`far terrain bake (<ring>): half-grid | vertices | trees
+(chunks, candidats au sol, impostors) | total`). Mesuré au boot, anneau
+intérieur (18 km, treeFar 5 200 m) : **1 190-1 270 ms par bake**, dont
+le rejeu d'arbres sur 26 896 chunks (163²) et 566 727 candidats mis au
+sol — chaque candidat testait l'eau DEUX fois (sonde à h et à h − 16 m)
+sur **tous** les corps de la carte, marche complète des cours dont la
+bbox le contient (le même défaut que le scatter en Z3, ×2 et sans
+sous-ensemble).
+
+**Briques (bit-exactes)** : (1) les deux sondes du rejeu passent par le
+sous-ensemble du chunk (`waterBodiesInRect` ±8 m + runs de segments,
+la recette E1.5 du scatter near) — un candidat vit dans son chunk, le
+sous-ensemble est bit-identique au parcours complet ; (2) dans la
+marche des segments elle-même (`riverSurfaceSegments`, toutes les
+requêtes), chaque segment est rejeté par sa bbox élargie de 1,4 × sa
+plus grande demi-largeur AVANT la projection (4 comparaisons contre un
+produit scalaire, une division et une racine) — un point hors de cette
+bbox est plus loin que 1,4 × toute demi-largeur du segment, que le test
+de distance rejetait de toute façon. Preuves : test « rect water subset
+is bit-identical » (le méandre) et golden géométrie d'eau inchangé.
+Mesuré au boot : **farTerrain 1 267 → 172 ms (premier bake) et 1 189 →
+472 ms (second, arbres 376 ms)**, moyenne 322 ms ; la passe sommets
+(66 k sommets × 2 sondes complètes) 14-90 ms après le rejet par bbox.

@@ -1,5 +1,6 @@
 #include "engine/render/landscape/FarTerrain.hpp"
 
+#include <chrono>
 #include <cmath>
 
 #include "engine/core/Hash.hpp"
@@ -147,6 +148,37 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
                   cfg = config, fromGrid = impostorsFromGrid,
                   field = std::move(field)](
                      Baked& baked, const std::atomic<bool>& stop) {
+        using Clock = std::chrono::steady_clock;
+        const auto tBake = Clock::now();
+        const auto msSince = [](Clock::time_point t) {
+            return std::chrono::duration<f64, std::milli>(Clock::now() - t)
+                .count();
+        };
+        f64 halfMs = 0.0, vertexMs = 0.0, treeMs = 0.0;
+        u64 treeChunks = 0, treeGrounded = 0;
+        // Phase census at the end of the bake (docs/CPU-PERF.md Z3d).
+        struct Census {
+            const char* name;
+            f64* half;
+            f64* vertices;
+            f64* trees;
+            u64* chunks;
+            u64* grounded;
+            Clock::time_point start;
+            const vector<TreeInstance>* emitted;
+            ~Census() {
+                LOG_INFO("far terrain bake ({}): half-grid {:.0f} ms | "
+                         "vertices {:.0f} ms | trees {:.0f} ms ({} chunks, "
+                         "{} candidates grounded, {} impostors) | total "
+                         "{:.0f} ms",
+                         name, *half, *vertices, *trees, *chunks, *grounded,
+                         emitted->size(),
+                         std::chrono::duration<f64, std::milli>(
+                             Clock::now() - start)
+                             .count());
+            }
+        } census { cfg.probeName, &halfMs,    &vertexMs,    &treeMs,
+                   &treeChunks,   &treeGrounded, tBake,     &baked.trees };
         const u32 kGridN = cfg.gridN;
         const f32 kSpan = cfg.span;
         const u32 kVertsN = kGridN + 1;
@@ -206,6 +238,8 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
                     minAt(static_cast<i32>(row), static_cast<i32>(col));
             }
         }
+        halfMs = msSince(tBake);
+        const auto tVertices = Clock::now();
         const auto heightAt = [&](i32 row, i32 col) {
             row = glm::clamp(row, 0, static_cast<i32>(kGridN));
             col = glm::clamp(col, 0, static_cast<i32>(kGridN));
@@ -281,6 +315,7 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
                                  color };
             }
         }
+        vertexMs = msSince(tVertices);
         // Tree impostors: the real scatter's mask and gates, ~3.5x the
         // real spacing (silhouettes, not a forest sim), over the ring
         // where they can ever be visible. The horizon ring opts out
@@ -289,6 +324,7 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
         if (cfg.treeFar <= 0.0f) {
             return;
         }
+        const auto tTrees = Clock::now();
         const f32 kTreeFar = cfg.treeFar;
         // Grid grounding (A/B `fromGrid`): bilinear height and a
         // central-difference slope from the bake's own half-grid
@@ -332,9 +368,17 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
         // height averages the banks in, so the probe at h sat too far
         // above the river for the plausibility window and billboards
         // stood mid-water.
+        // Both probes on the CHUNK's water subset (the near scatter's
+        // E1.5 rect + the segment runs): bit-identical to the full scan
+        // for the chunk's own candidates, and the walk no longer covers
+        // every course of the map twice per candidate (the bake's
+        // dominant, measured: docs/CPU-PERF.md Z3d).
+        terrain::WaterBodiesSubset chunkWater;
         const auto underWater = [&](f32 x, f32 z, f32 h, f32 margin) {
-            return terrain::underLocalWater(params, x, z, h, margin) ||
-                   terrain::underLocalWater(params, x, z, h - 16.0f, margin);
+            return terrain::underLocalWater(params, chunkWater, x, z, h,
+                                            margin) ||
+                   terrain::underLocalWater(params, chunkWater, x, z,
+                                            h - 16.0f, margin);
         };
         // The impostors ARE the real trees (kFullReplay / kThinnedBy /
         // kThinnedKeep: FarTerrain.hpp).
@@ -369,8 +413,23 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
                            core::HashRng { core::hashU32(chunkHash ^ index) }
                                    .next() < keepFraction;
                 };
+                const f32 chunkMinX = static_cast<f32>(cx) * kChunk;
+                const f32 chunkMinZ = static_cast<f32>(cz) * kChunk;
+                chunkWater =
+                    params.water
+                        ? terrain::waterBodiesInRect(
+                              *params.water, chunkMinX - 8.0f,
+                              chunkMinZ - 8.0f, chunkMinX + kChunk + 8.0f,
+                              chunkMinZ + kChunk + 8.0f)
+                        : terrain::WaterBodiesSubset {};
+                ++treeChunks;
                 replayTreeScatter(
-                    params, cx, cz, keep, ground, underWater,
+                    params, cx, cz, keep,
+                    [&](f32 x, f32 z) {
+                        ++treeGrounded;
+                        return ground(x, z);
+                    },
+                    underWater,
                     [&](const VegetationSystem::Instance& tree, u32 variant) {
                         if (variant >= kAll) {
                             return; // krummholz bush
@@ -395,6 +454,7 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
                     });
             }
         }
+        treeMs = msSince(tTrees);
     });
 }
 
