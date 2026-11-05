@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include <cmath>
+
 #include "data/plugins/PluginLoader.hpp"
 #include "data/plugins/Resolver.hpp"
 #include "engine/terrain/WaterBodies.hpp"
@@ -61,13 +63,40 @@ TEST_CASE("rect water subset is bit-identical to the full scan inside") {
     farRiver.minZ = -10.0f;
     farRiver.maxZ = 210.0f;
     bodies.rivers.push_back(farRiver);
+    // A long meander that leaves and re-enters the rect several times,
+    // with widths that vary along it: its segment runs must be several,
+    // and the run walk exact against the full course walk.
+    RiverSurface meander;
+    for (u32 i = 0; i <= 80; ++i) {
+        const f32 x = static_cast<f32>(i) * 10.0f;
+        const f32 z = 60.0f + 90.0f * std::sin(static_cast<f32>(i) * 0.35f);
+        const f32 hw = 2.0f + 6.0f * (0.5f + 0.5f * std::sin(
+                                                  static_cast<f32>(i) * 0.9f));
+        meander.nodes.push_back({ x, z, 120.0f - static_cast<f32>(i) * 0.4f,
+                                  hw });
+    }
+    meander.minX = -12.0f;
+    meander.maxX = 812.0f;
+    meander.minZ = -42.0f;
+    meander.maxZ = 162.0f;
+    bodies.rivers.push_back(meander);
 
     // A rect overlapping the near lake and the near river's band.
     const f32 minX = 120.0f, minZ = -20.0f, maxX = 520.0f, maxZ = 120.0f;
     const auto subset =
         render::terrain::waterBodiesInRect(bodies, minX, minZ, maxX, maxZ);
     CHECK(subset.lakes.size() == 1);  // the far lake is pruned
-    CHECK(subset.rivers.size() == 1); // the far river is pruned
+    CHECK(subset.rivers.size() == 2); // the far river is pruned
+    u32 meanderRuns = 0;
+    u32 meanderSegments = 0;
+    for (const auto& run : subset.runs) {
+        if (run.river == 2) {
+            ++meanderRuns;
+            meanderSegments += run.end - run.first;
+        }
+    }
+    CHECK(meanderRuns >= 3);       // in and out of the rect
+    CHECK(meanderSegments < 80);   // and never the whole course
     for (f32 z = minZ; z <= maxZ; z += 7.3f) {
         for (f32 x = minX; x <= maxX; x += 9.1f) {
             for (const f32 probeY : { 20.0f, 75.0f, 129.0f, 170.0f }) {

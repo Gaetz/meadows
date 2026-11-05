@@ -677,9 +677,27 @@ f32 forestMask(u32 seed, f32 x, f32 z);
 // agree where the woods are.
 f32 forestAt(const TerrainParams& params, f32 x, f32 z);
 
+// Per-rule cost census of one chunk's scatter (the bench's instrument,
+// `cooker scatter-bench`): candidates drawn, past the cheap gates, and
+// accepted, with the wall time of the three per-candidate phases —
+// ground (height + normal), the local-water test, and the rule's
+// accept/preAccept (the terrain queries). Null = no timing, no cost.
+struct ScatterTiming {
+    struct Row {
+        u64 candidates { 0 };
+        u64 gated { 0 }; // past sea / slope / tree line / water
+        u64 accepted { 0 };
+        f64 groundMs { 0.0 };
+        f64 waterMs { 0.0 };
+        f64 acceptMs { 0.0 };
+    };
+    Row rows[static_cast<size_t>(VegetationSystem::PropFamily::Count)];
+};
+
 VegetationSystem::VariantBuckets scatterProps(const TerrainParams& params,
                                               i32 cx, i32 cz,
-                                              f32 treeFadeEnd = 880.0f);
+                                              f32 treeFadeEnd = 880.0f,
+                                              ScatterTiming* timing = nullptr);
 
 // The TREE rule of scatterProps replayed for one chunk by another
 // consumer (the far impostor bake): the same candidate grid, seed, draw

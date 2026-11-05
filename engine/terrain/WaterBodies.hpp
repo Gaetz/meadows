@@ -143,9 +143,24 @@ std::optional<f32> waterSurfaceAt(const WaterBodies& bodies, f32 x, f32 z,
 // rejects every such point anyway. Built once per chunk by the
 // scatter/grass bakes, which otherwise pay every resident body's bounds
 // test (and river segment walk) per candidate (docs/CPU-PERF.md).
+// The rivers come with their SEGMENT RUNS: segment i (nodes i, i+1)
+// joins a run when its bounds grown by 1.4 x the larger half-width of
+// its ends intersect the rect. A point inside the rect lies farther
+// than 1.4 x the local half-width from every other segment, which the
+// ribbon test rejects anyway — so walking the runs, ascending, visits
+// exactly the segments the full walk would keep, in the same order:
+// bit-identical, and a candidate no longer walks the whole course
+// (139-784 nodes per published course, measured: the water test was
+// 70 % of a chunk's scatter).
 struct WaterBodiesSubset {
     vector<u32> lakes;
     vector<u32> rivers;
+    struct SegmentRun {
+        u32 river { 0 };
+        u32 first { 0 }; // segments [first, end)
+        u32 end { 0 };
+    };
+    vector<SegmentRun> runs; // ascending by river, then by segment
 };
 WaterBodiesSubset waterBodiesInRect(const WaterBodies& bodies, f32 minX,
                                     f32 minZ, f32 maxX, f32 maxZ);

@@ -4,6 +4,7 @@
 // draw order is the contract (VegetationScatterTest).
 #include "engine/render/landscape/VegetationSystem.hpp"
 
+#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -60,6 +61,7 @@ struct ChunkScatter {
     const terrain::WaterBodiesSubset& water;
     VegetationSystem::VariantBuckets& buckets;
     f32 treeFadeEnd;
+    ScatterTiming* timing { nullptr }; // bench census, null in the game
 };
 
 // One candidate after the terrain probe.
@@ -512,9 +514,19 @@ void scatterRule(const ChunkScatter& chunk, const ScatterRule& rule, i32 cx,
         VegetationSystem::familyTraits(rule.family);
     const u32 perSide =
         static_cast<u32>(TerrainSystem::kChunkSize / rule.spacing);
+    using Clock = std::chrono::steady_clock;
+    ScatterTiming::Row* row =
+        chunk.timing ? &chunk.timing->rows[static_cast<size_t>(rule.family)]
+                     : nullptr;
+    const auto ms = [](Clock::time_point a, Clock::time_point b) {
+        return std::chrono::duration<f64, std::milli>(b - a).count();
+    };
     for (u32 i = 0; i < perSide * perSide; ++i) {
         if (!keep(i)) {
             continue;
+        }
+        if (row) {
+            ++row->candidates;
         }
         HashRng rng { hashU32(params.seed ^ rule.salt) ^
                       hashU32(static_cast<u32>(cx * 83492791 ^
@@ -525,17 +537,40 @@ void scatterRule(const ChunkScatter& chunk, const ScatterRule& rule, i32 cx,
               (static_cast<f32>(i % perSide) + rng.next()) * rule.spacing;
         c.z = originZ +
               (static_cast<f32>(i / perSide) + rng.next()) * rule.spacing;
-        ground(c);
-        if (c.h < params.seaLevel + rule.seaMargin ||
-            c.slope > rule.slopeMax ||
-            (rule.belowTreeLine && c.h >= terrain::treeLine(params)) ||
-            water(c.x, c.z, c.h, rule.waterMargin)) {
-            continue;
+        if (row) {
+            const auto t0 = Clock::now();
+            ground(c);
+            const auto t1 = Clock::now();
+            row->groundMs += ms(t0, t1);
+            if (c.h < params.seaLevel + rule.seaMargin ||
+                c.slope > rule.slopeMax ||
+                (rule.belowTreeLine && c.h >= terrain::treeLine(params))) {
+                continue;
+            }
+            const bool wet = water(c.x, c.z, c.h, rule.waterMargin);
+            row->waterMs += ms(t1, Clock::now());
+            if (wet) {
+                continue;
+            }
+            ++row->gated;
+        } else {
+            ground(c);
+            if (c.h < params.seaLevel + rule.seaMargin ||
+                c.slope > rule.slopeMax ||
+                (rule.belowTreeLine && c.h >= terrain::treeLine(params)) ||
+                water(c.x, c.z, c.h, rule.waterMargin)) {
+                continue;
+            }
         }
         Placement p { family.first,   family.count,  c.h - rule.ySink,
                       rule.scaleMin,  rule.scaleSpan, rule.fadeEnd,
                       rule.textured,  rule.rigid };
-        if (!rule.accept(chunk, rule, c, rng, p)) {
+        const auto tAccept = row ? Clock::now() : Clock::time_point {};
+        const bool accepted = rule.accept(chunk, rule, c, rng, p);
+        if (row) {
+            row->acceptMs += ms(tAccept, Clock::now());
+        }
+        if (!accepted) {
             continue;
         }
         // Draw order is a CONTRACT: variant, scale, yaw, tint,
@@ -549,9 +584,18 @@ void scatterRule(const ChunkScatter& chunk, const ScatterRule& rule, i32 cx,
         }
         const f32 scale = p.scaleMin + rng.next() * p.scaleSpan;
         const f32 yaw = rng.next() * core::kTau;
-        if (rule.preAccept != nullptr &&
-            !rule.preAccept(chunk, c, variant, scale, yaw, p.y)) {
-            continue;
+        if (rule.preAccept != nullptr) {
+            const auto tPre = row ? Clock::now() : Clock::time_point {};
+            const bool ok = rule.preAccept(chunk, c, variant, scale, yaw, p.y);
+            if (row) {
+                row->acceptMs += ms(tPre, Clock::now());
+            }
+            if (!ok) {
+                continue;
+            }
+        }
+        if (row) {
+            ++row->accepted;
         }
         const f32 tint = rng.next();
         const f32 phase = rng.next() * core::kTau;
@@ -569,7 +613,8 @@ void scatterRule(const ChunkScatter& chunk, const ScatterRule& rule, i32 cx,
 
 VegetationSystem::VariantBuckets scatterProps(const TerrainParams& params,
                                               i32 cx, i32 cz,
-                                              f32 treeFadeEnd) {
+                                              f32 treeFadeEnd,
+                                              ScatterTiming* timing) {
     const f32 originX = static_cast<f32>(cx) * TerrainSystem::kChunkSize;
     const f32 originZ = static_cast<f32>(cz) * TerrainSystem::kChunkSize;
     VegetationSystem::VariantBuckets buckets;
@@ -585,7 +630,8 @@ VegetationSystem::VariantBuckets scatterProps(const TerrainParams& params,
                   originX + TerrainSystem::kChunkSize + 8.0f,
                   originZ + TerrainSystem::kChunkSize + 8.0f)
             : terrain::WaterBodiesSubset {};
-    const ChunkScatter chunk { params, chunkWater, buckets, treeFadeEnd };
+    const ChunkScatter chunk { params, chunkWater, buckets, treeFadeEnd,
+                               timing };
     for (const ScatterRule& rule : kRules) {
         scatterRule(
             chunk, rule, cx, cz, [](u32) { return true; },

@@ -16,14 +16,12 @@ bool plausible(f32 level, f32 probeY) {
     return probeY < level + kAboveSlack && probeY > level - kBelowSlack;
 }
 
-std::optional<f32> riverSurface(const RiverSurface& river, f32 x, f32 z,
-                                f32 probeY) {
-    if (x < river.minX || x > river.maxX || z < river.minZ ||
-        z > river.maxZ) {
-        return std::nullopt;
-    }
-    std::optional<f32> best;
-    for (size_t i = 0; i + 1 < river.nodes.size(); ++i) {
+// The ribbon test over the segments [first, end) of a course — the
+// full walk passes every segment, the subset query its runs.
+void riverSurfaceSegments(const RiverSurface& river, size_t first,
+                          size_t end, f32 x, f32 z, f32 probeY,
+                          std::optional<f32>& best) {
+    for (size_t i = first; i < end; ++i) {
         const RiverNode& a = river.nodes[i];
         const RiverNode& b = river.nodes[i + 1];
         const f32 abx = b.x - a.x;
@@ -50,6 +48,19 @@ std::optional<f32> riverSurface(const RiverSurface& river, f32 x, f32 z,
         if (plausible(level, probeY) && (!best || level > *best)) {
             best = level;
         }
+    }
+}
+
+std::optional<f32> riverSurface(const RiverSurface& river, f32 x, f32 z,
+                                f32 probeY) {
+    if (x < river.minX || x > river.maxX || z < river.minZ ||
+        z > river.maxZ) {
+        return std::nullopt;
+    }
+    std::optional<f32> best;
+    if (river.nodes.size() >= 2) {
+        riverSurfaceSegments(river, 0, river.nodes.size() - 1, x, z,
+                             probeY, best);
     }
     return best;
 }
@@ -102,11 +113,41 @@ WaterBodiesSubset waterBodiesInRect(const WaterBodies& bodies, f32 minX,
             subset.lakes.push_back(i);
         }
     }
+    constexpr u32 kNoRun = 0xffffffffu;
     for (u32 i = 0; i < static_cast<u32>(bodies.rivers.size()); ++i) {
         const RiverSurface& river = bodies.rivers[i];
-        if (river.maxX >= minX && river.minX <= maxX &&
-            river.maxZ >= minZ && river.minZ <= maxZ) {
-            subset.rivers.push_back(i);
+        if (!(river.maxX >= minX && river.minX <= maxX &&
+              river.maxZ >= minZ && river.minZ <= maxZ)) {
+            continue;
+        }
+        subset.rivers.push_back(i);
+        // The segment runs (WaterBodiesSubset): one course walk per
+        // rect instead of one per candidate.
+        const u32 segments =
+            river.nodes.size() >= 2
+                ? static_cast<u32>(river.nodes.size() - 1)
+                : 0u;
+        u32 runStart = kNoRun;
+        for (u32 s = 0; s < segments; ++s) {
+            const RiverNode& a = river.nodes[s];
+            const RiverNode& b = river.nodes[s + 1];
+            const f32 reach = 1.4f * glm::max(a.halfWidth, b.halfWidth);
+            const bool near =
+                glm::max(a.x, b.x) + reach >= minX &&
+                glm::min(a.x, b.x) - reach <= maxX &&
+                glm::max(a.z, b.z) + reach >= minZ &&
+                glm::min(a.z, b.z) - reach <= maxZ;
+            if (near) {
+                if (runStart == kNoRun) {
+                    runStart = s;
+                }
+            } else if (runStart != kNoRun) {
+                subset.runs.push_back({ i, runStart, s });
+                runStart = kNoRun;
+            }
+        }
+        if (runStart != kNoRun) {
+            subset.runs.push_back({ i, runStart, segments });
         }
     }
     return subset;
@@ -122,10 +163,22 @@ std::optional<f32> waterSurfaceAt(const WaterBodies& bodies,
     for (const u32 i : subset.lakes) {
         lakeBest(bodies.lakes[i], x, z, probeY, best);
     }
-    for (const u32 i : subset.rivers) {
-        const auto level = riverSurface(bodies.rivers[i], x, z, probeY);
-        if (level && (!best || *level > *best)) {
-            best = level;
+    // One `best` across the runs: a course's own bounds test first (as
+    // the full walk), then its runs in ascending order — the same
+    // visiting order over the same matching segments, so the max
+    // resolves identically.
+    u32 river = 0xffffffffu;
+    bool inBounds = false;
+    for (const WaterBodiesSubset::SegmentRun& run : subset.runs) {
+        if (run.river != river) {
+            river = run.river;
+            const RiverSurface& r = bodies.rivers[river];
+            inBounds = !(x < r.minX || x > r.maxX || z < r.minZ ||
+                         z > r.maxZ);
+        }
+        if (inBounds) {
+            riverSurfaceSegments(bodies.rivers[river], run.first, run.end,
+                                 x, z, probeY, best);
         }
     }
     return best;

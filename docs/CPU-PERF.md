@@ -476,3 +476,75 @@ clé sur le hash des paramètres (`networkFileKey`, zones incluses). Règle
 retenue : **jamais de `memcmp` sur un struct de paramètres** — un hash
 champ par champ (`hashParams`), toujours.
 
+
+## Z3 — le test d'eau par candidat du scatter (2026-11-05, chantier PAYSAGE)
+
+Le dev : « la génération des détails à l'approche d'une cellule avait été
+rendue bien plus rapide ; où en est le code ? ». Mesuré d'abord, sur deux
+instruments :
+
+- la ligne `cpu bakes (window)` d'un boot scripté de 100 s en Release
+  (`MEADOWS_BOOT=sandbox`), debout au spawn : **21,1 s de worker, dont
+  vegScatter 841 × 10 ms = 8,4 s (40 %)**, waterSim 1448 × 3 ms, lightmap
+  2 × 1,5 s, farTerrain 2 × 1,27 s, grassScatter 49 × 9 ms, terrainMesh
+  3721 × < 0,5 ms, rcTile 1 × 9 ms. Contre la marche 4 d'ÉCONOMIE
+  (vegScatter 3,5-3,9 ms/chunk) : **×2,7 par chunk**.
+- le nouveau banc headless **`cooker scatter-bench <game> <mapX> <mapZ>
+  <x> <z> [rayon chunks]`** : les (2r+1)² chunks autour du point sur la
+  carte cuite, avec les paramètres du jeu (tranches, eau, table de
+  biomes, lignes de mer/neige/arbres), chronométrés par règle et par
+  phase via `ScatterTiming` (sonde nulle en jeu, zéro coût) — candidats,
+  passés aux portes, acceptés, ms sol / eau / accept — plus le coût
+  unitaire de chaque requête terrain (height 0,12 µs, normal 0,40,
+  regionFieldsAt 0,21, materialWeightsAt 0,25, forestAt 0,24,
+  grassZoneAt 0,05, underLocalWater 0,6 → 2,5 µs selon le nombre de corps
+  du sous-ensemble).
+
+**Le coupable** : sur l'anneau du jeu (29 × 29 chunks au spawn) le banc
+donne 8,0 ms par chunk (médiane 5,4, max 22), dont **5,8 ms dans la
+phase eau** — `underLocalWater` par candidat (2 978 candidats par chunk,
+dont 1 225 cailloux et 1 024 plantes de masse) marche TOUS les segments
+de chaque cours du sous-ensemble E1.5 (bbox de cours), soit 139 à 784
+nœuds par cours publié ; depuis PAYSAGE (E9 : tous les cours publiés,
+208 par carte, ruisseaux compris) la bbox d'un cours couvre bien plus de
+chunks qu'en septembre et chaque appel coûte 1-2,5 µs. Les dédups
+d'ÉCONOMIE (E1.2-E1.7, E2.x, E3, index de régions, sous-ensemble par
+chunk) sont tous en place ; c'est le volume d'eau publiée qui a grandi
+sous eux.
+
+**La brique (bit-exacte)** : `WaterBodiesSubset` porte désormais les
+**runs de segments** de chaque cours retenu — le segment i joint un run
+quand sa bbox élargie de 1,4 × la plus grande demi-largeur de ses bouts
+touche le rect ; un point du rect est plus loin que 1,4 × la
+demi-largeur locale de tout autre segment, que le test du ruban rejette
+de toute façon. Le parcours des runs (cours ascendants, segments
+ascendants, bornes du cours testées d'abord) visite exactement les
+segments que le parcours complet retient, dans le même ordre : même
+`best`, bit-identique. Un parcours du cours par chunk (`waterBodiesInRect`)
+au lieu d'un par candidat. Consommateurs : scatter et herbe (les deux
+bâtissent le sous-ensemble par chunk) ; les requêtes complètes (nage,
+FarTerrain, rendu) inchangées. Preuves : test « rect water subset is
+bit-identical » étendu d'un méandre de 81 nœuds qui entre et sort du
+rect (≥ 3 runs, jamais le cours entier, comparaison dense EXACTE) ;
+golden scatter inchangé (`10031847806692189656`).
+
+| Mesure | avant | après |
+|---|---|---|
+| banc, anneau 29 × 29 au spawn, ms/chunk (avg / médiane / max) | 8,0 / 5,4 / 22,2 | **2,35 / 2,34 / 4,0** |
+| dont phase eau, ms/chunk | 5,8 | 0,3 |
+| banc, 9 × 9 à (5125, 3830) | 5,0 | 2,3 |
+| `underLocalWater`, µs/appel, 17 corps | 2,47 | 0,85 |
+| boot 100 s, vegScatter 841 runs, avg | 10 ms | **4 ms** |
+| boot 100 s, worker total (fenêtre de 33 s) | 21,1 s | 17,2 s |
+
+**Ce qui reste par chunk (banc, après)** : sol 1,6 ms (height + normal
+= 5 échantillons par candidat sur 2 978 candidats), accept 0,9 ms, eau
+0,3 ms. Pistes, à mesurer avant : (1) les règles plante/masse tirent
+1 465 candidats par chunk pour 0 à 5 acceptés — une borne EXACTE par
+chunk (présence d'herbe nulle sur toute l'empreinte) sauterait la règle
+sans toucher au golden ; (2) la normale par 4 hauteurs à 0,5 m : une
+dérivée analytique de la base bicubique ne serait PAS bit-exacte (golden
+à ré-épingler, décision dev) ; (3) grassScatter, désormais le job le
+plus cher par chunk (13 ms au boot, 49 runs) : même banc à écrire sur sa
+boucle de cellules ; (4) au boot : lightmap 2 × 1,7 s, farTerrain
+2 × 1,2 s (dont le rejeu d'arbres sur 81 × 81 chunks), waterSim ~160 ms/s.
