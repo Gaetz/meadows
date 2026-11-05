@@ -13,6 +13,7 @@
 #include "data/plugins/Resolver.hpp"
 #include "engine/assets/AssetDatabase.hpp"
 #include "engine/core/Log.hpp"
+#include "engine/render/landscape/GrassSystem.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/render/landscape/VegetationSystem.hpp"
 #include "engine/terrain/TerrainNoise.hpp"
@@ -47,7 +48,15 @@ int scatterBench(char** argv, int argc) {
     const i32 mapZ = std::atoi(argv[4]);
     const f32 atX = static_cast<f32>(std::atof(argv[5]));
     const f32 atZ = static_cast<f32>(std::atof(argv[6]));
-    const i32 radius = argc > 7 ? std::atoi(argv[7]) : 4;
+    i32 radius = 4;
+    bool grass = false;
+    for (int a = 7; a < argc; ++a) {
+        if (std::string(argv[a]) == "--grass") {
+            grass = true;
+        } else {
+            radius = std::atoi(argv[a]);
+        }
+    }
 
     // The game's data stack: forms, assets, tuning, bake params.
     const auto dataDir = gameDir / "data";
@@ -189,6 +198,55 @@ int scatterBench(char** argv, int argc) {
                  kSamples, heightUs, normalUs, fieldsUs, weightsUs, forestUs,
                  zoneUs, subset.lakes.size() + subset.rivers.size(), waterUs,
                  sink);
+    }
+
+    if (grass) {
+        // The grass job: the scatter tuning as the scene wires it from
+        // the record (RenderTuningIo's grass lanes; the synced render
+        // knobs keep their defaults).
+        render::GrassScatterTuning gt;
+        gt.spacing = tuning.grassSpacing;
+        gt.patchBroadScale = tuning.grassPatchBroadScale;
+        gt.patchDetailScale = tuning.grassPatchDetailScale;
+        gt.patchThresholdLo = tuning.grassPatchThresholdLo;
+        gt.patchThresholdHi = tuning.grassPatchThresholdHi;
+        gt.presenceLo = tuning.grassPresenceLo;
+        gt.presenceHi = tuning.grassPresenceHi;
+        gt.materialCutoff = tuning.grassMaterialCutoff;
+        gt.coarseTint = tuning.grassCoarseTint;
+        render::GrassTiming gtiming {};
+        vector<f64> ms;
+        u64 blades = 0;
+        const auto tAll = Clock::now();
+        for (i32 cz = ccz - radius; cz <= ccz + radius; ++cz) {
+            for (i32 cx = ccx - radius; cx <= ccx + radius; ++cx) {
+                const auto t0 = Clock::now();
+                blades += render::scatterGrass(tp, gt, cx, cz, &gtiming).size();
+                ms.push_back(msSince(t0));
+            }
+        }
+        const f64 total = msSince(tAll);
+        const f64 n = static_cast<f64>(ms.size());
+        std::sort(ms.begin(), ms.end());
+        LOG_INFO("scatter-bench: grass — {} chunks in {:.0f} ms — per chunk "
+                 "avg {:.2f} / median {:.2f} / max {:.2f} ms, {} blades "
+                 "({:.0f} per chunk); spacing {:.2f} m, {} cells per chunk",
+                 ms.size(), total, total / n, ms[ms.size() / 2], ms.back(),
+                 blades, static_cast<f64>(blades) / n, gt.spacing,
+                 gtiming.cells / ms.size());
+        LOG_INFO("scatter-bench: grass phases per chunk — lattice {:.2f} ms "
+                 "({:.0f} corners) | cells {:.2f} ms ({:.0f} cells, {:.1f} % "
+                 "in a patch, {:.1f} % grown) | blades {:.2f} ms ({:.0f} "
+                 "candidates, {:.0f} blades) | sort {:.2f} ms",
+                 gtiming.latticeMs / n, static_cast<f64>(gtiming.corners) / n,
+                 gtiming.cellsMs / n, static_cast<f64>(gtiming.cells) / n,
+                 100.0 * static_cast<f64>(gtiming.cellsInPatch) /
+                     static_cast<f64>(gtiming.cells),
+                 100.0 * static_cast<f64>(gtiming.cellsGrown) /
+                     static_cast<f64>(gtiming.cells),
+                 gtiming.bladesMs / n, static_cast<f64>(gtiming.candidates) / n,
+                 static_cast<f64>(gtiming.blades) / n, gtiming.sortMs / n);
+        return 0;
     }
 
     // The chunks, timed as the worker job runs them.

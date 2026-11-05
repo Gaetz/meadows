@@ -1,5 +1,6 @@
 #include "engine/render/landscape/GrassSystem.hpp"
 
+#include <chrono>
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -148,10 +149,73 @@ struct ChunkFrame {
 // evals are exactly what the cell-major layout exists to avoid. Each
 // corner wraps its own uv — the tile is seamless, so interpolating the
 // COLORS across a tile boundary stays continuous.
+// LAZY: a corner is sampled the first time a cell that grows asks for
+// it — a pure function of its world position, so the value is the one
+// the eager lattice held, whatever the order; the corners of the cells
+// outside every patch (half of a chunk, measured) are never paid.
 struct CornerLattice {
     u32 cells { 0 };
-    vector<f32> height; // (cells + 1)^2, row-major along z
-    vector<Vec3> albedo;
+    const TerrainParams* params { nullptr };
+    const GrassScatterTuning* tuning { nullptr };
+    f32 originX { 0.0f };
+    f32 originZ { 0.0f };
+    f32 cellSize { 0.0f };
+    // Coarse tint sub-lattice (~8 m), built eagerly: a handful of evals.
+    vector<Vec3> coarseTint;
+    u32 coarseN { 0 };
+    f32 coarseStep { 0.0f };
+    mutable vector<f32> height; // (cells + 1)^2, row-major along z
+    mutable vector<Vec3> albedo;
+    mutable vector<u8> ready;
+    mutable u64 evaluated { 0 }; // corners sampled (bench census)
+
+    Vec3 tintAt(f32 wx, f32 wz) const {
+        if (!tuning->coarseTint) {
+            return terrain::regionShadingAt(*params, wx, wz).tint;
+        }
+        const f32 u =
+            glm::clamp((wx - originX) / coarseStep, 0.0f,
+                       static_cast<f32>(coarseN - 1));
+        const f32 v =
+            glm::clamp((wz - originZ) / coarseStep, 0.0f,
+                       static_cast<f32>(coarseN - 1));
+        const u32 u0 = glm::min(static_cast<u32>(u), coarseN - 2);
+        const u32 v0 = glm::min(static_cast<u32>(v), coarseN - 2);
+        const f32 tu = u - static_cast<f32>(u0);
+        const f32 tv = v - static_cast<f32>(v0);
+        const auto at = [&](u32 col, u32 row) {
+            return coarseTint[static_cast<size_t>(row) * coarseN + col];
+        };
+        const Vec3 a = glm::mix(at(u0, v0), at(u0 + 1, v0), tu);
+        const Vec3 b = glm::mix(at(u0, v0 + 1), at(u0 + 1, v0 + 1), tu);
+        return glm::mix(a, b, tv);
+    }
+
+    void ensure(u32 gx, u32 gz) const {
+        const u32 i = gz * (cells + 1) + gx;
+        if (ready[i]) {
+            return;
+        }
+        const f32 wx = originX + static_cast<f32>(gx) * cellSize;
+        const f32 wz = originZ + static_cast<f32>(gz) * cellSize;
+        height[i] = terrain::height(*params, wx, wz);
+        const f32 su = wx * tuning->splatUvScale;
+        const f32 sv = wz * tuning->splatUvScale;
+        // Macro tint applies to the root color exactly as the terrain
+        // shader applies it to the ground (same regionShadingAt, same
+        // strength lerp) — meadow and terrain keep ONE color source. The
+        // base color is the ACTIVE set's mean for the corner's ground
+        // variant (grass zones), so the raccord holds on the cooked set
+        // and across zone borders alike.
+        const Vec3 tint =
+            glm::mix(Vec3 { 1.0f }, tintAt(wx, wz), tuning->tintStrength);
+        const Vec3 base =
+            tuning->rootAlbedoBase[terrain::grassZoneAt(wx, wz).variantA];
+        albedo[i] = base * grassBlotch(su - std::floor(su), sv - std::floor(sv)) *
+                    tint;
+        ready[i] = 1;
+        ++evaluated;
+    }
 
     // One cell's four corners in bilinear order: x0z0, x1z0, x0z1, x1z1.
     struct Corners {
@@ -159,6 +223,10 @@ struct CornerLattice {
         Vec3 a00, a10, a01, a11;
     };
     Corners corners(u32 cgx, u32 cgz) const {
+        ensure(cgx, cgz);
+        ensure(cgx + 1, cgz);
+        ensure(cgx, cgz + 1);
+        ensure(cgx + 1, cgz + 1);
         const u32 i00 = cgz * (cells + 1) + cgx;
         const u32 i01 = (cgz + 1) * (cells + 1) + cgx;
         return { height[i00], height[i00 + 1], height[i01], height[i01 + 1],
@@ -169,81 +237,40 @@ struct CornerLattice {
                                const GrassScatterTuning& tuning,
                                const ChunkFrame& frame) {
         const u32 cells = frame.cells;
-        const f32 cellSize = frame.cellSize;
-        const f32 originX = frame.originX;
-        const f32 originZ = frame.originZ;
         CornerLattice lattice;
         lattice.cells = cells;
+        lattice.params = &params;
+        lattice.tuning = &tuning;
+        lattice.originX = frame.originX;
+        lattice.originZ = frame.originZ;
+        lattice.cellSize = frame.cellSize;
         lattice.height.resize((cells + 1) * (cells + 1));
         lattice.albedo.resize((cells + 1) * (cells + 1));
+        lattice.ready.assign((cells + 1) * (cells + 1), 0);
 
         // Coarse tint sub-lattice (~8 m): regionShadingAt drifts over
         // ~700 m — one eval per coarse point, bilerped to the corners,
         // instead of one per 0.6 m corner (GrassScatterTuning::coarseTint;
         // OFF = the exact per-corner reference).
-        const f32 cornerSpan = static_cast<f32>(cells) * cellSize;
-        const u32 coarseN =
+        const f32 cornerSpan = static_cast<f32>(cells) * frame.cellSize;
+        lattice.coarseN =
             glm::max(2u, static_cast<u32>(cornerSpan / 8.0f) + 2u);
-        const f32 coarseStep = cornerSpan / static_cast<f32>(coarseN - 1);
-        vector<Vec3> coarseTint;
+        lattice.coarseStep =
+            cornerSpan / static_cast<f32>(lattice.coarseN - 1);
         if (tuning.coarseTint) {
-            coarseTint.resize(static_cast<size_t>(coarseN) * coarseN);
-            for (u32 gz = 0; gz < coarseN; ++gz) {
-                for (u32 gx = 0; gx < coarseN; ++gx) {
-                    coarseTint[static_cast<size_t>(gz) * coarseN + gx] =
+            const u32 n = lattice.coarseN;
+            lattice.coarseTint.resize(static_cast<size_t>(n) * n);
+            for (u32 gz = 0; gz < n; ++gz) {
+                for (u32 gx = 0; gx < n; ++gx) {
+                    lattice.coarseTint[static_cast<size_t>(gz) * n + gx] =
                         terrain::regionShadingAt(
                             params,
-                            originX + static_cast<f32>(gx) * coarseStep,
-                            originZ + static_cast<f32>(gz) * coarseStep)
+                            frame.originX +
+                                static_cast<f32>(gx) * lattice.coarseStep,
+                            frame.originZ +
+                                static_cast<f32>(gz) * lattice.coarseStep)
                             .tint;
                 }
-            }
-        }
-        const auto tintAt = [&](f32 wx, f32 wz) {
-            if (!tuning.coarseTint) {
-                return terrain::regionShadingAt(params, wx, wz).tint;
-            }
-            const f32 u =
-                glm::clamp((wx - originX) / coarseStep, 0.0f,
-                           static_cast<f32>(coarseN - 1));
-            const f32 v =
-                glm::clamp((wz - originZ) / coarseStep, 0.0f,
-                           static_cast<f32>(coarseN - 1));
-            const u32 u0 = glm::min(static_cast<u32>(u), coarseN - 2);
-            const u32 v0 = glm::min(static_cast<u32>(v), coarseN - 2);
-            const f32 tu = u - static_cast<f32>(u0);
-            const f32 tv = v - static_cast<f32>(v0);
-            const auto at = [&](u32 col, u32 row) {
-                return coarseTint[static_cast<size_t>(row) * coarseN + col];
-            };
-            const Vec3 a = glm::mix(at(u0, v0), at(u0 + 1, v0), tu);
-            const Vec3 b = glm::mix(at(u0, v0 + 1), at(u0 + 1, v0 + 1), tu);
-            return glm::mix(a, b, tv);
-        };
-        for (u32 gz = 0; gz <= cells; ++gz) {
-            for (u32 gx = 0; gx <= cells; ++gx) {
-                const f32 wx = originX + static_cast<f32>(gx) * cellSize;
-                const f32 wz = originZ + static_cast<f32>(gz) * cellSize;
-                lattice.height[gz * (cells + 1) + gx] =
-                    terrain::height(params, wx, wz);
-                const f32 su = wx * tuning.splatUvScale;
-                const f32 sv = wz * tuning.splatUvScale;
-                // Macro tint applies to the root color exactly as the
-                // terrain shader applies it to the ground (same
-                // regionShadingAt, same strength lerp) — meadow and
-                // terrain keep ONE color source. The base color is the
-                // ACTIVE set's mean for the corner's ground variant
-                // (grass zones), so the raccord holds on the cooked set
-                // and across zone borders alike.
-                const Vec3 tint = glm::mix(Vec3 { 1.0f }, tintAt(wx, wz),
-                                           tuning.tintStrength);
-                const Vec3 base =
-                    tuning.rootAlbedoBase[terrain::grassZoneAt(wx, wz)
-                                              .variantA];
-                lattice.albedo[gz * (cells + 1) + gx] =
-                    base *
-                    grassBlotch(su - std::floor(su), sv - std::floor(sv)) *
-                    tint;
             }
         }
         return lattice;
@@ -409,7 +436,7 @@ std::optional<CellGround> sampleCell(const TerrainParams& params,
                                      const GrassScatterTuning& tuning,
                                      const ChunkFrame& frame,
                                      const CornerLattice& lattice, u32 cgx,
-                                     u32 cgz) {
+                                     u32 cgz, GrassTiming* timing) {
     const f32 cellX = frame.cellCenterX(cgx);
     const f32 cellZ = frame.cellCenterZ(cgz);
     // Near-BINARY presence: even moderately inside the mask the clump is
@@ -420,6 +447,9 @@ std::optional<CellGround> sampleCell(const TerrainParams& params,
         glm::smoothstep(tuning.presenceLo, tuning.presenceHi, patch);
     if (presence < 0.02f) {
         return std::nullopt;
+    }
+    if (timing) {
+        ++timing->cellsInPatch;
     }
     CellGround cell;
     cell.presence = presence;
@@ -553,22 +583,48 @@ void scatterCell(const TerrainParams& params, const ChunkFrame& frame,
 
 vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
                                            const GrassScatterTuning& tuning,
-                                           i32 cx, i32 cz) {
+                                           i32 cx, i32 cz,
+                                           GrassTiming* timing) {
+    using Clock = std::chrono::steady_clock;
+    const auto ms = [](Clock::time_point a, Clock::time_point b) {
+        return std::chrono::duration<f64, std::milli>(b - a).count();
+    };
+    const auto t0 = timing ? Clock::now() : Clock::time_point {};
     const ChunkFrame frame = ChunkFrame::build(params, tuning, cx, cz);
     const CornerLattice lattice = CornerLattice::build(params, tuning, frame);
     ClumpPicker clumps { params };
+    if (timing) {
+        timing->latticeMs += ms(t0, Clock::now());
+        timing->cells += static_cast<u64>(frame.cells) * frame.cells;
+    }
 
     vector<GrassSystem::Instance> result;
     result.reserve(frame.perSide * frame.perSide / 4);
     for (u32 cgz = 0; cgz < frame.cells; ++cgz) {
         for (u32 cgx = 0; cgx < frame.cells; ++cgx) {
+            const auto tc = timing ? Clock::now() : Clock::time_point {};
             const std::optional<CellGround> cell =
-                sampleCell(params, tuning, frame, lattice, cgx, cgz);
+                sampleCell(params, tuning, frame, lattice, cgx, cgz, timing);
+            const auto tb = timing ? Clock::now() : Clock::time_point {};
+            if (timing) {
+                timing->cellsMs += ms(tc, tb);
+            }
             if (!cell) {
                 continue;
             }
+            const size_t before = result.size();
             scatterCell(params, frame, *cell, clumps, cgx, cgz, result);
+            if (timing) {
+                ++timing->cellsGrown;
+                timing->candidates += ChunkFrame::kCell * ChunkFrame::kCell;
+                timing->blades += result.size() - before;
+                timing->bladesMs += ms(tb, Clock::now());
+            }
         }
+    }
+    const auto ts = timing ? Clock::now() : Clock::time_point {};
+    if (timing) {
+        timing->corners += lattice.evaluated;
     }
     // Sort by the density-LOD keep key (flutter phase — uniform random
     // per blade): grass.vert clips blades whose key exceeds the metric
@@ -580,6 +636,9 @@ vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
                  const GrassSystem::Instance& b) {
                   return a.params.y < b.params.y;
               });
+    if (timing) {
+        timing->sortMs += ms(ts, Clock::now());
+    }
     return result;
 }
 

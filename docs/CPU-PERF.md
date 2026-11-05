@@ -574,3 +574,28 @@ l'anneau du spawn sautent les trois règles** (60 sur 81 à (5125, 3830)).
 Banc : anneau 29 × 29 **2,35 → 1,27 ms/chunk** (médiane 1,16, max 2,9) ;
 (5125, 3830) 2,28 → 1,45. Reste : les cailloux (1 225 candidats, 1,0 ms)
 et les arbres/rochers (0,1).
+
+### Z3c — la boucle d'herbe (2026-11-05)
+
+Instrument : `cooker scatter-bench … --grass` (`GrassTiming` : lattice,
+cellules, brins, tri, avec les comptes ; sonde nulle en jeu ; tuning du
+record comme la scène le câble). Mesuré, anneau 29 × 29 au spawn :
+**7,07 ms/chunk** (médiane 6,9, max 28,6 ; jeu 13 ms au boot sous
+contention) = lattice de coins 2,93 (11 664 coins : height 0,12 µs +
+zone + blotch + teinte) + cellules 2,54 (11 449 cellules de 0,6 m :
+masque de patch pour toutes, puis fields/poids/eau pour les 51 % dans
+un patch, 33 % poussent) + brins 1,18 (60 k candidats, 3 957 brins) +
+tri 0,19. À (5125, 3830) : 6,25 ms (20 % de cellules poussent).
+
+**Brique (bit-exacte) : la lattice de coins paresseuse.** Un coin est
+échantillonné la première fois qu'une cellule qui pousse le demande —
+fonction pure de sa position monde, donc la valeur de la lattice
+complète quel que soit l'ordre ; les coins des cellules hors de tout
+patch ne sont jamais payés. Mesuré : 6 190 coins sur 11 664 (53 %) ;
+anneau **7,07 → 5,84 ms/chunk**, (5125, 3830) 6,25 → 5,08 ; golden
+herbe inchangé (`8288326442141430962`), golden scatter inchangé.
+Reste : la passe cellules (4,2 ms avec les coins paresseux : le masque
+de patch sur toutes les cellules, 2 bruits ; fields + poids + eau sur
+la moitié ; les coins), les brins 1,2 ms. Rien de bit-exact évident
+au-delà : réduire le masque de patch ou les fields par cellule change
+les valeurs — décision dev, pas une dédup.

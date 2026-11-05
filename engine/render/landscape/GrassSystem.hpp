@@ -197,10 +197,28 @@ private:
     WatchedPipeline pipeline;
 };
 
+// Phase census of one chunk's grass scatter (the bench's instrument,
+// `cooker scatter-bench --grass`): the corner lattice, the cell pass
+// (patch mask, fields, weights, water) and the blade loop, with the
+// counts behind them. Null = no timing, no cost.
+struct GrassTiming {
+    f64 latticeMs { 0.0 };
+    f64 cellsMs { 0.0 };  // sampleCell over every cell
+    f64 bladesMs { 0.0 }; // scatterCell over the grown cells
+    f64 sortMs { 0.0 };
+    u64 corners { 0 }; // corners actually sampled (lazy lattice)
+    u64 cells { 0 };
+    u64 cellsInPatch { 0 }; // presence >= 0.02
+    u64 cellsGrown { 0 };   // a CellGround came back
+    u64 candidates { 0 };
+    u64 blades { 0 };
+};
+
 // Pure CPU scatter for one chunk, runs on worker threads. Deterministic:
 // the same params, tuning and coords always produce the same tufts.
 vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
                                            const GrassScatterTuning& tuning,
-                                           i32 cx, i32 cz);
+                                           i32 cx, i32 cz,
+                                           GrassTiming* timing = nullptr);
 
 } // namespace render
