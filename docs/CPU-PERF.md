@@ -626,3 +626,34 @@ is bit-identical » (le méandre) et golden géométrie d'eau inchangé.
 Mesuré au boot : **farTerrain 1 267 → 172 ms (premier bake) et 1 189 →
 472 ms (second, arbres 376 ms)**, moyenne 322 ms ; la passe sommets
 (66 k sommets × 2 sondes complètes) 14-90 ms après le rejet par bbox.
+
+### Z3e — la lightmap : le ciel ne dépend pas du soleil (2026-11-05)
+
+Mesuré au boot : `terrainLightMap` **1 500-1 700 ms par bake, un bake
+toutes les ~16 s** (le pas de soleil quantifié des cascades) — ~10 %
+d'un worker en permanence, le poste « la carte court après le soleil »
+de septembre (E3.7 avait ramené le bake de 131 s à ~1,5 s). Par texel :
+~24 échantillons de marche vers le soleil + 64 d'ouverture du ciel (8
+azimuts × 8 pas) ; or l'ouverture du ciel ne dépend que du sol.
+
+**Brique (bit-exacte)** : un rebake déclenché par le seul pas de soleil
+(le focus n'a pas quitté la moitié intérieure) garde le CENTRE du bake
+précédent — chaque texel retombe au même point — et copie son canal G
+(`lastPixels`, partagé immuable) au lieu de remarcher les 64
+échantillons ; la réutilisation n'a lieu que si le snapshot de la
+pyramide de hauteurs (`field`), le `contentStamp` et la graine sont
+ceux du bake précédent (`Baked::fieldKey/contentStamp/seed`), sinon
+bake complet. Seul effet de bord : la fenêtre de 3 km de la carte
+n'est plus recentrée à chaque pas de soleil mais au seuil
+`strayed` (kSpan × 0,25) comme avant pour le déplacement. Le log
+imprime `in N ms, sky reused|baked`. Mesuré : **1 667 / 1 308 ms (ciel
+cuit, les deux premiers bakes, tuiles en cours de pose) puis 318-352 ms
+par pas de soleil (ciel réutilisé)** — −80 % sur le régime permanent.
+
+| Boot 100 s au spawn, Release, fenêtre de 33 s | avant Z3 | Z3 | Z3b-e |
+|---|---|---|---|
+| worker total | 21,1 s | 17,2 s | **11,0 s** |
+| vegScatter, 841 runs, avg | 10 ms | 4 ms | 2 ms |
+| grassScatter, 49 runs, avg | 9 ms | 13 ms | 8 ms |
+| farTerrain, 2 runs, avg | 1 267 ms | 1 189 ms | 322 ms |
+| terrainLightMap, par pas de soleil | ~1 500 ms | ~1 500 ms | ~320 ms |

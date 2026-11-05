@@ -1,5 +1,6 @@
 #include "engine/render/landscape/TerrainLightMap.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <utility>
 
@@ -19,9 +20,12 @@ namespace {
 // growing with the march distance) instead of the pointwise function;
 // this is what turned the bake from minutes into ~a second
 // (docs/CPU-PERF.md). Null = the exact path, bit-identical to before.
+// `skyIn` (nullable): the texel's sky openness from the previous bake
+// of the same ground — the openness loop is skipped and the value
+// copied (TerrainLightMap::lastPixels).
 void bakeTexel(const TerrainParams& params,
                const HeightField::Snapshot* field, f32 x, f32 z,
-               const Vec3& sun, u8& outSun, u8& outSky) {
+               const Vec3& sun, const u8* skyIn, u8& outSun, u8& outSky) {
     const auto ground = [&](f32 sx, f32 sz, f32 minTexel) {
         return field ? field->heightCoarse(sx, sz, minTexel)
                      : terrain::height(params, sx, sz);
@@ -49,6 +53,11 @@ void bakeTexel(const TerrainParams& params,
         }
     }
 
+    outSun = static_cast<u8>(glm::clamp(sunVis, 0.0f, 1.0f) * 255.0f);
+    if (skyIn) {
+        outSky = *skyIn;
+        return;
+    }
     // G — sky openness: 8 azimuth horizon angles, ~200 m reach.
     f32 openness = 0.0f;
     for (u32 a = 0; a < 8; ++a) {
@@ -67,8 +76,6 @@ void bakeTexel(const TerrainParams& params,
                                       1.0f);
     }
     openness /= 8.0f;
-
-    outSun = static_cast<u8>(glm::clamp(sunVis, 0.0f, 1.0f) * 255.0f);
     outSky = static_cast<u8>(glm::clamp(openness, 0.0f, 1.0f) * 255.0f);
 }
 
@@ -111,8 +118,14 @@ void TerrainLightMap::update(rhi::Device& device, const TerrainParams& params,
                              .sampler = sampler } } }) };
         center = done.center;
         bakedSun = done.sun;
-        LOG_INFO("terrain light map baked: center ({:.0f}, {:.0f})",
-                 center.x, center.y);
+        lastFieldKey = done.fieldKey;
+        lastContentStamp = done.contentStamp;
+        lastSeed = done.seed;
+        lastPixels = std::make_shared<const vector<u8>>(std::move(done.pixels));
+        LOG_INFO("terrain light map baked: center ({:.0f}, {:.0f}) in "
+                 "{:.0f} ms, sky {}",
+                 center.x, center.y, done.bakeMs,
+                 done.skyReused ? "reused" : "baked");
     });
     if (mailbox.busy()) {
         return;
@@ -120,17 +133,30 @@ void TerrainLightMap::update(rhi::Device& device, const TerrainParams& params,
 
     // 2. Kick a re-bake when the (already-quantized) sun stepped or the
     // focus left the inner half of the map.
-    const Vec2 want { focus.x, focus.z };
+    const Vec2 focusXz { focus.x, focus.z };
     const bool sunMoved = glm::dot(bakedSun, sunDirection) < 0.99995f;
-    const bool strayed = mailbox.strayed(center, want, kSpan * 0.25f);
+    const bool strayed = mailbox.strayed(center, focusXz, kSpan * 0.25f);
     if (!sunMoved && !strayed) {
         return;
     }
-    mailbox.kick([params, want, sun = sunDirection,
-                  field = std::move(field)](
+    // A sun step over unchanged ground keeps the baked center (the
+    // focus is still inside its inner half) so every texel lands on
+    // the same spot and the sky channel carries over.
+    const bool skyReusable = !strayed && lastPixels &&
+                             lastFieldKey == field.get() &&
+                             lastContentStamp == params.contentStamp &&
+                             lastSeed == params.seed;
+    const Vec2 want = skyReusable ? center : focusXz;
+    mailbox.kick([params, want, sun = sunDirection, field = std::move(field),
+                  sky = skyReusable ? lastPixels : nullptr](
                      Baked& baked, const std::atomic<bool>& stop) {
+        const auto t0 = std::chrono::steady_clock::now();
         baked.center = want;
         baked.sun = sun;
+        baked.fieldKey = field.get();
+        baked.contentStamp = params.contentStamp;
+        baked.seed = params.seed;
+        baked.skyReused = sky != nullptr;
         baked.pixels.resize(static_cast<size_t>(kSize) * kSize * 4, 255);
         const f32 texel = kSpan / static_cast<f32>(kSize);
         const f32 originX = want.x - kSpan * 0.5f;
@@ -143,14 +169,19 @@ void TerrainLightMap::update(rhi::Device& device, const TerrainParams& params,
                 u8* px = &baked.pixels[(static_cast<size_t>(row) * kSize +
                                         col) *
                                        4];
+                const size_t at = (static_cast<size_t>(row) * kSize + col) * 4;
                 bakeTexel(params, field.get(),
                           originX + (static_cast<f32>(col) + 0.5f) * texel,
                           originZ + (static_cast<f32>(row) + 0.5f) * texel,
-                          sun, px[0], px[1]);
+                          sun, sky ? &(*sky)[at + 1] : nullptr, px[0],
+                          px[1]);
                 px[2] = 0;
                 px[3] = 255;
             }
         }
+        baked.bakeMs = std::chrono::duration<f64, std::milli>(
+                           std::chrono::steady_clock::now() - t0)
+                           .count();
     });
 }
 

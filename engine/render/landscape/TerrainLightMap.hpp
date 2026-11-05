@@ -54,6 +54,13 @@ private:
         Vec2 center {};
         Vec3 sun {};
         u64 gen { 0 };
+        // What the sky channel was baked from — a sun-only rebake at
+        // the same center over the same ground reuses it.
+        const HeightField::Snapshot* fieldKey { nullptr };
+        u64 contentStamp { 0 };
+        u32 seed { 0 };
+        bool skyReused { false };
+        f64 bakeMs { 0.0 };
     };
 
     core::BakeMailbox<Baked> mailbox;
@@ -64,6 +71,15 @@ private:
     rhi::UniqueBindGroup group;
     Vec2 center {};
     Vec3 bakedSun { 0.0f, 1.0f, 0.0f };
+    // The landed bake's pixels and ground identity: the sky openness
+    // (G) depends on the ground alone, so a rebake for a sun step keeps
+    // the center and copies G instead of marching 64 samples per texel
+    // again (the sun march is ~24 of the ~89). Bit-identical: G is only
+    // reused when the field snapshot, content stamp and seed match.
+    sptr<const vector<u8>> lastPixels;
+    const HeightField::Snapshot* lastFieldKey { nullptr };
+    u64 lastContentStamp { 0 };
+    u32 lastSeed { 0 };
 };
 
 } // namespace render
