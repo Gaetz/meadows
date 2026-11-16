@@ -1945,6 +1945,14 @@ void reportRiverSections(const ReportContext& ctx) {
     vector<f32> sliverW;   // dry strip width (m) of split sections
     vector<f32> sliverH;   // dry strip crest above the water (m)
     vector<f32> gapM;      // axis-to-second-channel distance (m)
+    // The second channel itself: its depth under the water, its wet
+    // width, and whether it sits on the continent's thalweg (the
+    // lowest 16 m ground across the section) while the axis does not
+    // — the old valley floor beside a course moved off it.
+    vector<f32> secondDepth, secondWidth, secondDepthF, secondCrestF;
+    u32 shelf = 0, bar = 0, secondOnThalweg = 0, axisOnThalweg = 0;
+    u32 shelfF = 0, barF = 0, secondOnThalwegF = 0, axisOnThalwegF = 0;
+    u32 splitWithContinent = 0, splitWithContinentF = 0;
     vector<f32> bankLow;   // the lower bank at hw + 30 m, above water
     vector<f32> bankHigh;  // the higher bank
     vector<f32> ribbonDry; // % of the ribbon's width standing dry
@@ -2090,6 +2098,7 @@ void reportRiverSections(const ReportContext& ctx) {
             }
             // The nearest other wet run on either side, its dry gap.
             f32 gap = 0.0f, width = 0.0f, crest = 0.0f;
+            f32 depth2 = 0.0f, width2 = 0.0f;
             i32 secondK = 0;
             bool found = false;
             for (const i32 dir : { -1, 1 }) {
@@ -2119,6 +2128,12 @@ void reportRiverSections(const ReportContext& ctx) {
                 if (w2 < 3) {
                     continue;
                 }
+                f32 deep2 = 0.0f;
+                for (i32 j = k; j != kk; j += dir) {
+                    const f32 d = static_cast<f32>(j);
+                    deep2 = glm::max(deep2, pt.surface - view.height(pt.x + px * d,
+                                                                      pt.z + pz * d));
+                }
                 const f32 dryW = static_cast<f32>(dry);
                 if (!found || dryW < width) {
                     found = true;
@@ -2126,6 +2141,8 @@ void reportRiverSections(const ReportContext& ctx) {
                     crest = top;
                     secondK = k;
                     gap = std::abs(static_cast<f32>(secondK));
+                    depth2 = deep2;
+                    width2 = static_cast<f32>(w2);
                 }
             }
             if (!found) {
@@ -2134,6 +2151,44 @@ void reportRiverSections(const ReportContext& ctx) {
             ++split;
             ++splitByTier[tier];
             gapM.push_back(gap);
+            secondDepth.push_back(depth2);
+            secondWidth.push_back(width2);
+            shelf += depth2 <= 2.0f;
+            bar += crest <= 1.0f;
+            if (tier == 2) {
+                secondDepthF.push_back(depth2);
+                secondCrestF.push_back(crest);
+                shelfF += depth2 <= 2.0f;
+                barF += crest <= 1.0f;
+            }
+            if (continent) {
+                // The continent's lowest ground across the probe.
+                i32 lowK = 0;
+                f32 low = 1.0e30f;
+                bool any = false;
+                for (i32 k = -half; k <= half; k += 2) {
+                    const f32 d = static_cast<f32>(k);
+                    f32 h = 0.0f;
+                    if (continent->heightAt(pt.x + px * d, pt.z + pz * d, h) &&
+                        h < low) {
+                        low = h;
+                        lowK = k;
+                        any = true;
+                    }
+                }
+                if (any) {
+                    ++splitWithContinent;
+                    const bool secondAt = std::abs(lowK - secondK) <= 8;
+                    const bool axisAt = std::abs(lowK) <= 8;
+                    secondOnThalweg += secondAt;
+                    axisOnThalweg += axisAt;
+                    if (tier == 2) {
+                        ++splitWithContinentF;
+                        secondOnThalwegF += secondAt;
+                        axisOnThalwegF += axisAt;
+                    }
+                }
+            }
             const bool inside = gap <= hw;
             splitIn += inside ? 1 : 0;
             if (width <= kSliverMax) {
@@ -2165,6 +2220,18 @@ void reportRiverSections(const ReportContext& ctx) {
              splitByTier[0], splitByTier[1], splitByTier[2], splitIn,
              kSliverMax, sliver, pct(sliver), sliverIn, median(sliverW),
              median(sliverH), percentile(sliverH, 90), median(gapM));
+    LOG_INFO("  river sections, the second channel: depth under the water "
+             "median {:.1f} / p90 {:.1f} m, wet width median {:.0f} m; a "
+             "shelf (<= 2 m deep) {} of {}, behind a bar (crest <= 1 m) {}; "
+             "on the continent's thalweg {} of {} (the axis on it {}); "
+             "fleuves only: depth median {:.1f} m, crest median {:.1f} m, "
+             "shelf {} of {}, bar {}, second on the thalweg {} of {} (axis "
+             "{})",
+             median(secondDepth), percentile(secondDepth, 90),
+             median(secondWidth), shelf, split, bar, secondOnThalweg,
+             splitWithContinent, axisOnThalweg, median(secondDepthF),
+             median(secondCrestF), shelfF, splitByTier[2], barF,
+             secondOnThalwegF, splitWithContinentF, axisOnThalwegF);
     LOG_INFO("  river sections: deepest sample off the axis median {:.2f} / "
              "p90 {:.2f} halfWidths; ribbon with dry ground {} ({:.1f} %), "
              "dry share of the ribbon median {:.0f} / p90 {:.0f} %; banks "

@@ -3322,6 +3322,43 @@ briques Z0-Z5 dans le fichier de plan.
   (16644625653514717322), caches (0,0)/(1,0) + continent + réseaux
   recopiés chez le dev. Verdict dev en jeu attendu.
 
+- **2026-11-16 — Les fleuves en deux rivières parallèles : le second
+  chenal mesuré (rapport seul).** Dev : « on a toujours le problème des
+  fleuves qui sont composés de deux rivières parallèles et pas d'un seul
+  cours d'eau ». L'instrument « river sections » gagne la description du
+  SECOND chenal : sa profondeur sous l'eau, sa largeur mouillée, la
+  crête qui le sépare du ruban, et sa position contre le talweg du
+  continent (le sol 16 m le plus bas en travers), pour tous les lits
+  fendus et pour les seuls fleuves. **Mesuré v139** : (0,0) 577 lits
+  fendus sur 8 546 coupes (fleuves 113 sur 2 156), second chenal à 15 m
+  médians de l'axe (5 dans le ruban), profondeur médiane 0,5 m (p90
+  3,3), largeur mouillée 5 m ; une NAPPE de ≤ 2 m pour 481 des 577,
+  derrière un BANC à ≤ 1 m au-dessus de l'eau pour 476 ; fleuves :
+  profondeur 0,9 m, crête 0,4 m, nappe 76 / 113, banc 62, sur le talweg
+  du continent 6 / 113 seulement (l'axe y est pour 63). (1,0) 467 sur
+  8 729 (fleuves 163 / 3 076), nappe 337, banc 359, fleuves : 0,7 m,
+  crête 0,1 m, talweg 15 / 163. **Lu** : la seconde rivière n'est pas
+  l'ancien talweg ni la gravure de drainage (6 et 15 cas sur 276) ;
+  c'est le FOND DE VALLÉE lui-même, plat à ± 1 m, qui gît 0,5-1 m sous
+  l'eau du fleuve au-delà du ruban, et le ruban, à la largeur de la loi
+  au milieu de ce fond, en est séparé par une bande à la ligne d'eau —
+  l'épaule du carve ne descend jamais sous la surface (`max(cap,
+  surface)`), le fond au-delà, lui, est déjà dessous. Pourquoi le fond
+  est sous l'eau : la passe `seat` assoit la surface sur le sol de la
+  SEULE empreinte du ruban (+ 0,3), le fond hors empreinte peut être plus
+  bas ; la passe `valley` ne regarde le fond que jusqu'à la demi-largeur
+  de la loi et re-centre l'axe au milieu, pas au plus bas. Dans la sim,
+  le ruban est épinglé à sa surface, la nappe au-delà du banc tient à
+  son niveau : deux eaux parallèles, un banc entre. Brique proposée :
+  **l'eau possède son fond** — la recherche de rainure du `seat` et le
+  fond de la passe `valley` s'étendent jusqu'aux murs (+ 8 m), la
+  surface s'assoit 0,3 m sur le PLUS BAS du fond entre les murs, et la
+  demi-largeur publiée couvre le fond mouillé (sol ≤ surface + 0,3)
+  entre les murs, la loi ne gardant que la profondeur du lit au centre
+  (ou, à défaut, l'épaule rejoint la nappe au lieu de la barrer) ;
+  mesure attendue : fleuves fendus 113 / 163 → ~0, nappes → 0, relief,
+  lacs, rivières inchangés.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que
