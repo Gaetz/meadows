@@ -1309,6 +1309,290 @@ void writePng(const game::MapView& view, const Raster& r,
 
 } // namespace vis
 
+// Pinnacles: a texel standing above ALL eight of its 8 m neighbours by
+// kPinnacleDrop or more — a thin spike, not a crest (a crest drops on
+// two sides only, a knob is wider than a texel). Counted map-wide on
+// the published ground and against the courses: a spike within reach
+// of a course and above its water stands on a gorge rim.
+void reportPinnacles(const ReportContext& ctx) {
+    using render::terraingen::RiverPoint;
+    const game::MapView& view = *ctx.view;
+    constexpr f32 kStep = 8.0f;
+    constexpr f32 kPinnacleDrop = 5.0f;
+    constexpr f32 kCourseReach = 60.0f;
+    constexpr f32 kBucket = 64.0f;
+    const vis::Raster r = vis::rasterOf(view, kStep);
+    // The course points in 64 m buckets (a margin of one bucket).
+    const u32 bn = static_cast<u32>(view.mapSize / kBucket) + 3;
+    vector<vector<const RiverPoint*>> buckets(static_cast<size_t>(bn) * bn);
+    const auto bucketOf = [&](f32 x, f32 z) -> i32 {
+        const i32 bx = static_cast<i32>(std::floor((x - view.minX) / kBucket)) + 1;
+        const i32 bz = static_cast<i32>(std::floor((z - view.minZ) / kBucket)) + 1;
+        if (bx < 0 || bz < 0 || bx >= static_cast<i32>(bn) ||
+            bz >= static_cast<i32>(bn)) {
+            return -1;
+        }
+        return bz * static_cast<i32>(bn) + bx;
+    };
+    for (const auto& river : view.rivers) {
+        for (const RiverPoint& pt : river.points) {
+            const i32 b = bucketOf(pt.x, pt.z);
+            if (b >= 0) {
+                buckets[static_cast<size_t>(b)].push_back(&pt);
+            }
+        }
+    }
+    struct Spike {
+        f32 x, z, h, drop;
+        f32 hang;        // over the nearest course's water
+        f32 courseDist;  // to the nearest course point (1e9 = none near)
+    };
+    vector<Spike> spikes;
+    u64 land = 0;
+    for (u32 row = 1; row + 1 < r.n; ++row) {
+        for (u32 c = 1; c + 1 < r.n; ++c) {
+            const f32 h = r.at(row, c);
+            if (h <= view.seaLevel() + 1.0f) {
+                continue;
+            }
+            ++land;
+            f32 hi = -1.0e9f;
+            for (i32 dz = -1; dz <= 1; ++dz) {
+                for (i32 dx = -1; dx <= 1; ++dx) {
+                    if (dx || dz) {
+                        hi = glm::max(hi, r.at(row + dz, c + dx));
+                    }
+                }
+            }
+            if (h - hi < kPinnacleDrop) {
+                continue;
+            }
+            Spike s { r.minX + static_cast<f32>(c) * kStep,
+                      r.minZ + static_cast<f32>(row) * kStep, h, h - hi,
+                      0.0f, 1.0e9f };
+            const i32 b = bucketOf(s.x, s.z);
+            for (i32 dz = -1; dz <= 1 && b >= 0; ++dz) {
+                for (i32 dx = -1; dx <= 1; ++dx) {
+                    const i32 nb = b + dz * static_cast<i32>(bn) + dx;
+                    if (nb < 0 || nb >= static_cast<i32>(buckets.size())) {
+                        continue;
+                    }
+                    for (const RiverPoint* pt : buckets[static_cast<size_t>(nb)]) {
+                        const f32 d = std::hypot(pt->x - s.x, pt->z - s.z);
+                        if (d < s.courseDist) {
+                            s.courseDist = d;
+                            s.hang = h - pt->surface;
+                        }
+                    }
+                }
+            }
+            spikes.push_back(s);
+        }
+    }
+    vector<f32> drops, nearDrops;
+    u32 nearCourse = 0, rim = 0;
+    // The lattice a rim pinnacle sits on: the parity of its 8 m raster
+    // indices (even, even) = the 16 m window texels from the map corner
+    // (waterMargin is a multiple of 16 m), the other three classes = the
+    // points between them. A uniform spread = no grid; a single class
+    // = the artefact of one grid.
+    u32 parity[4] = { 0, 0, 0, 0 };
+    for (const Spike& s : spikes) {
+        drops.push_back(s.drop);
+        if (s.courseDist <= kCourseReach) {
+            ++nearCourse;
+            nearDrops.push_back(s.drop);
+            if (s.hang > 5.0f) {
+                ++rim;
+                const u32 px = static_cast<u32>(std::lround((s.x - r.minX) / kStep)) & 1u;
+                const u32 pz = static_cast<u32>(std::lround((s.z - r.minZ) / kStep)) & 1u;
+                ++parity[px * 2 + pz];
+            }
+        }
+    }
+    const f64 km2 = static_cast<f64>(land) * kStep * kStep * 1.0e-6;
+    LOG_INFO("  pinnacles (a texel {:.0f} m or more above all 8 neighbours at "
+             "{:.0f} m): {} on the land ({:.1f} /km2), drop median {:.0f} / "
+             "p95 {:.0f} / max {:.0f} m; within {:.0f} m of a course {} "
+             "({:.0f} %), of which above its water {} — drop median {:.0f} m",
+             kPinnacleDrop, kStep, spikes.size(), spikes.size() / glm::max(km2, 1e-3),
+             median(drops), percentile(drops, 95),
+             drops.empty() ? 0.0f : *std::max_element(drops.begin(), drops.end()),
+             kCourseReach, nearCourse,
+             100.0 * nearCourse / glm::max<size_t>(spikes.size(), 1), rim,
+             median(nearDrops));
+    LOG_INFO("  pinnacles on a rim by 8 m lattice parity (x, z): even-even "
+             "{} (the 16 m window texels), even-odd {}, odd-even {}, odd-odd {}",
+             parity[0], parity[1], parity[2], parity[3]);
+    // The tallest on a rim, to go and look at.
+    vector<const Spike*> rims;
+    for (const Spike& s : spikes) {
+        if (s.courseDist <= kCourseReach && s.hang > 5.0f) {
+            rims.push_back(&s);
+        }
+    }
+    std::sort(rims.begin(), rims.end(), [](const Spike* a, const Spike* b) {
+        return a->drop > b->drop;
+    });
+    for (size_t i = 0; i < glm::min<size_t>(rims.size(), 6); ++i) {
+        const Spike& s = *rims[i];
+        LOG_INFO("    rim pinnacle at ({:.0f}, {:.0f}) h {:.0f} m: drop {:.0f} m, "
+                 "{:.0f} m from the course, {:.0f} m above its water",
+                 s.x, s.z, s.h, s.drop, s.courseDist, s.hang);
+    }
+    // --at: the published ground around the point at 4 m, +-48 m (rows
+    // = z, columns = x), to read a rim's pattern.
+    if (ctx.zoomAt) {
+        LOG_INFO("  pinnacles: the ground at 4 m around ({:.0f}, {:.0f}), "
+                 "-48..+48 m, rows = z",
+                 ctx.zoomAt->x, ctx.zoomAt->y);
+        for (f32 dz = -48.0f; dz <= 48.0f; dz += 4.0f) {
+            str row;
+            for (f32 dx = -48.0f; dx <= 48.0f; dx += 4.0f) {
+                char buf[16];
+                std::snprintf(buf, sizeof(buf), "%5.0f",
+                              view.height(ctx.zoomAt->x + dx, ctx.zoomAt->y + dz));
+                row += buf;
+            }
+            LOG_INFO("    z {:+3.0f}:{}", dz, row);
+        }
+    }
+}
+
+// The crest, plan to ground, per moyen: ONE prominence (the highest
+// point within 0.3 r over the mean of the ring at 1.2 r) measured on
+// five surfaces — the plan's kernel lift alone, the controls' floor
+// (world base + zone storeys), the analytic macro (floor + landform +
+// relief texture), the continent's eroded ground and the published map
+// — so the stage that absorbs a crest is named: the floor (a
+// neighbouring zone standing higher than the site's), the relief, the
+// continent erosion or the map bake (fine relief, carves, gorges). The
+// five contributions sum to the baked prominence.
+void reportPlanVsGround(const ReportContext& ctx) {
+    using render::terraingen::KernelShape;
+    using render::terraingen::PoiTier;
+    using render::terraingen::poiTraits;
+    const game::MapView& view = *ctx.view;
+    const auto& cp = ctx.cp;
+    const auto& ctl = ctx.controls;
+    const vis::Raster r = vis::rasterOf(view, 16.0f);
+    std::optional<render::terraingen::ContinentGround> continent;
+    if (ctx.params.continent.enabled) {
+        const auto& net = ctx.params.network;
+        continent = render::terraingen::loadContinentGround(
+            ctx.cacheDir, ctx.params, view.mapSize,
+            render::terraingen::continentSuperIndex(net, view.centreX()),
+            render::terraingen::continentSuperIndex(net, view.centreZ()));
+    }
+    enum Level : u32 { kPlan, kLandform, kFloor, kAnalytic, kContinent, kBaked, kLevels };
+    const auto sampleAt = [&](u32 level, f32 x, f32 z) -> f32 {
+        switch (level) {
+        case kPlan:
+            return render::terraingen::planSampleAt(cp.world, cp.poi, x, z,
+                                                    zonesOf(cp))
+                .lift;
+        case kLandform:
+            return ctl.at(x, z).plateau;
+        case kFloor:
+            return ctl.at(x, z).base;
+        case kAnalytic:
+            return render::terraingen::macroHeightAnalytic(
+                ctl, ctx.params.macro, x, z);
+        case kContinent: {
+            f32 h = 0.0f;
+            if (continent && continent->heightAt(x, z, h)) {
+                return h;
+            }
+            return render::terraingen::macroHeightAnalytic(
+                ctl, ctx.params.macro, x, z);
+        }
+        default:
+            return r.sample(x, z);
+        }
+    };
+    const auto sites = render::terraingen::poiSitesNear(
+        cp.world, cp.poi, view.minX, view.minZ, view.maxX, view.maxZ,
+        zonesOf(cp));
+    // Per contribution: plan, texture (the controls' landform lift
+    // beyond the kernel: the story mountains, the zone pieces), floor,
+    // relief (analytic - landform - floor), continent erosion
+    // (continent - analytic), bake (baked - continent).
+    enum Part : u32 { pPlan, pTexture, pFloor, pRelief, pContinent, pBake, kParts };
+    const char* partName[kParts] = { "plan", "texture", "floor", "relief",
+                                     "continent", "bake" };
+    vector<f32> parts[kParts], baked, planProm;
+    u32 absorbedBy[kParts] = { 0, 0, 0, 0, 0, 0 };
+    u32 moyens = 0;
+    for (const auto& s : sites) {
+        if (s.tier != PoiTier::Moyen || !view.inside(s.x, s.z)) {
+            continue;
+        }
+        const KernelShape shape = poiTraits(s.type).shape;
+        if (s.height < 30.0f || shape == KernelShape::Basin ||
+            shape == KernelShape::Pad || shape == KernelShape::Mound ||
+            shape == KernelShape::Trench) {
+            continue;
+        }
+        f32 prom[kLevels];
+        const f32 core = glm::min(0.3f * s.radius, 400.0f);
+        for (u32 level = 0; level < kLevels; ++level) {
+            f32 summit = -1.0e9f;
+            for (f32 z = s.z - core; z <= s.z + core; z += 32.0f) {
+                for (f32 x = s.x - core; x <= s.x + core; x += 32.0f) {
+                    if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) >
+                        core * core) {
+                        continue;
+                    }
+                    summit = glm::max(summit, sampleAt(level, x, z));
+                }
+            }
+            f32 ring = 0.0f;
+            for (u32 k = 0; k < 8; ++k) {
+                const f32 a = static_cast<f32>(k) * 0.7853982f;
+                ring += sampleAt(level, s.x + 1.2f * s.radius * std::cos(a),
+                                 s.z + 1.2f * s.radius * std::sin(a));
+            }
+            prom[level] = summit - ring * 0.125f;
+        }
+        f32 part[kParts];
+        part[pPlan] = prom[kPlan];
+        part[pTexture] = prom[kLandform] - prom[kPlan];
+        part[pFloor] = prom[kFloor];
+        part[pRelief] = prom[kAnalytic] - prom[kLandform] - prom[kFloor];
+        part[pContinent] = prom[kContinent] - prom[kAnalytic];
+        part[pBake] = prom[kBaked] - prom[kContinent];
+        u32 worst = pTexture;
+        for (u32 p = pTexture; p < kParts; ++p) {
+            parts[p].push_back(part[p]);
+            if (part[p] < part[worst]) {
+                worst = p;
+            }
+        }
+        parts[pPlan].push_back(part[pPlan]);
+        baked.push_back(prom[kBaked]);
+        ++absorbedBy[worst];
+        ++moyens;
+        LOG_INFO("    crest of the moyen {} at ({:.0f}, {:.0f}) r {:.0f}: plan "
+                 "{:.0f} -> texture {:+.0f}, floor {:+.0f}, relief {:+.0f}, "
+                 "continent {:+.0f}, bake {:+.0f} = baked {:.0f} m (absorbed "
+                 "by the {})",
+                 render::terraingen::poiTypeName(s.type), s.x, s.z, s.radius,
+                 part[pPlan], part[pTexture], part[pFloor], part[pRelief],
+                 part[pContinent], part[pBake], prom[kBaked], partName[worst]);
+    }
+    LOG_INFO("  crest plan -> ground over {} moyens: plan median {:.0f} m, "
+             "baked median {:.0f} m; contributions (median) texture {:+.0f}, "
+             "floor {:+.0f}, relief {:+.0f}, continent {:+.0f}, bake {:+.0f} "
+             "m; the worst loss is the texture for {}, the floor for {}, the "
+             "relief for {}, the continent for {}, the bake for {}{}",
+             moyens, median(parts[pPlan]), median(baked),
+             median(parts[pTexture]), median(parts[pFloor]),
+             median(parts[pRelief]), median(parts[pContinent]),
+             median(parts[pBake]), absorbedBy[pTexture], absorbedBy[pFloor],
+             absorbedBy[pRelief], absorbedBy[pContinent], absorbedBy[pBake],
+             continent ? "" : " (no continent ground: continent = analytic)");
+}
+
 void reportPoiVisibility(ReportContext& ctx) {
     using render::terraingen::PoiTier;
     const game::MapView& view = *ctx.view;
@@ -3044,6 +3328,8 @@ int landscapeReport(char** argv, int argc) {
     reportLakesVsZones(ctx);
     reportWallsAndGates(ctx);
     reportPoiVisibility(ctx);
+    reportPlanVsGround(ctx);
+    reportPinnacles(ctx);
     reportRiversVsMapLines(ctx);
     reportRiverSections(ctx);
     reportLodMeshVsWater(ctx);

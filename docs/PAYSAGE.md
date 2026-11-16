@@ -3151,6 +3151,59 @@ briques Z0-Z5 dans le fichier de plan.
   suivante (les paliers de zones voisins, la leçon de Z4a). Hash
   ré-épinglé, caches recopiés chez le dev. Verdict dev en jeu attendu.
 
+- **2026-11-16 — Deux instruments : l'écart plan/sol par moyen, et les
+  pics fins des falaises (rapport seul, sans recuisson).** Dev :
+  « mesure l'écart plan/sol par moyen » et « quand il y a une falaise
+  creusée par l'eau, on se retrouve avec une succession de pics fins en
+  haut de la falaise ». (1) **`crest plan -> ground`** : la MÊME
+  proéminence (plus haut point à 0,3 r sur la moyenne de l'anneau à
+  1,2 r) mesurée sur six surfaces — la levée du noyau au plan, la levée
+  des contrôles (`plateau` : plan ∨ texture des montagnes d'histoire ∨
+  pièces), le plancher (base monde + étages de zones), le macro
+  analytique, le sol continent recuit, la carte publiée — et décomposée
+  en contributions qui somment au sol : plan, texture, plancher, relief,
+  continent, bake. **Mesuré sur v136** : (0,0) 16 moyens, plan médian
+  150 m, sol 176 ; texture −21, plancher +8, relief −25, continent +3,
+  bake +4 ; (1,0) plan 224, sol 278 ; texture −27, plancher +31, relief
+  −14, continent −4, bake +11. La pire perte est la texture pour 8 et 9
+  moyens sur 16, le relief pour 7 et 6, le plancher pour 0 et 1, le
+  continent pour 1 et 0, le bake pour 0. **Verdict : la crête n'est pas
+  absorbée par l'érosion ni par les paliers voisins (le centre de zone
+  de M2 la porte, +8/+31), elle est absorbée dans les contrôles, AVANT
+  toute cuisson** — par la texture d'histoire (`lift = max(designedLift,
+  storyMountain × 0,8)` : 216 m de ridged ≥ 0 relèvent le pays autour
+  du site et rien au sommet, où le plan l'emporte) et par le relief
+  (chaînes de collines et crêtes d'archétype ≥ 0 sur l'anneau, relief
+  calmé sur le sommet par `reliefScale`). Le levier est là : composer
+  plan et texture autrement que par un max (texture atténuée sous le
+  noyau, ou additive et normalisée), pas dans l'érosion. (2)
+  **`pinnacles`** : un texel 8 m à ≥ 5 m au-dessus de ses 8 voisins (une
+  aiguille, pas une crête), compté sur la terre et contre les cours (à
+  < 60 m d'un cours et au-dessus de son eau = sur un rebord de gorge),
+  avec la parité de treillis et les six plus hautes ; `--at x z` ajoute
+  le sol à 4 m sur ±48 m. **Mesuré** : (0,0) 1 645 aiguilles
+  (24,6/km²), médiane 9 m, p95 27, max 121 ; 864 sur un rebord de gorge
+  (53 %), médiane 11 m ; (1,0) 1 773, 1 091 sur un rebord (62 %), max
+  163 m. Le sol à 4 m autour de (5336, 4904) : une tente de 16 m de
+  base, 819 m au centre, 761/772 à ±4 m, 708/666 à ±8 m, sur un pays
+  coupé à ~700 — **une cellule de fenêtre (8 m) non coupée au milieu de
+  cellules coupées de 115 m, transférée en bilinéaire sur le fin**.
+  Diagnostic : les deux carves de fenêtre bornent par une PORTE —
+  `cutGorges` (`-delta > maxCut → continue`) et la bande de percée
+  (`Hydrology.cpp`, `passGround - target > flankBound → continue`)
+  laissent INTACTE toute cellule dont la coupe nécessaire dépasse la
+  borne de quelques mètres, à côté de cellules coupées de toute la
+  borne : le rebord est une courbe de niveau sur un champ bruité, chaque
+  maximum local qui dépasse la borne devient une aiguille de la hauteur
+  de la coupe. La carve fine (`Finalize.cpp`) borne par une PINCE
+  (`max(h, preCarve − cutMax)`), continue — elle ne fait pas
+  d'aiguilles. Brique proposée : la borne d'une carve est une TENTE,
+  jamais une porte (coupe = nécessaire si ≤ borne, sinon max(0, 2 ×
+  borne − nécessaire) : continue, un mur à plus de deux bornes reste
+  debout comme aujourd'hui), dans les deux passes de fenêtre, A/B
+  `HydrologyParams`, recuisson ; mesure attendue : aiguilles sur rebord
+  864 / 1 091 → ~0.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que
