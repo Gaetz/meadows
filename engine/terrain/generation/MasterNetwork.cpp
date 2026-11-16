@@ -1,5 +1,5 @@
 #include "engine/terrain/generation/MasterNetwork.hpp"
-#include "engine/terrain/generation/TileBake.hpp"
+#include "engine/terrain/generation/ContinentGround.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -135,16 +135,16 @@ u64 networkFileKey(const ProceduralControls& controls,
                    const MasterNetworkParams& params) {
     // Every input of computeMasterNetwork, by the params' own keys
     // (controls = seed + world + zones + rhythm + POI plan), and the
-    // bake version: the controls are CODE as much as params (a kernel
-    // shape, a zone placement) and a bump is the one signal that the
-    // code moved — without it a network cached under an older plan fed
-    // every continent recuit after it (measured: three bricks of plan
-    // code on one network file).
+    // continent's format version: the controls are CODE as much as
+    // params (a kernel shape, a zone placement) and that bump is the
+    // one signal that the code moved — without it a network cached
+    // under an older plan fed every continent recuit after it
+    // (measured: three bricks of plan code on one network file).
     core::Fnv64 h;
     h.mix(hashKey(controls.params()));
     h.mix(hashKey(macro));
     h.mix(hashKey(params));
-    h.mix(kTileBakeVersion);
+    h.mix(kContinentFormatVersion);
     const u32 version = 3; // the file format below (MNW3: qArea,
                            // depth, flags, headType on the node)
     h.mix(version);

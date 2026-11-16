@@ -1456,6 +1456,35 @@ void reportPinnacles(const ReportContext& ctx) {
             }
             LOG_INFO("    z {:+3.0f}:{}", dz, row);
         }
+        // The same point in the continent ground (16 m, before the map
+        // bake): is the spike inherited or made by the map?
+        if (ctx.params.continent.enabled) {
+            const auto& net = ctx.params.network;
+            const auto continent = render::terraingen::loadContinentGround(
+                ctx.cacheDir, ctx.params, view.mapSize,
+                render::terraingen::continentSuperIndex(net, view.centreX()),
+                render::terraingen::continentSuperIndex(net, view.centreZ()));
+            if (continent) {
+                LOG_INFO("  pinnacles: the continent ground at 16 m around "
+                         "({:.0f}, {:.0f}), -64..+64 m, rows = z",
+                         ctx.zoomAt->x, ctx.zoomAt->y);
+                for (f32 dz = -64.0f; dz <= 64.0f; dz += 16.0f) {
+                    str row;
+                    for (f32 dx = -64.0f; dx <= 64.0f; dx += 16.0f) {
+                        f32 h = 0.0f;
+                        char buf[16];
+                        if (continent->heightAt(ctx.zoomAt->x + dx,
+                                                ctx.zoomAt->y + dz, h)) {
+                            std::snprintf(buf, sizeof(buf), "%6.0f", h);
+                        } else {
+                            std::snprintf(buf, sizeof(buf), "%6s", "-");
+                        }
+                        row += buf;
+                    }
+                    LOG_INFO("    z {:+3.0f}:{}", dz, row);
+                }
+            }
+        }
     }
 }
 

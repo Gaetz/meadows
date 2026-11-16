@@ -99,6 +99,18 @@ struct FinalizeParams {
     // hydrology then drained through kilometres of window-dependent
     // trench — the seam at every map line. 0 = off (legacy).
     f32 drainageCarveHalf { 8.0f };
+    // Crest-preserving upsample, the dual of the drainage carve: a
+    // one-texel coarse crest running OBLIQUE to the grid resamples as
+    // a chain of beads (the diagonal corners of a coarse square stand
+    // above its other two, so its centre dips under both — a gorge rim
+    // at 1 030-1 041 m on the texels with cols at 990-1 004 m every
+    // 16 m, ~900 pinnacles a map, measured). For every coarse square
+    // whose diagonal pair dominates the other pair, the fine ground
+    // along that diagonal is raised to the chord between the two
+    // corners inside this half-width (35-degree sides), BEFORE the
+    // drainage carve so a channel still cuts the crest it crosses.
+    // 0 = off (the beads, A/B).
+    f32 ridgeBridgeHalf { 8.0f };
     // Fine window: the sub-rect of the coarse grid that is upsampled and
     // refined (world meters, clamped to the coarse rect). Zero span =
     // the whole grid (tests, tools). The bake restricts it to
@@ -151,6 +163,7 @@ struct FinalizeParams {
         REFLECT_FIELD(reliefAmplitude)
         REFLECT_FIELD(reliefWavelength)
         REFLECT_FIELD(drainageCarveHalf)
+        REFLECT_FIELD(ridgeBridgeHalf)
         REFLECT_FIELD(fineMinX)
         REFLECT_FIELD(fineMinZ)
         REFLECT_FIELD(fineSpan)
@@ -175,6 +188,16 @@ u64 hashKey(const FinalizeParams& p);
 void carveCoarseDrainage(const GridSpec& coarse, const vector<f32>& eroded,
                          const GridSpec& target, vector<f32>& grid,
                          f32 half);
+
+// The crest-preserving dual (FinalizeParams::ridgeBridgeHalf): for
+// each coarse square whose diagonal corner pair stands above the other
+// pair, the target texels within `half` of that diagonal are raised to
+// the linear chord between the two corners minus a 35-degree lateral
+// fall. Raising only, per square, bounded support. Runs before
+// carveCoarseDrainage (a crossing channel wins).
+void bridgeCoarseRidges(const GridSpec& coarse, const vector<f32>& eroded,
+                        const GridSpec& target, vector<f32>& grid,
+                        f32 half);
 
 struct FinalizeResult {
     GridSpec fineSpec;

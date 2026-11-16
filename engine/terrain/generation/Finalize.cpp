@@ -71,6 +71,81 @@ u8 toU8(f32 v01) {
 
 } // namespace
 
+void bridgeCoarseRidges(const GridSpec& coarse, const vector<f32>& eroded,
+                        const GridSpec& target, vector<f32>& grid,
+                        f32 half) {
+    if (half <= 0.0f || eroded.size() != coarse.cells() ||
+        grid.size() != target.cells()) {
+        return;
+    }
+    const i32 cn = static_cast<i32>(coarse.n);
+    const i32 tn = static_cast<i32>(target.n);
+    const f32 tMaxX =
+        target.originX + static_cast<f32>(tn - 1) * target.texelSize;
+    const f32 tMaxZ =
+        target.originZ + static_cast<f32>(tn - 1) * target.texelSize;
+    const f32 reach = coarse.texelSize + half;
+    const auto range = coarse.cellRange(target.originX - reach,
+                                        target.originZ - reach,
+                                        tMaxX + reach, tMaxZ + reach);
+    const auto at = [&](i32 cx, i32 cz) {
+        return eroded[static_cast<size_t>(cz) * coarse.n +
+                      static_cast<size_t>(cx)];
+    };
+    // The chord from corner a to corner b, raised into the target.
+    const auto bridge = [&](i32 ax_, i32 az_, i32 bx_, i32 bz_) {
+        const f32 ha = at(ax_, az_);
+        const f32 hb = at(bx_, bz_);
+        const f32 ax = coarse.x(static_cast<u32>(ax_));
+        const f32 az = coarse.z(static_cast<u32>(az_));
+        const f32 bx = coarse.x(static_cast<u32>(bx_));
+        const f32 bz = coarse.z(static_cast<u32>(bz_));
+        const f32 dx = bx - ax;
+        const f32 dz = bz - az;
+        const f32 len2 = dx * dx + dz * dz;
+        const auto tRange = target.cellRange(
+            glm::min(ax, bx) - half, glm::min(az, bz) - half,
+            glm::max(ax, bx) + half, glm::max(az, bz) + half);
+        for (i32 tz = glm::max(tRange.r0, 0);
+             tz <= glm::min(tRange.r1, tn - 1); ++tz) {
+            const f32 z = target.z(static_cast<u32>(tz));
+            for (i32 tx = glm::max(tRange.c0, 0);
+                 tx <= glm::min(tRange.c1, tn - 1); ++tx) {
+                const f32 x = target.x(static_cast<u32>(tx));
+                const f32 t = glm::clamp(
+                    ((x - ax) * dx + (z - az) * dz) / len2, 0.0f, 1.0f);
+                const f32 qx = ax + t * dx - x;
+                const f32 qz = az + t * dz - z;
+                const f32 dist = std::sqrt(qx * qx + qz * qz);
+                if (dist > half) {
+                    continue;
+                }
+                const f32 profile = ha + t * (hb - ha) - 0.7f * dist;
+                f32& h = grid[static_cast<size_t>(tz) * target.n +
+                              static_cast<size_t>(tx)];
+                h = glm::max(h, profile);
+            }
+        }
+    };
+    for (i32 cz = glm::max(range.r0, 0); cz <= glm::min(range.r1, cn - 2);
+         ++cz) {
+        for (i32 cx = glm::max(range.c0, 0);
+             cx <= glm::min(range.c1, cn - 2); ++cx) {
+            const f32 h00 = at(cx, cz);
+            const f32 h10 = at(cx + 1, cz);
+            const f32 h01 = at(cx, cz + 1);
+            const f32 h11 = at(cx + 1, cz + 1);
+            // The diagonal pair that stands above the other pair (at
+            // most one does) carries a crest across the square.
+            if (glm::min(h00, h11) > glm::max(h10, h01)) {
+                bridge(cx, cz, cx + 1, cz + 1);
+            } else if (glm::min(h10, h01) > glm::max(h00, h11)) {
+                bridge(cx + 1, cz, cx, cz + 1);
+            }
+        }
+    }
+}
+
 void carveCoarseDrainage(const GridSpec& coarse, const vector<f32>& eroded,
                          const GridSpec& target, vector<f32>& grid,
                          f32 half) {
@@ -292,6 +367,8 @@ FinalizeResult finalizeGround(const GridSpec& coarse,
                 }
             }
         }
+        bridgeCoarseRidges(coarse, eroded, midSpec, mid,
+                           params.ridgeBridgeHalf);
         carveCoarseDrainage(coarse, eroded, midSpec, mid,
                             params.drainageCarveHalf);
         FineErosionResult amplified =
@@ -358,6 +435,8 @@ FinalizeResult finalizeGround(const GridSpec& coarse,
                            col] = bicubicGrid(coarse, eroded, u, v);
             }
         }
+        bridgeCoarseRidges(coarse, eroded, out.fineSpec, out.height,
+                           params.ridgeBridgeHalf);
         carveCoarseDrainage(coarse, eroded, out.fineSpec, out.height,
                             params.drainageCarveHalf);
     }

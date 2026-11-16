@@ -3250,6 +3250,49 @@ briques Z0-Z5 dans le fichier de plan.
   (0,0)/(1,0) + continent + réseaux frais recopiés chez le dev. Verdict
   dev en jeu attendu — le spawn a bougé.
 
+- **2026-11-16 — Le raccord des crêtes obliques à l'upsample (A/B
+  `FinalizeParams::ridgeBridgeHalf`, bump v138, continent inchangé) ; la
+  version de bake sort des clés réseau/continent.** Dev : « continuons
+  sur le raccord des crêtes obliques ». `bridgeCoarseRidges`, le dual
+  de `carveCoarseDrainage` : pour chaque carré de quatre texels 16 m
+  dont une paire de coins diagonaux domine l'autre paire, le sol fin le
+  long de cette diagonale remonte à la corde entre les deux coins
+  (flancs 0,7, demi-largeur 8 m), AVANT la carve de drainage (un chenal
+  qui traverse coupe encore la crête) ; 0 = OFF. Sur la grille
+  intermédiaire et sur la fine, comme la carve. **Correction de la
+  brique précédente** : `kTileBakeVersion` dans les clés réseau et
+  continent faisait recuire le continent à chaque bump, même pour une
+  brique de finalize ; remplacé par `kContinentFormatVersion`
+  (ContinentGround.hpp, l'ancien kFormatVersion exposé) dans les deux
+  clés — règle : un changement de CODE des contrôles (noyau, zone,
+  table) bumpe la version continent (réseau + continent recuits), un
+  changement de finalize bumpe `kTileBakeVersion` seul (cartes). Le
+  zoom `--at` du rapport ajoute le sol continent à 16 m sur ±64 m.
+  **Mesuré v137 → v138, même réseau** : la crête de (16160, 1152) sur
+  (1,0) est continue à 1 082-1 098 m, plus de cols à 990 ; mais
+  aiguilles sur rebord (0,0) 636 → 625, la plus haute 117 → 135 m ;
+  (1,0) 953 → 922, 75 → 95 ; lacs naturels (0,0) 8 → 11, (1,0) 14 → 22
+  (des crêtes raccordées ferment des bassins), rivières 186 → 194 et
+  217 → 213, relief 69 → 68 / 68 → 67, visibilité 64,4 / 67,2 %
+  inchangée. **La masse restante nommée** : le sol à 4 m autour de
+  (5184, 6192) sur (0,0) montre des colonnes isolées de 32 m de base et
+  150-220 m de haut, alignées le long du rebord à 50 m du cours, sur le
+  treillis des texels 16 m ((5168, 6160), (5184, 6192), (5232, 6272),
+  (5296, 6368)) ; le sol CONTINENT au même endroit a des texels seuls à
+  801 m dans une tranchée à 580-620 sous un plateau à 855 — **les
+  colonnes sont héritées du continent, faites par la bande de percée
+  (`Hydrology.cpp`, `lowerBand`)** : sa boucle s'arrête à bandR =
+  bandHalf, un bord DUR où la coupe passe de pleine à nulle sans
+  s'éteindre (la tente l'adoucit en hauteur, 855 → 801, pas en
+  étendue) ; l'union des carrés de milliers de rampes sur 8 passes
+  laisse des texels seuls entre les bords. Brique suivante proposée :
+  la bande de percée s'éteint comme la coupe de gorge (portée = bandHalf
+  + 2 × borne / 0,7 pour daylighter la tente, ou une passe de distance
+  au lieu de boucles par cellule si le coût l'exige) ; mesure attendue :
+  aiguilles sur rebord ~600 / ~900 → quelques dizaines. Hash de carte
+  ré-épinglé (1971030516620885092), caches (0,0)/(1,0) + continent +
+  réseaux recopiés chez le dev. Verdict dev en jeu attendu.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que
