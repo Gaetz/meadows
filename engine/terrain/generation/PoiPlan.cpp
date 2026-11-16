@@ -401,10 +401,19 @@ f32 tierHeight(const PoiPlanParams& plan, PoiTier tier, u32 hash) {
 
 f32 coneRadius(const PoiPlanParams& plan, const PoiSite& s, f32 height);
 
-// Position + hash of a cell's site (type-free: the edges read it).
-CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
-                   PoiTier tier, i32 cx, i32 cz) {
-    CellSite out;
+// The lattice point of a cell (type-free, zone-free): the jittered
+// point every placement starts from.
+struct LatticePoint {
+    bool present { false };
+    f32 x { 0.0f };
+    f32 z { 0.0f };
+    u32 hash { 0 };
+    f32 jitter2 { 0.0f }; // a spare roll (the grand's push angle)
+};
+
+LatticePoint latticeOf(const WorldLayerParams& world, const PoiPlanParams& plan,
+                       PoiTier tier, i32 cx, i32 cz) {
+    LatticePoint out;
     const u32 salt = world.seed ^ kSaltTier[static_cast<u32>(tier)];
     const auto jitter = [&](u32 k) {
         return noise::lattice(salt + k * 0x9e3779b9u, cx, cz);
@@ -418,17 +427,36 @@ CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
                    : tier == PoiTier::Moyen ? 0.25f
                                             : 0.3f;
     const f32 hi = 1.0f - lo;
+    out.present = true;
+    out.x = (static_cast<f32>(cx) + glm::mix(lo, hi, jitter(0))) * size -
+            offset;
+    out.z = (static_cast<f32>(cz) + glm::mix(lo, hi, jitter(1))) * size -
+            offset;
+    out.hash = core::hashU32(salt ^ core::hashU32(static_cast<u32>(cx) ^
+                                                   (static_cast<u32>(cz) *
+                                                    0x85ebca6bu)));
+    out.jitter2 = jitter(2);
+    return out;
+}
+
+// Position + hash of a cell's site (type-free: the edges read it). With
+// `zones`, a moyen is the point of interest of the zone under its
+// lattice point and sits at that zone's centre.
+CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
+                   PoiTier tier, i32 cx, i32 cz, const ZoneParams* zones) {
+    CellSite out;
+    const LatticePoint lp = latticeOf(world, plan, tier, cx, cz);
+    if (!lp.present) {
+        return out;
+    }
+    const auto jitter = [&](u32) { return lp.jitter2; };
     PoiSite& s = out.site;
     s.tier = tier;
     s.cellX = cx;
     s.cellZ = cz;
-    s.x = (static_cast<f32>(cx) + glm::mix(lo, hi, jitter(0))) * size -
-          offset;
-    s.z = (static_cast<f32>(cz) + glm::mix(lo, hi, jitter(1))) * size -
-          offset;
-    s.hash = core::hashU32(salt ^ core::hashU32(static_cast<u32>(cx) ^
-                                                 (static_cast<u32>(cz) *
-                                                  0x85ebca6bu)));
+    s.x = lp.x;
+    s.z = lp.z;
+    s.hash = lp.hash;
     s.theta = roll01(s.hash, 6) * core::kPi;
     // The start cell's grand stands clear of the spawn (the probe lands
     // on the meadow, never on its flank): pushed away along the ray.
@@ -450,6 +478,41 @@ CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
                                      : jitter(2) * core::kTau;
             s.x = world.startX + std::cos(ang) * clearance;
             s.z = world.startZ + std::sin(ang) * clearance;
+        }
+    }
+    // The nested moyen: onto the centre of its host zone. A sea or
+    // start-meadow zone hosts none (the lattice point stays), and a
+    // zone hosts ONE moyen — when a neighbour cell's lattice point lies
+    // nearer to the same centre, that cell's moyen is the zone's and
+    // this one keeps its lattice point (distance only: both cells reach
+    // the same verdict).
+    if (tier == PoiTier::Moyen && zones) {
+        const ZoneSite host = zoneSiteAt(world, *zones, s.x, s.z);
+        if (host.valid && !host.sea && !host.startMeadow) {
+            const f32 dSelf = std::hypot(host.x - s.x, host.z - s.z);
+            bool claimed = false;
+            for (i32 dz = -1; dz <= 1 && !claimed; ++dz) {
+                for (i32 dx = -1; dx <= 1; ++dx) {
+                    if (dx == 0 && dz == 0) {
+                        continue;
+                    }
+                    const LatticePoint n =
+                        latticeOf(world, plan, tier, cx + dx, cz + dz);
+                    if (!n.present) {
+                        continue;
+                    }
+                    const ZoneSite other = zoneSiteAt(world, *zones, n.x, n.z);
+                    if (other.valid && other.hash == host.hash &&
+                        std::hypot(host.x - n.x, host.z - n.z) < dSelf) {
+                        claimed = true;
+                        break;
+                    }
+                }
+            }
+            if (!claimed) {
+                s.x = host.x;
+                s.z = host.z;
+            }
         }
     }
     out.present = true;
@@ -534,6 +597,10 @@ Memo& memoReady(const WorldLayerParams& world, const PoiPlanParams& plan,
         memo.valid = true;
     }
     return memo;
+}
+
+const ZoneParams* zonesOf(const Memo& memo) {
+    return memo.zones ? &*memo.zones : nullptr;
 }
 
 // The host archetype of a site: the zone under its point (null without
@@ -636,7 +703,7 @@ const CellSite& typedSite(const WorldLayerParams& world,
     if (const auto it = memo.sites.find(key); it != memo.sites.end()) {
         return it->second;
     }
-    CellSite cell = placeSite(world, plan, tier, cx, cz);
+    CellSite cell = placeSite(world, plan, tier, cx, cz, zonesOf(memo));
     if (cell.present) {
         PoiSite& s = cell.site;
         const WorldSample w = worldSampleAt(world, s.x, s.z);
@@ -662,7 +729,8 @@ const CellSite& typedSite(const WorldLayerParams& world,
                             continue;
                         }
                         const CellSite n = placeSite(world, plan, tier,
-                                                     cx + dx, cz + dz);
+                                                     cx + dx, cz + dz,
+                                                     zonesOf(memo));
                         if (n.present &&
                             baseDraw(memo, world, tier, n.site) == s.type) {
                             clash = true;
@@ -691,7 +759,8 @@ const CellSite& typedSite(const WorldLayerParams& world,
                             continue;
                         }
                         const CellSite n = placeSite(world, plan, tier,
-                                                     cx + dx, cz + dz);
+                                                     cx + dx, cz + dz,
+                                                     zonesOf(memo));
                         if (!n.present ||
                             std::hypot(n.site.x - s.x, n.site.z - s.z) >
                                 plan.edgeReach) {

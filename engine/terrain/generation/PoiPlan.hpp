@@ -15,10 +15,11 @@
 // relative-neighbourhood graph of edges (the walks). Pure functions of
 // (seed, x, z) memoized per cell: two maps compute the same sites and
 // the same edges on both sides of their line. With a ZoneParams (the
-// nested POI, docs/PAYSAGE.md §4 bis), a MOYEN draws its type from the
-// archetype of the zone under its lattice point (ZoneArchetype::poi);
-// without one, from the climate tables. PoiPlan reads ZonePlan, never
-// the inverse.
+// nested POI, docs/PAYSAGE.md §4 bis), a MOYEN is the point of interest
+// of the zone under its lattice point: it sits at the zone's centre and
+// draws its type from the archetype's table (ZoneArchetype::poi);
+// without one, lattice points and the climate tables. PoiPlan reads
+// ZonePlan, never the inverse.
 
 namespace render::terraingen {
 

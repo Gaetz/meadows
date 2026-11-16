@@ -170,7 +170,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
 #if defined(_MSC_VER)
-    CHECK(hash == 11385729695396483978ull); // MSVC (Debug == Release), kTileBakeVersion 134, the moyens typed by their zone
+    CHECK(hash == 13256285020849213426ull); // MSVC (Debug == Release), kTileBakeVersion 135, the moyens at their zone centres
 #endif
 
     // The lake budget (passe EAU E5): natural lakes per map, counted

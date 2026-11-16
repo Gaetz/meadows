@@ -34,6 +34,8 @@ struct Zone {
     i32 storey { 0 };
     f32 storeyHeight { 0.0f }; // storey x step x start gate
     f32 pieceScale { 1.0f };   // hashed size variation of the piece
+    bool sea { false };
+    bool startMeadow { false };
 };
 
 struct Memo {
@@ -185,6 +187,8 @@ const Zone& zoneCell(const WorldLayerParams& world, const ZoneParams& zones,
     zone.pieceScale = glm::mix(0.8f, 1.25f, roll01(zone.hash, 3));
     zone.archetype = raw.archetype;
     zone.storey = raw.storey;
+    zone.sea = raw.sea;
+    zone.startMeadow = raw.startMeadow;
     if (!raw.sea && !raw.startMeadow) {
         const vector<ZoneArchetype>& table = zoneArchetypesOf(zones);
         // The bowl rule: a zone never sits below ALL its neighbours
@@ -319,6 +323,26 @@ void pieceAt(const ZoneParams& zones, const ZoneArchetype& a,
 }
 
 } // namespace
+
+ZoneSite zoneSiteAt(const WorldLayerParams& world, const ZoneParams& zones,
+                    f32 x, f32 z) {
+    ZoneSite out;
+    Memo& memo = memoFor(world, zones);
+    const Nearest n = nearestZones(world, zones, memo, x, z);
+    if (!n.a) {
+        return out;
+    }
+    out.valid = true;
+    out.x = n.a->x;
+    out.z = n.a->z;
+    out.hash = n.a->hash;
+    out.archetype = n.a->archetype;
+    out.storey = n.a->storey;
+    out.storeyHeight = n.a->storeyHeight;
+    out.sea = n.a->sea;
+    out.startMeadow = n.a->startMeadow;
+    return out;
+}
 
 const vector<ZoneArchetype>& defaultZoneArchetypes() {
     // docs/POI-CATALOGUE.md §E, temperate-first (the climate palettes

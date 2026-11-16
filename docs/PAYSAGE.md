@@ -3096,6 +3096,35 @@ briques Z0-Z5 dans le fichier de plan.
   Basin), hash de carte ré-épinglé, caches (0,0)/(1,0) + continent
   recopiés chez le dev. Verdict dev en jeu attendu ; suite M2 = le moyen
   placé dans sa zone (centre / point haut), une chose à la fois.
+- **2026-11-16 — Z4, les moyens, brique M2 : le moyen au centre de sa
+  zone (bump v135, continent recuit).** Dev : « continuons avec M2 ».
+  Une seule chose : avec les zones, le moyen quitte son point de
+  treillis pour le CENTRE de la zone qui le porte (`zoneSiteAt`, la
+  zone la plus proche du point dans le repère gauchi des bordures ;
+  `placeSite` reçoit les zones du memo ; `latticeOf` = le point de
+  treillis factorisé, sans type ni zone). Deux gardes : une zone de mer
+  ou de prairie de départ n'héberge rien (le point de treillis reste) ;
+  une zone n'héberge QU'UN moyen — quand le point de treillis d'une
+  cellule voisine est plus près du même centre, c'est le sien, et la
+  cellule garde son point (critère de distance seul, les deux cellules
+  concluent pareil). Les zones font 512 m (`cellSize`), le déplacement
+  est de 360 m au plus. Piège rencontré : le déplacement est du code,
+  pas un paramètre — la clé de carte n'a pas bougé et le premier
+  rapport a mesuré les sites déplacés sur le sol de M1 (« bake 0 s »,
+  visibilité −15 points, fausse) ; d'où le bump `kTileBakeVersion` 135
+  et `kFormatVersion` 8 du continent. **Mesuré M1 → M2, sol recuit** :
+  (0,0) un moyen à < 3 km 68,0 → 64,5 %, le plus proche 29 → 25 %,
+  autres moyens vus depuis les sommets 9 → 6, ≥ 2 + le grand 44 → 44 %,
+  relief 52 → 56 m, lacs 33 → 35 (26 naturels), rivières 228 → 237,
+  spawn (5095, 894, 2249) ; (1,0) un moyen à < 3 km 59,8 → 67,4 %, les
+  deux 25,5 → 31,9 %, grand vu 31,7 → 36,6 %, relief 70 → 68 m, lacs 34
+  → 36, rivières 224 → 225. Effet petit et de signe contraire selon la
+  carte : la brique est structurelle (le repère est celui de sa zone,
+  les marches vont de zone en zone), pas un gain de visibilité. Hash de
+  carte ré-épinglé, caches (0,0)/(1,0) + continent recopiés chez le dev.
+  Verdict dev en jeu attendu. Reste pour la visibilité : la proéminence
+  des escarpements (6-137 m) et des champs (hoodoos −69/+116) — le
+  « sommet » d'une forme basse ne se voit pas à 3 km.
 
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 

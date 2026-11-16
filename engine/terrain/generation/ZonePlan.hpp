@@ -235,6 +235,24 @@ inline f32 zoneFloorLift(const ZoneSample& zs, f32 corridor, f32 shoreGate) {
 u32 zoneArchetypeAt(const WorldLayerParams& world, const ZoneParams& zones,
                     f32 x, f32 z);
 
+// The zone a point belongs to, as a SITE: its centre, archetype and
+// storey — what the POI plan nests a moyen in (the moyen sits at the
+// centre of the zone under its lattice point). Sea and start-meadow
+// zones are flagged: they host no landform.
+struct ZoneSite {
+    bool valid { false };
+    f32 x { 0.0f };
+    f32 z { 0.0f };
+    u32 hash { 0 };
+    u32 archetype { 0 };
+    i32 storey { 0 };
+    f32 storeyHeight { 0.0f };
+    bool sea { false };
+    bool startMeadow { false };
+};
+ZoneSite zoneSiteAt(const WorldLayerParams& world, const ZoneParams& zones,
+                    f32 x, f32 z);
+
 const vector<ZoneArchetype>& defaultZoneArchetypes();
 const vector<ZoneArchetype>& zoneArchetypesOf(const ZoneParams& zones);
 
