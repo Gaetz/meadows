@@ -170,7 +170,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
 #if defined(_MSC_VER)
-    CHECK(hash == 1971030516620885092ull); // MSVC (Debug == Release), kTileBakeVersion 138, the oblique crests are bridged
+    CHECK(hash == 16644625653514717322ull); // MSVC (Debug == Release), kTileBakeVersion 139, the carve bound fades
 #endif
 
     // The lake budget (passe EAU E5): natural lakes per map, counted

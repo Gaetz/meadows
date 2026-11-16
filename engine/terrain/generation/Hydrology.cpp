@@ -641,8 +641,17 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                          ? glm::max(lockDepth, centreCut)
                          : lockDepth) +
                     2.0f;
-                for (i32 dz = -bandR; dz <= bandR; ++dz) {
-                    for (i32 dx = -bandR; dx <= bandR; ++dx) {
+                // The loop reaches where the fading bound daylights
+                // (carveBoundFade); the gate stops at the band.
+                const i32 reachR =
+                    params.carveBoundFade
+                        ? static_cast<i32>(std::ceil(
+                              (bandHalf + flankBound / 0.7f) /
+                              spec.texelSize)) +
+                              1
+                        : bandR;
+                for (i32 dz = -reachR; dz <= reachR; ++dz) {
+                    for (i32 dx = -reachR; dx <= reachR; ++dx) {
                         const i32 px = cx + dx;
                         const i32 pz = cz + dz;
                         if (px < 0 || pz < 0 || px >= n || pz >= n) {
@@ -674,10 +683,15 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                         // (measured). The course cell itself always
                         // reaches the ramp.
                         const f32 needed = passGround[p] - target;
-                        if (dist > 0.0f && needed > flankBound) {
-                            slotFlanksSkipped += centreCut > lockDepth + 2.0f;
-                            const f32 cut = boundedCut(
-                                needed, flankBound, params.carveBoundTent);
+                        if (needed <= 0.0f) {
+                            continue;
+                        }
+                        if (dist > 0.0f) {
+                            const f32 cut =
+                                boundedCut(needed, flankBound, lateral,
+                                           0.7f, params.carveBoundFade);
+                            slotFlanksSkipped +=
+                                cut < needed && centreCut > lockDepth + 2.0f;
                             if (cut > 0.0f) {
                                 ground[p] = glm::min(ground[p],
                                                      passGround[p] - cut);

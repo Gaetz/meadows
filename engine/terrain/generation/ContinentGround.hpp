@@ -36,7 +36,7 @@ struct TileBakeParams;
 // or a draw table changes without a param change (the continent key
 // and networkFileKey mix it; a bump re-cooks both). A finalize-only
 // change bumps kTileBakeVersion alone and leaves the continent alone.
-constexpr u32 kContinentFormatVersion = 10; // 10: the carve bound is a tent
+constexpr u32 kContinentFormatVersion = 11; // 11: the carve bound fades
 
 struct ContinentGroundParams {
     // Off = every map erodes alone (the legacy pipeline, the A/B).

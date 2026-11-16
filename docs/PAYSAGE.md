@@ -3293,6 +3293,35 @@ briques Z0-Z5 dans le fichier de plan.
   ré-épinglé (1971030516620885092), caches (0,0)/(1,0) + continent +
   réseaux recopiés chez le dev. Verdict dev en jeu attendu.
 
+- **2026-11-16 — L'extinction de la bande de percée : la borne d'une
+  carve s'éteint en espace (A/B `HydrologyParams::carveBoundFade`,
+  continent 11, bump v139, recuisson).** Dev : « continuons sur
+  l'extinction de la bande de percée ». En l'écrivant, la tente de la
+  brique précédente s'est révélée fausse : continue dans la variable
+  « coupe nécessaire », elle creusait le HAUT du plateau là où le cône
+  à 0,7 le rencontre (nécessaire entre une et deux bornes loin de la
+  rampe, zéro au pied) et la boucle à bord dur (bandR = bandHalf)
+  tronquait cette rainure en colonnes. Remplacée : `boundedCut(needed,
+  bound, lateral, side, fade)` — la coupe autorisée vaut borne − pente ×
+  distance au-delà de la bande, nulle à bandHalf + borne / pente, et les
+  boucles vont jusque-là (la bande de percée à 0,7 ; la coupe de gorge
+  avait déjà cette portée, c'est la porte qui la trahissait). Continue
+  en espace, daylighte, un mur loin de la bande reste debout, son pied
+  près d'elle est biseauté d'au plus la borne. OFF = la porte. **Mesuré
+  v138 → v139, même réseau** : (0,0) aiguilles sur rebord 625 → 193,
+  aiguilles sur la terre 1 260 → 353 (18,8 → 5,3 /km²), la plus haute
+  135 → 24 m, médiane 9 ; (1,0) 922 → 273, 1 565 → 545, 95 → 28 m. Le
+  sol continent autour de (5184, 6192) : les texels seuls à 801 ont
+  disparu, la tranchée à 597-600 remonte au plateau par un biseau
+  continu (655, 687, 726, 771). Le reste est du rocher de 5-28 m à 8 m,
+  pas des colonnes. Le prix : (0,0) lacs naturels 11 → 8, rivières 194
+  → 188, relief carte 68 → 72, murs les plus hauts au spawn 350 → 198
+  m, un moyen à < 3 km 64,4 → 64,9 % ; (1,0) lacs 22 → 16, rivières 213
+  → 223, relief 67 → 65, 67,2 → 67,9 %. Les biseaux drainent des
+  bassins ; la bascule rend la porte. Hash ré-épinglé
+  (16644625653514717322), caches (0,0)/(1,0) + continent + réseaux
+  recopiés chez le dev. Verdict dev en jeu attendu.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que

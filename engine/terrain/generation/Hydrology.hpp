@@ -106,13 +106,17 @@ struct Lake {
 };
 
 // The cut a bounded carve grants a cell that needs `needed` metres
-// against `bound` (HydrologyParams::carveBoundTent): the tent, or the
-// legacy gate.
-inline f32 boundedCut(f32 needed, f32 bound, bool tent) {
-    if (needed <= bound) {
+// against `bound`, `lateral` metres past the band at flank slope
+// `side` (HydrologyParams::carveBoundFade): the fading bound, or the
+// legacy gate (all or nothing against the bare bound).
+inline f32 boundedCut(f32 needed, f32 bound, f32 lateral, f32 side,
+                      bool fade) {
+    const f32 allowed =
+        fade ? glm::max(bound - side * lateral, 0.0f) : bound;
+    if (needed <= allowed) {
         return needed;
     }
-    return tent ? glm::max(2.0f * bound - needed, 0.0f) : 0.0f;
+    return fade ? allowed : 0.0f;
 }
 
 struct RiverPoint {
@@ -277,15 +281,19 @@ struct HydrologyParams {
     // burial (mean cut over map (0,0) 7 -> 19 m, measured).
     f32 gorgeWallSlope { 1.5f };
     // The bound of a window carve (the pierce band's flank bound, the
-    // gorge cut's maxCut) is a TENT, never a gate: a cell whose cut
-    // would exceed the bound by d loses bound - d (nothing past twice
-    // the bound), so the carved ground is continuous across the rim
-    // (boundedCut). A gate (skip the cell) left every local maximum
-    // over the bound standing whole beside cells cut by the whole
-    // bound: one 8 m window cell, a bilinear tent 16 m wide and 100+ m
-    // tall on the fine ground — ~900 pinnacles per map on the gorge
-    // rims (landscape-report "pinnacles"). OFF = the gate (A/B).
-    bool carveBoundTent { true };
+    // gorge cut's maxCut) FADES with the distance past the band at the
+    // flank slope — a cell may lose at most bound - side x lateral,
+    // nothing from bandHalf + bound / side on — so the carved ground
+    // is continuous in space and the band daylights (boundedCut; the
+    // loops reach that far). A gate (skip any cell over the bound)
+    // left every local maximum standing whole beside cells cut by the
+    // whole bound: one window cell, a tent 16 m wide and 100+ m tall on
+    // the fine ground, ~900 pinnacles per map on the gorge rims; a
+    // bound continuous in the NEEDED cut (a tent in that variable) was
+    // continuous too but dug the plateau top where the cone met it and
+    // left columns at the loop's hard edge (measured, landscape-report
+    // "pinnacles"). OFF = the gate (A/B).
+    bool carveBoundFade { true };
     // Mouth flare (estuaries): a course that reaches the sea opens
     // over its last metres — half-width ramps to x mouthFlare. The
     // ribbon and the bed carve both read hw, so the bed follows.
@@ -357,7 +365,7 @@ struct HydrologyParams {
         REFLECT_FIELD(poolMaxDepth)
         REFLECT_FIELD(riverGorges)
         REFLECT_FIELD(gorgeWallSlope)
-        REFLECT_FIELD(carveBoundTent)
+        REFLECT_FIELD(carveBoundFade)
         REFLECT_FIELD(mouthFlare)
         REFLECT_FIELD(mouthFlareLength)
         REFLECT_FIELD(riverArea)

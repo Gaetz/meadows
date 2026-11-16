@@ -1873,8 +1873,9 @@ void HydroReleveling::cutGorges() {
         return false;
     };
     // `maxCut`: the local bound — no cell beside the course loses
-    // more than that (a tent past it, boundedCut). The course's own
-    // texel always reaches the water.
+    // more than that, fading past the band at the side slope
+    // (boundedCut; the reach below is where it daylights). The
+    // course's own texel always reaches the water.
     const auto notchAt = [&](const RiverPoint& pt, f32 maxCut,
                              f32 side) {
         const f32 level0 = pt.surface - kFloor;
@@ -1917,7 +1918,8 @@ void HydroReleveling::cutGorges() {
                 }
                 const f32 cut =
                     dist > texel
-                        ? boundedCut(needed, maxCut, hydrology.carveBoundTent)
+                        ? boundedCut(needed, maxCut, lateral, side,
+                                     hydrology.carveBoundFade)
                         : needed;
                 if (cut <= 0.0f) {
                     continue;
