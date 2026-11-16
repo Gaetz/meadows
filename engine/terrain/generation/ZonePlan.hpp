@@ -54,6 +54,12 @@ struct ZoneArchetype {
     // may cut, a floor under the calm/rough rule): 0 = the socle's own
     // (raw); hill country, badlands and ranges dissect.
     f32 erosionCut { 0.0f };
+    // The zone's POINTS OF INTEREST (docs/POI-CATALOGUE.md §E): the
+    // moyen types a zone of this nature hosts, "type:weight" pairs
+    // separated by spaces (the catalogue's names, PoiPlan.cpp kPoiTypes).
+    // Empty = the climate tables of the POI plan. Read by PoiPlan with
+    // a ZoneParams (never the inverse).
+    str poi;
 
     bool operator==(const ZoneArchetype&) const = default;
 
@@ -82,6 +88,7 @@ struct ZoneArchetype {
         REFLECT_FIELD(pieceHeight)
         REFLECT_FIELD(pieceRadius)
         REFLECT_FIELD(erosionCut)
+        REFLECT_FIELD(poi)
     REFLECT_END()
 };
 

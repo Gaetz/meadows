@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <string_view>
 #include <unordered_map>
 
 #include <glm/glm.hpp>
@@ -14,6 +15,7 @@
 #include "engine/terrain/Noise.hpp"
 #include "engine/terrain/generation/MasterNetwork.hpp"
 #include "engine/terrain/generation/TerrainGen.hpp"
+#include "engine/terrain/generation/ZonePlan.hpp"
 
 namespace render::terraingen {
 
@@ -124,11 +126,75 @@ f32 roll01(u32 h, u32 k) {
            (1.0f / 4294967295.0f);
 }
 
+PoiType poiTypeByName(std::string_view name) {
+    for (size_t i = 0; i < std::size(kPoiTypes); ++i) {
+        if (name == kPoiTypes[i].name) {
+            return static_cast<PoiType>(i);
+        }
+    }
+    return PoiType::Count;
+}
+
+// A zone archetype's `poi` table: "type:weight" pairs separated by
+// spaces (weight 1 when omitted, unknown names skipped). Two passes
+// over the string — the sites are memoized, this runs once per site.
+std::optional<PoiType> pickNamed(const str& table, f32 roll) {
+    const auto each = [&](auto&& fn) {
+        std::string_view rest { table };
+        while (!rest.empty()) {
+            const size_t sp = rest.find(' ');
+            std::string_view tok = rest.substr(0, sp);
+            rest = sp == std::string_view::npos ? std::string_view {}
+                                                : rest.substr(sp + 1);
+            if (tok.empty()) {
+                continue;
+            }
+            const size_t colon = tok.find(':');
+            const PoiType type = poiTypeByName(tok.substr(0, colon));
+            if (type == PoiType::Count) {
+                continue;
+            }
+            f32 weight = 1.0f;
+            if (colon != std::string_view::npos) {
+                weight = static_cast<f32>(
+                    std::atof(str { tok.substr(colon + 1) }.c_str()));
+            }
+            if (weight > 0.0f) {
+                fn(type, weight);
+            }
+        }
+    };
+    f32 total = 0.0f;
+    each([&](PoiType, f32 w) { total += w; });
+    if (total <= 0.0f) {
+        return std::nullopt;
+    }
+    f32 acc = 0.0f;
+    std::optional<PoiType> hit;
+    each([&](PoiType type, f32 w) {
+        if (hit) {
+            return;
+        }
+        acc += w;
+        if (roll * total < acc) {
+            hit = type;
+        }
+    });
+    return hit;
+}
+
 // The catalogue's tables (docs/POI-CATALOGUE.md §F1): the type of a
 // site from its tier and its world sample. `alt` re-rolls (rules F2/F3).
-PoiType drawType(PoiTier tier, const WorldSample& w, u32 hash,
-                 u32 alt) {
+// A moyen with a host archetype draws from the archetype's `poi` table
+// first (the nested POI); the climate tables are the fallback.
+PoiType drawType(PoiTier tier, const WorldSample& w, u32 hash, u32 alt,
+                 const ZoneArchetype* arch) {
     const f32 r = roll01(hash, 11 + alt);
+    if (tier == PoiTier::Moyen && arch && !arch->poi.empty()) {
+        if (const auto t = pickNamed(arch->poi, r)) {
+            return *t;
+        }
+    }
     const f32 base = glm::max(w.base, 0.0f);
     const bool arid = w.moisture < 0.38f && w.temperature > 0.58f;
     const bool cold = w.temperature < 0.34f;
@@ -436,6 +502,7 @@ bool lowerRank(i32 ax, i32 az, i32 bx, i32 bz) {
 struct Memo {
     WorldLayerParams world;
     PoiPlanParams plan;
+    std::optional<ZoneParams> zones; // the nested typing (none = climate)
     bool valid { false };
     std::unordered_map<u64, CellSite> sites;
     std::unordered_map<u64, vector<PoiSite>> rawEdges; // moyen: partners
@@ -448,24 +515,47 @@ Memo& memoFor(const WorldLayerParams&, const PoiPlanParams&) {
     return memo;
 }
 
-Memo& memoReady(const WorldLayerParams& world, const PoiPlanParams& plan) {
+Memo& memoReady(const WorldLayerParams& world, const PoiPlanParams& plan,
+                const ZoneParams* zones) {
     Memo& memo = memoFor(world, plan);
+    const bool sameZones = zones ? (memo.zones && *memo.zones == *zones)
+                                 : !memo.zones;
     if (!memo.valid || !(memo.world == world) || !(memo.plan == plan) ||
-        memo.sites.size() > 32768) {
+        !sameZones || memo.sites.size() > 32768) {
         memo.sites.clear();
         memo.rawEdges.clear();
         memo.world = world;
         memo.plan = plan;
+        if (zones) {
+            memo.zones = *zones;
+        } else {
+            memo.zones.reset();
+        }
         memo.valid = true;
     }
     return memo;
 }
 
+// The host archetype of a site: the zone under its point (null without
+// zones, or with an empty table).
+const ZoneArchetype* archetypeAt(const Memo& memo, const WorldLayerParams& world,
+                                 const PoiSite& s) {
+    if (!memo.zones) {
+        return nullptr;
+    }
+    const vector<ZoneArchetype>& table = zoneArchetypesOf(*memo.zones);
+    if (table.empty()) {
+        return nullptr;
+    }
+    const u32 idx = zoneSampleAt(world, *memo.zones, s.x, s.z).archetype;
+    return &table[glm::min<size_t>(idx, table.size() - 1)];
+}
+
 // The alt-0 draw of a cell (no neighbour rule): what the rules compare.
-PoiType baseDraw(const WorldLayerParams& world, PoiTier tier,
+PoiType baseDraw(const Memo& memo, const WorldLayerParams& world, PoiTier tier,
                  const PoiSite& s) {
     const WorldSample w = worldSampleAt(world, s.x, s.z);
-    return drawType(tier, w, s.hash, 0);
+    return drawType(tier, w, s.hash, 0, archetypeAt(memo, world, s));
 }
 
 const CellSite& typedSite(const WorldLayerParams& world,
@@ -559,7 +649,8 @@ const CellSite& typedSite(const WorldLayerParams& world,
             return memo.sites.emplace(key, cell).first->second;
         }
         u32 alt = 0;
-        s.type = drawType(tier, w, s.hash, alt);
+        const ZoneArchetype* arch = archetypeAt(memo, world, s);
+        s.type = drawType(tier, w, s.hash, alt, arch);
         if (tier == PoiTier::Grand) {
             // F2: never the same grand as a lower-ranked neighbour.
             for (u32 tries = 0; tries < 3; ++tries) {
@@ -573,7 +664,7 @@ const CellSite& typedSite(const WorldLayerParams& world,
                         const CellSite n = placeSite(world, plan, tier,
                                                      cx + dx, cz + dz);
                         if (n.present &&
-                            baseDraw(world, tier, n.site) == s.type) {
+                            baseDraw(memo, world, tier, n.site) == s.type) {
                             clash = true;
                             break;
                         }
@@ -582,7 +673,7 @@ const CellSite& typedSite(const WorldLayerParams& world,
                 if (!clash) {
                     break;
                 }
-                s.type = drawType(tier, w, s.hash, ++alt);
+                s.type = drawType(tier, w, s.hash, ++alt, arch);
             }
         } else if (tier == PoiTier::Moyen) {
             // F3: never the same type as a lower-ranked graph neighbour
@@ -606,7 +697,7 @@ const CellSite& typedSite(const WorldLayerParams& world,
                                 plan.edgeReach) {
                             continue;
                         }
-                        if (baseDraw(world, tier, n.site) == s.type) {
+                        if (baseDraw(memo, world, tier, n.site) == s.type) {
                             clash = true;
                             break;
                         }
@@ -615,7 +706,7 @@ const CellSite& typedSite(const WorldLayerParams& world,
                 if (!clash) {
                     break;
                 }
-                s.type = drawType(tier, w, s.hash, ++alt);
+                s.type = drawType(tier, w, s.hash, ++alt, arch);
             }
         }
         // Rule F5: a waterfall, a canyon or a confluence needs a
@@ -629,7 +720,7 @@ const CellSite& typedSite(const WorldLayerParams& world,
             for (u32 tries = 0; tries < 3 && waterCourseType(s.type) &&
                                 !(hit.found && hit.dist <= plan.waterPoiReach);
                  ++tries) {
-                s.type = drawType(tier, w, s.hash, ++alt);
+                s.type = drawType(tier, w, s.hash, ++alt, arch);
             }
             if (waterCourseType(s.type)) {
                 if (hit.found && hit.dist <= plan.waterPoiReach) {
@@ -909,9 +1000,10 @@ u64 hashKey(const PoiPlanParams& p) {
 }
 
 PlanSample planSampleAt(const WorldLayerParams& world,
-                        const PoiPlanParams& plan, f32 x, f32 z) {
+                        const PoiPlanParams& plan, f32 x, f32 z,
+                        const ZoneParams* zones) {
     PlanSample out;
-    memoReady(world, plan);
+    memoReady(world, plan, zones);
     // Sites: the 3x3 moyen and petit cells, the grand cells within reach
     // (a grand's cone reaches ~1 km: its own cell and the neighbours).
     f32 nearestD = 1.0e30f;
@@ -1104,9 +1196,10 @@ u8 characterPalette(u8 character) {
 }
 
 PlanCharacter planCharacterAt(const WorldLayerParams& world,
-                              const PoiPlanParams& plan, f32 x, f32 z) {
+                              const PoiPlanParams& plan, f32 x, f32 z,
+                              const ZoneParams* zones) {
     PlanCharacter out;
-    memoReady(world, plan);
+    memoReady(world, plan, zones);
     f32 nearD[3] = { 1.0e30f, 1.0e30f, 1.0e30f };
     u8 nearC[3] = { 0, 0, 0 };
     for (const PoiTier tier : { PoiTier::Grand, PoiTier::Moyen }) {
@@ -1151,9 +1244,9 @@ PlanCharacter planCharacterAt(const WorldLayerParams& world,
 
 vector<PoiSite> poiSitesNear(const WorldLayerParams& world,
                              const PoiPlanParams& plan, f32 minX, f32 minZ,
-                             f32 maxX, f32 maxZ) {
+                             f32 maxX, f32 maxZ, const ZoneParams* zones) {
     vector<PoiSite> out;
-    memoReady(world, plan);
+    memoReady(world, plan, zones);
     for (const PoiTier tier :
          { PoiTier::Grand, PoiTier::Moyen, PoiTier::Petit }) {
         const f32 size = cellSize(plan, tier);
@@ -1180,9 +1273,9 @@ vector<PoiSite> poiSitesNear(const WorldLayerParams& world,
 
 vector<PoiEdge> poiEdgesNear(const WorldLayerParams& world,
                              const PoiPlanParams& plan, f32 minX, f32 minZ,
-                             f32 maxX, f32 maxZ) {
+                             f32 maxX, f32 maxZ, const ZoneParams* zones) {
     vector<PoiEdge> out;
-    memoReady(world, plan);
+    memoReady(world, plan, zones);
     const f32 size = plan.moyenCell;
     const i32 reachCells =
         static_cast<i32>(std::ceil(plan.edgeReach / size));

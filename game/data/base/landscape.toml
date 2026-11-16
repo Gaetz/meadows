@@ -691,6 +691,15 @@ sideMinFraction = 0.5
 # there and the plateaus (mesa, high plateau, badlands, heath) are its
 # minority — the look wanted: wooded regions first, bare and snowy
 # ground on the highest massifs only.
+# `poi` = the moyen points of interest a zone of this nature hosts
+# ("type:weight", catalogue names): the moyen on a zone draws its type
+# here, so the landmark matches its country — a canyon in mesa country,
+# a tarn on the high plateau, a butte in the meadows. A moyen is a
+# LANDMARK: silhouettes lead (the walkable ground must see a moyen within
+# 3 km, §G), the trenches and steps that carry the relief keep their
+# share where they belong, and the lakes, groves, lone trees and pads
+# are petit-tier and site POIs — measured as moyens they took 5 of the 16
+# slots of a map without a silhouette and cost 12 points of visibility.
 
 [[records]]
 form = "7a0e0000-0000-4000-8000-000000000001"
@@ -719,6 +728,7 @@ hardBias = 0.0
 wetBias = 0.0
 coverBias = 0.0
 palette = 0
+poi = "butte:40 ridge:25 mesa:15 waterfall:10 escarpment:10"
 piece = 1
 pieceHeight = 35.0
 pieceRadius = 140.0
@@ -751,6 +761,7 @@ hardBias = 0.0
 wetBias = 0.1
 coverBias = 0.0
 palette = 7
+poi = "butte:40 ridge:25 mesa:20 waterfall:15"
 piece = 5
 pieceHeight = 8.0
 pieceRadius = 90.0
@@ -783,6 +794,7 @@ hardBias = 0.0
 wetBias = 0.0
 coverBias = 0.0
 palette = 0
+poi = "butte:30 ridge:25 summit:15 mesa:10 waterfall:10 canyon:10"
 piece = 1
 pieceHeight = 50.0
 pieceRadius = 160.0
@@ -815,6 +827,7 @@ hardBias = 0.0
 wetBias = 0.0
 coverBias = 0.0
 palette = 6
+poi = "butte:30 ridge:20 summit:15 mesa:10 escarpment:10 waterfall:15"
 piece = 2
 pieceHeight = 0.0
 pieceRadius = 150.0
@@ -847,6 +860,7 @@ hardBias = 0.35
 wetBias = -0.2
 coverBias = -0.1
 palette = 5
+poi = "mesa:35 butte:20 needle:10 escarpment:10 canyon:20 karst-towers:5"
 piece = 4
 pieceHeight = 15.0
 pieceRadius = 45.0
@@ -879,6 +893,7 @@ hardBias = 0.2
 wetBias = -0.1
 coverBias = 0.2
 palette = 4
+poi = "summit:35 mesa:15 needle:10 cirque:15 tarn:10 escarpment:15"
 piece = 3
 pieceHeight = 6.0
 pieceRadius = 80.0
@@ -911,6 +926,7 @@ hardBias = 0.0
 wetBias = 0.4
 coverBias = 0.0
 palette = 0
+poi = "butte:40 mesa:20 waterfall:15 escarpment:15 ridge:10"
 piece = 3
 pieceHeight = 8.0
 pieceRadius = 180.0
@@ -943,6 +959,7 @@ hardBias = -0.1
 wetBias = 0.6
 coverBias = 0.2
 palette = 9
+poi = "butte:45 mesa:25 ridge:15 waterfall:15"
 piece = 3
 pieceHeight = 4.0
 pieceRadius = 120.0
@@ -975,6 +992,7 @@ hardBias = 0.3
 wetBias = -0.2
 coverBias = -0.3
 palette = 5
+poi = "hoodoos:30 mesa:20 butte:15 canyon:25 escarpment:10"
 piece = 4
 pieceHeight = 20.0
 pieceRadius = 50.0
@@ -1007,6 +1025,7 @@ hardBias = 0.4
 wetBias = -0.1
 coverBias = 0.1
 palette = 0
+poi = "needle:25 summit:25 butte:20 boulders:15 karst-towers:15"
 piece = 4
 pieceHeight = 12.0
 pieceRadius = 40.0
@@ -1039,6 +1058,7 @@ hardBias = 0.1
 wetBias = -0.1
 coverBias = 0.3
 palette = 4
+poi = "butte:35 ridge:25 mesa:15 boulders:15 escarpment:10"
 piece = 1
 pieceHeight = 25.0
 pieceRadius = 150.0
@@ -1071,6 +1091,7 @@ hardBias = 0.3
 wetBias = -0.1
 coverBias = 0.0
 palette = 0
+poi = "ridge:30 summit:25 needle:15 col:15 canyon:15"
 piece = 4
 pieceHeight = 25.0
 pieceRadius = 60.0
@@ -1103,6 +1124,7 @@ hardBias = 0.3
 wetBias = 0.0
 coverBias = 0.0
 palette = 0
+poi = "headland:35 sea-cliff:25 sea-stack:15 cove:15 needle:10"
 piece = 4
 pieceHeight = 15.0
 pieceRadius = 50.0
@@ -1135,6 +1157,7 @@ hardBias = -0.1
 wetBias = 0.0
 coverBias = -0.2
 palette = 5
+poi = "headland:35 cove:25 islet:15 sea-cliff:15 butte:10"
 piece = 1
 pieceHeight = 12.0
 pieceRadius = 80.0

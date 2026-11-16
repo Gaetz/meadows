@@ -198,6 +198,8 @@ vector<u8> renderTerrainMap(const ProceduralControls& controls,
     if (params.drawPoi) {
         const WorldLayerParams& world = controls.params().world;
         const PoiPlanParams& plan = controls.params().poi;
+        const ZoneParams* zones =
+            controls.params().rhythm.zones ? &controls.params().zones : nullptr;
         const f32 maxX = minX + params.span;
         const f32 maxZ = minZ + params.span;
         const auto toCol = [&](f32 x) {
@@ -219,12 +221,12 @@ vector<u8> renderTerrainMap(const ProceduralControls& controls,
         };
         const Rgb walk { 0.95f, 0.85f, 0.2f };
         for (const PoiEdge& e :
-             poiEdgesNear(world, plan, minX, minZ, maxX, maxZ)) {
+             poiEdgesNear(world, plan, minX, minZ, maxX, maxZ, zones)) {
             line(e.a.x, e.a.z, e.wx, e.wz, walk);
             line(e.wx, e.wz, e.b.x, e.b.z, walk);
         }
         for (const PoiSite& s :
-             poiSitesNear(world, plan, minX, minZ, maxX, maxZ)) {
+             poiSitesNear(world, plan, minX, minZ, maxX, maxZ, zones)) {
             Rgb c { 0.9f, 0.2f, 0.2f };
             switch (poiTraits(s.type).family) {
             case PoiFamily::Relief: break;

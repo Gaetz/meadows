@@ -466,8 +466,8 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
     if (r.plan && r.zones) {
         // THE ZONES (docs/PAYSAGE.md §4 bis): the place's storey, wall,
         // grammar and small landform; the POI plan's kernels, walks
-        // and screens on top.
-        const PlanSample ps = planSampleAt(p.world, p.poi, x, z);
+        // and screens on top (the moyens typed by their zone).
+        const PlanSample ps = planSampleAt(p.world, p.poi, x, z, &p.zones);
         const ZoneSample zs = zoneSampleAt(p.world, p.zones, x, z);
         piece.add = zs.pieceLift;
         // A clearing is walk-scale country: never a decree against a

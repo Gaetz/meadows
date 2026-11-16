@@ -275,6 +275,13 @@ struct ReportContext {
     f32 treeLineFactor { 1.0f };
 };
 
+// The zones the POI plan types its moyens with (none when the zones
+// are off: the climate tables).
+const render::terraingen::ZoneParams* zonesOf(
+    const render::terraingen::ProceduralControlParams& cp) {
+    return cp.rhythm.zones ? &cp.zones : nullptr;
+}
+
 // Distance from (x, z) to the nearest of the map's four border lines.
 f32 mapLineDistance(const game::MapView& view, f32 x, f32 z) {
     return glm::min(
@@ -302,7 +309,7 @@ void reportColdCosts(const ReportContext& ctx) {
     };
     const auto sites = render::terraingen::poiSitesNear(
         cp.world, cp.poi, cx - 2500.0f, cz - 2500.0f, cx + 2500.0f,
-        cz + 2500.0f);
+        cz + 2500.0f, zonesOf(cp));
     LOG_INFO("  cold: poiSitesNear (5 km rect, typing incl. the plan-free "
              "network) {:.0f} ms, {} sites",
              lapMs(), sites.size());
@@ -448,7 +455,8 @@ void reportAnalyticCosts(const ReportContext& ctx) {
         return render::terraingen::worldSampleAt(cp.world, x, z).base;
     });
     timed("planSampleAt", [&](f32 x, f32 z) {
-        return render::terraingen::planSampleAt(cp.world, cp.poi, x, z)
+        return render::terraingen::planSampleAt(cp.world, cp.poi, x, z,
+                                                zonesOf(cp))
             .lift;
     });
     timed("controls.at", [&](f32 x, f32 z) {
@@ -486,7 +494,8 @@ void reportAnalyticCosts(const ReportContext& ctx) {
             .storeyHeight;
     });
     sweep("planSampleAt", [&](f32 x, f32 z) {
-        return render::terraingen::planSampleAt(cp.world, cp.poi, x, z)
+        return render::terraingen::planSampleAt(cp.world, cp.poi, x, z,
+                                                zonesOf(cp))
             .lift;
     });
     sweep("controls.at", [&](f32 x, f32 z) {
@@ -1310,7 +1319,8 @@ void reportPoiVisibility(ReportContext& ctx) {
 
     // The targets: the map's grands and moyens that stand up.
     const auto sites = render::terraingen::poiSitesNear(
-        cp.world, cp.poi, view.minX, view.minZ, view.maxX, view.maxZ);
+        cp.world, cp.poi, view.minX, view.minZ, view.maxX, view.maxZ,
+        zonesOf(cp));
     vector<vis::Target> grands, moyens;
     u32 grandSites = 0, moyenSites = 0;
     for (const auto& s : sites) {
@@ -1446,7 +1456,8 @@ void reportPoiVisibility(ReportContext& ctx) {
     // way, seen again before arrival. Both directions of every edge
     // whose ends both stand up.
     const auto edges = render::terraingen::poiEdgesNear(
-        cp.world, cp.poi, view.minX, view.minZ, view.maxX, view.maxZ);
+        cp.world, cp.poi, view.minX, view.minZ, view.maxX, view.maxZ,
+        zonesOf(cp));
     const auto targetFor = [&](const render::terraingen::PoiSite& s) {
         for (const vis::Target& t : moyens) {
             if (t.site.cellX == s.cellX && t.site.cellZ == s.cellZ) {

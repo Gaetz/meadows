@@ -14,9 +14,15 @@
 // sample at the site through the catalogue's tables, linked by a
 // relative-neighbourhood graph of edges (the walks). Pure functions of
 // (seed, x, z) memoized per cell: two maps compute the same sites and
-// the same edges on both sides of their line.
+// the same edges on both sides of their line. With a ZoneParams (the
+// nested POI, docs/PAYSAGE.md §4 bis), a MOYEN draws its type from the
+// archetype of the zone under its lattice point (ZoneArchetype::poi);
+// without one, from the climate tables. PoiPlan reads ZonePlan, never
+// the inverse.
 
 namespace render::terraingen {
+
+struct ZoneParams;
 
 enum class PoiTier : u8 { Grand = 0, Moyen = 1, Petit = 2 };
 
@@ -260,7 +266,8 @@ enum class PoiCharacter : u8 {
 };
 const char* poiCharacterName(PoiCharacter c);
 PlanSample planSampleAt(const WorldLayerParams& world,
-                        const PoiPlanParams& plan, f32 x, f32 z);
+                        const PoiPlanParams& plan, f32 x, f32 z,
+                        const ZoneParams* zones = nullptr);
 // The character region alone (no kernels): the dominant character and
 // the blended cover bias — the per-texel palette id reads them.
 struct PlanCharacter {
@@ -268,7 +275,8 @@ struct PlanCharacter {
     f32 coverBias { 0.0f };
 };
 PlanCharacter planCharacterAt(const WorldLayerParams& world,
-                              const PoiPlanParams& plan, f32 x, f32 z);
+                              const PoiPlanParams& plan, f32 x, f32 z,
+                              const ZoneParams* zones = nullptr);
 // The temperate palette a character names (0 = none: the climate's own).
 u8 characterPalette(u8 character);
 // The nearest fine master course (riviere tier) to a point, on the
@@ -286,11 +294,13 @@ PoiCourseHit poiNearestCourse(const WorldLayerParams& world,
 // Sites of every tier whose centre lies in the rect (world meters).
 vector<PoiSite> poiSitesNear(const WorldLayerParams& world,
                              const PoiPlanParams& plan, f32 minX, f32 minZ,
-                             f32 maxX, f32 maxZ);
+                             f32 maxX, f32 maxZ,
+                             const ZoneParams* zones = nullptr);
 // Edges with at least one endpoint in the rect. Each unordered pair
 // appears once; the set is identical whatever rect contains the pair.
 vector<PoiEdge> poiEdgesNear(const WorldLayerParams& world,
                              const PoiPlanParams& plan, f32 minX, f32 minZ,
-                             f32 maxX, f32 maxZ);
+                             f32 maxX, f32 maxZ,
+                             const ZoneParams* zones = nullptr);
 
 } // namespace render::terraingen

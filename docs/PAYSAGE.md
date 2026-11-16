@@ -3068,6 +3068,34 @@ briques Z0-Z5 dans le fichier de plan.
   golden). Caches (0,0)/(1,0) + continent recopiés chez le dev. Verdict
   dev en jeu attendu : la neige sur les seuls hauts massifs, le pays
   boisé, et si l'escalier des zones manque.
+- **2026-11-16 — Z4, les moyens, brique M1 : le moyen est le POI de sa
+  zone (recuisson).** Dev : « continuons sur les POI moyens ». Une seule
+  chose : le TYPE du moyen vient de l'archétype de la zone sous son point
+  de treillis (`ZoneArchetype::poi`, « type:poids », données + miroir
+  C++ ; `PoiPlan` lit `ZonePlan` par un `const ZoneParams*` passé aux
+  points d'entrée, nul = tables du climat ; le memo des sites porte les
+  zones ; `TerrainGen`, `MapExport`, le rapport passent les zones quand
+  `rhythm.zones`). Position, piédestal, grand : inchangés. Premier
+  passage mesuré avec les tables de Z4b (lacs de plaine, bosquets, pads
+  en moyens) : (0,0) 5 moyens sur 16 sans silhouette, debout 14 → 11,
+  « un moyen à < 3 km » 67 → 55 % — un moyen est un repère, les tables
+  sont réduites aux silhouettes et formes de relief (catalogue §F règle
+  2 bis). **Livré (0,0), v. précédente → M1** : moyens debout 14 → 16/16,
+  types sommet 3 / crête 5 / butte 3 / mesa 2 / escarpement 1 / cascade 1
+  / hoodoos 1 (plus de canyon : les zones de mesas sont rares depuis la
+  brique des archétypes) ; un moyen à < 3 km 67,0 → 68,0 %, le plus
+  proche 30 → 29 %, depuis les sommets moyens : autres moyens vus médiane
+  7 → 9, ≥ 2 + le grand 50 → 44 % ; relief 250 m 65 → 52 m, lacs 40 → 33
+  (21 naturels), rivières 242 → 228 ; (1,0) : debout 14 → 16/16, un
+  moyen à < 3 km 55 → 60 %, ≥ 2 + le grand 57 → 62 %, relief 55 → 70 m,
+  lacs 21 → 34, rivières 178 → 224, grand vu 40 → 32 %. Le relief de
+  (0,0) perd ses deux canyons (−17 / −208 m de proéminence, mais des
+  tranchées) : le levier est la part `canyon` des tables des archétypes
+  boisés (0 aujourd'hui dans meadow/bocage/woodedHills). Tests alignés
+  (le plan interrogé avec les zones des contrôles, bassin = noyau
+  Basin), hash de carte ré-épinglé, caches (0,0)/(1,0) + continent
+  recopiés chez le dev. Verdict dev en jeu attendu ; suite M2 = le moyen
+  placé dans sa zone (centre / point haut), une chose à la fois.
 
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 

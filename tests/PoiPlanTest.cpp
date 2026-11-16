@@ -244,7 +244,10 @@ TEST_CASE("poi plan: the terrain reads the plan") {
     const ProceduralControls controls { pc };
     const auto& world = controls.params().world;
     const auto& plan = controls.params().poi;
-    const auto sites = poiSitesNear(world, plan, -8192.0f, -8192.0f, 16384.0f, 16384.0f);
+    // The controls type the moyens by their zones: ask the plan the same.
+    const auto* zones = &controls.params().zones;
+    const auto sites = poiSitesNear(world, plan, -8192.0f, -8192.0f, 16384.0f,
+                                    16384.0f, zones);
     u32 summits = 0, basins = 0, pads = 0;
     for (const PoiSite& s : sites) {
         const ControlSample c = controls.at(s.x, s.z);
@@ -255,7 +258,9 @@ TEST_CASE("poi plan: the terrain reads the plan") {
             s.tier != PoiTier::Petit) {
             CHECK(c.plateau >= 0.9f * s.height);
             ++summits;
-        } else if (s.type == PoiType::PlainLake) {
+        } else if (poiTraits(s.type).shape == KernelShape::Basin) {
+            // A basin kernel (a plain lake among the petits, a tarn on
+            // a high plateau) digs by the drawn depth.
             CHECK(c.basinDepth >= 0.9f * -s.height);
             ++basins;
         } else if (s.type == PoiType::CityPad) {
@@ -265,8 +270,9 @@ TEST_CASE("poi plan: the terrain reads the plan") {
     }
     MESSAGE("checked summits ", summits, ", basins ", basins, ", pads ", pads);
     CHECK(summits >= 10);
-    CHECK(basins >= 3);
-    const auto edges = poiEdgesNear(world, plan, 0.0f, 0.0f, 8192.0f, 8192.0f);
+    CHECK(basins >= 1);
+    const auto edges =
+        poiEdgesNear(world, plan, 0.0f, 0.0f, 8192.0f, 8192.0f, zones);
     u32 corridors = 0;
     for (const PoiEdge& e : edges) {
         const ControlSample c = controls.at(e.wx, e.wz);

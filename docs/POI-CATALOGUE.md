@@ -133,6 +133,16 @@ Le plan (`PoiPlan.cpp`) lit ces règles ; les tests les vérifient.
    et restent des POI de l'étage moyen (décision dev : un canyon peut être
    un POI, jamais le grand). Jamais deux grands du même type sur deux cartes
    voisines (le hash de cellule est confronté aux 8 voisines).
+2 bis. **Le moyen est le POI de sa zone** : avec les zones, un moyen tire
+   son type dans la table `poi` de l'archétype de la zone sous son point
+   de treillis (`ZoneArchetypeForm.poi`, « type:poids »), la table du climat
+   n'étant que le repli ; un canyon en pays de mesas, un tarn sur le haut
+   plateau, une butte dans les prairies. Un moyen est un REPÈRE : ses tables
+   ne contiennent que des silhouettes et des formes de relief (butte,
+   crête, sommet, aiguille, mesa, escarpement, canyon, cascade, cirque,
+   tarn, champs de tours) — les lacs de plaine, bosquets, arbres seuls et
+   pads sont des POI de l'étage petit ou des sites (mesuré : en moyens,
+   ils prenaient 5 des 16 places d'une carte sans silhouette).
 3. **Jamais deux moyens du même type adjacents dans le graphe** (re-tirage sur
    le hash quand le voisin de rang inférieur a le même type) : la variété est
    une contrainte du graphe, pas une moyenne.
