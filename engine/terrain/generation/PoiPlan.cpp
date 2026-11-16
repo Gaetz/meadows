@@ -133,28 +133,24 @@ PoiType drawType(PoiTier tier, const WorldSample& w, u32 hash,
     const bool arid = w.moisture < 0.38f && w.temperature > 0.58f;
     const bool cold = w.temperature < 0.34f;
     if (tier == PoiTier::Grand) {
-        if (w.sea) {
-            return w.coast > 0.4f && w.massif > 0.3f ? PoiType::Fjord
-                                                      : PoiType::Islet;
-        }
-        if (w.coast > 0.5f) {
+        // The grand is the landmark of the map (rule F2): a SILHOUETTE
+        // only — a peak, a tooth, a volcano, a headland — so the walkable
+        // ground can see it (the visibility targets of the catalogue
+        // §G). The mesa (rim capped at 150 m), the cirque (a 200 m rim)
+        // and the trenches (canyon, fjord, islet) have no silhouette
+        // and stay points of interest of the moyen tier: a canyon as
+        // the grand of a map was seen from 0 % of its ground.
+        if (w.sea || w.coast > 0.5f) {
             return PoiType::Headland;
         }
         if (w.massif > 0.4f) {
-            const Weighted t[] = { { PoiType::Summit, 70.0f },
-                                   { PoiType::Cirque, 15.0f },
-                                   { PoiType::Needle, 15.0f } };
-            return pick(t, 3, r);
+            const Weighted t[] = { { PoiType::Summit, 75.0f },
+                                   { PoiType::Needle, 25.0f } };
+            return pick(t, 2, r);
         }
-        if (base >= 450.0f) {
-            const Weighted t[] = { { PoiType::Mesa, 55.0f },
-                                   { PoiType::Summit, 30.0f },
-                                   { PoiType::Canyon, 15.0f } };
-            return pick(t, 3, r);
-        }
-        const Weighted t[] = { { PoiType::Summit, 55.0f },
-                               { PoiType::Mesa, 25.0f },
-                               { PoiType::Crater, arid ? 20.0f : 8.0f } };
+        const Weighted t[] = { { PoiType::Summit, 70.0f },
+                               { PoiType::Crater, arid ? 30.0f : 15.0f },
+                               { PoiType::Needle, 10.0f } };
         return pick(t, 3, r);
     }
     if (tier == PoiTier::Petit) {

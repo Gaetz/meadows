@@ -2943,6 +2943,43 @@ briques Z0-Z5 dans le fichier de plan.
   « pinRivers holds a pool at its spill level » (seuil de 6 m : off = pas
   de pin, on = bief tenu à seuil + 0,3, rampe aval au minimum avant
   comme avant). Mesuré au banc à (5345, 4886), fenêtre 257² à 2 m, 100 s de sim : A/B off = l'ancien résultat à l'identique (7 218 cellules mouillées, 3 915 pinnées, 67 910 m³, le reach sec) ; premier essai avec un franchissement estimé par 9 échantillons en travers du cœur au nœud et au milieu du segment : 7 412 / 4 115 / 69 117, le reach 161-171 posé mais le bief 153-154 tenu 1,4 m sous les cellules de son seuil (la ligne la plus basse en travers n'est pas un chemin), pas de déversement — remplacé par la passe exacte sur la grille (Dijkstra minimax entre les cellules de deux nœuds consécutifs, dans l'empreinte mouillée 1,4 hw, au moins 2 texels) : 7 697 / 4 406 / 74 787 m³, bief tenu à 538,4 (seuil 538,1 + 0,3), 12,7 m/s sur le seuil franchi puis 11 m/s dans la pente, chaque fosse du reach tenue à sa lèvre (point dev : 6,5 m d'eau à 517,0, le ruban cuit à 522,3 — la hauteur près/loin diffère encore de 5 m, la coupe fine plus profonde que la loi reste à instruire au bake) ; coût du calcul indiscernable (< 50 ms sur 2 s de banc) ; 83 tests eau verts, golden géométrie d'eau inchangé. **Validé en jeu par le dev le jour même : comportement par défaut, A/B retirée** (plus de `pinSpillCap`, ni dans `SimConfig`, le form, le panneau ou le banc).
+- **2026-11-16 — Z4 reprise : le grand est une silhouette (bump v133,
+  continent recuit).** Dev : « reprenons Z4, mais d'abord seulement pour
+  les grandes silhouettes ». Une seule chose change, celle que la leçon
+  de Z4b demandait de faire en premier : la table de tirage du GRAND
+  (`drawType`, étage Grand) ne contient plus que des silhouettes — cap
+  sur la côte et en mer (plus de fjord ni d'îlot grand), sommet 75 /
+  aiguille 25 sur un massif, sommet 70 / cratère 15 (30 en aride) /
+  aiguille 10 ailleurs ; la mesa, le cirque et le canyon restent des POI
+  de l'étage moyen (décision dev d'octobre : un canyon est un POI, jamais
+  le grand ; catalogue §F règle 2 mise à jour). Pas de piédestal, pas de
+  table par archétype, pas de « zone la plus haute » : rien de Z4b
+  d'autre. La table est du code, pas un paramètre : `kFormatVersion` du
+  continent 5 → 6 (recuit 291 s), `kTileBakeVersion` 133, caches (0,0)
+  et (1,0) + continent recopiés dans le dossier Debug du dev. Mesuré,
+  v132 → v133 :
+
+  | Carte | grand | proéminence | sol marchable qui voit le grand | un moyen < 3 km | les deux | depuis les sommets moyens | relief 250 m | murs médiane | lacs (naturels) | rivières |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | (0,0) | canyon → cratère (2878, 4972) | −297 → +748 m | 0 → 44,8 % | 57,4 → 67,1 % | 0 → 36,4 % | 0/14 → 9/14 | 91 → 102 m | 20 → 24 m | 27 (14) → 30 (19) | 208 → 210 |
+  | (1,0) | mesa → sommet (12836, 5475) | 163 → 796 m | 9,7 → 53,2 % | 48,0 → 47,7 % | 8,3 → 28,1 % | 6/15 → 13/15 | 92 → 77 m | 21 → 19 m | 39 (26) → 32 (20) | 243 → 240 |
+
+  Le grand vu par bande de distance (0,0) : < 2 km 23 %, 2-4 km 42 %,
+  > 4 km 55 % — il se lit de loin, moins de son pied (la gorge du cours
+  maître qui l'entoure n'est pas marchable). Effets de voisinage : les
+  tours karstiques (3325, 4740), à 500 m du cratère, passent de −61 à
+  +624 m de proéminence (elles sont sur son flanc) ; l'escarpement
+  (4623, 4909) tombe de −74 à −323 m (il est dans le creux entre le
+  cratère et le palier voisin) ; l'escarpement (1481, 5045) −15 → +189.
+  Le relief et les lacs bougent dans les deux sens : (0,0) gagne (+11 m,
+  +5 lacs naturels), (1,0) perd (−15 m, −6 lacs naturels : la mesa
+  terrassée de 150 m de rebord est remplacée par un cône lisse à flancs
+  de 30-42°, et sa levée tirée 526 m est ×1,75 par la verticalité, soit
+  ~800 m de proéminence). Cible §G 90 % non atteinte ; les marches
+  « cacher puis révéler » inchangées (27 % et 10 %), ce n'est pas l'objet
+  de la brique. Tests plan de POI et zones verts, hash de carte
+  ré-épinglé. Verdict dev en jeu attendu : le cratère vu depuis le
+  spawn et de la carte (0,0), le sommet de (1,0).
 
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 

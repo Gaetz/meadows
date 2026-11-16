@@ -127,9 +127,12 @@ Le plan (`PoiPlan.cpp`) lit ces règles ; les tests les vérifient.
    Un site côtier tire dans C, un site traversé par une rivière dans B, le
    reste dans A puis D ; les lignes « M (région) » sont des caractères (§E),
    jamais des sites.
-2. **Un grand par carte** : pic, cône volcanique, fjord, grande mesa, cirque
-   majeur. Jamais deux grands du même type sur deux cartes voisines (le hash
-   de cellule est confronté aux 8 voisines).
+2. **Un grand par carte, et c'est une silhouette** : pic, aiguille, cône
+   volcanique, cap. La mesa (rebord plafonné à 150 m), le cirque (un rebord
+   de 200 m) et les tranchées (canyon, fjord, îlot) n'ont pas de silhouette
+   et restent des POI de l'étage moyen (décision dev : un canyon peut être
+   un POI, jamais le grand). Jamais deux grands du même type sur deux cartes
+   voisines (le hash de cellule est confronté aux 8 voisines).
 3. **Jamais deux moyens du même type adjacents dans le graphe** (re-tirage sur
    le hash quand le voisin de rang inférieur a le même type) : la variété est
    une contrainte du graphe, pas une moyenne.

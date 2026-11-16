@@ -23,7 +23,9 @@ namespace {
 
 constexpr char kGroundMagic[4] = { 'C', 'G', 'R', '3' };
 constexpr char kOverviewMagic[4] = { 'C', 'G', 'O', '1' };
-constexpr u32 kFormatVersion = 5; // 5: piercing on pass-start basins, band cut capped
+// Bumped when the continent's inputs change without a param change
+// (the POI plan's draw tables are code).
+constexpr u32 kFormatVersion = 6; // 6: the grand POI is a silhouette
 constexpr f32 kOverviewTexel = 64.0f;
 
 struct Memo {
