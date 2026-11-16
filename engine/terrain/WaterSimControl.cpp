@@ -382,8 +382,7 @@ bool WaterSimControl::simMaybeEnter(const Inputs& in) {
     simJobs.kick([params, spec, simParams = simCfg.params,
                   fn = simSourcesFn, bodiesRef = in.bodies,
                   epoch = simEpoch, maxX, maxZ,
-                  pinHw = simCfg.pinRiverHalfWidth,
-                  spillCap = simCfg.pinSpillCap](
+                  pinHw = simCfg.pinRiverHalfWidth](
                      SimResult& out, const std::atomic<bool>&) {
         out.epoch = epoch;
         const core::TimePoint start = core::clockNow();
@@ -408,7 +407,7 @@ bool WaterSimControl::simMaybeEnter(const Inputs& in) {
             // without this every (re)entry showed falls RESTARTING
             // from a dry cliff instead of already flowing.
             pinLakes(*state, *bodiesRef);
-            pinRivers(*state, *bodiesRef, pinHw, spillCap);
+            pinRivers(*state, *bodiesRef, pinHw);
             stepWindow(*state, simParams, out.sources, 450);
         }
         auto snap = std::make_shared<WaterSimSnapshot>();
@@ -515,11 +514,9 @@ void WaterSimControl::simTick(const Inputs& in) {
     const bool sourceLawChanged =
         simSrcBoost != simCfg.params.bakedDischargeBoost ||
         simSrcPinHw != simCfg.pinRiverHalfWidth ||
-        simSrcSpill != simCfg.pinSpillCap ||
         simSrcRain != simCfg.params.rainRate;
     simSrcBoost = simCfg.params.bakedDischargeBoost;
     simSrcPinHw = simCfg.pinRiverHalfWidth;
-    simSrcSpill = simCfg.pinSpillCap;
     simSrcRain = simCfg.params.rainRate;
     const LiveStepRequest request {
         .dCol = dCol,
@@ -528,7 +525,6 @@ void WaterSimControl::simTick(const Inputs& in) {
         .refreshGround = simGroundDirty,
         .refreshSources = sourceLawChanged,
         .pinRiverHalfWidth = simCfg.pinRiverHalfWidth,
-        .pinSpillCap = simCfg.pinSpillCap,
         .rainIntensity = simRainIntensity,
         .rainPuddles = simCfg.rainPuddles,
     };

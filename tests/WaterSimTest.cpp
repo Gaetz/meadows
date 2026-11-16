@@ -847,26 +847,16 @@ TEST_CASE("water sim: pinRivers holds a pool at its spill level") {
     };
     const size_t pool = at(30.0f, 42.0f);
     const size_t ramp = at(90.0f, 42.0f);
-    {
-        // A/B off: the forward minimum (283) is under the pool's bed
-        // (290) — no pin, no water placed: the trap.
-        WaterSimState state;
-        initWindow(state, spec, channel, -1000.0f);
-        pinRivers(state, bodies, 4.0f, /*spillCap=*/false);
-        CHECK(state.pinned[pool] < render::terrain::kWaterInfoDry + 1.0f);
-        CHECK(state.depth[pool] == 0.0f);
-    }
-    {
-        WaterSimState state;
-        initWindow(state, spec, channel, -1000.0f);
-        pinRivers(state, bodies, 4.0f, /*spillCap=*/true);
-        // Held at the sill + 0.3 m, 6.3 m over its bed.
-        CHECK(state.pinned[pool] == doctest::Approx(296.3f).epsilon(0.0001));
-        CHECK(state.depth[pool] == doctest::Approx(6.3f).epsilon(0.01));
-        // Past the sill the ground falls away: the forward minimum
-        // rules as before.
-        CHECK(state.pinned[ramp] == doctest::Approx(283.0f).epsilon(0.0001));
-    }
+    WaterSimState state;
+    initWindow(state, spec, channel, -1000.0f);
+    pinRivers(state, bodies, 4.0f);
+    // Held at the sill + 0.3 m, 6.3 m over its bed (the forward
+    // minimum alone, 283, is under the bed: no pin, the trap).
+    CHECK(state.pinned[pool] == doctest::Approx(296.3f).epsilon(0.0001));
+    CHECK(state.depth[pool] == doctest::Approx(6.3f).epsilon(0.01));
+    // Past the sill the ground falls away: the forward minimum rules
+    // as before.
+    CHECK(state.pinned[ramp] == doctest::Approx(283.0f).epsilon(0.0001));
 }
 
 TEST_CASE("water sim: brook footprints publish the thin film") {

@@ -820,7 +820,7 @@ void pinLakes(WaterSimState& state, const WaterBodies& bodies) {
 }
 
 void pinRivers(WaterSimState& state, const WaterBodies& bodies,
-               f32 minHalfWidth, bool spillCap) {
+               f32 minHalfWidth) {
     const GridSpec& spec = state.spec;
     const f32 texel = spec.texelSize;
     const i32 n = static_cast<i32>(spec.n);
@@ -945,15 +945,12 @@ void pinRivers(WaterSimState& state, const WaterBodies& bodies,
         // and never spilled — a dry course from there to the next
         // pinnable reach (course 146 at (5345, 4886), measured dev).
         // `crossing[j]` = the pass level from node j - 1 to node j on
-        // the sim's grid; A/B off = no crossings = the plain forward
-        // minimum.
+        // the sim's grid.
         const size_t count = river.nodes.size();
         vector<f32> cap(count);
         vector<f32> crossing(count, -1.0e30f);
-        if (spillCap) {
-            for (size_t j = 1; j < count; ++j) {
-                crossing[j] = passLevel(river.nodes[j - 1], river.nodes[j]);
-            }
+        for (size_t j = 1; j < count; ++j) {
+            crossing[j] = passLevel(river.nodes[j - 1], river.nodes[j]);
         }
         for (size_t i = count; i-- > 0;) {
             f32 lo = river.nodes[i].surface;
@@ -1674,8 +1671,7 @@ LiveStepResult stepLiveWindow(
         // re-rasterize the reservoirs (and apply them — at least one
         // substep).
         pinLakes(state, *bodies);
-        pinRivers(state, *bodies, request.pinRiverHalfWidth,
-                  request.pinSpillCap);
+        pinRivers(state, *bodies, request.pinRiverHalfWidth);
         substeps = glm::max(substeps, 1u);
     }
     // The storm multiplies the KERNEL rain only (up to 10x at full

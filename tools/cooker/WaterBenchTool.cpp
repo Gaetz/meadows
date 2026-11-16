@@ -74,7 +74,6 @@ int waterBench(char** argv, int argc) {
     u32 substeps = 3000; // 100 s of sim at dt 1/30
     f32 boost = -1.0f;   // < 0: the tuning form's value
     f32 pinHw = -1.0f;
-    bool spillCap = true;
     std::string probePath;
     std::string pngPrefix;
     for (int a = 7; a < argc; ++a) {
@@ -83,8 +82,6 @@ int waterBench(char** argv, int argc) {
             boost = static_cast<f32>(std::atof(argv[++a]));
         } else if (arg == "--pin" && a + 1 < argc) {
             pinHw = static_cast<f32>(std::atof(argv[++a]));
-        } else if (arg == "--no-spill") {
-            spillCap = false; // the pin ceiling A/B (forward min alone)
         } else if (arg == "--probe" && a + 1 < argc) {
             probePath = argv[++a];
         } else if (arg == "--png" && a + 1 < argc) {
@@ -144,7 +141,6 @@ int waterBench(char** argv, int argc) {
     if (pinHw < 0.0f) {
         pinHw = tuning.waterSimPinRiverHalfWidth;
     }
-    spillCap = spillCap && tuning.waterSimPinSpillCap;
     const f32 texel = tuning.waterSimTexel;
     const f32 span = tuning.waterSimSpan;
     GridSpec spec;
@@ -186,12 +182,11 @@ int waterBench(char** argv, int argc) {
                  sources[i].z, sources[i].discharge);
     }
     LOG_INFO("water-bench: map ({}, {}) at ({:.0f}, {:.0f}) — window {}x{} "
-             "at {} m, origin ({:.0f}, {:.0f}); pin >= {:.1f} m, ceiling "
-             "{}; boost x{:.2f}; sources: {} master ({:.1f} m3/s) + {} "
-             "baked ({:.1f} m3/s)",
+             "at {} m, origin ({:.0f}, {:.0f}); pin >= {:.1f} m; boost "
+             "x{:.2f}; sources: {} master ({:.1f} m3/s) + {} baked "
+             "({:.1f} m3/s)",
              mapX, mapZ, atX, atZ, spec.n, spec.n, texel, spec.originX,
-             spec.originZ, pinHw, spillCap ? "spill level" : "forward min",
-             simParams.bakedDischargeBoost,
+             spec.originZ, pinHw, simParams.bakedDischargeBoost,
              masterCount, masterQ, baked.size(), bakedQ);
 
     const render::TerrainParams& tp = view->tp;
@@ -201,7 +196,7 @@ int waterBench(char** argv, int argc) {
     WaterSimState state =
         render::terrain::preRollWindow(spec, heightFn, simParams, sources);
     render::terrain::pinLakes(state, view->bodies);
-    render::terrain::pinRivers(state, view->bodies, pinHw, spillCap);
+    render::terrain::pinRivers(state, view->bodies, pinHw);
     render::terrain::stepWindow(state, simParams, sources, 450);
 
     printStats("entry", stats(state, simParams));

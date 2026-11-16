@@ -159,17 +159,15 @@ void pinLakes(WaterSimState& state, const WaterBodies& bodies);
 // reservoirs' capped pour. Small rivers stay 100% sim. Call AFTER
 // pinLakes (which resets the pinned plane).
 // The pin CEILING: a cell never holds water above what the course
-// can reach ~45 m downstream. `spillCap` on, that is the spill level
-// — for each node ahead, the higher of its surface and the highest
-// pass on the way (the minimax path level between consecutive nodes
-// on the sim's own grid, inside the wet footprint, + 0.3 m); off,
-// the forward minimum of the surfaces alone, which
-// holds a pool UNDER a ground sill on its outlet and traps it (the
-// whole steep reach downstream then runs dry — the river that
-// "vanishes when approached", measured dev). A/B
-// (WaterSimControl::SimConfig::pinSpillCap).
+// can reach ~45 m downstream — the spill level: for each node ahead,
+// the higher of its surface and the highest pass on the way (the
+// minimax path level between consecutive nodes on the sim's own
+// grid, inside the wet footprint, + 0.3 m). The forward minimum of
+// the surfaces alone held a pool UNDER a ground sill on its outlet
+// and trapped it (the whole steep reach downstream then ran dry —
+// the river that "vanished when approached", measured dev).
 void pinRivers(WaterSimState& state, const WaterBodies& bodies,
-               f32 minHalfWidth, bool spillCap = true);
+               f32 minHalfWidth);
 
 // Shift the window by whole cells (positive = origin moves +x/+z).
 // Interior content moves bit-exactly (memmove); entered strips get
@@ -234,7 +232,6 @@ struct LiveStepRequest {
     // without waiting for the next scroll.
     bool refreshSources { false };
     f32 pinRiverHalfWidth { 4.0f };
-    bool pinSpillCap { true };
     f32 rainIntensity { 0.0f }; // live storm 0..1
     bool rainPuddles { true };
 };
