@@ -317,6 +317,24 @@ f32 cellOffset(const PoiPlanParams&, PoiTier) {
     return 0.0f;
 }
 
+f32 lerpHash(f32 lo, f32 hi, u32 hash, u32 k) {
+    return glm::mix(lo, hi, roll01(hash, k));
+}
+
+// The tier's height draw (sizeSite applies the type's rules over it).
+f32 tierHeight(const PoiPlanParams& plan, PoiTier tier, u32 hash) {
+    switch (tier) {
+    case PoiTier::Grand:
+        return lerpHash(plan.grandHeightMin, plan.grandHeightMax, hash, 4);
+    case PoiTier::Moyen:
+        return lerpHash(plan.moyenHeightMin, plan.moyenHeightMax, hash, 4);
+    default:
+        return lerpHash(plan.petitHeightMin, plan.petitHeightMax, hash, 4);
+    }
+}
+
+f32 coneRadius(const PoiPlanParams& plan, const PoiSite& s, f32 height);
+
 // Position + hash of a cell's site (type-free: the edges read it).
 CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
                    PoiTier tier, i32 cx, i32 cz) {
@@ -348,42 +366,42 @@ CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
     s.theta = roll01(s.hash, 6) * core::kPi;
     // The start cell's grand stands clear of the spawn (the probe lands
     // on the meadow, never on its flank): pushed away along the ray.
+    // The clearance is measured at the FOOT of the flank, not at the
+    // centre — the cone footprint the kernel takes from the drawn
+    // height (type-free, like the rest of the placement: a needle is
+    // narrower, a headland longer along its axis; the summit and the
+    // crater, the common grands, are bounded exactly). Measured with
+    // the centre rule: a 1.8 km volcano pushed to 1.5 km put the map's
+    // middle on its flank.
     if (tier == PoiTier::Grand) {
+        const f32 foot = coneRadius(plan, s, tierHeight(plan, tier, s.hash));
+        const f32 clearance = plan.grandStartClearance + foot;
         const f32 dx = s.x - world.startX;
         const f32 dz = s.z - world.startZ;
         const f32 d = std::hypot(dx, dz);
-        if (d < plan.grandStartClearance) {
+        if (d < clearance) {
             const f32 ang = d > 1.0f ? std::atan2(dz, dx)
                                      : jitter(2) * core::kTau;
-            s.x = world.startX + std::cos(ang) * plan.grandStartClearance;
-            s.z = world.startZ + std::sin(ang) * plan.grandStartClearance;
+            s.x = world.startX + std::cos(ang) * clearance;
+            s.z = world.startZ + std::sin(ang) * clearance;
         }
     }
     out.present = true;
     return out;
 }
 
-f32 lerpHash(f32 lo, f32 hi, u32 hash, u32 k) {
-    return glm::mix(lo, hi, roll01(hash, k));
-}
-
 // Size and shape of a typed site.
 void sizeSite(const PoiPlanParams& plan, PoiSite& s) {
+    s.height = tierHeight(plan, s.tier, s.hash);
     switch (s.tier) {
     case PoiTier::Grand:
         s.radius = lerpHash(1200.0f, 2000.0f, s.hash, 3);
-        s.height = lerpHash(plan.grandHeightMin, plan.grandHeightMax,
-                            s.hash, 4);
         break;
     case PoiTier::Moyen:
         s.radius = lerpHash(350.0f, 900.0f, s.hash, 3);
-        s.height = lerpHash(plan.moyenHeightMin, plan.moyenHeightMax,
-                            s.hash, 4);
         break;
     default:
         s.radius = lerpHash(30.0f, 80.0f, s.hash, 3);
-        s.height = lerpHash(plan.petitHeightMin, plan.petitHeightMax,
-                            s.hash, 4);
         break;
     }
     // The type's rules over the tier draw (PoiTypeTraits columns).

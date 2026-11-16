@@ -25,7 +25,7 @@ constexpr char kGroundMagic[4] = { 'C', 'G', 'R', '3' };
 constexpr char kOverviewMagic[4] = { 'C', 'G', 'O', '1' };
 // Bumped when the continent's inputs change without a param change
 // (the POI plan's draw tables are code).
-constexpr u32 kFormatVersion = 6; // 6: the grand POI is a silhouette
+constexpr u32 kFormatVersion = 7; // 7: the grand's start clearance at the foot of its flank
 constexpr f32 kOverviewTexel = 64.0f;
 
 struct Memo {

@@ -223,8 +223,13 @@ TEST_CASE("poi plan: the start cell's grand stands clear of the spawn") {
         const auto sites = poiSitesNear(pc.world, pc.poi, 0.0f, 0.0f, 8192.0f, 8192.0f);
         for (const PoiSite& s : sites) {
             if (s.tier == PoiTier::Grand) {
+                // Clear at the FOOT of the flank: the centre is at least
+                // the clearance plus the narrowest cone footprint of its
+                // height (the kernel's soft slope is at most the max).
+                const f32 foot =
+                    s.height / std::tan(pc.poi.coneSlopeMaxDeg * 0.017453292f);
                 CHECK(std::hypot(s.x - pc.world.startX, s.z - pc.world.startZ) >=
-                      pc.poi.grandStartClearance - 1.0f);
+                      pc.poi.grandStartClearance + foot - 1.0f);
             }
         }
     }

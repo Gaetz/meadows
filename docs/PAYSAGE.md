@@ -2978,8 +2978,37 @@ briques Z0-Z5 dans le fichier de plan.
   ~800 m de proéminence). Cible §G 90 % non atteinte ; les marches
   « cacher puis révéler » inchangées (27 % et 10 %), ce n'est pas l'objet
   de la brique. Tests plan de POI et zones verts, hash de carte
-  ré-épinglé. Verdict dev en jeu attendu : le cratère vu depuis le
-  spawn et de la carte (0,0), le sommet de (1,0).
+  ré-épinglé. **Verdict dev en jeu : « un terrain surélevé par rapport
+  au dernier build, le contraire d'un cratère ? »** — le cratère du
+  catalogue est un cône volcanique (noyau `Crater` : cône tronqué,
+  cuvette sur les 18 % centraux du rayon) ; il a été poussé par le
+  dégagement du spawn à exactement 1 500 m du centre de la carte, pour
+  un pied de flanc à ~1 050 m : le milieu de la carte était sur son
+  flanc. « Je préférais la map précédente, on aurait pu mettre un POI
+  grand plus loin. »
+- **2026-11-16 — Le dégagement du grand se mesure au pied de son flanc
+  (bump v134, continent recuit).** Dev : « écris la règle au pied du
+  flanc et recuis ». `placeSite` : le grand de la cellule de départ est
+  poussé à `grandStartClearance` + l'empreinte du cône que le noyau
+  prendra de sa hauteur tirée (`coneRadius`, hauteur / tan(pente douce),
+  les deux par le hash, donc sans type : l'aiguille est plus étroite, le
+  cap plus long sur son axe, sommet et cratère bornés exactement) ; le
+  tirage de hauteur partagé (`tierHeight`) entre placement et taille.
+  Test « the start cell's grand stands clear of the spawn » renforcé
+  (centre ≥ dégagement + hauteur / tan(pente max)). `kFormatVersion` 7,
+  `kTileBakeVersion` 134, caches (0,0)/(1,0) + continent recopiés chez le
+  dev. Mesuré (0,0), v133 → v134 : cratère (2878, 4972) → (2022, 5588),
+  à 2 555 m du centre (1 500 + 1 055) et 3,6 km du spawn, pied du flanc
+  à 2,5 km ; grand vu 44,8 → 40,2 % du sol marchable (< 2 km 26 %, 2-4
+  km 40 %), les deux 36,4 → 31,4 %, sommets voyant le grand 9/14 ; relief
+  102 → 97 m (v132 : 91), lacs 30 (19) → 32 (23), rivières 210 → 207 ;
+  les tours karstiques (3325, 4740) redescendent du flanc (+624 → +79),
+  l'escarpement (4623, 4909) −323 → −182. **Autour du spawn** (anneau
+  du rapport) : relief 81 m en v132, 57 en v133, **55 en v134** — ce que
+  le spawn a perdu n'est pas le volcan, c'est le canyon grand de v132,
+  dont la tranchée de 1,8 km de rayon passait dans l'anneau ; il n'existe
+  plus, le grand est ailleurs et une silhouette. (1,0) inchangée (le
+  grand n'y est pas poussé). Verdict dev en jeu attendu.
 
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 

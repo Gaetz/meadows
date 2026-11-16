@@ -156,7 +156,10 @@ struct PoiPlanParams {
     // course re-rolls; a kept one snaps onto the course and takes its
     // direction.
     f32 waterPoiReach { 450.0f };
-    f32 grandStartClearance { 1500.0f }; // the start cell's grand vs the spawn
+    // The start cell's grand vs the spawn: this much ground between the
+    // start and the FOOT of its flank (the centre sits this far plus
+    // the cone footprint of its drawn height).
+    f32 grandStartClearance { 1500.0f };
     // Kernels: cone flanks (the triangle silhouette), the walks' tubes
     // and the screens that hide then reveal (docs/POI-CATALOGUE.md §G).
     // 18-28 deg: a 200 m moyen spans 400-600 m of base, a landmark
