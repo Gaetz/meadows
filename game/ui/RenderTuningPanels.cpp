@@ -803,6 +803,8 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
                                                 sim.fadeBand);
         rangedSlider<&Tuning::waterSimPinRiverHalfWidth>(
             "Pin rivers >= half-width (m)", sim.pinRiverHalfWidth);
+        ImGui::Checkbox("Pin ceiling = spill level (A/B)",
+                        &sim.pinSpillCap);
         ImGui::Checkbox("Brook ribbons in the sim window",
                         &sim.brookRibbonsNear);
         rangedSlider<&Tuning::waterSimReservoirOutflow>(

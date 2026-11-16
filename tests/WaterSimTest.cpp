@@ -808,6 +808,67 @@ TEST_CASE("water sim: pinRivers pins the carved bed, never the banks") {
     CHECK(state.brookMask[bed] == 0); // pinned tier: no relief needed
 }
 
+TEST_CASE("water sim: pinRivers holds a pool at its spill level") {
+    // The pin ceiling is what the course can reach ~45 m ahead. With
+    // the forward minimum of the surfaces alone, a pool whose outlet
+    // ground RISES (a sill) before the lower surface is held under
+    // the sill and never spills: the course runs dry from there to
+    // the next pinnable reach. The spill level holds it AT the sill
+    // (+ 0.3 m) so the sim carries the overflow down the ramp.
+    const GridSpec spec = makeSpec(65, 2.0f);
+    const auto channel = [](f32 x, f32 z) {
+        if (z < 38.0f || z > 46.0f) {
+            return 300.0f;
+        }
+        if (x < 60.0f) {
+            return 290.0f; // the pool's bed
+        }
+        if (x <= 66.0f) {
+            return 296.0f; // the sill
+        }
+        return 280.0f; // the ramp past it
+    };
+    render::WaterBodies bodies;
+    render::RiverSurface river;
+    river.nodes.push_back({ 10.0f, 42.0f, 297.0f, 12.0f });
+    river.nodes.push_back({ 30.0f, 42.0f, 297.0f, 12.0f });
+    river.nodes.push_back({ 50.0f, 42.0f, 296.6f, 12.0f });
+    river.nodes.push_back({ 70.0f, 42.0f, 290.0f, 12.0f });
+    river.nodes.push_back({ 90.0f, 42.0f, 285.0f, 12.0f });
+    river.nodes.push_back({ 110.0f, 42.0f, 283.0f, 12.0f });
+    river.minX = 0.0f;
+    river.minZ = 30.0f;
+    river.maxX = 128.0f;
+    river.maxZ = 54.0f;
+    bodies.rivers.push_back(river);
+    const auto at = [&](f32 x, f32 z) {
+        return static_cast<size_t>(z / 2.0f) * spec.n +
+               static_cast<size_t>(x / 2.0f);
+    };
+    const size_t pool = at(30.0f, 42.0f);
+    const size_t ramp = at(90.0f, 42.0f);
+    {
+        // A/B off: the forward minimum (283) is under the pool's bed
+        // (290) — no pin, no water placed: the trap.
+        WaterSimState state;
+        initWindow(state, spec, channel, -1000.0f);
+        pinRivers(state, bodies, 4.0f, /*spillCap=*/false);
+        CHECK(state.pinned[pool] < render::terrain::kWaterInfoDry + 1.0f);
+        CHECK(state.depth[pool] == 0.0f);
+    }
+    {
+        WaterSimState state;
+        initWindow(state, spec, channel, -1000.0f);
+        pinRivers(state, bodies, 4.0f, /*spillCap=*/true);
+        // Held at the sill + 0.3 m, 6.3 m over its bed.
+        CHECK(state.pinned[pool] == doctest::Approx(296.3f).epsilon(0.0001));
+        CHECK(state.depth[pool] == doctest::Approx(6.3f).epsilon(0.01));
+        // Past the sill the ground falls away: the forward minimum
+        // rules as before.
+        CHECK(state.pinned[ramp] == doctest::Approx(283.0f).epsilon(0.0001));
+    }
+}
+
 TEST_CASE("water sim: brook footprints publish the thin film") {
     // E4b: a tier-0 course runs a 1 cm film in its carved bed — the
     // anti-flicker thresholds (3 cm on) hid it, so brooks were

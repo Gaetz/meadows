@@ -65,6 +65,10 @@ public:
         // must be reservoir-fed (10 m left established rivers nearly
         // dry).
         f32 pinRiverHalfWidth { 4.0f };
+        // The pin ceiling is the SPILL level (pinRivers): a pool held
+        // before a ground sill on its outlet is held AT the sill and
+        // spills; off, the forward minimum alone, which traps it. A/B.
+        bool pinSpillCap { true };
         // Baked ribbons UNDER the pin threshold (brooks: no pin, the
         // sim films them from their head/runoff sources) stay drawn
         // inside the live and frozen windows — the legacy exemption,
@@ -277,6 +281,7 @@ private:
     // without a scroll).
     f32 simSrcBoost { -1.0f };
     f32 simSrcPinHw { -1.0f };
+    bool simSrcSpill { true };
     f32 simSrcRain { -1.0f };
     vector<terraingen::WaterSource> simRuntimeSources; // gameplay springs
     bool simGroundDirty { false };

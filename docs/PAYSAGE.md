@@ -2910,6 +2910,39 @@ briques Z0-Z5 dans le fichier de plan.
   recuits (continent inchangé) et recopiés chez le dev (Release +
   Debug) ; hash ré-épinglé. Verdict dev en jeu attendu : les gorges
   avec leur eau au fond, les fosses drainées, le ruisseau.
+- **2026-11-16 — Le plafond du pin est le niveau de déversement (sim,
+  sans recuisson).** Dev : « il y a de l'eau dans le lit d'une rivière
+  et pourtant elle n'est pas pin, pourquoi ? », puis « la rivière à
+  (5345, 4886) disparaît dès qu'on s'approche ». Diagnostic au banc
+  (`water-bench --probe`, `landscape-report --at`) : cours 146, point
+  162, un fleuve de 13 m de demi-largeur, ruban 11,9 m au-dessus du sol
+  fin (la réserve 158-167 de v132) ; de loin le ruban cuit, de près le
+  ruban ≥ pin s'efface et la sim n'a RIEN : zéro profondeur, zéro pin
+  sur 48 m autour. Cause : le plafond du pin (minimum du ruban sur les 7
+  nœuds aval, ~45 m, la règle « ne jamais tenir le niveau d'une rampe
+  au pied d'une chute ») tenait le bief des points 153-154 à 534 m
+  alors que le sol du cours aux points 155-156 est à 538-540 (un seuil
+  entre deux fosses de 10 m de la coupe fine) : l'eau tenue 4 à 6 m
+  sous son seuil ne sort jamais du bief, les 32 m³/s entrés au bord
+  nord sont avalés par le réservoir pinné (remplissage instantané,
+  excédent jeté), et tout le reach raide 157-170 (69 m en 90 m, pentes
+  75 à 116 %, non pinnable par construction) reste sec jusqu'au bief
+  pinné suivant au point 171. Le schéma est générique : tout bief plat
+  suivi d'une pente avec un sol qui remonte entre les deux. Brique :
+  `pinRivers(…, spillCap)` — pour chaque nœud aval dans la fenêtre de
+  45 m, le niveau nécessaire pour l'atteindre est max(son ruban, le
+  plus haut « franchissement » en chemin + 0,3 m), le franchissement
+  d'un segment étant le plus bas des 9 échantillons en travers du cœur
+  du ruban (hw − texel) au nœud et au milieu du segment, sur le sol de
+  la sim ; le plafond est le minimum de ces niveaux. Au pied d'une
+  chute rien ne change (le sol descend) ; devant un seuil le bief est
+  tenu AU seuil + 0,3 et déborde dans la pente. A/B
+  `SimConfig::pinSpillCap` (panneau « Pin ceiling = spill level »,
+  `LandscapeTuningForm::waterSimPinSpillCap`, banc `--no-spill`) ;
+  changer la bascule re-pinne sans défilement (loi des sources). Test
+  « pinRivers holds a pool at its spill level » (seuil de 6 m : off = pas
+  de pin, on = bief tenu à seuil + 0,3, rampe aval au minimum avant
+  comme avant). Mesuré au banc à (5345, 4886), fenêtre 257² à 2 m, 100 s de sim : A/B off = l'ancien résultat à l'identique (7 218 cellules mouillées, 3 915 pinnées, 67 910 m³, le reach sec) ; premier essai avec un franchissement estimé par 9 échantillons en travers du cœur au nœud et au milieu du segment : 7 412 / 4 115 / 69 117, le reach 161-171 posé mais le bief 153-154 tenu 1,4 m sous les cellules de son seuil (la ligne la plus basse en travers n'est pas un chemin), pas de déversement — remplacé par la passe exacte sur la grille (Dijkstra minimax entre les cellules de deux nœuds consécutifs, dans l'empreinte mouillée 1,4 hw, au moins 2 texels) : 7 697 / 4 406 / 74 787 m³, bief tenu à 538,4 (seuil 538,1 + 0,3), 12,7 m/s sur le seuil franchi puis 11 m/s dans la pente, chaque fosse du reach tenue à sa lèvre (point dev : 6,5 m d'eau à 517,0, le ruban cuit à 522,3 — la hauteur près/loin diffère encore de 5 m, la coupe fine plus profonde que la loi reste à instruire au bake) ; coût du calcul indiscernable (< 50 ms sur 2 s de banc) ; 83 tests eau verts, golden géométrie d'eau inchangé. Verdict dev en jeu attendu.
 
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 

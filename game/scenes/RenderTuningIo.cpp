@@ -143,6 +143,7 @@ void RenderTuningIo::applyTuning(
     sim.pinRiverHalfWidth =
         clampToRange(tuning.waterSimPinRiverHalfWidth,
                      rangeOf(&Tuning::waterSimPinRiverHalfWidth));
+    sim.pinSpillCap = tuning.waterSimPinSpillCap;
     sim.params.reservoirOutflow =
         clampToRange(tuning.waterSimReservoirOutflow,
                      rangeOf(&Tuning::waterSimReservoirOutflow));
@@ -265,6 +266,7 @@ void RenderTuningIo::captureTuning(const render::WorldRenderer& r,
     out.waterSimRainRate = sim.params.rainRate;
     out.waterSimFadeBand = sim.fadeBand;
     out.waterSimPinRiverHalfWidth = sim.pinRiverHalfWidth;
+    out.waterSimPinSpillCap = sim.pinSpillCap;
     out.waterSimReservoirOutflow = sim.params.reservoirOutflow;
     out.waterSimBakedDischargeBoost = sim.params.bakedDischargeBoost;
 }

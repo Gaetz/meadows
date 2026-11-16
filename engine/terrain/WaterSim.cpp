@@ -1,5 +1,7 @@
 #include "engine/terrain/WaterSim.hpp"
 
+#include <queue>
+#include <functional>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -818,10 +820,101 @@ void pinLakes(WaterSimState& state, const WaterBodies& bodies) {
 }
 
 void pinRivers(WaterSimState& state, const WaterBodies& bodies,
-               f32 minHalfWidth) {
+               f32 minHalfWidth, bool spillCap) {
     const GridSpec& spec = state.spec;
     const f32 texel = spec.texelSize;
     const i32 n = static_cast<i32>(spec.n);
+    // A held pool spills over its sill with this much water on the
+    // sill (the carve's waterline over the ground, and the depth
+    // gate below: a sill cell at exactly this depth is seeded, not
+    // skipped).
+    constexpr f32 kOverSill = 0.3f;
+    // The cell under a point, or -1 outside the window.
+    const auto cellOf = [&](f32 x, f32 z) -> i64 {
+        const i32 col =
+            static_cast<i32>(std::lround((x - spec.originX) / texel));
+        const i32 row =
+            static_cast<i32>(std::lround((z - spec.originZ) / texel));
+        if (col < 0 || row < 0 || col >= n || row >= n) {
+            return -1;
+        }
+        return static_cast<i64>(row) * n + col;
+    };
+    // The pass level between two course nodes ON THE SIM'S GRID: the
+    // lowest level at which a 4-connected path of ground <= level
+    // joins the two cells inside the segment's wet footprint (1.4 x
+    // the half-width, at least two texels) — a minimax Dijkstra over
+    // the cells the water itself flows through, so a pool held at
+    // pass + kOverSill has an outlet. No constraint (-inf) when an
+    // end lies outside the window or the footprint does not connect.
+    vector<f32> passBest;
+    vector<size_t> passTouched;
+    const auto passLevel = [&](const RiverNode& a, const RiverNode& b) {
+        const i64 from = cellOf(a.x, a.z);
+        const i64 to = cellOf(b.x, b.z);
+        if (from < 0 || to < 0) {
+            return -1.0e30f;
+        }
+        if (passBest.empty()) {
+            passBest.assign(spec.cells(), 1.0e30f);
+        }
+        const f32 abx = b.x - a.x;
+        const f32 abz = b.z - a.z;
+        const f32 abLen2 = glm::max(abx * abx + abz * abz, 1.0e-6f);
+        const auto inFootprint = [&](i32 col, i32 row) {
+            const f32 x = spec.x(static_cast<u32>(col));
+            const f32 z = spec.z(static_cast<u32>(row));
+            const f32 t = glm::clamp(
+                ((x - a.x) * abx + (z - a.z) * abz) / abLen2, 0.0f, 1.0f);
+            const f32 dx = x - (a.x + t * abx);
+            const f32 dz = z - (a.z + t * abz);
+            const f32 reach = glm::max(
+                1.4f * glm::mix(a.halfWidth, b.halfWidth, t), 2.0f * texel);
+            return dx * dx + dz * dz <= reach * reach;
+        };
+        using Item = std::pair<f32, size_t>;
+        std::priority_queue<Item, vector<Item>, std::greater<Item>> open;
+        const auto push = [&](size_t cell, f32 level) {
+            level = glm::max(level, state.terrain[cell]);
+            if (level < passBest[cell]) {
+                if (passBest[cell] >= 1.0e30f) {
+                    passTouched.push_back(cell);
+                }
+                passBest[cell] = level;
+                open.emplace(level, cell);
+            }
+        };
+        push(static_cast<size_t>(from), -1.0e30f);
+        f32 pass = -1.0e30f;
+        while (!open.empty()) {
+            const auto [level, cell] = open.top();
+            open.pop();
+            if (level > passBest[cell]) {
+                continue; // a stale entry
+            }
+            if (cell == static_cast<size_t>(to)) {
+                pass = level;
+                break;
+            }
+            const i32 col = static_cast<i32>(cell % spec.n);
+            const i32 row = static_cast<i32>(cell / spec.n);
+            const i32 step[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+            for (const auto& s : step) {
+                const i32 c = col + s[0];
+                const i32 r = row + s[1];
+                if (c < 0 || r < 0 || c >= n || r >= n || !inFootprint(c, r)) {
+                    continue;
+                }
+                push(static_cast<size_t>(r) * spec.n + static_cast<size_t>(c),
+                     level);
+            }
+        }
+        for (const size_t cell : passTouched) {
+            passBest[cell] = 1.0e30f;
+        }
+        passTouched.clear();
+        return pass;
+    };
     // Brook footprints (E4b): cells under a ribbon too narrow to pin
     // get a publish-threshold RELIEF at extraction — a tier-0 film of
     // a centimetre or two runs in a carved bed the normal thresholds
@@ -836,27 +929,41 @@ void pinRivers(WaterSimState& state, const WaterBodies& bodies,
             river.maxZ < spec.originZ || river.minZ > winMaxZ) {
             continue;
         }
-        // Pin ceiling: the minimum baked surface over the next ~45 m
-        // of course. A pinned cell must never HOLD water above what
-        // the course publishes just downstream — the foot of a ramp
-        // then holds the POOL's level, not the ramp's (holding the
-        // ramp materialized fixed water mesas at every fall foot,
-        // measured dev). On the ramp itself the ceiling dives under
-        // the carved bed, the depth gate skips the cell, and the sim
-        // owns the flow; a blanket "never pin steep water" gate
-        // instead starved every wide steep reach (placed water
-        // drained for good — measured dev, the second regression).
-        vector<f32> fwdMin(river.nodes.size());
-        if (!river.nodes.empty()) {
-            const size_t count = river.nodes.size();
-            for (size_t i = count; i-- > 0;) {
-                f32 lo = river.nodes[i].surface;
-                for (size_t k = i;
-                     k < glm::min(i + 7, count); ++k) {
-                    lo = glm::min(lo, river.nodes[k].surface);
-                }
-                fwdMin[i] = lo;
+        // Pin ceiling: the lowest level the water can REACH over the
+        // next ~45 m of course (7 nodes). A pinned cell must never
+        // HOLD water above what the course publishes just downstream
+        // — the foot of a ramp then holds the POOL's level, not the
+        // ramp's (holding the ramp materialized fixed water mesas at
+        // every fall foot, measured dev). On the ramp itself the
+        // ceiling dives under the carved bed, the depth gate skips the
+        // cell, and the sim owns the flow; a blanket "never pin steep
+        // water" gate instead starved every wide steep reach (placed
+        // water drained for good — measured dev, the second
+        // regression). Reaching a lower surface past a ground SILL
+        // takes the sill's level, not the surface's: with the plain
+        // forward minimum the pool before the sill was held under it
+        // and never spilled — a dry course from there to the next
+        // pinnable reach (course 146 at (5345, 4886), measured dev).
+        // `crossing[j]` = the pass level from node j - 1 to node j on
+        // the sim's grid; A/B off = no crossings = the plain forward
+        // minimum.
+        const size_t count = river.nodes.size();
+        vector<f32> cap(count);
+        vector<f32> crossing(count, -1.0e30f);
+        if (spillCap) {
+            for (size_t j = 1; j < count; ++j) {
+                crossing[j] = passLevel(river.nodes[j - 1], river.nodes[j]);
             }
+        }
+        for (size_t i = count; i-- > 0;) {
+            f32 lo = river.nodes[i].surface;
+            f32 sill = -1.0e30f;
+            for (size_t k = i + 1; k < glm::min(i + 7, count); ++k) {
+                sill = glm::max(sill, crossing[k]);
+                lo = glm::min(lo, glm::max(river.nodes[k].surface,
+                                           sill + kOverSill));
+            }
+            cap[i] = lo;
         }
         for (size_t s = 0; s + 1 < river.nodes.size(); ++s) {
             const RiverNode& a = river.nodes[s];
@@ -864,8 +971,7 @@ void pinRivers(WaterSimState& state, const WaterBodies& bodies,
             if (a.halfWidth < 0.5f || b.halfWidth < 0.5f) {
                 continue; // publishes no ribbon (bake hang gate)
             }
-            const f32 segCap =
-                glm::min(fwdMin[s], fwdMin[s + 1]);
+            const f32 segCap = glm::min(cap[s], cap[s + 1]);
             const f32 hwMax = glm::max(a.halfWidth, b.halfWidth);
             const f32 reach = hwMax * 1.4f + texel;
             const i32 c0 = glm::max(
@@ -1568,7 +1674,8 @@ LiveStepResult stepLiveWindow(
         // re-rasterize the reservoirs (and apply them — at least one
         // substep).
         pinLakes(state, *bodies);
-        pinRivers(state, *bodies, request.pinRiverHalfWidth);
+        pinRivers(state, *bodies, request.pinRiverHalfWidth,
+                  request.pinSpillCap);
         substeps = glm::max(substeps, 1u);
     }
     // The storm multiplies the KERNEL rain only (up to 10x at full
