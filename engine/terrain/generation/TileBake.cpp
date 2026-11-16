@@ -747,6 +747,7 @@ MapHydrology extractMapHydrology(
     }
     lap("pierce");
     out.hydro = extractHydrology(out.window, out.ground, hydrology);
+    out.hydro.widthLaw = hydrology.widthLaw();
     lap("extract");
     classifyMapRivers(params, hydrology, out);
     flareRiverMouths(hydrology, params.macro.seaLevel, out.hydro.rivers);
@@ -757,7 +758,9 @@ MapHydrology extractMapHydrology(
              "pts | retrace {} runs | fill |ds| {:.0f} m | pools {} | "
              "gorge {} runs, {:.1f} km, deepest {:.0f} m | seat {} pts, "
              "-{:.0f} m, deepest {:.1f} m, held by a sill {} | valley {} "
-             "pts, -{:.0f} m of half-width, {:.0f} m of re-seat",
+             "pts, -{:.0f} m of half-width, {:.0f} m of re-seat, {} widened "
+             "over their wet floor (+{:.0f} m; {} wider floors, {} points "
+             "fixed under a lake level)",
              phases,
              std::chrono::duration<f64>(std::chrono::steady_clock::now() -
                                         phaseStart)
@@ -767,7 +770,8 @@ MapHydrology extractMapHydrology(
              stats.gorgeDeepest, stats.seated, stats.seatDrop,
              stats.seatDeepest, stats.seatHeld, stats.valleyFitted,
              stats.valleyShrink,
-             stats.valleyShift);
+             stats.valleyShift, stats.valleyWidened, stats.valleyGrow,
+             stats.valleyWide, stats.valleyLakeFixed);
     return out;
 }
 

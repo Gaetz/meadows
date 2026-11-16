@@ -1953,6 +1953,9 @@ void reportRiverSections(const ReportContext& ctx) {
     u32 shelf = 0, bar = 0, secondOnThalweg = 0, axisOnThalweg = 0;
     u32 shelfF = 0, barF = 0, secondOnThalwegF = 0, axisOnThalwegF = 0;
     u32 splitWithContinent = 0, splitWithContinentF = 0;
+    // The second channel lies under an accepted LAKE (its shallow
+    // margin beside the course, not a channel of the course).
+    u32 secondIsLake = 0, secondIsLakeF = 0;
     vector<f32> bankLow;   // the lower bank at hw + 30 m, above water
     vector<f32> bankHigh;  // the higher bank
     vector<f32> ribbonDry; // % of the ribbon's width standing dry
@@ -2153,6 +2156,12 @@ void reportRiverSections(const ReportContext& ctx) {
             gapM.push_back(gap);
             secondDepth.push_back(depth2);
             secondWidth.push_back(width2);
+            {
+                const f32 d2 = static_cast<f32>(secondK);
+                const bool lake2 = underLake(pt.x + px * d2, pt.z + pz * d2);
+                secondIsLake += lake2;
+                secondIsLakeF += lake2 && tier == 2;
+            }
             shelf += depth2 <= 2.0f;
             bar += crest <= 1.0f;
             if (tier == 2) {
@@ -2226,12 +2235,14 @@ void reportRiverSections(const ReportContext& ctx) {
              "on the continent's thalweg {} of {} (the axis on it {}); "
              "fleuves only: depth median {:.1f} m, crest median {:.1f} m, "
              "shelf {} of {}, bar {}, second on the thalweg {} of {} (axis "
-             "{})",
+             "{}); the second channel under an accepted lake {} ({} of the "
+             "fleuves')",
              median(secondDepth), percentile(secondDepth, 90),
              median(secondWidth), shelf, split, bar, secondOnThalweg,
              splitWithContinent, axisOnThalweg, median(secondDepthF),
              median(secondCrestF), shelfF, splitByTier[2], barF,
-             secondOnThalwegF, splitWithContinentF, axisOnThalwegF);
+             secondOnThalwegF, splitWithContinentF, axisOnThalwegF,
+             secondIsLake, secondIsLakeF);
     LOG_INFO("  river sections: deepest sample off the axis median {:.2f} / "
              "p90 {:.2f} halfWidths; ribbon with dry ground {} ({:.1f} %), "
              "dry share of the ribbon median {:.0f} / p90 {:.0f} %; banks "

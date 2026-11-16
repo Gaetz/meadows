@@ -1564,6 +1564,58 @@ void HydroReleveling::narrowSteep() {
     }
 }
 
+// The valley floor of a reach, walked across from the axis on one
+// side (waterOwnsFloor): the ground within kFloorDeep under the water
+// and kBankfull over it, crossing a bar no wider than kBarWidth and no
+// higher than kBarHeight — or, within the carve's bank shoulder
+// (shoulderReach), no higher than what the shoulder shaves
+// (shoulderCut): a bump at the ribbon's edge is cut to the waterline
+// by the carve either way, and the floor behind it was the second,
+// parallel river. Stopped by a wall (surface + kValleyWall), by deeper
+// water (another reach's level, a pool deeper than a pond) or by the
+// probe. Returns the floor's extent (m) and its lowest ground.
+struct FloorSide {
+    f32 extent { 0.0f };
+    f32 low { 1.0e30f };
+};
+constexpr f32 kFloorBankfull = 0.3f;
+constexpr f32 kFloorDeep = 6.0f;
+constexpr f32 kFloorBarWidth = 12.0f;
+constexpr f32 kFloorBarHeight = 1.0f;
+constexpr f32 kFloorWall = 8.0f;
+constexpr f32 kFloorStep = 2.0f;
+
+template <typename GroundAt>
+FloorSide walkFloor(const GroundAt& groundAt, f32 x, f32 z, f32 px, f32 pz,
+                    f32 dir, f32 surface, f32 probe, f32 shoulderReach,
+                    f32 shoulderCut) {
+    FloorSide out;
+    f32 dry = 0.0f;
+    for (f32 d = kFloorStep; d <= probe; d += kFloorStep) {
+        const f32 h = groundAt(x + px * dir * d, z + pz * dir * d);
+        if (h > surface + kFloorWall || h < surface - kFloorDeep) {
+            break;
+        }
+        if (h > surface + kFloorBankfull) {
+            const f32 barMax =
+                d <= shoulderReach ? glm::max(shoulderCut, kFloorBarHeight)
+                                   : kFloorBarHeight;
+            if (h > surface + barMax) {
+                break;
+            }
+            dry += kFloorStep;
+            if (dry > kFloorBarWidth) {
+                break;
+            }
+            continue;
+        }
+        dry = 0.0f;
+        out.extent = d;
+        out.low = glm::min(out.low, h);
+    }
+    return out;
+}
+
 // The ribbon fits its valley: the width law reads the discharge,
 // never the ground, so a fleuve's law width crossed gorges a fifth
 // as wide — the carve shaved the walls to the waterline over the
@@ -1588,7 +1640,21 @@ void HydroReleveling::fitValleys() {
     constexpr f32 kMaxShiftStep = 0.5f; // m of shift per m of course
     constexpr size_t kFixedEnds = 2;
     const f32 brookFloor = params.finalize.brookMinHalfWidth;
+    const bool ownsFloor = params.finalize.waterOwnsFloor;
     vector<f32> left, right, shift, px, pz, fit, eroded;
+    vector<u8> wide; // the wet floor is wider than the ribbon: it grows
+    // A point is held under a lake only while an ACCEPTED lake still
+    // covers it: the frozen envelope remembers levels the later passes
+    // dropped, and a fleuve reach under none of the published lakes
+    // stayed the law's width in the middle of its flooded floor.
+    const auto underAcceptedLake = [&](f32 x, f32 z) {
+        for (const Lake& lake : out.hydro.lakes) {
+            if (lake.covers(x, z)) {
+                return true;
+            }
+        }
+        return false;
+    };
     for (size_t r = 0; r < riverCount; ++r) {
         River& river = rivers[r];
         const size_t count = river.points.size();
@@ -1599,6 +1665,7 @@ void HydroReleveling::fitValleys() {
         left.assign(count, 0.0f);
         right.assign(count, 0.0f);
         shift.assign(count, 0.0f);
+        wide.assign(count, 0);
         px.assign(count, 0.0f);
         pz.assign(count, 0.0f);
         // Walls on each side, up to the law's half-width.
@@ -1615,7 +1682,10 @@ void HydroReleveling::fitValleys() {
             }
             px[i] = -dz / len;
             pz[i] = dx / len;
-            if (lv[i] > -1.0e17f || i < kFixedEnds || i + kFixedEnds >= count) {
+            const bool lakeHeld = lv[i] > -1.0e17f &&
+                                  (!ownsFloor || underAcceptedLake(p.x, p.z));
+            if (lakeHeld || i < kFixedEnds || i + kFixedEnds >= count) {
+                stats.valleyLakeFixed += lakeHeld;
                 continue; // measured for nothing: fixed below
             }
             const f32 wall = p.surface + kValleyWall;
@@ -1631,13 +1701,45 @@ void HydroReleveling::fitValleys() {
                     break;
                 }
             }
+            if (ownsFloor) {
+                // The reach's floor on each side (walkFloor: within a
+                // pond's depth under the water, bars crossed, walls
+                // and deeper water stop it): wider than the ribbon, it
+                // becomes the ribbon (waterOwnsFloor).
+                const f32 probe = glm::clamp(4.0f * p.halfWidth, 96.0f, 200.0f);
+                const auto ground = [&](f32 x, f32 z) { return fineAt(x, z); };
+                const f32 shoulderReach =
+                    p.halfWidth *
+                    (1.0f + (p.tier == 2 ? params.finalize.fleuveBankShoulder
+                                         : params.finalize.bankShoulder));
+                f32 wet[2] = { 0.0f, 0.0f };
+                for (u32 s = 0; s < 2; ++s) {
+                    const f32 dir = s == 0 ? -1.0f : 1.0f;
+                    wet[s] = walkFloor(ground, p.x, p.z, px[i], pz[i], dir,
+                                       p.surface, probe, shoulderReach,
+                                       params.finalize.shoulderCutMax)
+                                 .extent;
+                }
+                if (wet[0] + wet[1] > 2.0f * p.halfWidth) {
+                    left[i] = wet[0];
+                    right[i] = wet[1];
+                    wide[i] = 1;
+                    ++stats.valleyWide;
+                }
+            }
             shift[i] = 0.5f * (right[i] - left[i]);
         }
         // Smooth the lateral shift and bound its step along the course.
+        // A ribbon widened over its wet floor keeps its own shift: the
+        // mean with a narrow neighbour's shift clipped its fit against
+        // the near edge of the floor (measured: a fleuve stayed the
+        // law's width over a 160 m wet floor).
         for (int pass = 0; pass < 2; ++pass) {
             fit = shift;
             for (size_t i = 1; i + 1 < count; ++i) {
-                shift[i] = (fit[i - 1] + fit[i] + fit[i + 1]) / 3.0f;
+                if (!wide[i]) {
+                    shift[i] = (fit[i - 1] + fit[i] + fit[i + 1]) / 3.0f;
+                }
             }
         }
         for (size_t i = 1; i < count; ++i) {
@@ -1661,19 +1763,27 @@ void HydroReleveling::fitValleys() {
         fit.resize(count);
         for (size_t i = 0; i < count; ++i) {
             const RiverPoint& p = river.points[i];
-            if (lv[i] > -1.0e17f || i < kFixedEnds || i + kFixedEnds >= count) {
+            const bool lakeHeld = lv[i] > -1.0e17f &&
+                                  (!ownsFloor || underAcceptedLake(p.x, p.z));
+            if (lakeHeld || i < kFixedEnds || i + kFixedEnds >= count) {
                 shift[i] = 0.0f;
                 fit[i] = p.halfWidth;
                 continue;
             }
-            fit[i] = glm::min(p.halfWidth,
-                              glm::min(left[i] + shift[i], right[i] - shift[i]));
+            fit[i] = glm::min(left[i] + shift[i], right[i] - shift[i]);
+            if (!wide[i]) {
+                fit[i] = glm::min(p.halfWidth, fit[i]);
+            }
         }
         eroded.resize(count);
         for (size_t i = 0; i < count; ++i) {
             const size_t a = i > 0 ? i - 1 : i;
             const size_t b = i + 1 < count ? i + 1 : i;
-            eroded[i] = glm::min(fit[i], glm::min(fit[a], fit[b]));
+            // A ribbon widened over its wet floor keeps its fit: the
+            // erosion guards the walls, and the floor walk already
+            // stopped at them.
+            eroded[i] = wide[i] ? fit[i]
+                                : glm::min(fit[i], glm::min(fit[a], fit[b]));
         }
         for (size_t i = 0; i < count; ++i) {
             const size_t a = i > 0 ? i - 1 : i;
@@ -1681,13 +1791,18 @@ void HydroReleveling::fitValleys() {
             const f32 mean = (eroded[a] + eroded[i] + eroded[b]) / 3.0f;
             RiverPoint& p = river.points[i];
             // Same floor as the narrowing: a river never leaves the
-            // sim's ownership through its valley fit either.
-            const f32 hw = glm::max(glm::min(p.halfWidth, mean),
+            // sim's ownership through its valley fit either. A wet
+            // floor wider than the ribbon widens it (waterOwnsFloor).
+            const f32 hw = glm::max(wide[i] ? mean : glm::min(p.halfWidth, mean),
                                     narrowFloor(p.halfWidth, brookFloor));
             if (hw < p.halfWidth - 0.01f || std::abs(shift[i]) > 0.01f) {
                 ++stats.valleyFitted;
-                stats.valleyShrink += p.halfWidth - hw;
+                stats.valleyShrink += glm::max(p.halfWidth - hw, 0.0f);
                 stats.valleyShift += std::abs(shift[i]);
+            }
+            if (hw > p.halfWidth + 0.01f) {
+                ++stats.valleyWidened;
+                stats.valleyGrow += hw - p.halfWidth;
             }
             p.halfWidth = hw;
             p.x += px[i] * shift[i];
@@ -2039,6 +2154,7 @@ void HydroReleveling::seatHangingRuns() {
         return;
     }
     constexpr f32 kOverBed = 0.3f; // the carve's waterline over the ground
+    const bool ownsFloor = params.finalize.waterOwnsFloor;
     vector<f32> seat;
     struct Drop {
         f32 x, z, from, to;
@@ -2063,9 +2179,31 @@ void HydroReleveling::seatHangingRuns() {
             if (len > 0.01f) {
                 const f32 px = -dz / len;
                 const f32 pz = dx / len;
-                for (const f32 off : { -1.0f, -0.5f, 0.5f, 1.0f }) {
-                    const f32 d = off * p.halfWidth;
-                    g = glm::min(g, fineAt(p.x + px * d, p.z + pz * d));
+                if (ownsFloor) {
+                    // The groove is the LOWEST ground of the reach's
+                    // floor (walkFloor), not of the ribbon's footprint:
+                    // a floor lower than the water beside the ribbon
+                    // was a second river (waterOwnsFloor).
+                    const f32 probe =
+                        glm::clamp(4.0f * p.halfWidth, 96.0f, 200.0f);
+                    const auto ground = [&](f32 x, f32 z) {
+                        return fineAt(x, z);
+                    };
+                    const f32 shoulderReach =
+                        p.halfWidth *
+                        (1.0f + (p.tier == 2 ? params.finalize.fleuveBankShoulder
+                                             : params.finalize.bankShoulder));
+                    for (const f32 dir : { -1.0f, 1.0f }) {
+                        const FloorSide side = walkFloor(
+                            ground, p.x, p.z, px, pz, dir, p.surface, probe,
+                            shoulderReach, params.finalize.shoulderCutMax);
+                        g = glm::min(g, side.low);
+                    }
+                } else {
+                    for (const f32 off : { -1.0f, -0.5f, 0.5f, 1.0f }) {
+                        const f32 d = off * p.halfWidth;
+                        g = glm::min(g, fineAt(p.x + px * d, p.z + pz * d));
+                    }
                 }
             }
             seat[i] = g + kOverBed;

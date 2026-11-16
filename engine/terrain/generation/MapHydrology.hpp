@@ -55,6 +55,10 @@ struct HydroRelevelStats {
     size_t valleyFitted { 0 };  // points whose ribbon narrowed to its valley
     f64 valleyShrink { 0.0 };   // half-width those points lost, m (sum)
     f64 valleyShift { 0.0 };    // |lateral re-seat| of the fitted points, m (sum)
+    size_t valleyWidened { 0 }; // points whose ribbon grew over its wet floor
+    size_t valleyWide { 0 };    // points whose wet floor was wider than the ribbon
+    size_t valleyLakeFixed { 0 }; // points held fixed under a lake level
+    f64 valleyGrow { 0.0 };     // half-width those points gained, m (sum)
 };
 
 // Runs the re-leveling passes on `out` (courses, lakes, pierceDelta

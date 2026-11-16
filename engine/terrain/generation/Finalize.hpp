@@ -81,6 +81,17 @@ struct FinalizeParams {
     // its receiver at the mouth. Off = legacy, the hang gate above
     // deletes what hangs instead.
     bool ribbonSeatOnBed { true };
+    // The water owns its floor (docs/PAYSAGE.md §7.7): the seat reads
+    // the LOWEST ground of the whole valley floor between the walls
+    // (surface + 8 m), not the ribbon's footprint alone; the valley fit
+    // widens the ribbon over the wet floor (ground within 0.3 m of the
+    // water) and re-seats it at its middle; the carve digs the bed at
+    // the discharge law's width inside it and leaves the floor beyond
+    // its shallow water. Off: the ribbon stays the law's width in the
+    // middle of a floor that lies under its water — the carve's bank
+    // at the waterline then bars a second, parallel sheet (82 % of the
+    // split beds, measured). The legacy A/B.
+    bool waterOwnsFloor { true };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -156,6 +167,7 @@ struct FinalizeParams {
         REFLECT_FIELD(ribbonHangFloor)
         REFLECT_FIELD(brookMinHalfWidth)
         REFLECT_FIELD(ribbonSeatOnBed)
+        REFLECT_FIELD(waterOwnsFloor)
         REFLECT_FIELD(seaLevel)
         REFLECT_FIELD(beachBand)
         REFLECT_FIELD(wetnessReach)

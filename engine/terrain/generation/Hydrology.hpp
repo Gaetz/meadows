@@ -394,6 +394,10 @@ struct HydrologyResult {
     vector<f32> lakeDepth; // filled - height where a lake sits, else 0
     vector<Lake> lakes;
     vector<River> rivers;
+    // The width law the courses were sized with (bake-time only, not
+    // serialized): the carve digs the BED at this width when the
+    // ribbon covers a wider wet floor (FinalizeParams::waterOwnsFloor).
+    RiverWidthLaw widthLaw;
 };
 
 // Accumulation ALONE (flood + route, no piercing, no lakes, no

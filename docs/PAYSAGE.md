@@ -3359,6 +3359,56 @@ briques Z0-Z5 dans le fichier de plan.
   mesure attendue : fleuves fendus 113 / 163 → ~0, nappes → 0, relief,
   lacs, rivières inchangés.
 
+- **2026-11-16 — L'eau possède son fond (A/B
+  `FinalizeParams::waterOwnsFloor`, bump v140, continent inchangé) :
+  livré pour les ruisseaux et rivières, le résidu fleuves nommé mais
+  pas réglé.** Dev : « continuons sur l'eau possède son fond ». Quatre
+  pièces, toutes sous la bascule : (1) `walkFloor` (MapHydrology.cpp),
+  la marche du fond d'un bief depuis l'axe — sol entre 6 m sous l'eau
+  (plus profond = un autre bief, un étang) et 0,3 m dessus, franchissant
+  un banc de 12 m au plus et de 1 m au plus, ou, dans la portée de
+  l'épaule du carve, de ce que l'épaule rase (12 m), arrêtée au mur
+  (+ 8 m) ou au bout de la sonde (4 demi-largeurs, 96-200 m) ; (2) le
+  `seat` assoit la surface 0,3 m sur le PLUS BAS du fond ainsi marché,
+  plus sur la seule empreinte ; (3) la passe `valley` élargit le ruban
+  sur le fond marché quand il est plus large que lui, le re-centre au
+  milieu, et un point élargi garde son fit et son propre décalage (la
+  moyenne à trois points avec un voisin étroit rabattait le fit contre
+  le bord proche) ; un point n'est tenu « sous un lac » que si un lac
+  accepté le couvre encore (vérifié : les 731 / 1 911 points tenus le
+  sont bien, aucun effet) ; (4) le carve : le lit à la largeur de la
+  LOI (`HydrologyResult::widthLaw`, portée par le résultat, jamais
+  sérialisée) dans un ruban qui peut être plus large, rive à 0,3 m SOUS
+  l'eau, fond sous le ruban tenu à 0,3 m sous l'eau au moins, épaule
+  depuis le bord du ruban — la rive à la ligne d'eau exactement était
+  le banc. Piège re-frappé en route : deux champs ajoutés à
+  `HydroRelevelStats` sans purge des .obj = recentrage différent à code
+  identique (la leçon « stale obj ») ; purge, puis mesure valide.
+  **Mesuré v139 → v140, même réseau** : (0,0) lits fendus 577 → 373
+  (6,8 → 4,4 %) — ruisseaux 177 → 60, rivières 287 → 186, FLEUVES 113
+  → 127 ; sol à sec dans le ruban 16,3 → 9,0 % des coupes ; 3 539
+  points élargis (+ 13,7 km de demi-largeur) sur 4 942 fonds plus
+  larges ; lacs 14 (8 naturels) inchangés, rivières 188, relief carte
+  72, un moyen à < 3 km 64,9 → 65,0 %, aiguilles 193 → 191 ; (1,0)
+  467 → 273 (5,3 → 3,1 %) — ruisseaux 177 → 54, rivières 127 → 62,
+  fleuves 163 → 157 ; ruban à sec 17,1 → 10,6 % ; 3 955 élargis (+ 17,1
+  km) ; lacs 35 (16) inchangés, rivières 223 → 217, relief 65, 67,9 %.
+  **Le résidu fleuves** : le second chenal des fleuves reste une nappe
+  de 0,5-0,7 m derrière un banc à ± 0,1 m (90 / 127 et 102 / 157),
+  jamais sous un lac accepté (0), presque jamais sur le talweg du
+  continent (6, 11). Le témoin (2449, 122), fleuve de 51 m de
+  demi-largeur sur un fond mouillé de 164 m (− 97..+ 67 m, banc de 4 m
+  à + 0,5), n'a été élargi par AUCUNE des variantes alors que la marche
+  du fond sur le sol publié le donne large : la passe `valley` ne voit
+  pas ce fond dans `fineAt` au moment où elle passe, ou une porte que
+  je n'ai pas trouvée le tient. Prochain pas, AVANT tout nouveau
+  changement : un instrument de cuisson qui dumpe `fineAt` en travers
+  d'un point témoin à l'entrée de `fitValleys` (et le résultat de
+  `walkFloor` à cet endroit), pour voir ce que la passe voit. Hash
+  ré-épinglé (18334629242593305355), caches (0,0)/(1,0) recopiés chez
+  le dev (continent et réseaux inchangés). Verdict dev en jeu attendu
+  (bascule à OFF = l'état v139).
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que
