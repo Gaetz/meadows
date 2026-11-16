@@ -685,6 +685,12 @@ sideMinFraction = 0.5
 # moisture in [0,1]); the grammar draws the zone (relief, benches, crests,
 # palette, its small landform `piece`: 1 knoll, 2 clearing, 3 pond, 4 rock
 # knob, 5 grove mound). Mirrors the C++ default table (ZonePlan.cpp).
+# The storey windows (minEtage/maxEtage, the world's etage 0..1): the
+# bounded maps sit at etage ~0.85 (`landscape-report`, "cover" lines), so
+# the wooded country (meadow, bocage, hills, wooded hills, basin) climbs
+# there and the plateaus (mesa, high plateau, badlands, heath) are its
+# minority — the look wanted: wooded regions first, bare and snowy
+# ground on the highest massifs only.
 
 [[records]]
 form = "7a0e0000-0000-4000-8000-000000000001"
@@ -696,7 +702,7 @@ name = "meadow"
 rank = 0
 weight = 1.2
 minEtage = 0.0
-maxEtage = 0.62
+maxEtage = 0.9
 minMassif = 0.0
 maxMassif = 0.5
 minCoast = 0.0
@@ -728,7 +734,7 @@ name = "bocage"
 rank = 1
 weight = 1.0
 minEtage = 0.0
-maxEtage = 0.55
+maxEtage = 0.85
 minMassif = 0.0
 maxMassif = 0.4
 minCoast = 0.0
@@ -760,7 +766,7 @@ name = "hills"
 rank = 2
 weight = 1.0
 minEtage = 0.3
-maxEtage = 0.75
+maxEtage = 0.95
 minMassif = 0.0
 maxMassif = 0.6
 minCoast = 0.0
@@ -792,7 +798,7 @@ name = "woodedHills"
 rank = 3
 weight = 0.9
 minEtage = 0.25
-maxEtage = 0.8
+maxEtage = 1.0
 minMassif = 0.0
 maxMassif = 0.6
 minCoast = 0.0
@@ -822,8 +828,8 @@ new = true
 editorId = "zone-mesaPlateau"
 name = "mesaPlateau"
 rank = 4
-weight = 0.9
-minEtage = 0.35
+weight = 0.5
+minEtage = 0.6
 maxEtage = 0.9
 minMassif = 0.0
 maxMassif = 0.6
@@ -854,8 +860,8 @@ new = true
 editorId = "zone-highPlateau"
 name = "highPlateau"
 rank = 5
-weight = 0.6
-minEtage = 0.5
+weight = 0.5
+minEtage = 0.75
 maxEtage = 1.0
 minMassif = 0.0
 maxMassif = 0.7
@@ -888,7 +894,7 @@ name = "basin"
 rank = 6
 weight = 0.6
 minEtage = 0.0
-maxEtage = 0.7
+maxEtage = 0.85
 minMassif = 0.0
 maxMassif = 0.5
 minCoast = 0.0
@@ -950,8 +956,8 @@ new = true
 editorId = "zone-badlands"
 name = "badlands"
 rank = 8
-weight = 0.5
-minEtage = 0.3
+weight = 0.3
+minEtage = 0.5
 maxEtage = 0.9
 minMassif = 0.0
 maxMassif = 0.6
@@ -1014,9 +1020,9 @@ new = true
 editorId = "zone-heath"
 name = "heath"
 rank = 10
-weight = 0.8
+weight = 0.5
 minEtage = 0.2
-maxEtage = 0.8
+maxEtage = 0.9
 minMassif = 0.0
 maxMassif = 0.5
 minCoast = 0.0

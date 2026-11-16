@@ -3046,6 +3046,28 @@ briques Z0-Z5 dans le fichier de plan.
   arborable 58 %, mais boisée 12 % et steppe 47 / subalpin 32 % : les
   palettes viennent des archétypes de zone, pas de la table du climat
   (`paletteIdFor` rend la palette nommée de l'archétype).
+  **Brique 3 (recuisson, données + miroir C++ `defaultZoneArchetypes`)** :
+  les fenêtres d'étage des archétypes — le pays boisé monte à l'étage
+  des cartes (meadow ≤ 0,9, bocage ≤ 0,85, hills ≤ 0,95, woodedHills ≤
+  1,0, basin ≤ 0,85) et les plateaux y deviennent minoritaires
+  (mesaPlateau 0,6-0,9 poids 0,9 → 0,5, highPlateau 0,75-1,0 poids 0,6 →
+  0,5, badlands 0,5-0,9 poids 0,5 → 0,3, lande ≤ 0,9 poids 0,8 → 0,5).
+  Mesuré v134 → livré (0,0) : archétypes boisés (meadow, hills, bocage,
+  woodedHills, basin) 0,5 → 64 % des zones ; neige 65 → 6,4 % de la
+  terre, au-dessus des arbres 60 → 6,7 %, arborable 0 → 67 %, boisée 1,8
+  → 24 % ; biomes tempéré 0 → 23, forêt 5, bocage 4, subalpin 15 → 29,5
+  (highPlateau + lande + base ≥ 1 100), toundra 73 → 21, steppe 17,5 % ;
+  (1,0) boisés 6 → 67 % des zones, neige 61 → 11,6 %, boisée 3 → 17,5 %.
+  **Le prix, mesuré** : moins de zones à étage décalé (storeyBias des
+  plateaux) = moins de marches : relief 250 m (0,0) 97 → 65 m, (1,0)
+  77 → 55 ; murs 8,5 → 6,9/km ; lacs (0,0) 32 → 40 (23 naturels),
+  rivières 207 → 242 ; (1,0) lacs 32 → 21, rivières 240 → 178 ; le grand
+  de (0,0) n'est plus vu que de 9,4 % du sol (40 % en v134 : le relief
+  boisé autour du cratère a changé), celui de (1,0) 40 %. Spawn (0,0)
+  (4711, 818, 5354). Hash de carte ré-épinglé (le miroir C++ change le
+  golden). Caches (0,0)/(1,0) + continent recopiés chez le dev. Verdict
+  dev en jeu attendu : la neige sur les seuls hauts massifs, le pays
+  boisé, et si l'escalier des zones manque.
 
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
