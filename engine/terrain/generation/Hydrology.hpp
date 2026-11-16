@@ -105,6 +105,16 @@ struct Lake {
     }
 };
 
+// The cut a bounded carve grants a cell that needs `needed` metres
+// against `bound` (HydrologyParams::carveBoundTent): the tent, or the
+// legacy gate.
+inline f32 boundedCut(f32 needed, f32 bound, bool tent) {
+    if (needed <= bound) {
+        return needed;
+    }
+    return tent ? glm::max(2.0f * bound - needed, 0.0f) : 0.0f;
+}
+
 struct RiverPoint {
     f32 x { 0.0f };
     f32 z { 0.0f };
@@ -266,6 +276,16 @@ struct HydrologyParams {
     // gorges moved nearly three times the ground for the same
     // burial (mean cut over map (0,0) 7 -> 19 m, measured).
     f32 gorgeWallSlope { 1.5f };
+    // The bound of a window carve (the pierce band's flank bound, the
+    // gorge cut's maxCut) is a TENT, never a gate: a cell whose cut
+    // would exceed the bound by d loses bound - d (nothing past twice
+    // the bound), so the carved ground is continuous across the rim
+    // (boundedCut). A gate (skip the cell) left every local maximum
+    // over the bound standing whole beside cells cut by the whole
+    // bound: one 8 m window cell, a bilinear tent 16 m wide and 100+ m
+    // tall on the fine ground — ~900 pinnacles per map on the gorge
+    // rims (landscape-report "pinnacles"). OFF = the gate (A/B).
+    bool carveBoundTent { true };
     // Mouth flare (estuaries): a course that reaches the sea opens
     // over its last metres — half-width ramps to x mouthFlare. The
     // ribbon and the bed carve both read hw, so the bed follows.
@@ -337,6 +357,7 @@ struct HydrologyParams {
         REFLECT_FIELD(poolMaxDepth)
         REFLECT_FIELD(riverGorges)
         REFLECT_FIELD(gorgeWallSlope)
+        REFLECT_FIELD(carveBoundTent)
         REFLECT_FIELD(mouthFlare)
         REFLECT_FIELD(mouthFlareLength)
         REFLECT_FIELD(riverArea)

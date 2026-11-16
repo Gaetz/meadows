@@ -3204,6 +3204,52 @@ briques Z0-Z5 dans le fichier de plan.
   `HydrologyParams`, recuisson ; mesure attendue : aiguilles sur rebord
   864 / 1 091 → ~0.
 
+- **2026-11-16 — La borne d'une carve est une tente (A/B
+  `HydrologyParams::carveBoundTent`, bump v137, continent 10,
+  recuisson) — et la version de bake entre dans les clés du réseau
+  maître et du continent.** Dev : « écris la borne en tente avec la
+  bascule A/B et recuis ». `boundedCut(needed, bound, tent)` dans
+  Hydrology.hpp : coupe = nécessaire si ≤ borne, sinon max(0, 2 × borne
+  − nécessaire) ; la bande de percée (`Hydrology.cpp`, flankBound) et la
+  coupe de gorge (`cutGorges`, maxCut) l'appellent ; OFF = la porte
+  d'avant. **Piège trouvé en mesurant** : une variante recuite dans un
+  dossier de jeu vierge donnait un continent différent AVANT la percée
+  (10 139 → 9 973 bassins) — les fichiers `network_<super>_<clé>.bin`
+  et la clé du continent ne portaient que des params ; les contrôles
+  sont du CODE autant que des params (M1-M3 ont bougé noyaux et zones
+  sans bouger la clé) et chaque recuisson depuis M1 a relu un réseau
+  maître calculé sous le plan de 12 h 11. `kTileBakeVersion` entre dans
+  `networkFileKey` et `continentGroundKey` : un bump recuit tout.
+  Conséquence sur (0,0), porte, réseau frais contre réseau périmé :
+  spawn (5095, 894, 2249) → (3194, 908, 4634), lacs naturels 31 → 16,
+  rivières 252 → 201, relief carte 54 → 69 m — la rivière de (5345,
+  4886) n'existe plus là (sol à 910-940 m). **A/B honnête, les deux sur
+  réseau frais, porte → tente** : (0,0) aiguilles sur rebord 858 → 636,
+  la plus haute 323 → 117 m, aiguilles totales 1 430 → 1 305 ; lacs 16
+  naturels + 5 → 8 + 8, rivières 201 → 186, relief carte 69 → 69,
+  spawn 46 → 41, murs 6,0 → 6,1/km, un moyen à < 3 km 64,7 → 64,4 % ;
+  (1,0) rebord 1 121 → 953, la plus haute 234 → 75 m ; lacs 16 + 16 →
+  14 + 16, rivières 217 → 217, relief 71 → 68, 67,2 → 67,3 %. **Lu** :
+  la tente ôte les aiguilles de porte (les plus hautes, la tente de
+  16 m de (5336, 4904) a disparu) mais pas la masse — 495 / 636 et 805 /
+  953 restent sur le treillis impair-impair (les centres des cellules
+  16 m) : le sol à 4 m autour de (16160, 1152) sur (1,0) montre une
+  crête OBLIQUE de la gorge, un texel de large au 16 m, interpolée en
+  chapelet de perles (1 030-1 041 m aux texels, cols à 990-1 004 entre,
+  tous les 16 m) — le miroir exact de la leçon « un chenal d'un texel
+  interpolé devient un chapelet de cuvettes » qui a donné
+  `carveCoarseDrainage`. Et la tente coûte des lacs : les flancs
+  qu'elle entame (2 × borne − nécessaire) drainent des bassins — (0,0)
+  lacs naturels 16 → 8. Brique suivante proposée : le raccord des
+  crêtes obliques à l'upsample (pour chaque carré de 4 texels dont les
+  deux coins diagonaux dominent les deux autres, le sol fin le long de
+  la diagonale remonte à la corde, flancs 0,7 — le dual de
+  `carveCoarseDrainage`, même demi-largeur) ; et si le dev tient aux
+  lacs, scinder la tente par passe (percée / gorge) pour mesurer qui
+  draine. Hash de carte ré-épinglé (15648873172325813179), caches
+  (0,0)/(1,0) + continent + réseaux frais recopiés chez le dev. Verdict
+  dev en jeu attendu — le spawn a bougé.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que

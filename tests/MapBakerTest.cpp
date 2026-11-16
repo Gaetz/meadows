@@ -170,7 +170,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
 #if defined(_MSC_VER)
-    CHECK(hash == 3377050127140310329ull); // MSVC (Debug == Release), kTileBakeVersion 136, the escarpment is a cuesta
+    CHECK(hash == 15648873172325813179ull); // MSVC (Debug == Release), kTileBakeVersion 137, the carve bound is a tent
 #endif
 
     // The lake budget (passe EAU E5): natural lakes per map, counted

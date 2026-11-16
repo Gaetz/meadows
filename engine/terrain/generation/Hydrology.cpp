@@ -673,9 +673,15 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                         // 20 m basins, half the cut volume of a map
                         // (measured). The course cell itself always
                         // reaches the ramp.
-                        if (dist > 0.0f &&
-                            passGround[p] - target > flankBound) {
+                        const f32 needed = passGround[p] - target;
+                        if (dist > 0.0f && needed > flankBound) {
                             slotFlanksSkipped += centreCut > lockDepth + 2.0f;
+                            const f32 cut = boundedCut(
+                                needed, flankBound, params.carveBoundTent);
+                            if (cut > 0.0f) {
+                                ground[p] = glm::min(ground[p],
+                                                     passGround[p] - cut);
+                            }
                             continue;
                         }
                         ground[p] = glm::min(ground[p], target);

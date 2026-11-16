@@ -25,7 +25,7 @@ constexpr char kGroundMagic[4] = { 'C', 'G', 'R', '3' };
 constexpr char kOverviewMagic[4] = { 'C', 'G', 'O', '1' };
 // Bumped when the continent's inputs change without a param change
 // (the POI plan's draw tables are code).
-constexpr u32 kFormatVersion = 9; // 9: the escarpment is a cuesta
+constexpr u32 kFormatVersion = 10; // 10: the carve bound is a tent
 constexpr f32 kOverviewTexel = 64.0f;
 
 struct Memo {
@@ -269,6 +269,9 @@ u64 continentGroundKey(const TileBakeParams& params, f32 mapSize) {
     }
     h.mix(mapSize);
     h.mix(kFormatVersion);
+    // The bake version too: the network and the controls the continent
+    // reads are code (see networkFileKey), the bump re-cooks them all.
+    h.mix(kTileBakeVersion);
     return h.value;
 }
 
