@@ -25,7 +25,7 @@ constexpr char kGroundMagic[4] = { 'C', 'G', 'R', '3' };
 constexpr char kOverviewMagic[4] = { 'C', 'G', 'O', '1' };
 // Bumped when the continent's inputs change without a param change
 // (the POI plan's draw tables are code).
-constexpr u32 kFormatVersion = 8; // 8: the moyens sit at their zone centres
+constexpr u32 kFormatVersion = 9; // 9: the escarpment is a cuesta
 constexpr f32 kOverviewTexel = 64.0f;
 
 struct Memo {

@@ -40,7 +40,8 @@ constexpr PoiTypeTraits kPoiTypes[] = {
     { .name = "mesa", .family = PoiFamily::Relief, .shape = KernelShape::Mesa },
     { .name = "butte", .family = PoiFamily::Relief, .shape = KernelShape::Cone },
     { .name = "escarpment", .family = PoiFamily::Relief,
-      .shape = KernelShape::Step, .stepHeightCap = 120.0f },
+      .shape = KernelShape::Step, .stepHeightCap = 180.0f,
+      .stepBackDrop = 0.65f },
     { .name = "canyon", .family = PoiFamily::Relief, .shape = KernelShape::Trench,
       .waterCourse = true, .alongCourse = true, .dryFallback = PoiType::Ridge },
     { .name = "col", .family = PoiFamily::Relief, .shape = KernelShape::Ridge,
@@ -932,14 +933,24 @@ KernelOut kernelAt(const WorldLayerParams& world, const PoiPlanParams& plan,
         break;
     }
     case KernelShape::Step: {
-        // A step across the footprint: the uphill half-plane rises.
+        // A step across the footprint: the uphill half-plane rises
+        // through the face (|v| < e), then holds (a shelf) or dips
+        // along the back slope (stepBackDrop: the cuesta, its crest at
+        // the top of the face). Measured with the flat shelf: an
+        // escarpment's "summit" was the shelf itself, 6-137 m above
+        // its ring, invisible from behind.
         const f32 r = s.radius * 2.0f;
         const Frame f = frameOf(s, r, 1.0f, x, z);
         if (f.n < 1.0f) {
             const f32 hs = glm::min(h, traits.stepHeightCap);
             const f32 edge = 1.0f - ss(0.6f, 1.0f, f.n);
             const f32 e = glm::mix(0.12f, 0.05f, plan.verticality);
-            k.lift = hs * ss(-e, e, f.v) * edge;
+            const f32 face = ss(-e, e, f.v);
+            const f32 back =
+                f.v > e ? glm::mix(1.0f, 1.0f - traits.stepBackDrop,
+                                   (f.v - e) / (1.0f - e))
+                        : 1.0f;
+            k.lift = hs * face * back * edge;
             k.flank = (1.0f - ss(0.0f, 0.15f, std::abs(f.v))) * edge;
         }
         break;

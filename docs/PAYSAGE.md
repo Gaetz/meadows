@@ -3125,6 +3125,31 @@ briques Z0-Z5 dans le fichier de plan.
   Verdict dev en jeu attendu. Reste pour la visibilité : la proéminence
   des escarpements (6-137 m) et des champs (hoodoos −69/+116) — le
   « sommet » d'une forme basse ne se voit pas à 3 km.
+- **2026-11-16 — Z4, les moyens, brique M3 : l'escarpement est une
+  cuesta (bump v136, continent recuit).** Dev : « continuons sur la
+  proéminence des escarpements ». Le noyau `Step` était un demi-plan
+  plat : le « sommet » d'un escarpement, c'était sa terrasse, à 60 m au
+  plus au-dessus de son anneau (plafond 120 m, la moitié de l'anneau sur
+  la terrasse), invisible de derrière. Nouveau trait
+  `PoiTypeTraits::stepBackDrop` : au-delà de la face, la levée décroît
+  linéairement vers le bord arrière de l'empreinte (cuesta : face raide,
+  crête au sommet de la face, dos en pente douce) ; escarpement plafond
+  120 → 180 m, dos −65 % ; cascade et falaise côtière gardent le plateau
+  (0). Catalogue §A mis à jour. Test « an escarpment is a cuesta » (6
+  seeds, 68 escarpements : crête 171 m, dos 118 m, bas 0 ; 59 nets, les
+  9 autres recouverts par un noyau voisin, seuil 85 %). **Mesuré M2 →
+  M3, sol recuit** : (0,0) escarpement (4988, 875) proéminence 6 → 40 m,
+  (7320, 1152) 137 → 178 ; (1,0) (8816, 3551) 63 → 56 ; un moyen à < 3 km
+  64,5 → 64,3 % et 67,4 → 67,1 % — inchangé : trois escarpements sur 32
+  moyens, et l'anneau de proéminence à 1,2 rayon tombe DANS l'empreinte
+  du noyau (2 rayons), sur le dos à 0,62 de la levée ; relief (0,0) 56 →
+  54 m, lacs 35 → 39 (31 naturels), rivières 237 → 252 ; (1,0) relief 68
+  → 68, lacs 36 → 35, rivières 225 → 218. La forme est juste, la mesure
+  ne bouge pas : la visibilité des moyens ne se gagnera pas par un type
+  à la fois mais par ce qui absorbe les crêtes — l'écart de 171 m de
+  crête au plan à 40-178 m de proéminence au sol est la question
+  suivante (les paliers de zones voisins, la leçon de Z4a). Hash
+  ré-épinglé, caches recopiés chez le dev. Verdict dev en jeu attendu.
 
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 

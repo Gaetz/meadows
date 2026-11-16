@@ -217,6 +217,41 @@ TEST_CASE("poi plan: the graph links every moyen, never two alike adjacent") {
     CHECK(typeCounts.size() >= 5);
 }
 
+TEST_CASE("poi plan: an escarpment is a cuesta — a crest over a back slope") {
+    // Across an escarpment (its theta is the face line): the lift at
+    // the top of the face exceeds the lift deep on the back side, and
+    // the low side carries none. The plan's lift is the max over every
+    // site, so a neighbour's kernel may cover a sample: most, not all.
+    u32 checked = 0, cuestas = 0;
+    for (const u32 seed : { 1u, 42u, 1337u, 2024u, 7u, 99u }) {
+        const ProceduralControlParams pc = paramsFor(seed);
+        const auto* zones = &pc.zones;
+        const auto sites = poiSitesNear(pc.world, pc.poi, -8192.0f, -8192.0f,
+                                        16384.0f, 16384.0f, zones);
+        for (const PoiSite& s : sites) {
+            if (s.type != PoiType::Escarpment || s.tier != PoiTier::Moyen) {
+                continue;
+            }
+            const f32 r = s.radius * 2.0f;
+            const f32 nx = -std::sin(s.theta);
+            const f32 nz = std::cos(s.theta);
+            const auto liftAt = [&](f32 v) {
+                return planSampleAt(pc.world, pc.poi, s.x + nx * v * r,
+                                    s.z + nz * v * r, zones)
+                    .lift;
+            };
+            const f32 crest = liftAt(0.12f);
+            const f32 back = liftAt(0.55f);
+            const f32 low = liftAt(-0.3f);
+            cuestas += crest > back + 20.0f && low < crest * 0.2f;
+            ++checked;
+        }
+    }
+    MESSAGE("escarpments checked ", checked, ", cuestas ", cuestas);
+    CHECK(checked >= 3);
+    CHECK(cuestas * 100 >= checked * 85);
+}
+
 TEST_CASE("poi plan: the start cell's grand stands clear of the spawn") {
     for (const u32 seed : { 1u, 42u, 1337u, 2024u }) {
         const ProceduralControlParams pc = paramsFor(seed);

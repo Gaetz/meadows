@@ -32,7 +32,7 @@ lues sur `worldSampleAt(site)` : côte, massif, étage, rivière à < 300 m
 | Crête-échine à cols | M | collines, massif | échine 1-2 km à 2-3 selles | on la franchit par un col, vue des deux côtés |
 | Mesa / plateau-témoin | M | plaine, plateau ; aride/steppe privilégié | plateau plat, rebord raide 40-120 m | rampe unique ou éboulis ; en haut = belvédère |
 | Butte / dôme | M/P | plaine, tempéré/steppe | dôme 60-200 m | directe, de tous côtés |
-| Gradin / escarpement | M | changement d'étage (bord de plateau) | demi-plan lissé 40-120 m sur 1-3 km | longé, puis une brèche |
+| Gradin / escarpement | M | changement d'étage (bord de plateau) | cuesta : face raide jusqu'à 180 m, crête au sommet de la face, pente arrière douce qui perd 65 % de la levée sur 1-3 km (la crête se lit des deux côtés) | longé, puis une brèche |
 | Falaise de gorge / canyon | M/G | plateau + lit de rivière ; aride, tempéré | échine négative 60-200 m, fond plat | par le fond (rivière) ou par le rebord |
 | Col / brèche | M | entre deux reliefs | selle | c'est le chemin lui-même |
 | Arche naturelle | P/M | aride, côte ou canyon (grès) | socle stampé ; l'arche (deux piliers + linteau) est un mesh posé plus tard | on passe dessous |

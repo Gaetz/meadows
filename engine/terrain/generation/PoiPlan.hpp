@@ -71,7 +71,7 @@ enum class KernelShape : u8 {
     Crater, // truncated cone with a bowl in the top
     Mesa,   // flat top, steep rim
     Ridge,  // elongated crest (Col: the saddle variant)
-    Step,   // half-plane rise across the footprint
+    Step,   // half-plane rise across the footprint (a cuesta with stepBackDrop)
     Trench, // elongated dig
     Cirque, // rim on three sides, open along +u
     Basin,  // negative kernel, depth drawn instead of height
@@ -113,6 +113,12 @@ struct PoiTypeTraits {
     f32 coneAspect { 1.0f };      // Cone: frame aspect
     bool saddle { false };        // Ridge: the col variant
     f32 stepHeightCap { 0.0f };   // Step: min(h, cap)
+    // Step: the fraction of the rise lost along the back slope, from
+    // the crest at the top of the face to the far edge of the footprint
+    // (0 = a flat shelf, the waterfall's and the sea cliff's; the
+    // escarpment is a CUESTA: its crest line stands above the country
+    // behind as well as above the face, a silhouette from both sides).
+    f32 stepBackDrop { 0.0f };
     f32 fieldCell { 0.0f };       // Field: lattice cell (m)
     f32 fieldHeight { 0.0f };     // Field: cone height (m)
     bool moundLift { false };     // Mound: lifts min(h, 12)
