@@ -60,6 +60,8 @@ constexpr Lane<tg::WorldLayerParams, f32> kWorldLanesF32[] = {
     { &tg::WorldLayerParams::anchorFade, &Tuning::worldAnchorFade },
     { &tg::WorldLayerParams::climateWavelength, &Tuning::worldClimateWavelength },
     { &tg::WorldLayerParams::lapsePerKm, &Tuning::worldLapsePerKm },
+    { &tg::WorldLayerParams::subalpineBase, &Tuning::worldSubalpineBase },
+    { &tg::WorldLayerParams::alpineBase, &Tuning::worldAlpineBase },
     { &tg::WorldLayerParams::coverWavelength, &Tuning::worldCoverWavelength },
     { &tg::WorldLayerParams::coverAmp, &Tuning::worldCoverAmp },
 };

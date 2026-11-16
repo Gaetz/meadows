@@ -472,18 +472,18 @@ f32 etageAltitudeFor(const WorldLayerParams& p, f32 tier) {
                     t - static_cast<f32>(i0));
 }
 
-u8 paletteIdFor(f32 temperature, f32 moisture, f32 base, f32 cover,
-                u8 characterPalette) {
+u8 paletteIdFor(f32 temperature, f32 moisture, f32 base, f32 subalpineBase,
+                f32 alpineBase, f32 cover, u8 characterPalette) {
     if (temperature < 0.34f) {
         return 3; // tundra
     }
     if (moisture < 0.38f && temperature > 0.58f) {
         return 1; // arid
     }
-    if (base >= 950.0f) {
+    if (base >= alpineBase) {
         return 2; // alpine
     }
-    if (base >= 650.0f) {
+    if (base >= subalpineBase) {
         return 4; // subalpine
     }
     if (moisture < 0.46f && temperature > 0.54f) {

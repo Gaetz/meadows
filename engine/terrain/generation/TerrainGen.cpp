@@ -635,6 +635,7 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
         namedPalette = 8;
     }
     s.biome = paletteIdFor(w.temperature, w.moisture, s.base,
+                           p.world.subalpineBase, p.world.alpineBase,
                            w.cover + characterCover, namedPalette);
     return s;
 }
@@ -697,8 +698,8 @@ u8 ProceduralControls::biomeIdAt(f32 x, f32 z, f32 corridor) const {
             namedPalette = 8;
         }
     }
-    return paletteIdFor(w.temperature, w.moisture, base, w.cover + coverBias,
-                        namedPalette);
+    return paletteIdFor(w.temperature, w.moisture, base, p.world.subalpineBase,
+                        p.world.alpineBase, w.cover + coverBias, namedPalette);
 }
 
 MacroResult synthesizeMacro(const ControlSource& controls,

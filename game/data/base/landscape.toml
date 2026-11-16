@@ -31,6 +31,24 @@ name = "true-adventurer-landscape"
 "52035a3f-8246-419a-aa69-a686b0c2e834" = "textures/bark/bark_brown_02_diff_1k.jpg"
 "8244825d-a9a7-4a30-a8e7-996670193884" = "textures/bark/pine_bark_diff_1k.jpg"
 
+# The generation pupitre's base record (TerrainGenTuningForm, a singleton
+# the editor's "Save overlay" patches in mods/terrain-gen.toml). Only the
+# fields that differ from the engine defaults are authored here. The
+# climate over the bounded maps: their land sits at ~950 m above the sea
+# (p50; p90 ~1 200 m, `cooker landscape-report` "cover" lines), so the
+# altitude lapse keeps that plateau temperate and the subalpine/alpine
+# storeys belong to the highest massifs only. Changing these re-bakes
+# the continent (~5 min) and the maps.
+[[records]]
+form = "1a4d5c00-0000-4000-8000-00000000000a"
+type = "TerrainGenTuningForm"
+new = true
+[records.fields]
+editorId = "TerrainGenTuning"
+worldLapsePerKm = 0.1
+worldSubalpineBase = 1100.0
+worldAlpineBase = 1300.0
+
 [[records]]
 form = "1a4d5c00-0000-4000-8000-000000000001"
 type = "LandscapeTuningForm"

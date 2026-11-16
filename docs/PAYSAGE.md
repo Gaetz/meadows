@@ -3008,7 +3008,44 @@ briques Z0-Z5 dans le fichier de plan.
   le spawn a perdu n'est pas le volcan, c'est le canyon grand de v132,
   dont la tranchée de 1,8 km de rayon passait dans l'anneau ; il n'existe
   plus, le grand est ailleurs et une silhouette. (1,0) inchangée (le
-  grand n'y est pas poussé). Verdict dev en jeu attendu.
+  grand n'y est pas poussé). Dev : « je comprends mieux. Le problème
+  est peut-être que la neige est trop basse / la végétation ne monte
+  pas assez haut. J'aimerais une majorité de régions arborées, avec
+  seulement les massifs les plus hauts en neige et sans végétation. »
+- **2026-11-16 — Le couvert : mesurer, puis la neige, le climat et les
+  archétypes au niveau des cartes (trois briques).** Instrument d'abord,
+  section **« cover »** du `landscape-report` (treillis 48 m sur la terre
+  sèche, avec la table de biomes et les lignes du jeu) : altitude de la
+  terre p10/p50/p90/p99, part en neige, au-dessus des arbres, arborable
+  (règle arbre : sous la ligne, sans neige, pente ≤ 0,3), boisée (forestAt
+  ≥ 0,5), parts par biome et par archétype de zone, base des contrôles,
+  température, humidité et étage monde en percentiles, table par bande
+  de 100 m. **Mesuré v134** : (0,0) terre p50 920 / p90 1 116 m au-dessus
+  de la mer ; neige 64,9 % de la terre, au-dessus des arbres 60 %, boisée
+  1,8 % ; biomes toundra 73 / alpin 12 / subalpin 15 %. Trois causes,
+  toutes des chiffres du monde-histoire appliqués à un monde cinq fois
+  plus haut : (1) ligne de neige 900 m moins les accents toundra −300 /
+  alpin −180 ; (2) température médiane 0,28 sous le seuil toundra 0,34
+  par le gradient 0,25/km sur une base médiane de 907 m, et les étages
+  subalpin/alpin codés à 650/950 m de base ; (3) l'étage monde des deux
+  cartes est à 0,84 (p10 0,79 / p90 0,89) et la table des archétypes n'y
+  tirait que mesaPlateau (steppe), highPlateau (subalpin), badlands et
+  lande : 85-95 % des zones, densité de forêt 0,4-0,55.
+  **Brique 1 (données, sans recuisson, `a5189cc`)** : `sandboxSnowLine`
+  900 → 1 250 m (le p90 de la terre), `treeLineFactor` 1,0 → 0,9 (arbres
+  jusqu'à ~1 125 m) : neige 65 → 25,5 %, boisée 1,8 → 18,6 %.
+  **Brique 2 (recuisson)** : les étages de biome deviennent des boutons
+  du pupitre (`WorldLayerParams::subalpineBase/alpineBase`,
+  `paletteIdFor` les lit, lanes `worldSubalpineBase/worldAlpineBase`),
+  et le climat du jeu vit dans un record de base `TerrainGenTuningForm`
+  de landscape.toml (le singleton que « Save overlay » patche) :
+  gradient 0,25 → 0,10/km, subalpin 1 100, alpin 1 300 m — les défauts
+  du form restent ceux du moteur (contrat du test « the form's defaults
+  equal the C++ defaults » ; le golden de carte lit les défauts, donc
+  inchangé par cette brique). Mesuré : toundra 73 → 20 %, neige 8,8 %,
+  arborable 58 %, mais boisée 12 % et steppe 47 / subalpin 32 % : les
+  palettes viennent des archétypes de zone, pas de la table du climat
+  (`paletteIdFor` rend la palette nommée de l'archétype).
 
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 

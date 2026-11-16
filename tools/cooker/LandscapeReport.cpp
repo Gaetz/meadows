@@ -556,7 +556,13 @@ void reportCover(const ReportContext& ctx) {
                                                 : nullptr;
     const size_t tableN = table0 ? tp.biomes->table.size() : 0;
     u64 land = 0, snow = 0, aboveTrees = 0, canTree = 0, forest = 0;
-    vector<f32> heights, bases, temperatures;
+    vector<f32> heights, bases, temperatures, moistures, etages;
+    // The zone archetype at the point: the palette (and the storey)
+    // the biome id reads before the climate table.
+    const auto& archetypes = ctx.cp.zones.archetypes.empty()
+                                 ? render::terraingen::defaultZoneArchetypes()
+                                 : ctx.cp.zones.archetypes;
+    vector<u64> byArchetype(archetypes.size() + 1, 0);
     for (f32 z = view.minZ + kStep * 0.5f; z < view.maxZ; z += kStep) {
         for (f32 x = view.minX + kStep * 0.5f; x < view.maxX; x += kStep) {
             const f32 h = view.height(x, z);
@@ -566,8 +572,14 @@ void reportCover(const ReportContext& ctx) {
             ++land;
             heights.push_back(h);
             bases.push_back(ctx.controls.at(x, z).base);
-            temperatures.push_back(
-                render::terraingen::worldSampleAt(ctx.cp.world, x, z).temperature);
+            const auto ws = render::terraingen::worldSampleAt(ctx.cp.world, x, z);
+            temperatures.push_back(ws.temperature);
+            moistures.push_back(ws.moisture);
+            etages.push_back(ws.etage);
+            const u32 arch =
+                render::terraingen::zoneSampleAt(ctx.cp.world, ctx.cp.zones, x, z)
+                    .archetype;
+            ++byArchetype[arch < archetypes.size() ? arch : archetypes.size()];
             const Vec3 n = render::terrain::normal(tp, x, z);
             const auto w = render::terrain::materialWeightsAt(tp, x, z, h, n);
             const bool snowy = w.snow >= 0.5f;
@@ -598,6 +610,8 @@ void reportCover(const ReportContext& ctx) {
     std::sort(heights.begin(), heights.end());
     std::sort(bases.begin(), bases.end());
     std::sort(temperatures.begin(), temperatures.end());
+    std::sort(moistures.begin(), moistures.end());
+    std::sort(etages.begin(), etages.end());
     const auto pct = [&](u64 n) {
         return 100.0 * static_cast<f64>(n) / static_cast<f64>(land);
     };
@@ -615,12 +629,31 @@ void reportCover(const ReportContext& ctx) {
              percentile(heights, 90) - view.seaLevel(),
              percentile(heights, 99) - view.seaLevel());
     LOG_INFO("  cover: the biome storeys read the controls' base (subalpine "
-             ">= 650, alpine >= 950 m): base p10 {:.0f} / p50 {:.0f} / p90 "
-             "{:.0f} m; climate temperature (tundra < 0.34) p10 {:.2f} / p50 "
-             "{:.2f} / p90 {:.2f}",
+             ">= {:.0f}, alpine >= {:.0f} m): base p10 {:.0f} / p50 {:.0f} / "
+             "p90 {:.0f} m; climate temperature (tundra < 0.34, lapse {:.2f}/km) "
+             "p10 {:.2f} / p50 {:.2f} / p90 {:.2f}",
+             ctx.cp.world.subalpineBase, ctx.cp.world.alpineBase,
              percentile(bases, 10), percentile(bases, 50), percentile(bases, 90),
+             ctx.cp.world.lapsePerKm,
              percentile(temperatures, 10), percentile(temperatures, 50),
              percentile(temperatures, 90));
+    LOG_INFO("  cover: climate moisture (arid < 0.38, steppe < 0.46) p10 {:.2f} / "
+             "p50 {:.2f} / p90 {:.2f}; world etage (the archetype windows) p10 "
+             "{:.2f} / p50 {:.2f} / p90 {:.2f}",
+             percentile(moistures, 10), percentile(moistures, 50),
+             percentile(moistures, 90), percentile(etages, 10),
+             percentile(etages, 50), percentile(etages, 90));
+    std::string archs;
+    for (size_t i = 0; i < byArchetype.size(); ++i) {
+        if (byArchetype[i] > 0) {
+            archs += fmt::format(
+                " {} {:.1f} % (palette {})",
+                i < archetypes.size() ? archetypes[i].name.c_str() : "?",
+                pct(byArchetype[i]),
+                i < archetypes.size() ? archetypes[i].palette : 0u);
+        }
+    }
+    LOG_INFO("  cover: by zone archetype{}", archs);
     LOG_INFO("  cover: snow {:.1f} % of the land, above the tree line {:.1f} "
              "%, tree-capable (below it, no snow, slope <= {:.2f}) {:.1f} %, "
              "wooded (forestAt >= 0.5) {:.1f} %",

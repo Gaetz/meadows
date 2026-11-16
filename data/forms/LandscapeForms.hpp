@@ -521,7 +521,11 @@ struct TerrainGenTuningForm : Form {
     f32 worldAnchorRadius { 0.0f };
     f32 worldAnchorFade { 0.0f };
     f32 worldClimateWavelength { 9000.0f };
+    // The defaults mirror the engine's (the tests' contract); the game's
+    // climate over its bounded maps is the base record in landscape.toml.
     f32 worldLapsePerKm { 0.25f };
+    f32 worldSubalpineBase { 650.0f };
+    f32 worldAlpineBase { 950.0f };
     f32 worldCoverWavelength { 600.0f };
     f32 worldCoverAmp { 0.16f };
     // --- Rhythm (TerrainGen.hpp RhythmParams)
@@ -694,6 +698,8 @@ struct TerrainGenTuningForm : Form {
         REFLECT_FIELD(worldAnchorFade)
         REFLECT_FIELD(worldClimateWavelength)
         REFLECT_FIELD(worldLapsePerKm)
+        REFLECT_FIELD(worldSubalpineBase)
+        REFLECT_FIELD(worldAlpineBase)
         REFLECT_FIELD(worldCoverWavelength)
         REFLECT_FIELD(worldCoverAmp)
         REFLECT_FIELD(rhythmPlan)

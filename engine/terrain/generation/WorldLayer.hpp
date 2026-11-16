@@ -116,6 +116,12 @@ struct WorldLayerParams {
     f32 climateWavelength { 9000.0f };
     f32 climateSlowWavelength { 200000.0f };
     f32 lapsePerKm { 0.25f };
+    // The biome STOREYS on the controls' base (paletteIdFor): subalpine
+    // from here, alpine above — set against the land the bounded maps
+    // actually bake (`landscape-report`, "cover": the storeys belong to
+    // the highest massifs, not to the plateau the world sits on).
+    f32 subalpineBase { 650.0f };
+    f32 alpineBase { 950.0f };
     // The COVER: a short selector on the climate so the palette (and
     // with it the ground and the scatter) changes every ~45 s of walk —
     // a place of 700 m, between the 350 m confetti rejected in August
@@ -170,6 +176,8 @@ struct WorldLayerParams {
         REFLECT_FIELD(climateWavelength)
         REFLECT_FIELD(climateSlowWavelength)
         REFLECT_FIELD(lapsePerKm)
+        REFLECT_FIELD(subalpineBase)
+        REFLECT_FIELD(alpineBase)
         REFLECT_FIELD(coverWavelength)
         REFLECT_FIELD(coverAmp)
     REFLECT_END()
@@ -211,7 +219,7 @@ f32 etageAltitudeFor(const WorldLayerParams& p, f32 tier);
 // `characterPalette` (0 = none): inside the temperate default, the POI
 // plan's character region or a clearing names its own palette (dense
 // forest 6, bocage 7, clearing 8, marsh 9) before the cover variants.
-u8 paletteIdFor(f32 temperature, f32 moisture, f32 base, f32 cover = 0.5f,
-                u8 characterPalette = 0);
+u8 paletteIdFor(f32 temperature, f32 moisture, f32 base, f32 subalpineBase,
+                f32 alpineBase, f32 cover = 0.5f, u8 characterPalette = 0);
 
 } // namespace render::terraingen
