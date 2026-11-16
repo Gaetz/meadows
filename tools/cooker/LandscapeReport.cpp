@@ -1,6 +1,7 @@
 #include "LandscapeReport.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -16,9 +17,11 @@
 #include "data/forms/LandscapeForms.hpp"
 #include "data/plugins/PluginConfig.hpp"
 #include "data/plugins/Resolver.hpp"
+#include "engine/assets/AssetDatabase.hpp"
 #include "engine/core/Jobs.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
+#include "engine/render/landscape/VegetationSystem.hpp"
 #include "engine/terrain/TerrainNoise.hpp"
 #include "engine/terrain/generation/ContinentGround.hpp"
 #include "engine/terrain/generation/MapExport.hpp"
@@ -31,6 +34,7 @@
 #include "game/MapBaker.hpp"
 #include "game/MapView.hpp"
 #include "game/TerrainBakeStreamer.hpp"
+#include "world/terrain/BiomeMapBuilder.hpp"
 #include "game/TerrainGenTuning.hpp"
 
 namespace cooker {
@@ -264,6 +268,11 @@ struct ReportContext {
     f32 longestX { 0.0f };
     f32 longestZ { 0.0f };
     std::optional<Vec2> zoomAt; // --at x z: the local dump
+    // The game's cover wiring (the scene's applyTuning): the biome
+    // table and the snow/tree lines the scatter and the shader read.
+    decltype(render::TerrainParams::biomes) biomes;
+    f32 snowLine { 0.0f };
+    f32 treeLineFactor { 1.0f };
 };
 
 // Distance from (x, z) to the nearest of the map's four border lines.
@@ -515,6 +524,129 @@ void reportCensus(ReportContext& ctx) {
              c.meanSlopeSpawn, c.steep30, c.steep45, c.wallsPerKm,
              c.wallMedian, c.wallTallest, c.relief250Spawn, c.rise100p95,
              c.highGroundSpawn);
+}
+
+// The cover census: what the land wears, by altitude — the snow line
+// and the tree line against the REAL ground (the scatter's own gates:
+// materialWeightsAt's snow, treeLine, the tree rule's slope, forestAt).
+// Reads "is the snow too low for this world?" off the map instead of
+// off a screenshot.
+void reportCover(const ReportContext& ctx) {
+    const game::MapView& view = *ctx.view;
+    render::TerrainParams tp = view.tp;
+    tp.biomes = ctx.biomes;
+    tp.snowLine = ctx.snowLine;
+    tp.treeLineFactor = ctx.treeLineFactor;
+    constexpr f32 kStep = 48.0f;
+    constexpr f32 kTreeSlopeMax = 0.3f; // the tree rule's slope gate
+    constexpr u32 kBandM = 100;
+    constexpr u32 kBands = 30;
+    const f32 treeLine = render::terrain::treeLine(tp);
+    struct Band {
+        u64 land { 0 }, snow { 0 }, forest { 0 };
+    };
+    std::array<Band, kBands> bands {};
+    std::array<u64, 10> byBiome {};
+    static const char* kBiomeNames[10] = {
+        "temperate", "arid",   "alpine",   "tundra",  "subalpine",
+        "steppe",    "forest", "bocage",   "clearing", "9"
+    };
+    const render::BiomeParams* table0 =
+        tp.biomes && !tp.biomes->table.empty() ? tp.biomes->table.data()
+                                                : nullptr;
+    const size_t tableN = table0 ? tp.biomes->table.size() : 0;
+    u64 land = 0, snow = 0, aboveTrees = 0, canTree = 0, forest = 0;
+    vector<f32> heights, bases, temperatures;
+    for (f32 z = view.minZ + kStep * 0.5f; z < view.maxZ; z += kStep) {
+        for (f32 x = view.minX + kStep * 0.5f; x < view.maxX; x += kStep) {
+            const f32 h = view.height(x, z);
+            if (h <= view.seaLevel() + 0.5f || view.wet(x, z)) {
+                continue;
+            }
+            ++land;
+            heights.push_back(h);
+            bases.push_back(ctx.controls.at(x, z).base);
+            temperatures.push_back(
+                render::terraingen::worldSampleAt(ctx.cp.world, x, z).temperature);
+            const Vec3 n = render::terrain::normal(tp, x, z);
+            const auto w = render::terrain::materialWeightsAt(tp, x, z, h, n);
+            const bool snowy = w.snow >= 0.5f;
+            const bool above = h >= treeLine;
+            const bool treeOk = !above && !snowy && (1.0f - n.y) <= kTreeSlopeMax;
+            const bool wooded = treeOk && render::forestAt(tp, x, z) >= 0.5f;
+            snow += snowy;
+            aboveTrees += above;
+            canTree += treeOk;
+            forest += wooded;
+            const u32 band = glm::min(
+                static_cast<u32>(glm::max(h - view.seaLevel(), 0.0f) / kBandM),
+                kBands - 1);
+            ++bands[band].land;
+            bands[band].snow += snowy;
+            bands[band].forest += wooded;
+            if (table0) {
+                const auto id = static_cast<size_t>(
+                    &render::terrain::biomeAt(tp, x, z) - table0);
+                ++byBiome[id < tableN && id < 10 ? id : 9];
+            }
+        }
+    }
+    if (land == 0) {
+        LOG_INFO("  cover: no land");
+        return;
+    }
+    std::sort(heights.begin(), heights.end());
+    std::sort(bases.begin(), bases.end());
+    std::sort(temperatures.begin(), temperatures.end());
+    const auto pct = [&](u64 n) {
+        return 100.0 * static_cast<f64>(n) / static_cast<f64>(land);
+    };
+    std::string offsets;
+    for (size_t i = 1; i < tableN && i < 10; ++i) {
+        offsets += fmt::format(" {} {:+.0f}", kBiomeNames[i],
+                               table0[i].snowLineOffset);
+    }
+    LOG_INFO("  cover: snow line {:.0f} m (biome offsets:{}), tree line "
+             "{:.0f} m; land altitude above the sea p10 {:.0f} / p50 {:.0f} "
+             "/ p90 {:.0f} / p99 {:.0f} m",
+             tp.snowLine, offsets, treeLine,
+             percentile(heights, 10) - view.seaLevel(),
+             percentile(heights, 50) - view.seaLevel(),
+             percentile(heights, 90) - view.seaLevel(),
+             percentile(heights, 99) - view.seaLevel());
+    LOG_INFO("  cover: the biome storeys read the controls' base (subalpine "
+             ">= 650, alpine >= 950 m): base p10 {:.0f} / p50 {:.0f} / p90 "
+             "{:.0f} m; climate temperature (tundra < 0.34) p10 {:.2f} / p50 "
+             "{:.2f} / p90 {:.2f}",
+             percentile(bases, 10), percentile(bases, 50), percentile(bases, 90),
+             percentile(temperatures, 10), percentile(temperatures, 50),
+             percentile(temperatures, 90));
+    LOG_INFO("  cover: snow {:.1f} % of the land, above the tree line {:.1f} "
+             "%, tree-capable (below it, no snow, slope <= {:.2f}) {:.1f} %, "
+             "wooded (forestAt >= 0.5) {:.1f} %",
+             pct(snow), pct(aboveTrees), kTreeSlopeMax, pct(canTree),
+             pct(forest));
+    std::string biomes;
+    for (size_t i = 0; i < 10; ++i) {
+        if (byBiome[i] > 0) {
+            biomes += fmt::format(" {} {:.1f} %", kBiomeNames[i], pct(byBiome[i]));
+        }
+    }
+    LOG_INFO("  cover: by biome{}", biomes);
+    std::string table;
+    for (u32 b = 0; b < kBands; ++b) {
+        if (bands[b].land * 200 < land) {
+            continue; // under 0.5 % of the land
+        }
+        const f64 share = pct(bands[b].land);
+        const f64 bl = static_cast<f64>(bands[b].land);
+        table += fmt::format(" | {}-{} m: {:.0f} % land, snow {:.0f} %, "
+                             "wooded {:.0f} %",
+                             b * kBandM, (b + 1) * kBandM, share,
+                             100.0 * static_cast<f64>(bands[b].snow) / bl,
+                             100.0 * static_cast<f64>(bands[b].forest) / bl);
+    }
+    LOG_INFO("  cover by altitude band above the sea{}", table);
 }
 
 void reportLakes(const ReportContext& ctx) {
@@ -2842,6 +2974,17 @@ int landscapeReport(char** argv, int argc) {
 
     ReportContext ctx { params, mapX, mapZ, tuning.terrainSeed, cacheDir };
     ctx.zoomAt = zoomAt;
+    {
+        assets::AssetDatabase assetDb;
+        for (const data::Plugin& plugin : stack.plugins) {
+            for (const data::AssetEntry& entry : plugin.assets) {
+                assetDb.add(entry.id, plugin.baseDir, entry.path);
+            }
+        }
+        ctx.biomes = world::buildBiomeSet(forms, assetDb);
+        ctx.snowLine = tuning.sandboxSnowLine;
+        ctx.treeLineFactor = tuning.treeLineFactor;
+    }
     reportColdCosts(ctx);
     if (!bakeIfStale(ctx) || !loadBakedMap(ctx)) {
         return 1;
@@ -2850,6 +2993,7 @@ int landscapeReport(char** argv, int argc) {
     renderRelief(ctx);
     reportAnalyticCosts(ctx);
     reportCensus(ctx);
+    reportCover(ctx);
     reportLakes(ctx);
     reportOrphanTails(ctx);
     reportContinent(ctx);

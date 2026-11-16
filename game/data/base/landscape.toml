@@ -64,15 +64,16 @@ terrainRecurveHigh = 0.75
 
 # --- Terrain materials ---------------------------------------------------
 snowLine = 165.0            # story-world snow altitude (m)
-# Sandbox snow: base line 900 + biome accents + the engine's ±80 m wander
-# field. Calibrated against the pre-M4 look (snow coverage diagnostic:
-# ~6 % full-snow land, mountains 600 m+); raise/lower ~50 m per notch.
-sandboxSnowLine = 900.0
+# Sandbox snow: base line + biome accents (alpine -180, tundra -300) + the
+# engine's ±80 m wander field. Set against the land of the bounded maps
+# (`cooker landscape-report`, "cover" lines: land p50 ~950 m, p90 ~1 200 m
+# above the sea): snow is for the highest massifs only.
+sandboxSnowLine = 1250.0
 coniferTreeType = "conifer" # species of the high tree slots (3-4)
 bushTreeType = "bush"       # colonized bush species (legacy blobs if empty)
-# 1.0 keeps the tree line at ~900 m — where it sat when the snow base was
-# 1100 x 0.82; the wander field lets snow patches dip into the forest edge.
-treeLineFactor = 1.0
+# Tree line = snow line x factor (~1 125 m): the forest climbs to the
+# foot of the snow; the wander field lets snow patches dip into its edge.
+treeLineFactor = 0.9
 splatUvScale = 0.25         # ground texture tiles per meter
 splatBlendDepth = 0.15      # height-blend band between layers (0 = plain blend)
 terrainTintStrength = 0.3   # macro tint strength (0 = off, keep <= ~0.4)
