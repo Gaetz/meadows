@@ -3609,6 +3609,29 @@ void reportThinNecks(const ReportContext& ctx) {
                  render::terraingen::riverLawHalfWidth(law, b.area),
                  onTrace(a.x, a.z) ? "yes" : "no",
                  onTrace(b.x, b.z) ? "yes" : "no");
+        const f32 mx = 0.5f * (a.x + b.x);
+        const f32 mz = 0.5f * (a.z + b.z);
+        std::string trace;
+        for (size_t m = 0; m < master.size(); ++m) {
+            const auto& course = master[m].nodes;
+            for (size_t q = 0; q < course.size(); ++q) {
+                const auto& node = course[q];
+                if (std::hypot(node.x - mx, node.z - mz) > 200.0f) {
+                    continue;
+                }
+                char buf[96];
+                std::snprintf(buf, sizeof(buf),
+                              " | course %zu node %zu (%.0f, %.0f) surf %.1f "
+                              "q %.1f km2",
+                              m, q, node.x, node.z, node.surface,
+                              node.qArea / 1.0e6f);
+                if (trace.size() < 900) {
+                    trace += buf;
+                }
+            }
+        }
+        LOG_INFO("      master nodes within 200 m of the neck{}",
+                 trace.empty() ? ": none" : trace);
     }
 }
 

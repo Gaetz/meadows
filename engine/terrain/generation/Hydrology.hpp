@@ -294,6 +294,25 @@ struct HydrologyParams {
     // left columns at the loop's hard edge (measured, landscape-report
     // "pinnacles"). OFF = the gate (A/B).
     bool carveBoundFade { true };
+    // Meander cutoff through a thin neck (breachThinNecks, after the
+    // piercing, continent and map alike): a course that comes back
+    // within neckMaxWidth of itself after neckMinLoop of course, the
+    // loop at least neckLoopRatio times the neck, with the ground
+    // between standing neckMinRise over both waters, BREACHES the
+    // neck — a notch at the course's gabarit ramped from the upstream
+    // bed to the downstream one, the fin lowered at the gorge wall
+    // slope, the loop left as a dry dead arm. The natural-bridge
+    // mechanism: a river does not keep a neck thinner than its own
+    // valley. Measured: a lake's spill ramp ran 200 m beside the
+    // master channel behind a one-texel wall 177 m tall and 4 m wide
+    // at the top (the dev's "mur de pierre fin entre les deux bras").
+    // Courses of less than neckMinArea of drainage are left alone.
+    bool neckBreach { true };
+    f32 neckMaxWidth { 160.0f };
+    f32 neckMinLoop { 200.0f };
+    f32 neckLoopRatio { 3.0f };
+    f32 neckMinRise { 30.0f };
+    f32 neckMinArea { 1.0e6f };
     // Mouth flare (estuaries): a course that reaches the sea opens
     // over its last metres — half-width ramps to x mouthFlare. The
     // ribbon and the bed carve both read hw, so the bed follows.
@@ -375,6 +394,12 @@ struct HydrologyParams {
         REFLECT_FIELD(riverGorges)
         REFLECT_FIELD(gorgeWallSlope)
         REFLECT_FIELD(carveBoundFade)
+        REFLECT_FIELD(neckBreach)
+        REFLECT_FIELD(neckMaxWidth)
+        REFLECT_FIELD(neckMinLoop)
+        REFLECT_FIELD(neckLoopRatio)
+        REFLECT_FIELD(neckMinRise)
+        REFLECT_FIELD(neckMinArea)
         REFLECT_FIELD(mouthFlare)
         REFLECT_FIELD(mouthFlareLength)
         REFLECT_FIELD(riverArea)

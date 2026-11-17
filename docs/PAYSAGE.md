@@ -3715,6 +3715,65 @@ briques Z0-Z5 dans le fichier de plan.
   toutes les cartes bougent : à noter pour le prochain bump continent.
   Recommandation : B.
 
+- **2026-11-17 — LE RECOUPEMENT DES COLS MINCES À LA RACINE (A/B
+  `HydrologyParams::neckBreach`, bump v145, continent 13, caches
+  livrés).** Dev : « réglons les problèmes à la racine, partons sur
+  C ». Première surprise, mesurée avant d'écrire : la trace maîtresse
+  au col du dev est DROITE (cours 13, nœuds 1 à 6 alignés sur 300 m,
+  surface 920 = la nappe de la cuvette), il n'y a pas d'épingle dans
+  le réseau. L'épingle vient de la PERCÉE : le lac de 658 m est une
+  langue de cuvette le long du chenal maître, derrière une crête ;
+  son déversoir est le col le plus bas de son rebord, 200 m plus loin
+  au sud-est ; la rampe de percée atterrit dans le chenal maître en
+  AMONT et le cours fait demi-tour — deux chenaux à 68 m d'entraxe,
+  la crête entre eux prise au mot par l'érosion. « À la racine » ne
+  veut donc pas dire la trace mais la règle générale que ce cas
+  viole : un fleuve ne garde pas un col plus mince que sa vallée (les
+  ponts naturels de l'Utah = des recoupements de méandre à travers
+  des lames de grès de 50 à 100 m). Mécanisme `breachThinNecks`
+  (Hydrology.cpp), après la boucle de percée, continent ET carte (même
+  fonction, même ligne de log) : sur le sol drainé, flood + routage ;
+  chaque cellule de chenal (aire ≥ `neckMinArea` 1 km², lit à moins
+  de `minLakeDepth` sous la nappe = pas une eau stagnante) marche ses
+  receveurs ; la plus proche cellule de son propre chemin au-delà de
+  `neckMinLoop` 200 m de cours et à moins de `neckMaxWidth` 160 m en
+  ligne droite, boucle ≥ `neckLoopRatio` 3 × col, sol entre elles ≥
+  `neckMinRise` 30 m au-dessus des deux eaux = un candidat ; les
+  candidats triés du col le plus mince au plus large, une boucle à la
+  fois (les cellules de la boucle marquées) ; la brèche = une entaille
+  droite au gabarit de loi du cours (plancher en V 0,15 de la bande
+  de percée), lit en rampe du lit amont au lit aval, flancs à
+  `gorgeWallSlope` 1,5, BORNE DE FLANC LOCALE comme la coupe de gorge
+  (`boundedCut` : aucune cellule ne perd plus que l'axe ne creuse,
+  fondu à la pente des flancs avec la distance hors bande ET hors des
+  bouts du segment) ; passes jusqu'à 4, la première passe calme
+  arrête (une boucle emboîtée dans une boucle percée attend le
+  routage suivant). Trois défauts mesurés sur la carte golden pendant
+  la construction, chacun corrigé avant la recuisson : sans borne de
+  flanc la brèche creusait 144 m dans la paroi d'une gorge voisine ;
+  avec la borne mais sans le test de chenal, 144 m à travers une
+  presqu'île de lac (un chemin D8 sur une nappe boucle sans courant) ;
+  avec les deux mais la bande pleine aux bouts, 144 m encore au pied
+  de la paroi d'une cellule de bout. Continent (231 s) : 42 cols
+  recoupés en 4 passes (25 / 9 / 5 / 3), col moyen 77 m, boucle ~400
+  m, lame + 75 à + 103 m, coupe la plus profonde 199 m ; celui du dev
+  en passe 0 à (1704, 3888) : col 58 m, boucle 206 m, lame + 145 m ;
+  carte (0,0) 1 de plus à 8 m, (1,0) 2. À (1600, 4000) : un seul
+  chenal (rivière, 25 m), la lame remplacée par un épaulement de 40 à
+  50 m, le bras mort sec de + 34 à + 49 m au-dessus de l'eau, les
+  parois extérieures intactes (+ 305 m des deux côtés dans le profil
+  `--at`, continent et publié). Recensement des cols : (0,0) 4 → 4
+  mais 0 en fleuve (celui du dev parti ; restent une crête large de
+  148 m d'entraxe, 24 m en haut, comptée deux fois, et une rivière de
+  35 m), (1,0) 4 → 4. Mesures (0,0) / (1,0) : lits fendus visibles 20
+  → 16 (fleuves 12 → 8) / 27 → 25 (10 → 8) ; paires parallèles 7 → 6
+  / 5 → 5 ; aiguilles 366 → 318 / 614 → 613 ; lacs 15 → 18 (9
+  naturels, mares placées 6 → 9) / 32 → 31 (naturels 13 → 12) ;
+  relief, murs, spawn inchangés ; enterré à la fin inchangé. Golden
+  ré-épinglé 7690499506424024806 (le test seul, suite complète au
+  push). Livré : continent 0bd3b94425fd5a31, réseaux, cartes (0,0) et
+  (1,0) v145, en Release et Debug.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que
