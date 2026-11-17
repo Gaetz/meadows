@@ -462,56 +462,45 @@ vector<Lake> extractLakes(const GridSpec& spec, const vector<f32>& height,
 
 namespace {
 
-// The meander cutoff (HydrologyParams::neckBreach): on the pierced
-// ground, every channel cell walks its receivers; the nearest cell of
-// its own path further than neckMinLoop along it and within
-// neckMaxWidth across (the loop at least neckLoopRatio times the neck)
-// names a candidate when the ground on the straight line between them
-// stands neckMinRise over both waters; both ends are CHANNEL cells
-// (bed within minLakeDepth of the surface, the pierce's basin test) —
-// a flow path over a standing water loops around peninsulas no
-// current cuts (a 144 m notch through a lake's headland, measured on
-// the golden map). Thinnest first, each loop once:
-// the notch runs straight across at the course's gabarit (the pierce
-// band's V floor), the bed a ramp from the upstream cell to the
-// downstream one, the flanks at the gorge wall slope — only cells
-// whose projection falls on the neck are touched, and the flank bound
-// is LOCAL as the gorge cut's (boundedCut: no cell loses more than
-// the notch cuts on its axis, fading at the wall slope with the
-// distance past the band and past the segment's ends), so the loop's
-// outer walls stand and the fin between the arms goes. A loop nested
-// in a breached one waits for the next pass (the routing is read
-// again on the cut ground); the loop ends the first quiet pass.
-u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
-                        const HydrologyParams& params,
-                        const vector<f32>& epsScale, u32 pass) {
-    constexpr f32 kWalk = 2048.0f; // m of course walked per cell
-    const auto start = std::chrono::steady_clock::now();
-    const vector<f32> filled = priorityFloodFill(
-        spec, ground, params.seaLevel, params.minSlope, &epsScale);
-    const FlowRouting flow = routeFlow(spec, filled, ground, params.seaLevel);
+// The meander cutoff (HydrologyParams::neckBreach) on the pierced
+// ground: a flood and a routing, the candidates (findThinNecks), then
+// the notches thinnest first, each loop once (cutThinNeck). A loop
+// nested in a breached one waits for the next pass (the routing is
+// read again on the cut ground); the loop ends the first quiet pass.
+struct NeckCand {
+    u32 c, d;       // the upstream and the downstream channel cell
+    f32 neck, loop; // m across, m of course between them
+    f32 rise;       // the fin over both waters, m
+    f32 axisCut;    // the deepest cut on the notch's axis, m
+};
+
+// Every channel cell (area >= neckMinArea, bed within minLakeDepth of
+// the surface — the pierce's basin test: a flow path over a standing
+// water loops around peninsulas no current cuts, a 144 m notch through
+// a lake's headland, measured on the golden map) walks its receivers;
+// the nearest cell of its own path further than neckMinLoop along it
+// and within neckMaxWidth across (the loop at least neckLoopRatio
+// times the neck) names a candidate when the ground on the straight
+// line between them stands neckMinRise over both waters. Thinnest
+// first.
+vector<NeckCand> findThinNecks(const GridSpec& spec, const vector<f32>& ground,
+                               const vector<f32>& filled,
+                               const FlowRouting& flow,
+                               const HydrologyParams& params, u32 maxSteps) {
     const size_t cells = spec.cells();
     const i32 n = static_cast<i32>(spec.n);
     const auto xOf = [&](u32 i) { return spec.x(i % spec.n); };
     const auto zOf = [&](u32 i) { return spec.z(i / spec.n); };
     const auto groundAt = [&](f32 x, f32 z) {
-        const i32 cx = glm::clamp(
-            static_cast<i32>(std::lround((x - spec.originX) / spec.texelSize)),
-            0, n - 1);
-        const i32 cz = glm::clamp(
-            static_cast<i32>(std::lround((z - spec.originZ) / spec.texelSize)),
-            0, n - 1);
+        const GridSpec::Cell c = spec.cellOf(x, z);
+        const i32 cx = glm::clamp(c.col, 0, n - 1);
+        const i32 cz = glm::clamp(c.row, 0, n - 1);
         return ground[static_cast<size_t>(cz) * spec.n + static_cast<size_t>(cx)];
     };
-    const u32 maxSteps = static_cast<u32>(std::lround(kWalk / spec.texelSize));
-    struct Cand {
-        u32 c, d;
-        f32 neck, loop, rise, axisCut;
-    };
-    vector<Cand> cands;
     const auto channel = [&](u32 i) {
         return filled[i] - ground[i] <= params.minLakeDepth;
     };
+    vector<NeckCand> cands;
     for (size_t c = 0; c < cells; ++c) {
         if (flow.area[c] < params.neckMinArea ||
             ground[c] <= params.seaLevel || !channel(static_cast<u32>(c))) {
@@ -521,7 +510,7 @@ u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
         const f32 cz = zOf(static_cast<u32>(c));
         u32 cur = static_cast<u32>(c);
         f32 s = 0.0f;
-        Cand best {};
+        NeckCand best {};
         bool found = false;
         for (u32 step = 0; step < maxSteps; ++step) {
             const u32 next = flow.receiver[cur];
@@ -551,7 +540,7 @@ u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
         const f32 dz = zOf(best.d) - cz;
         const f32 len = glm::max(best.neck, 1.0f);
         f32 rise = -1.0e30f;
-        f32 axisCut = 0.0f; // the deepest cut on the notch's axis
+        f32 axisCut = 0.0f;
         const f32 bedA = ground[c];
         const f32 bedB = glm::min(ground[best.d], bedA);
         for (f32 t = 0.0f; t <= len; t += 0.5f * spec.texelSize) {
@@ -566,16 +555,99 @@ u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
         best.axisCut = axisCut;
         cands.push_back(best);
     }
-    std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) {
-        return a.neck < b.neck;
-    });
-    vector<u8> taken(cells, 0);
+    std::sort(cands.begin(), cands.end(),
+              [](const NeckCand& a, const NeckCand& b) { return a.neck < b.neck; });
+    return cands;
+}
+
+struct NeckCut {
+    f32 deepest { 0.0f }; // the largest cut of one cell, m
+    u32 cells { 0 };      // cells lowered
+};
+
+// The notch across one neck: straight, at the course's gabarit (the
+// pierce band's V floor), the bed a ramp from the upstream bed to the
+// downstream one, the flanks at the gorge wall slope. Only cells whose
+// projection falls on the neck are touched, and the flank bound is
+// LOCAL as the gorge cut's (boundedCut: no cell loses more than the
+// notch cuts on its axis, fading at the wall slope with the distance
+// past the band and past the segment's ends), so the loop's outer
+// walls stand and the fin between the arms goes.
+NeckCut cutThinNeck(const GridSpec& spec, vector<f32>& ground,
+                    const FlowRouting& flow, const HydrologyParams& params,
+                    const NeckCand& k) {
+    NeckCut out;
+    const i32 n = static_cast<i32>(spec.n);
+    const f32 ax = spec.x(k.c % spec.n), az = spec.z(k.c / spec.n);
+    const f32 bx = spec.x(k.d % spec.n), bz = spec.z(k.d / spec.n);
+    const f32 len = glm::max(k.neck, 1.0f);
+    const f32 ux = (bx - ax) / len;
+    const f32 uz = (bz - az) / len;
+    const f32 bedA = ground[k.c];
+    const f32 bedB = glm::min(ground[k.d], bedA);
+    const f32 bandHalf = glm::clamp(
+        riverLawHalfWidth(params.widthLaw(), flow.area[k.c]),
+        1.25f * spec.texelSize, 6.0f * spec.texelSize);
+    const f32 side = glm::max(params.gorgeWallSlope, 0.1f);
+    const f32 flankBound = k.axisCut + 2.0f;
+    const f32 reach = bandHalf + flankBound / side + spec.texelSize;
+    const GridSpec::CellRange range = spec.cellRange(
+        glm::min(ax, bx) - reach, glm::min(az, bz) - reach,
+        glm::max(ax, bx) + reach, glm::max(az, bz) + reach);
+    const i32 c0 = glm::max(range.c0, 0);
+    const i32 c1 = glm::min(range.c1, n - 1);
+    const i32 r0 = glm::max(range.r0, 0);
+    const i32 r1 = glm::min(range.r1, n - 1);
+    for (i32 row = r0; row <= r1; ++row) {
+        for (i32 col = c0; col <= c1; ++col) {
+            const f32 px = spec.x(static_cast<u32>(col)) - ax;
+            const f32 pz = spec.z(static_cast<u32>(row)) - az;
+            const f32 t = px * ux + pz * uz;
+            if (t < -bandHalf || t > len + bandHalf) {
+                continue;
+            }
+            const f32 q = std::abs(px * -uz + pz * ux);
+            const f32 lateral = glm::max(q - bandHalf, 0.0f) +
+                                glm::max(glm::max(-t, t - len), 0.0f);
+            const f32 bed = glm::mix(bedA, bedB, glm::clamp(t / len, 0.0f, 1.0f));
+            const f32 target = bed + 0.15f * glm::min(q, bandHalf) +
+                               side * lateral;
+            const size_t p = static_cast<size_t>(row) * spec.n +
+                             static_cast<size_t>(col);
+            const f32 needed = ground[p] - target;
+            if (needed <= 0.0f) {
+                continue;
+            }
+            const f32 cut = boundedCut(needed, flankBound, lateral, side,
+                                       params.carveBoundFade);
+            if (cut > 0.0f) {
+                out.deepest = glm::max(out.deepest, cut);
+                ground[p] -= cut;
+                ++out.cells;
+            }
+        }
+    }
+    return out;
+}
+
+u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
+                        const HydrologyParams& params,
+                        const vector<f32>& epsScale, u32 pass) {
+    constexpr f32 kWalk = 2048.0f; // m of course walked per cell
+    const auto start = std::chrono::steady_clock::now();
+    const vector<f32> filled = priorityFloodFill(
+        spec, ground, params.seaLevel, params.minSlope, &epsScale);
+    const FlowRouting flow = routeFlow(spec, filled, ground, params.seaLevel);
+    const u32 maxSteps = static_cast<u32>(std::lround(kWalk / spec.texelSize));
+    const vector<NeckCand> cands =
+        findThinNecks(spec, ground, filled, flow, params, maxSteps);
+    vector<u8> taken(spec.cells(), 0);
     vector<u32> path;
     u32 breached = 0, skipped = 0, cutCells = 0;
     f32 deepest = 0.0f;
     f64 neckSum = 0.0, loopSum = 0.0, riseSum = 0.0;
     std::string top;
-    for (const Cand& k : cands) {
+    for (const NeckCand& k : cands) {
         path.clear();
         u32 cur = k.c;
         bool clash = false;
@@ -602,56 +674,9 @@ u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
         for (const u32 p : path) {
             taken[p] = 1;
         }
-        const f32 ax = xOf(k.c), az = zOf(k.c);
-        const f32 bx = xOf(k.d), bz = zOf(k.d);
-        const f32 len = glm::max(k.neck, 1.0f);
-        const f32 ux = (bx - ax) / len;
-        const f32 uz = (bz - az) / len;
-        const f32 bedA = ground[k.c];
-        const f32 bedB = glm::min(ground[k.d], bedA);
-        const f32 bandHalf = glm::clamp(
-            riverLawHalfWidth(params.widthLaw(), flow.area[k.c]),
-            1.25f * spec.texelSize, 6.0f * spec.texelSize);
-        const f32 side = glm::max(params.gorgeWallSlope, 0.1f);
-        const f32 flankBound = k.axisCut + 2.0f;
-        const f32 reach = bandHalf + flankBound / side + spec.texelSize;
-        const i32 c0 = glm::max(static_cast<i32>(std::floor(
-            (glm::min(ax, bx) - reach - spec.originX) / spec.texelSize)), 0);
-        const i32 c1 = glm::min(static_cast<i32>(std::ceil(
-            (glm::max(ax, bx) + reach - spec.originX) / spec.texelSize)), n - 1);
-        const i32 r0 = glm::max(static_cast<i32>(std::floor(
-            (glm::min(az, bz) - reach - spec.originZ) / spec.texelSize)), 0);
-        const i32 r1 = glm::min(static_cast<i32>(std::ceil(
-            (glm::max(az, bz) + reach - spec.originZ) / spec.texelSize)), n - 1);
-        for (i32 row = r0; row <= r1; ++row) {
-            for (i32 col = c0; col <= c1; ++col) {
-                const f32 px = spec.x(static_cast<u32>(col)) - ax;
-                const f32 pz = spec.z(static_cast<u32>(row)) - az;
-                const f32 t = px * ux + pz * uz;
-                if (t < -bandHalf || t > len + bandHalf) {
-                    continue;
-                }
-                const f32 q = std::abs(px * -uz + pz * ux);
-                const f32 lateral = glm::max(q - bandHalf, 0.0f) +
-                                    glm::max(glm::max(-t, t - len), 0.0f);
-                const f32 bed = glm::mix(bedA, bedB, glm::clamp(t / len, 0.0f, 1.0f));
-                const f32 target = bed + 0.15f * glm::min(q, bandHalf) +
-                                   side * lateral;
-                const size_t p = static_cast<size_t>(row) * spec.n +
-                                 static_cast<size_t>(col);
-                const f32 needed = ground[p] - target;
-                if (needed <= 0.0f) {
-                    continue;
-                }
-                const f32 cut = boundedCut(needed, flankBound, lateral, side,
-                                           params.carveBoundFade);
-                if (cut > 0.0f) {
-                    deepest = glm::max(deepest, cut);
-                    ground[p] -= cut;
-                    ++cutCells;
-                }
-            }
-        }
+        const NeckCut cut = cutThinNeck(spec, ground, flow, params, k);
+        deepest = glm::max(deepest, cut.deepest);
+        cutCells += cut.cells;
         ++breached;
         neckSum += k.neck;
         loopSum += k.loop;
@@ -661,8 +686,9 @@ u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
             std::snprintf(buf, sizeof(buf),
                           " | (%.0f, %.0f) neck %.0f m, loop %.0f m, fin +%.0f m, "
                           "%.1f km2",
-                          0.5f * (ax + bx), 0.5f * (az + bz), k.neck, k.loop,
-                          k.rise, flow.area[k.c] / 1.0e6f);
+                          0.5f * (spec.x(k.c % spec.n) + spec.x(k.d % spec.n)),
+                          0.5f * (spec.z(k.c / spec.n) + spec.z(k.d / spec.n)),
+                          k.neck, k.loop, k.rise, flow.area[k.c] / 1.0e6f);
             top += buf;
         }
     }

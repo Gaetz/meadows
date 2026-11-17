@@ -118,6 +118,83 @@ struct JunctionLink {
     size_t recvIdx { 0 };
 };
 
+// A rise of kFloorWallRise over the AXIS ground, outward across a
+// footprint, is a wall: the samples beyond belong to another valley
+// (floorStopsAtWalls). A wall of the valley floor stands kValleyWall
+// over the WATER.
+constexpr f32 kFloorWallRise = 8.0f;
+constexpr f32 kValleyWall = 8.0f;
+
+// The ribbon's footprint samples, outward from the axis on each side
+// (0.5 to 1.4 half-widths), each side stopped at a wall
+// (floorStopsAtWalls) — at a hairpin, the samples beyond were the
+// other arm's floor. `fn(ground, offset)` per sample kept.
+template <typename GroundAt, typename Fn>
+void footprintSamples(const GroundAt& groundAt, const RiverPoint& pt, f32 px,
+                      f32 pz, f32 axisG, bool stopAtWalls, const Fn& fn) {
+    for (const f32 dir : { -1.0f, 1.0f }) {
+        for (const f32 off : { 0.5f, 0.75f, 1.0f, 1.2f, 1.4f }) {
+            const f32 d = dir * off * pt.halfWidth;
+            const f32 g = groundAt(pt.x + px * d, pt.z + pz * d);
+            if (stopAtWalls && g > axisG + kFloorWallRise) {
+                break;
+            }
+            fn(g, d);
+        }
+    }
+}
+
+// The valley floor of a reach, walked across from the axis on one
+// side (waterOwnsFloor): the ground within kFloorDeep under the water
+// and kBankfull over it, crossing a bar no wider than kBarWidth and no
+// higher than kBarHeight — or, within the carve's bank shoulder
+// (shoulderReach), no higher than what the shoulder shaves
+// (shoulderCut): a bump at the ribbon's edge is cut to the waterline
+// by the carve either way, and the floor behind it was the second,
+// parallel river. Stopped by a wall (surface + kValleyWall), by deeper
+// water (another reach's level, a pool deeper than a pond) or by the
+// probe. Returns the floor's extent (m) and its lowest ground.
+struct FloorSide {
+    f32 extent { 0.0f };
+    f32 low { 1.0e30f };
+};
+constexpr f32 kFloorBankfull = 0.3f;
+constexpr f32 kFloorDeep = 6.0f;
+constexpr f32 kFloorBarWidth = 12.0f;
+constexpr f32 kFloorBarHeight = 1.0f;
+constexpr f32 kFloorStep = 2.0f;
+
+template <typename GroundAt>
+FloorSide walkFloor(const GroundAt& groundAt, f32 x, f32 z, f32 px, f32 pz,
+                    f32 dir, f32 surface, f32 probe, f32 shoulderReach,
+                    f32 shoulderCut) {
+    FloorSide out;
+    f32 dry = 0.0f;
+    for (f32 d = kFloorStep; d <= probe; d += kFloorStep) {
+        const f32 h = groundAt(x + px * dir * d, z + pz * dir * d);
+        if (h > surface + kValleyWall || h < surface - kFloorDeep) {
+            break;
+        }
+        if (h > surface + kFloorBankfull) {
+            const f32 barMax =
+                d <= shoulderReach ? glm::max(shoulderCut, kFloorBarHeight)
+                                   : kFloorBarHeight;
+            if (h > surface + barMax) {
+                break;
+            }
+            dry += kFloorStep;
+            if (dry > kFloorBarWidth) {
+                break;
+            }
+            continue;
+        }
+        dry = 0.0f;
+        out.extent = d;
+        out.low = glm::min(out.low, h);
+    }
+    return out;
+}
+
 // The re-leveling state shared by the passes below: the hydrology
 // being corrected, the fine ground sampler, the per-course envelopes
 // and the junction graph. One member function per pass; the driver
@@ -190,6 +267,20 @@ struct HydroReleveling {
     void cutGorges();
     void seatHangingRuns();
 
+    // The junction receiver of course r, as the junction graph links it
+    // (linkTributaries, joinTributariesEarly): the other course with a
+    // point within confluence reach of r's tail (2.2 x the two
+    // half-widths, 15 m at least), its nearest such point; receiver -1
+    // = none.
+    JunctionLink nearestReceiver(size_t r) const;
+
+    // The valley floor of a reach on one side (walkFloor), read with
+    // the point's probe (4 half-widths, 96 to 200 m) and the carve's
+    // bank shoulder of its tier.
+    f32 floorProbe(const RiverPoint& p) const;
+    f32 shoulderReachOf(const RiverPoint& p) const;
+    FloorSide floorSide(const RiverPoint& p, f32 px, f32 pz, f32 dir) const;
+
     // The bake-time witness (TileBakeParams::witness): the course point
     // nearest it, logged with the fine ground across it after a pass
     // (dumpWitness), and the index of river r's point under it within
@@ -215,6 +306,23 @@ f32 HydroReleveling::fineAt(f32 x, f32 z) const {
     return g;
 }
 
+f32 HydroReleveling::floorProbe(const RiverPoint& p) const {
+    return glm::clamp(4.0f * p.halfWidth, 96.0f, 200.0f);
+}
+
+f32 HydroReleveling::shoulderReachOf(const RiverPoint& p) const {
+    return p.halfWidth *
+           (1.0f + (p.tier == 2 ? params.finalize.fleuveBankShoulder
+                                : params.finalize.bankShoulder));
+}
+
+FloorSide HydroReleveling::floorSide(const RiverPoint& p, f32 px, f32 pz,
+                                     f32 dir) const {
+    return walkFloor([&](f32 x, f32 z) { return fineAt(x, z); }, p.x, p.z, px,
+                     pz, dir, p.surface, floorProbe(p), shoulderReachOf(p),
+                     params.finalize.shoulderCutMax);
+}
+
 // Lateral re-centering: the window routed ~20% of points along
 // fine-terrain walls — the axis ground sits metres above the
 // groove the footprint min finds, so the course is buried and
@@ -224,11 +332,6 @@ f32 HydroReleveling::fineAt(f32 x, f32 z) const {
 // junction tails and points under a sheet stay put. The gate
 // is per-river and HARD: if any turn ends sharper than 45°,
 // the river's shift is rolled back whole.
-// A rise of this much over the axis ground, outward across a
-// footprint, is a wall: the samples beyond belong to another valley
-// (floorStopsAtWalls).
-constexpr f32 kFloorWallRise = 8.0f;
-
 void HydroReleveling::recenterCourses() {
     constexpr i32 kRecenterPasses = 10;
     const bool stopAtWalls = params.finalize.floorStopsAtWalls;
@@ -242,12 +345,7 @@ void HydroReleveling::recenterCourses() {
         }
     }
     const auto underAnyLake = [&](f32 x, f32 z) {
-        for (const Lake& lake : out.hydro.lakes) {
-            if (lake.covers(x, z)) {
-                return true;
-            }
-        }
-        return false;
+        return lakeCovering(out.hydro.lakes, x, z) != nullptr;
     };
     vector<f32> want;
     vector<f32> smooth;
@@ -297,20 +395,14 @@ void HydroReleveling::recenterCourses() {
                 f32 bestD = 0.0f;
                 // Outward each side, stopped at a wall
                 // (floorStopsAtWalls): the groove of THIS valley.
-                for (const f32 dir : { -1.0f, 1.0f }) {
-                    for (const f32 off : { 0.5f, 0.75f, 1.0f, 1.2f, 1.4f }) {
-                        const f32 d = dir * off * pt.halfWidth;
-                        const f32 g = fineAt(pt.x + px * d,
-                                             pt.z + pz * d);
-                        if (stopAtWalls && g > axisG + kFloorWallRise) {
-                            break;
-                        }
+                footprintSamples(
+                    [&](f32 x, f32 z) { return fineAt(x, z); }, pt, px, pz,
+                    axisG, stopAtWalls, [&](f32 g, f32 d) {
                         if (g < bestG - 0.01f) {
                             bestG = g;
                             bestD = d;
                         }
-                    }
-                }
+                    });
                 // Converge instead of marching: only a point
                 // whose AXIS stands clearly above its groove
                 // moves (the buried family), and the pull
@@ -884,17 +976,10 @@ void HydroReleveling::buildEnvelopes() {
                 // (floorStopsAtWalls): a sample past a rise of
                 // kFloorWallRise over the axis ground lies in another
                 // valley — at a hairpin, the other arm's.
-                const f32 axisG = floor;
-                for (const f32 dir : { -1.0f, 1.0f }) {
-                    for (const f32 off : { 0.5f, 0.75f, 1.0f, 1.2f, 1.4f }) {
-                        const f32 d = dir * off * pt.halfWidth;
-                        const f32 g = fineAt(pt.x + px * d, pt.z + pz * d);
-                        if (stopAtWalls && g > axisG + kFloorWallRise) {
-                            break;
-                        }
-                        floor = glm::min(floor, g);
-                    }
-                }
+                footprintSamples(
+                    [&](f32 x, f32 z) { return fineAt(x, z); }, pt, px, pz,
+                    floor, stopAtWalls,
+                    [&](f32 g, f32) { floor = glm::min(floor, g); });
             }
             raw[i] = floor;
         }
@@ -945,33 +1030,38 @@ void HydroReleveling::buildEnvelopes() {
 // boundary level is the receiver's recomputed surface there,
 // so tributaries land ON their stem instead of pooling from
 // their own floor.
+JunctionLink HydroReleveling::nearestReceiver(size_t r) const {
+    JunctionLink link;
+    if (rivers[r].points.empty()) {
+        return link;
+    }
+    const RiverPoint& tail = rivers[r].points.back();
+    f32 bestD2 = 1.0e18f;
+    for (size_t o = 0; o < riverCount; ++o) {
+        if (o == r || rivers[o].points.empty()) {
+            continue;
+        }
+        const vector<RiverPoint>& opts = rivers[o].points;
+        for (size_t j = 0; j < opts.size(); ++j) {
+            const f32 reach = glm::max(
+                (tail.halfWidth + opts[j].halfWidth) * 2.2f, 15.0f);
+            const f32 dx = opts[j].x - tail.x;
+            const f32 dz = opts[j].z - tail.z;
+            const f32 d2 = dx * dx + dz * dz;
+            if (d2 < bestD2 && d2 <= reach * reach) {
+                bestD2 = d2;
+                link.receiver = static_cast<i32>(o);
+                link.recvIdx = j;
+            }
+        }
+    }
+    return link;
+}
+
 void HydroReleveling::linkTributaries() {
     links.assign(riverCount, JunctionLink {});
     for (size_t r = 0; r < riverCount; ++r) {
-        if (rivers[r].points.empty()) {
-            continue;
-        }
-        const RiverPoint& tail = rivers[r].points.back();
-        f32 bestD2 = 1.0e18f;
-        for (size_t o = 0; o < riverCount; ++o) {
-            if (o == r || rivers[o].points.empty()) {
-                continue;
-            }
-            const vector<RiverPoint>& opts = rivers[o].points;
-            for (size_t j = 0; j < opts.size(); ++j) {
-                const f32 reach = glm::max(
-                    (tail.halfWidth + opts[j].halfWidth) * 2.2f,
-                    15.0f);
-                const f32 dx = opts[j].x - tail.x;
-                const f32 dz = opts[j].z - tail.z;
-                const f32 d2 = dx * dx + dz * dz;
-                if (d2 < bestD2 && d2 <= reach * reach) {
-                    bestD2 = d2;
-                    links[r].receiver = static_cast<i32>(o);
-                    links[r].recvIdx = j;
-                }
-            }
-        }
+        links[r] = nearestReceiver(r);
     }
     size_t linked = 0;
     for (const JunctionLink& link : links) {
@@ -1645,58 +1735,6 @@ void HydroReleveling::narrowSteep() {
     }
 }
 
-// The valley floor of a reach, walked across from the axis on one
-// side (waterOwnsFloor): the ground within kFloorDeep under the water
-// and kBankfull over it, crossing a bar no wider than kBarWidth and no
-// higher than kBarHeight — or, within the carve's bank shoulder
-// (shoulderReach), no higher than what the shoulder shaves
-// (shoulderCut): a bump at the ribbon's edge is cut to the waterline
-// by the carve either way, and the floor behind it was the second,
-// parallel river. Stopped by a wall (surface + kValleyWall), by deeper
-// water (another reach's level, a pool deeper than a pond) or by the
-// probe. Returns the floor's extent (m) and its lowest ground.
-struct FloorSide {
-    f32 extent { 0.0f };
-    f32 low { 1.0e30f };
-};
-constexpr f32 kFloorBankfull = 0.3f;
-constexpr f32 kFloorDeep = 6.0f;
-constexpr f32 kFloorBarWidth = 12.0f;
-constexpr f32 kFloorBarHeight = 1.0f;
-constexpr f32 kFloorWall = 8.0f;
-constexpr f32 kFloorStep = 2.0f;
-
-template <typename GroundAt>
-FloorSide walkFloor(const GroundAt& groundAt, f32 x, f32 z, f32 px, f32 pz,
-                    f32 dir, f32 surface, f32 probe, f32 shoulderReach,
-                    f32 shoulderCut) {
-    FloorSide out;
-    f32 dry = 0.0f;
-    for (f32 d = kFloorStep; d <= probe; d += kFloorStep) {
-        const f32 h = groundAt(x + px * dir * d, z + pz * dir * d);
-        if (h > surface + kFloorWall || h < surface - kFloorDeep) {
-            break;
-        }
-        if (h > surface + kFloorBankfull) {
-            const f32 barMax =
-                d <= shoulderReach ? glm::max(shoulderCut, kFloorBarHeight)
-                                   : kFloorBarHeight;
-            if (h > surface + barMax) {
-                break;
-            }
-            dry += kFloorStep;
-            if (dry > kFloorBarWidth) {
-                break;
-            }
-            continue;
-        }
-        dry = 0.0f;
-        out.extent = d;
-        out.low = glm::min(out.low, h);
-    }
-    return out;
-}
-
 constexpr f32 kWitnessReach = 150.0f; // m: a course point this close is the witness's
 constexpr f32 kWitnessSpan = 200.0f;  // m each side: the cross-section dumped
 
@@ -1769,32 +1807,21 @@ void HydroReleveling::dumpWitness(const char* stage) const {
     } else {
         std::snprintf(lvText, sizeof(lvText), "none");
     }
-    bool accepted = false;
-    for (const Lake& lake : out.hydro.lakes) {
-        if (lake.covers(p.x, p.z)) {
-            accepted = true;
-            break;
-        }
-    }
-    const f32 probe = glm::clamp(4.0f * p.halfWidth, 96.0f, 200.0f);
-    const f32 shoulderReach =
-        p.halfWidth * (1.0f + (p.tier == 2 ? params.finalize.fleuveBankShoulder
-                                           : params.finalize.bankShoulder));
-    const auto ground = [&](f32 x, f32 z) { return fineAt(x, z); };
+    const bool accepted = lakeCovering(out.hydro.lakes, p.x, p.z) != nullptr;
+    const f32 probe = floorProbe(p);
+    const f32 shoulderReach = shoulderReachOf(p);
     f32 wall[2] = { p.halfWidth, p.halfWidth };
     char floorText[2][48];
     for (u32 s = 0; s < 2; ++s) {
         const f32 dir = s == 0 ? -1.0f : 1.0f;
         for (f32 d = kFloorStep; d < p.halfWidth; d += kFloorStep) {
             if (fineAt(p.x + px * dir * d, p.z + pz * dir * d) >
-                p.surface + kFloorWall) {
+                p.surface + kValleyWall) {
                 wall[s] = d;
                 break;
             }
         }
-        const FloorSide side =
-            walkFloor(ground, p.x, p.z, px, pz, dir, p.surface, probe,
-                      shoulderReach, params.finalize.shoulderCutMax);
+        const FloorSide side = floorSide(p, px, pz, dir);
         if (side.extent > 0.0f) {
             std::snprintf(floorText[s], sizeof(floorText[s]),
                           "%.0f m (low %+.2f)", side.extent,
@@ -1837,26 +1864,26 @@ void HydroReleveling::dumpWitness(const char* stage) const {
             f32 run = 0.0f;
             size_t beside = 0;
             f32 lastGap = 0.0f;
-            for (size_t i = pts.size(); i-- > 0;) {
-                f32 bestD2 = 1.0e30f;
-                f32 bestHw = 0.0f;
+            for (size_t k = pts.size(); k-- > 0;) {
+                f32 nearD2 = 1.0e30f;
+                f32 nearHw = 0.0f;
                 for (const RiverPoint& o : rp) {
-                    const f32 d2 = (o.x - pts[i].x) * (o.x - pts[i].x) +
-                                   (o.z - pts[i].z) * (o.z - pts[i].z);
-                    if (d2 < bestD2) {
-                        bestD2 = d2;
-                        bestHw = o.halfWidth;
+                    const f32 d2 = (o.x - pts[k].x) * (o.x - pts[k].x) +
+                                   (o.z - pts[k].z) * (o.z - pts[k].z);
+                    if (d2 < nearD2) {
+                        nearD2 = d2;
+                        nearHw = o.halfWidth;
                     }
                 }
-                const f32 dist = std::sqrt(bestD2);
-                if (dist > pts[i].halfWidth + bestHw) {
+                const f32 dist = std::sqrt(nearD2);
+                if (dist > pts[k].halfWidth + nearHw) {
                     break;
                 }
                 ++beside;
                 lastGap = dist;
-                if (i + 1 < pts.size()) {
-                    run += std::hypot(pts[i + 1].x - pts[i].x,
-                                      pts[i + 1].z - pts[i].z);
+                if (k + 1 < pts.size()) {
+                    run += std::hypot(pts[k + 1].x - pts[k].x,
+                                      pts[k + 1].z - pts[k].z);
                 }
             }
             std::snprintf(runText, sizeof(runText),
@@ -1877,24 +1904,34 @@ void HydroReleveling::dumpWitness(const char* stage) const {
                  fineAt(q.x, q.z) - q.surface, q.area / 1.0e6f, linkText,
                  runText, r == br ? " (the witness's)" : "");
     }
+    // A cut across the course: valueAt(offset) every kFloorStep over
+    // +-kWitnessSpan, 20 cells a line.
     const i32 span = static_cast<i32>(kWitnessSpan / kFloorStep);
-    std::string row;
-    char cell[24];
-    for (i32 k = -span; k <= span; ++k) {
-        if ((k + span) % 20 == 0) {
-            if (!row.empty()) {
-                LOG_INFO("{}", row);
+    const auto dumpCut = [&](bool signedCells, const auto& valueAt) {
+        std::string row;
+        char cell[24];
+        for (i32 k = -span; k <= span; ++k) {
+            if ((k + span) % 20 == 0) {
+                if (!row.empty()) {
+                    LOG_INFO("{}", row);
+                }
+                std::snprintf(cell, sizeof(cell), "  %+5.0f m:",
+                              static_cast<f32>(k) * kFloorStep);
+                row = cell;
             }
-            std::snprintf(cell, sizeof(cell), "  %+5.0f m:",
-                          static_cast<f32>(k) * kFloorStep);
-            row = cell;
+            const f32 v = valueAt(static_cast<f32>(k) * kFloorStep);
+            if (signedCells) {
+                std::snprintf(cell, sizeof(cell), " %+6.1f", v);
+            } else {
+                std::snprintf(cell, sizeof(cell), " %6.1f", v);
+            }
+            row += cell;
         }
-        const f32 d = static_cast<f32>(k) * kFloorStep;
-        std::snprintf(cell, sizeof(cell), " %+6.1f",
-                      fineAt(p.x + px * d, p.z + pz * d) - p.surface);
-        row += cell;
-    }
-    LOG_INFO("{}", row);
+        LOG_INFO("{}", row);
+    };
+    dumpCut(true, [&](f32 d) {
+        return fineAt(p.x + px * d, p.z + pz * d) - p.surface;
+    });
     // Along the witness's course, +-40 points every 4: where the
     // course goes, its water and the fine ground under it — a hairpin,
     // a knickpoint, a buried run read along the flow.
@@ -1931,46 +1968,19 @@ void HydroReleveling::dumpWitness(const char* stage) const {
         // The routing's accumulation across the cut (km2 per window
         // cell): where the water actually runs.
         LOG_INFO("  the routing's drainage across the cut (km2 per 8 m cell):");
-        row.clear();
-        for (i32 k = -span; k <= span; ++k) {
-            if ((k + span) % 20 == 0) {
-                if (!row.empty()) {
-                    LOG_INFO("{}", row);
-                }
-                std::snprintf(cell, sizeof(cell), "  %+5.0f m:",
-                              static_cast<f32>(k) * kFloorStep);
-                row = cell;
-            }
-            const f32 d = static_cast<f32>(k) * kFloorStep;
+        dumpCut(false, [&](f32 d) {
             const GridSpec::Cell c = out.window.cellOf(p.x + px * d, p.z + pz * d);
-            f32 a = 0.0f;
             if (c.col >= 0 && c.row >= 0 && c.col < static_cast<i32>(out.window.n) &&
                 c.row < static_cast<i32>(out.window.n) && !out.hydro.area.empty()) {
-                a = out.hydro.area[static_cast<size_t>(c.row) * out.window.n +
-                                   static_cast<size_t>(c.col)] / 1.0e6f;
+                return out.hydro.area[static_cast<size_t>(c.row) * out.window.n +
+                                      static_cast<size_t>(c.col)] / 1.0e6f;
             }
-            std::snprintf(cell, sizeof(cell), " %6.1f", a);
-            row += cell;
-        }
-        LOG_INFO("{}", row);
+            return 0.0f;
+        });
         LOG_INFO("  the same cut before the piercing (phase-A ground):");
-        row.clear();
-        for (i32 k = -span; k <= span; ++k) {
-            if ((k + span) % 20 == 0) {
-                if (!row.empty()) {
-                    LOG_INFO("{}", row);
-                }
-                std::snprintf(cell, sizeof(cell), "  %+5.0f m:",
-                              static_cast<f32>(k) * kFloorStep);
-                row = cell;
-            }
-            const f32 d = static_cast<f32>(k) * kFloorStep;
-            std::snprintf(cell, sizeof(cell), " %+6.1f",
-                          this->ground.at(p.x + px * d, p.z + pz * d) -
-                              p.surface);
-            row += cell;
-        }
-        LOG_INFO("{}", row);
+        dumpCut(true, [&](f32 d) {
+            return this->ground.at(p.x + px * d, p.z + pz * d) - p.surface;
+        });
     }
 }
 
@@ -1994,12 +2004,7 @@ void HydroReleveling::joinTributariesEarly() {
     }
     const GridSpec& win = out.window;
     const auto underAnyLake = [&](f32 x, f32 z) {
-        for (const Lake& lake : out.hydro.lakes) {
-            if (lake.covers(x, z)) {
-                return true;
-            }
-        }
-        return false;
+        return lakeCovering(out.hydro.lakes, x, z) != nullptr;
     };
     vector<size_t> nearIdx;
     vector<Vec2> fords;
@@ -2028,32 +2033,13 @@ void HydroReleveling::joinTributariesEarly() {
             continue;
         }
         // The receiver, as the junction graph will find it.
-        const RiverPoint& tail = river.points.back();
-        i32 recv = -1;
-        size_t recvIdx = 0;
-        f32 bestD2 = 1.0e18f;
-        for (size_t o = 0; o < riverCount; ++o) {
-            if (o == r || rivers[o].points.empty()) {
-                continue;
-            }
-            const vector<RiverPoint>& opts = rivers[o].points;
-            for (size_t j = 0; j < opts.size(); ++j) {
-                const f32 reach = glm::max(
-                    (tail.halfWidth + opts[j].halfWidth) * 2.2f, 15.0f);
-                const f32 dx = opts[j].x - tail.x;
-                const f32 dz = opts[j].z - tail.z;
-                const f32 d2 = dx * dx + dz * dz;
-                if (d2 < bestD2 && d2 <= reach * reach) {
-                    bestD2 = d2;
-                    recv = static_cast<i32>(o);
-                    recvIdx = j;
-                }
-            }
-        }
-        if (recv < 0) {
+        const JunctionLink link = nearestReceiver(r);
+        if (link.receiver < 0) {
             continue;
         }
-        const vector<RiverPoint>& rp = rivers[static_cast<size_t>(recv)].points;
+        const size_t recvIdx = link.recvIdx;
+        const vector<RiverPoint>& rp =
+            rivers[static_cast<size_t>(link.receiver)].points;
         // The parallel run, from the tail up: `first` is the uppermost
         // beside point whose floor connects to the receiver's (the new
         // mouth), `top` the uppermost beside point at all.
@@ -2209,14 +2195,7 @@ void HydroReleveling::censusFleuveValleys(const char* stage) const {
                 closeRun();
                 continue;
             }
-            bool lake = false;
-            for (const Lake& l : out.hydro.lakes) {
-                if (l.covers(p[i].x, p[i].z)) {
-                    lake = true;
-                    break;
-                }
-            }
-            if (lake) {
+            if (lakeCovering(out.hydro.lakes, p[i].x, p[i].z)) {
                 closeRun();
                 continue;
             }
@@ -2314,8 +2293,7 @@ void HydroReleveling::censusFleuveValleys(const char* stage) const {
 // minimum. Course ends, junction tails and points under a lake sheet
 // stay put.
 void HydroReleveling::fitValleys() {
-    constexpr f32 kValleyWall = 8.0f; // m above the water = the wall
-    constexpr f32 kStep = 2.0f;       // m across the ribbon
+    constexpr f32 kStep = 2.0f;         // m across the ribbon
     constexpr f32 kMaxShiftStep = 0.5f; // m of shift per m of course
     constexpr size_t kFixedEnds = 2;
     const f32 brookFloor = params.finalize.brookMinHalfWidth;
@@ -2327,12 +2305,7 @@ void HydroReleveling::fitValleys() {
     // dropped, and a fleuve reach under none of the published lakes
     // stayed the law's width in the middle of its flooded floor.
     const auto underAcceptedLake = [&](f32 x, f32 z) {
-        for (const Lake& lake : out.hydro.lakes) {
-            if (lake.covers(x, z)) {
-                return true;
-            }
-        }
-        return false;
+        return lakeCovering(out.hydro.lakes, x, z) != nullptr;
     };
     for (size_t r = 0; r < riverCount; ++r) {
         River& river = rivers[r];
@@ -2400,17 +2373,8 @@ void HydroReleveling::fitValleys() {
                 // pond's depth under the water, bars crossed, walls
                 // and deeper water stop it): wider than the ribbon, it
                 // becomes the ribbon (waterOwnsFloor).
-                const f32 probe = glm::clamp(4.0f * p.halfWidth, 96.0f, 200.0f);
-                const auto ground = [&](f32 x, f32 z) { return fineAt(x, z); };
-                const f32 shoulderReach =
-                    p.halfWidth *
-                    (1.0f + (p.tier == 2 ? params.finalize.fleuveBankShoulder
-                                         : params.finalize.bankShoulder));
                 for (u32 s = 0; s < 2; ++s) {
-                    const f32 dir = s == 0 ? -1.0f : 1.0f;
-                    wet[s] = walkFloor(ground, p.x, p.z, px[i], pz[i], dir,
-                                       p.surface, probe, shoulderReach,
-                                       params.finalize.shoulderCutMax)
+                    wet[s] = floorSide(p, px[i], pz[i], s == 0 ? -1.0f : 1.0f)
                                  .extent;
                 }
                 if (wet[0] + wet[1] > 2.0f * p.halfWidth) {
@@ -2696,12 +2660,7 @@ void HydroReleveling::cutGorges() {
         glm::max(hydrology.gorgeWallSlope, kBenchSlope);
     const i32 n = static_cast<i32>(out.window.n);
     const auto underAcceptedLake = [&](f32 x, f32 z) {
-        for (const Lake& lake : out.hydro.lakes) {
-            if (lake.covers(x, z)) {
-                return true;
-            }
-        }
-        return false;
+        return lakeCovering(out.hydro.lakes, x, z) != nullptr;
     };
     // `maxCut`: the local bound — no cell beside the course loses
     // more than that, fading past the band at the side slope
@@ -2901,20 +2860,8 @@ void HydroReleveling::seatHangingRuns() {
                     // floor (walkFloor), not of the ribbon's footprint:
                     // a floor lower than the water beside the ribbon
                     // was a second river (waterOwnsFloor).
-                    const f32 probe =
-                        glm::clamp(4.0f * p.halfWidth, 96.0f, 200.0f);
-                    const auto ground = [&](f32 x, f32 z) {
-                        return fineAt(x, z);
-                    };
-                    const f32 shoulderReach =
-                        p.halfWidth *
-                        (1.0f + (p.tier == 2 ? params.finalize.fleuveBankShoulder
-                                             : params.finalize.bankShoulder));
                     for (const f32 dir : { -1.0f, 1.0f }) {
-                        const FloorSide side = walkFloor(
-                            ground, p.x, p.z, px, pz, dir, p.surface, probe,
-                            shoulderReach, params.finalize.shoulderCutMax);
-                        g = glm::min(g, side.low);
+                        g = glm::min(g, floorSide(p, px, pz, dir).low);
                     }
                 } else {
                     for (const f32 off : { -1.0f, -0.5f, 0.5f, 1.0f }) {

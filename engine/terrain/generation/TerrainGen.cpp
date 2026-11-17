@@ -19,13 +19,13 @@ namespace render::terraingen {
 
 namespace {
 
-// Seed salts: one per independent noise field, so a control tweak never
-// re-rolls an unrelated field.
 // A designed basin's floor stays this far over the sea level inland
 // (landHeight): a depression deeper than its land is a hole no water
 // could leave.
 constexpr f32 kBasinFloorOverSea = 2.0f;
 
+// Seed salts: one per independent noise field, so a control tweak never
+// re-rolls an unrelated field.
 constexpr u32 kSaltRelief = 0xe5f6a7b8u;
 constexpr u32 kSaltReliefWarpX = 0xc3d4e5f6u;
 constexpr u32 kSaltReliefWarpZ = 0xd9eafb0cu;

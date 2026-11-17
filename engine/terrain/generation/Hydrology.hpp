@@ -105,6 +105,17 @@ struct Lake {
     }
 };
 
+// The lake covering (x, z), or null: the one point-under-a-lake test
+// the passes share (a copy per pass judged the shores apart).
+inline const Lake* lakeCovering(const vector<Lake>& lakes, f32 x, f32 z) {
+    for (const Lake& lake : lakes) {
+        if (lake.covers(x, z)) {
+            return &lake;
+        }
+    }
+    return nullptr;
+}
+
 // The cut a bounded carve grants a cell that needs `needed` metres
 // against `bound`, `lateral` metres past the band at flank slope
 // `side` (HydrologyParams::carveBoundFade): the fading bound, or the

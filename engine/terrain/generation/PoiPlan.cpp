@@ -450,7 +450,6 @@ CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
     if (!lp.present) {
         return out;
     }
-    const auto jitter = [&](u32) { return lp.jitter2; };
     PoiSite& s = out.site;
     s.tier = tier;
     s.cellX = cx;
@@ -476,7 +475,7 @@ CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
         const f32 d = std::hypot(dx, dz);
         if (d < clearance) {
             const f32 ang = d > 1.0f ? std::atan2(dz, dx)
-                                     : jitter(2) * core::kTau;
+                                     : lp.jitter2 * core::kTau;
             s.x = world.startX + std::cos(ang) * clearance;
             s.z = world.startZ + std::sin(ang) * clearance;
         }
@@ -1107,7 +1106,7 @@ PlanSample planSampleAt(const WorldLayerParams& world,
                         nearestD = d;
                         out.character = static_cast<u8>(s.hash % 6u);
                     }
-                    const u8 c = static_cast<u8>(s.hash % 6u);
+                    const u8 character = static_cast<u8>(s.hash % 6u);
                     for (u32 k = 0; k < 3; ++k) {
                         if (d < nearD[k]) {
                             for (u32 j = 2; j > k; --j) {
@@ -1115,7 +1114,7 @@ PlanSample planSampleAt(const WorldLayerParams& world,
                                 nearC[j] = nearC[j - 1];
                             }
                             nearD[k] = d;
-                            nearC[k] = c;
+                            nearC[k] = character;
                             break;
                         }
                     }

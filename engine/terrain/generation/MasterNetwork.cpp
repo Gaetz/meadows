@@ -138,8 +138,9 @@ u64 networkFileKey(const ProceduralControls& controls,
     // continent's format version: the controls are CODE as much as
     // params (a kernel shape, a zone placement) and that bump is the
     // one signal that the code moved — without it a network cached
-    // under an older plan fed every continent recuit after it
-    // (measured: three bricks of plan code on one network file).
+    // under an older plan fed every continent re-cook after it
+    // (measured: one network file outlived three changes of the plan
+    // code).
     core::Fnv64 h;
     h.mix(hashKey(controls.params()));
     h.mix(hashKey(macro));
