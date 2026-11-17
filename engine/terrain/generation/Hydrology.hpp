@@ -118,16 +118,20 @@ inline const Lake* lakeCovering(const vector<Lake>& lakes, f32 x, f32 z) {
 
 // The cut a bounded carve grants a cell that needs `needed` metres
 // against `bound`, `lateral` metres past the band at flank slope
-// `side` (HydrologyParams::carveBoundFade): the fading bound, or the
-// legacy gate (all or nothing against the bare bound).
-inline f32 boundedCut(f32 needed, f32 bound, f32 lateral, f32 side,
-                      bool fade) {
-    const f32 allowed =
-        fade ? glm::max(bound - side * lateral, 0.0f) : bound;
-    if (needed <= allowed) {
-        return needed;
-    }
-    return fade ? allowed : 0.0f;
+// `side`: the bound FADES with the distance past the band — a cell may
+// lose at most bound - side x lateral, nothing from bandHalf + bound /
+// side on — so the carved ground is continuous in space and the band
+// daylights (the carve loops reach that far). The pierce band's flank
+// bound and the gorge cut's maxCut read it. A gate (skip any cell over
+// the bound) left every local maximum standing whole beside cells cut
+// by the whole bound: one window cell, a tent 16 m wide and 100+ m
+// tall on the fine ground, ~900 pinnacles per map on the gorge rims;
+// a bound continuous in the NEEDED cut (a tent in that variable) was
+// continuous too but dug the plateau top where the cone met it and
+// left columns at the loop's hard edge (measured, landscape-report
+// "pinnacles").
+inline f32 boundedCut(f32 needed, f32 bound, f32 lateral, f32 side) {
+    return glm::min(needed, glm::max(bound - side * lateral, 0.0f));
 }
 
 struct RiverPoint {
@@ -291,20 +295,6 @@ struct HydrologyParams {
     // gorges moved nearly three times the ground for the same
     // burial (mean cut over map (0,0) 7 -> 19 m, measured).
     f32 gorgeWallSlope { 1.5f };
-    // The bound of a window carve (the pierce band's flank bound, the
-    // gorge cut's maxCut) FADES with the distance past the band at the
-    // flank slope — a cell may lose at most bound - side x lateral,
-    // nothing from bandHalf + bound / side on — so the carved ground
-    // is continuous in space and the band daylights (boundedCut; the
-    // loops reach that far). A gate (skip any cell over the bound)
-    // left every local maximum standing whole beside cells cut by the
-    // whole bound: one window cell, a tent 16 m wide and 100+ m tall on
-    // the fine ground, ~900 pinnacles per map on the gorge rims; a
-    // bound continuous in the NEEDED cut (a tent in that variable) was
-    // continuous too but dug the plateau top where the cone met it and
-    // left columns at the loop's hard edge (measured, landscape-report
-    // "pinnacles"). OFF = the gate (A/B).
-    bool carveBoundFade { true };
     // Meander cutoff through a thin neck (breachThinNecks, after the
     // piercing, continent and map alike): a course that comes back
     // within neckMaxWidth of itself after neckMinLoop of course, the
@@ -318,7 +308,6 @@ struct HydrologyParams {
     // master channel behind a one-texel wall 177 m tall and 4 m wide
     // at the top (the dev's "mur de pierre fin entre les deux bras").
     // Courses of less than neckMinArea of drainage are left alone.
-    bool neckBreach { true };
     f32 neckMaxWidth { 160.0f };
     f32 neckMinLoop { 200.0f };
     f32 neckLoopRatio { 3.0f };
@@ -368,15 +357,6 @@ struct HydrologyParams {
     f32 fleuveRampLow { 4.0e6f };
     f32 fleuveRampHigh { 1.0e7f };
     f32 tier2MinHalfWidth { 12.0f };
-    // Each master node is claimed by ONE extracted course — of the
-    // courses with a point within the match distance, the one with the
-    // largest routed mouth area, the carrier (docs/PAYSAGE.md §7.7).
-    // Off: every course reads every node within reach, so a tributary
-    // running beside the master trace for its last 300 m inherited the
-    // fleuve's discharge, tier and width and became a second, parallel
-    // fleuve (27 of 29 parallel tier-2 pairs carried the same area
-    // twice on one map, measured). The legacy A/B.
-    bool masterMatchExclusive { true };
     u32 minRiverPoints { 6 };
     // Ponds smooth over the two spots ribbon geometry handles badly:
     // confluences (overlapping ribbons at slightly different levels) and
@@ -404,8 +384,6 @@ struct HydrologyParams {
         REFLECT_FIELD(poolMaxDepth)
         REFLECT_FIELD(riverGorges)
         REFLECT_FIELD(gorgeWallSlope)
-        REFLECT_FIELD(carveBoundFade)
-        REFLECT_FIELD(neckBreach)
         REFLECT_FIELD(neckMaxWidth)
         REFLECT_FIELD(neckMinLoop)
         REFLECT_FIELD(neckLoopRatio)
@@ -415,7 +393,6 @@ struct HydrologyParams {
         REFLECT_FIELD(mouthFlareLength)
         REFLECT_FIELD(riverArea)
         REFLECT_FIELD(riviereArea)
-        REFLECT_FIELD(masterMatchExclusive)
         REFLECT_FIELD(fleuveArea)
         REFLECT_FIELD(fleuveWidthScale)
         REFLECT_FIELD(fordSpacing)
@@ -442,7 +419,7 @@ struct HydrologyResult {
     vector<River> rivers;
     // The width law the courses were sized with (bake-time only, not
     // serialized): the carve digs the BED at this width when the
-    // ribbon covers a wider wet floor (FinalizeParams::waterOwnsFloor).
+    // ribbon covers a wider wet floor (the water owns its floor).
     RiverWidthLaw widthLaw;
 };
 

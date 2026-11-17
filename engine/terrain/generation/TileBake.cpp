@@ -756,8 +756,7 @@ MapHydrology extractMapHydrology(
         relevelMapHydrology(params, hydrology, ground, preGround, out, lap);
     LOG_INFO("map hydrology phases: {} | total {:.1f} s | recenter {} "
              "pts | retrace {} runs | join {} tributaries cut back ({:.0f} m, "
-             "{} trench cells erased, {} pockets left) | fill |ds| {:.0f} m | "
-             "pools {} | "
+             "{} pockets left) | fill |ds| {:.0f} m | pools {} | "
              "gorge {} runs, {:.1f} km, deepest {:.0f} m | seat {} pts, "
              "-{:.0f} m, deepest {:.1f} m, held by a sill {} | valley {} "
              "pts, -{:.0f} m of half-width, {:.0f} m of re-seat, {} widened "
@@ -768,7 +767,7 @@ MapHydrology extractMapHydrology(
                                         phaseStart)
                  .count(),
              stats.recenterMoved, stats.retracedRuns, stats.joinedEarly,
-             stats.joinedEarlyM, stats.trenchErased, stats.joinPockets,
+             stats.joinedEarlyM, stats.joinPockets,
              stats.fillShift,
              stats.poolLakes, stats.gorgeRuns, stats.gorgeKm,
              stats.gorgeDeepest, stats.seated, stats.seatDrop,

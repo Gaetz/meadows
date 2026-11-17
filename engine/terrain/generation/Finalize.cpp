@@ -554,7 +554,7 @@ struct WaterPass {
 };
 
 constexpr f32 kMouthSandReach = 250.0f; // hand-tuned
-constexpr f32 kRibbonWet = 0.3f; // the ribbon's floor under its water (waterOwnsFloor)
+constexpr f32 kRibbonWet = 0.3f; // the ribbon's floor under its water
 constexpr f32 kHeadWetReach = 24.0f;    // hand-tuned
 
 // Water cells (sea, lakes, river courses) on the coarse grid and the
@@ -699,20 +699,19 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
                     // ribbon under the relief noise.
                     const f32 half = glm::max(
                         glm::mix(a.halfWidth, b.halfWidth, t), 1.6f);
-                    // The BED is as wide as the discharge law says
-                    // (waterOwnsFloor): the ribbon may be wider, it
-                    // covers the wet floor, and the floor beyond the
-                    // bed keeps its shallow water under the ribbon.
-                    f32 bedHalf = half;
-                    if (params.waterOwnsFloor) {
-                        const f32 q = glm::mix(a.area, b.area, t);
-                        if (q > 0.0f) {
-                            bedHalf = glm::min(
-                                half,
-                                glm::max(riverLawHalfWidth(w.hydro.widthLaw, q),
-                                         1.6f));
-                        }
-                    }
+                    // The BED is as wide as the discharge law says:
+                    // the ribbon may be wider — it covers the wet floor
+                    // (the water owns its floor, docs/PAYSAGE.md §7.7)
+                    // — and the floor beyond the bed keeps its shallow
+                    // water under the ribbon.
+                    const f32 discharge = glm::mix(a.area, b.area, t);
+                    const f32 bedHalf =
+                        discharge > 0.0f
+                            ? glm::min(half,
+                                       glm::max(riverLawHalfWidth(
+                                                    w.hydro.widthLaw, discharge),
+                                                1.6f))
+                            : half;
                     // Carve WATERLINE = the lower of the baked
                     // surface and the local PRE-CARVE ground: where
                     // the pre-finalize hydrology surface HANGS above
@@ -819,11 +818,11 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
                     // shoulder starts at the ribbon's edge. A bank at
                     // the waterline exactly barred the floor's own
                     // shallow water from the bed (the second, parallel
-                    // river: 82 % of the split beds, measured).
-                    const bool owns = params.waterOwnsFloor;
-                    const f32 edge =
-                        owns ? glm::min(kRibbonWet, 0.5f * depth) : 0.0f;
-                    const f32 ns = owns ? dist / glm::max(half, 0.01f) : n;
+                    // river: 82 % of the split beds, measured). `n` is
+                    // the distance over the BED's half-width, `ns` over
+                    // the RIBBON's.
+                    const f32 edge = glm::min(kRibbonWet, 0.5f * depth);
+                    const f32 ns = dist / glm::max(half, 0.01f);
                     if (n <= 1.0f) {
                         // Parabolic bed up to the bank.
                         const f32 bed =
@@ -833,7 +832,7 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
                                      glm::max(glm::min(out.height[i], bed),
                                               floorCut)),
                             preCarve[i] - params.bedCutMax);
-                    } else if (owns && dist <= half) {
+                    } else if (dist <= half) {
                         // The wet floor under the ribbon, beyond the bed.
                         out.height[i] = glm::max(
                             glm::min(out.height[i],

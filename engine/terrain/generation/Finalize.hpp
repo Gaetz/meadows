@@ -81,47 +81,6 @@ struct FinalizeParams {
     // its receiver at the mouth. Off = legacy, the hang gate above
     // deletes what hangs instead.
     bool ribbonSeatOnBed { true };
-    // The water owns its floor (docs/PAYSAGE.md §7.7): the seat reads
-    // the LOWEST ground of the whole valley floor between the walls
-    // (surface + 8 m), not the ribbon's footprint alone; the valley fit
-    // widens the ribbon over the wet floor (ground within 0.3 m of the
-    // water) and re-seats it at its middle; the carve digs the bed at
-    // the discharge law's width inside it and leaves the floor beyond
-    // its shallow water. Off: the ribbon stays the law's width in the
-    // middle of a floor that lies under its water — the carve's bank
-    // at the waterline then bars a second, parallel sheet (82 % of the
-    // split beds, measured). The legacy A/B.
-    bool waterOwnsFloor { true };
-    // A junction link is cut only INSIDE the proximity cycle that
-    // stalls the fill order (docs/PAYSAGE.md §7.7). Off: the legacy
-    // cut — the highest mouth floor of every stalled course, so the
-    // headwater tributaries upstream of a cycle lost their receiver
-    // first (46 of 148 links on one map, measured) and filled on their
-    // own floors, a level apart from their receiver's water: the two
-    // parallel beds at a confluence.
-    bool junctionCutCycleOnly { true };
-    // A tributary joins its receiver where it first comes alongside
-    // (docs/PAYSAGE.md §7.7): the run where its ribbon overlaps the
-    // receiver's AND the fine ground between the two axes lies under
-    // the routed water of one of them is cut off, the course ends at
-    // the run's uppermost such point. Off: the tributary runs beside
-    // its receiver to the routed junction, a level apart — the second,
-    // lower river of a split bed (a third of the visible ones,
-    // measured). The trench the outlet piercing dug along the removed
-    // run stays, dry: erasing it (tributaryJoinErasesTrench) recreates
-    // the depression the piercing drained, and it ponds (+7 natural
-    // lakes on one map, measured) — off by default.
-    bool tributaryJoinsEarly { true };
-    bool tributaryJoinErasesTrench { false };
-    // The footprint floor stops at a wall (docs/PAYSAGE.md §7.7): the
-    // envelope floor and the re-center's groove read the fine ground
-    // outward from the axis and stop where it rises 8 m above the axis
-    // ground — the samples beyond lie in another valley. Off: the
-    // footprint's far samples read across a ridge; at a hairpin the
-    // upstream arm read the downstream arm's floor 36 m below, the
-    // fill seated it there and the gorge cut dug both arms, leaving a
-    // thin rock blade between two waters (measured at (1600, 4000)).
-    bool floorStopsAtWalls { true };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -197,11 +156,6 @@ struct FinalizeParams {
         REFLECT_FIELD(ribbonHangFloor)
         REFLECT_FIELD(brookMinHalfWidth)
         REFLECT_FIELD(ribbonSeatOnBed)
-        REFLECT_FIELD(waterOwnsFloor)
-        REFLECT_FIELD(junctionCutCycleOnly)
-        REFLECT_FIELD(tributaryJoinsEarly)
-        REFLECT_FIELD(tributaryJoinErasesTrench)
-        REFLECT_FIELD(floorStopsAtWalls)
         REFLECT_FIELD(seaLevel)
         REFLECT_FIELD(beachBand)
         REFLECT_FIELD(wetnessReach)

@@ -462,7 +462,8 @@ vector<Lake> extractLakes(const GridSpec& spec, const vector<f32>& height,
 
 namespace {
 
-// The meander cutoff (HydrologyParams::neckBreach) on the pierced
+// The meander cutoff (HydrologyParams::neckMaxWidth and the neck
+// params) on the pierced
 // ground: a flood and a routing, the candidates (findThinNecks), then
 // the notches thinnest first, each loop once (cutThinNeck). A loop
 // nested in a breached one waits for the next pass (the routing is
@@ -618,8 +619,7 @@ NeckCut cutThinNeck(const GridSpec& spec, vector<f32>& ground,
             if (needed <= 0.0f) {
                 continue;
             }
-            const f32 cut = boundedCut(needed, flankBound, lateral, side,
-                                       params.carveBoundFade);
+            const f32 cut = boundedCut(needed, flankBound, lateral, side);
             if (cut > 0.0f) {
                 out.deepest = glm::max(out.deepest, cut);
                 ground[p] -= cut;
@@ -709,9 +709,6 @@ u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
 void breachThinNecks(const GridSpec& spec, vector<f32>& ground,
                      const HydrologyParams& params,
                      const vector<f32>& epsScale) {
-    if (!params.neckBreach) {
-        return;
-    }
     for (u32 pass = 0; pass < 4; ++pass) {
         if (breachThinNecksPass(spec, ground, params, epsScale, pass) == 0) {
             break;
@@ -886,8 +883,6 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
             const f32 bandHalf = glm::clamp(
                 riverLawHalfWidth(params.widthLaw(), areaAt(gate)),
                 1.25f * 16.0f, 6.0f * 16.0f);
-            const i32 bandR = static_cast<i32>(
-                std::ceil(bandHalf / spec.texelSize));
             const auto lowerBand = [&](size_t center, f32 level0) {
                 const i32 cx = static_cast<i32>(center % spec.n);
                 const i32 cz = static_cast<i32>(center / spec.n);
@@ -902,15 +897,11 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                          ? glm::max(lockDepth, centreCut)
                          : lockDepth) +
                     2.0f;
-                // The loop reaches where the fading bound daylights
-                // (carveBoundFade); the gate stops at the band.
-                const i32 reachR =
-                    params.carveBoundFade
-                        ? static_cast<i32>(std::ceil(
-                              (bandHalf + flankBound / 0.7f) /
-                              spec.texelSize)) +
-                              1
-                        : bandR;
+                // The loop reaches where the fading bound daylights.
+                const i32 reachR = static_cast<i32>(std::ceil(
+                                       (bandHalf + flankBound / 0.7f) /
+                                       spec.texelSize)) +
+                                   1;
                 for (i32 dz = -reachR; dz <= reachR; ++dz) {
                     for (i32 dx = -reachR; dx <= reachR; ++dx) {
                         const i32 px = cx + dx;
@@ -949,8 +940,7 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                         }
                         if (dist > 0.0f) {
                             const f32 cut =
-                                boundedCut(needed, flankBound, lateral,
-                                           0.7f, params.carveBoundFade);
+                                boundedCut(needed, flankBound, lateral, 0.7f);
                             slotFlanksSkipped +=
                                 cut < needed && centreCut > lockDepth + 2.0f;
                             if (cut > 0.0f) {
@@ -1576,38 +1566,40 @@ void classifyRivers(vector<River>& rivers, const HydrologyParams& params,
                     u32 seed, const vector<MasterRiver>& master) {
     const RiverWidthLaw law = params.widthLaw();
     constexpr f32 kMatchDist = 260.0f;
-    // The carrier of each master node (masterMatchExclusive): the
-    // course with the largest routed mouth area among those passing
-    // within kMatchDist of it. Empty = every course reads every node.
-    vector<i32> claim;
-    if (params.masterMatchExclusive) {
-        size_t nodeCount = 0;
-        for (const MasterRiver& mr : master) {
-            nodeCount += mr.nodes.size();
+    // The carrier of each master node: of the courses with a point
+    // within kMatchDist of it, the one with the largest routed mouth
+    // area — a node is read by ONE course (docs/PAYSAGE.md §7.7). Every
+    // course reading every node within reach made a tributary running
+    // beside the master trace for its last 300 m inherit the fleuve's
+    // discharge, tier and width: a second, parallel fleuve (27 of 29
+    // parallel tier-2 pairs carried the same area twice on one map,
+    // measured).
+    size_t nodeCount = 0;
+    for (const MasterRiver& mr : master) {
+        nodeCount += mr.nodes.size();
+    }
+    vector<i32> claim(nodeCount, -1);
+    vector<f32> claimArea(nodeCount, -1.0f);
+    for (size_t r = 0; r < rivers.size(); ++r) {
+        const River& river = rivers[r];
+        if (river.points.size() < 2) {
+            continue;
         }
-        claim.assign(nodeCount, -1);
-        vector<f32> claimArea(nodeCount, -1.0f);
-        for (size_t r = 0; r < rivers.size(); ++r) {
-            const River& river = rivers[r];
-            if (river.points.size() < 2) {
-                continue;
-            }
-            size_t n = 0;
-            for (const MasterRiver& mr : master) {
-                for (const MasterNode& node : mr.nodes) {
-                    if (river.mouthArea > claimArea[n]) {
-                        for (const RiverPoint& pt : river.points) {
-                            const f32 dx = node.x - pt.x;
-                            const f32 dz = node.z - pt.z;
-                            if (dx * dx + dz * dz < kMatchDist * kMatchDist) {
-                                claimArea[n] = river.mouthArea;
-                                claim[n] = static_cast<i32>(r);
-                                break;
-                            }
+        size_t n = 0;
+        for (const MasterRiver& mr : master) {
+            for (const MasterNode& node : mr.nodes) {
+                if (river.mouthArea > claimArea[n]) {
+                    for (const RiverPoint& pt : river.points) {
+                        const f32 dx = node.x - pt.x;
+                        const f32 dz = node.z - pt.z;
+                        if (dx * dx + dz * dz < kMatchDist * kMatchDist) {
+                            claimArea[n] = river.mouthArea;
+                            claim[n] = static_cast<i32>(r);
+                            break;
                         }
                     }
-                    ++n;
                 }
+                ++n;
             }
         }
     }
@@ -1646,7 +1638,7 @@ void classifyRivers(vector<River>& rivers, const HydrologyParams& params,
             for (const MasterRiver& mr : master) {
                 for (const MasterNode& node : mr.nodes) {
                     const size_t id = n++;
-                    if (!claim.empty() && claim[id] != static_cast<i32>(r)) {
+                    if (claim[id] != static_cast<i32>(r)) {
                         continue; // another course carries this node
                     }
                     const f32 dx = node.x - pt.x;

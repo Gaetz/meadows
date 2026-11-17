@@ -3774,6 +3774,59 @@ briques Z0-Z5 dans le fichier de plan.
   push). Livré : continent 0bd3b94425fd5a31, réseaux, cartes (0,0) et
   (1,0) v145, en Release et Debug.
 
+- **2026-11-17 — LA REVUE DE LA SÉRIE : les copies en mécanismes, le
+  rapport découpé, les A/B de la série retirés (3 commits, caches
+  livrés).** Dev : « revoit le code modifié par les derniers commits et
+  vérifie qu'il correspond aux standards de qualité et de performance
+  (cf. dernier audit) ; refactor intéressant ? » puis « je suis content
+  du rendu actuel, supprime les A/B inutiles et simplifie ». Relecture
+  des 25 commits depuis `1256619` à la méthode de l'audit Q1 (classes
+  S/G/D/B/H/P). Perf : aucune régression — `controls.at` 5,8 → 5,8-6,0
+  µs et `planSampleAt` 3,6 → 3,6-3,7 µs (référence CPU-PERF §Z3)
+  malgré la comparaison de `ZoneParams` par appel dans le memo du plan
+  ; brèche des cols 4 passes × 3,4 s = 6 % des 231 s du continent, 0,4
+  s par passe sur une carte ; jonction précoce 0,01 s, classement 0,05
+  s. Aucun bug trouvé (classe B vide). Ce qui déviait : le test « sous
+  un lac » recopié cinq fois de plus (l'audit S4 en comptait neuf), la
+  recherche du receveur de jonction recopiée texto, le préambule de
+  `walkFloor` écrit trois fois, trois constantes pour « un mur = 8 m »,
+  le profil d'entaille écrit trois fois (percée, gorge, brèche), la
+  plage de cellules et le `lround` à la main (S4 encore), le rapport
+  qui relisait le fichier continent six fois et `reportRiverSections`
+  passée de 636 à 852 lignes (le remède Q1-36 régressait), une
+  étiquette de brique dans un commentaire, un mini-vocabulaire
+  « type:poids » dans `ZoneArchetype::poi` (famille T-3). Trois
+  briques : (1) `f93df85` moteur, bit-exact (golden inchangé, clés
+  inchangées) — `HydroReleveling::nearestReceiver`, `floorSide` /
+  `floorProbe` / `shoulderReachOf`, `lakeCovering` (Hydrology.hpp),
+  `footprintSamples`, `kValleyWall` seule, la brèche en `findThinNecks`
+  + `cutThinNeck` avec `GridSpec::cellRange` / `cellOf`, une lambda
+  pour les trois coupes du témoin, hygiène (étiquette, sels de bruit,
+  lambda `jitter`, `valleyGrow`, trois masquages C4456) ; (2)
+  `1f39324` rapport, sortie identique ligne pour ligne —
+  `ReportContext::continent()` / `masterNear()` / `masterNodes()`
+  chargés une fois, `reportRiverSections` 852 → 232 lignes (`SplitCut`
+  + `SecondChannelCensus`, `BrookCensus`, `reportFleuveProfiles`,
+  `reportRiverSlopes`, `reportBuriedRuns`), `nearestCoursePoint` +
+  `logCrossSection` partagés avec `--at` ; (3) le retrait des A/B de
+  la série, branche ON seule, nommés un par un : `waterOwnsFloor`,
+  `junctionCutCycleOnly`, `tributaryJoinsEarly`, `floorStopsAtWalls`
+  (FinalizeParams), `carveBoundFade` (`boundedCut` = le fondu seul),
+  `neckBreach`, `masterMatchExclusive` (HydrologyParams) ; l'expérience
+  `tributaryJoinErasesTrench` (OFF, mesurée + 7 lacs) supprimée avec
+  son code et sa statistique ; `censusFleuveValleys` passe sous le
+  témoin (l'enquête « fleuve sur une terrasse » est close, son
+  instrument reste à `--witness`). Les bascules antérieures à la série
+  (`ribbonSeatOnBed`, `lakePiercing`, `riverGorges`…) sont hors
+  périmètre et intactes. Les paramètres étant hashés par réflexion,
+  les clés carte et continent bougent sans bump et le sol ne bouge pas
+  : golden 7690499506424024806 inchangé après chaque brique, rapports
+  (0,0) et (1,0) identiques à v145 (instruments, durées exclues).
+  Livré : continent e345fa844a944a69, cartes (0,0) et (1,0) (tuiles v145),
+  Release et Debug. Laissé à décider : l'unification du profil
+  d'entaille (chaque site garde son expression flottante, sinon bump),
+  un avertissement sur un nom inconnu dans `ZoneArchetype::poi`.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que

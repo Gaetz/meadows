@@ -61,7 +61,6 @@ struct HydroRelevelStats {
     size_t valleyLakeFixed { 0 }; // points held fixed under a lake level
     size_t joinedEarly { 0 };   // tributaries cut back to where they come alongside
     f64 joinedEarlyM { 0.0 };   // course length removed, m (sum)
-    size_t trenchErased { 0 };  // window cells whose pierce notch was erased
     size_t joinPockets { 0 };   // removed runs whose floor lies under its lips
 };
 
