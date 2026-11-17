@@ -100,6 +100,19 @@ struct FinalizeParams {
     // own floors, a level apart from their receiver's water: the two
     // parallel beds at a confluence.
     bool junctionCutCycleOnly { true };
+    // A tributary joins its receiver where it first comes alongside
+    // (docs/PAYSAGE.md §7.7): the run where its ribbon overlaps the
+    // receiver's AND the fine ground between the two axes lies under
+    // the routed water of one of them is cut off, the course ends at
+    // the run's uppermost such point. Off: the tributary runs beside
+    // its receiver to the routed junction, a level apart — the second,
+    // lower river of a split bed (a third of the visible ones,
+    // measured). The trench the outlet piercing dug along the removed
+    // run stays, dry: erasing it (tributaryJoinErasesTrench) recreates
+    // the depression the piercing drained, and it ponds (+7 natural
+    // lakes on one map, measured) — off by default.
+    bool tributaryJoinsEarly { true };
+    bool tributaryJoinErasesTrench { false };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -177,6 +190,8 @@ struct FinalizeParams {
         REFLECT_FIELD(ribbonSeatOnBed)
         REFLECT_FIELD(waterOwnsFloor)
         REFLECT_FIELD(junctionCutCycleOnly)
+        REFLECT_FIELD(tributaryJoinsEarly)
+        REFLECT_FIELD(tributaryJoinErasesTrench)
         REFLECT_FIELD(seaLevel)
         REFLECT_FIELD(beachBand)
         REFLECT_FIELD(wetnessReach)

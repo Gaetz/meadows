@@ -170,7 +170,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
 #if defined(_MSC_VER)
-    CHECK(hash == 16158018088502435258ull); // MSVC (Debug == Release), kTileBakeVersion 141, the junction cut stays inside its cycle
+    CHECK(hash == 8206391766939120986ull); // MSVC (Debug == Release), kTileBakeVersion 142, the tributary joins early
 #endif
 
     // The lake budget (passe EAU E5): natural lakes per map, counted

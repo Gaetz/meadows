@@ -3515,6 +3515,56 @@ briques Z0-Z5 dans le fichier de plan.
   dans le journal de session), clé inchangée, caches v141 inchangés ;
   l'instrument de recensement commité seul.
 
+- **2026-11-17 — Qui creuse la vallée parallèle, puis L'AFFLUENT
+  REJOINT PLUS TÔT (A/B `FinalizeParams::tributaryJoinsEarly`, bump
+  v142, continent inchangé ; la tranchée effacée mesurée et laissée
+  OFF sous `tributaryJoinErasesTrench`).** Dev : « les rivières
+  parallèles sont des affluents ? », puis « continuons sur l'affluent
+  rejoint plus tôt avec la tranchée effacée ». (1) Le rapport nomme le
+  propriétaire du second chenal des lits fendus VISIBLES (cours le plus
+  proche à 150 m) : (0,0) 29 fleuves fendus = 11 affluents de ce
+  fleuve, 8 autres cours, 10 sans cours ; (1,0) 42 = 19 / 13 / 10. Aux
+  deux tiers, oui, un vrai cours à côté, à un autre niveau. (2) Qui a
+  creusé la vallée parallèle, au témoin (3955, 5828), trois sols en
+  travers (instruments : le témoin dumpe la phase A avant perçage, le
+  `--at` coupe publié / continent à ± 160 m) : continent + 14..+ 21
+  sous le fleuve, aucune vallée ; phase A avant perçage : le fleuve sur
+  un chenal d'imprint de 5 m, la vallée de l'affluent à 17 m sous la
+  terrasse (érosion fine de la carte, absente du continent) ; après
+  perçage : 9 m de plus sous le fleuve, 15 m de plus dans la vallée (la
+  tranchée du routage) ; le carve de l'affluent en dernier. Les
+  rivières finissent un creusement fait avant elles. (3) La brique,
+  passe `join` avant `fill103` (le graphe des jonctions lit les
+  nouvelles queues) : depuis la queue d'un affluent, chaque point dont
+  le ruban chevauche celui du receveur (écart d'axe ≤ les deux
+  demi-largeurs) est le tronçon parallèle ; la nouvelle embouchure est
+  le point le plus amont de ce tronçon dont le fond est CONNECTÉ au
+  receveur (col du sol fin entre les deux axes sous l'eau routée de
+  l'un des deux, + 0,5 m) ; les points au-delà sont retirés (≥ 2
+  retirés, ≥ 4 gardés, gués suivis), la tranchée reste. Trois
+  variantes mesurées dans un dossier de brouillon (le dev jouait,
+  cuisson « seule », base v141 au même voisinage) : (a) coupe au
+  premier chevauchement + tranchée effacée : 91 / 78 affluents coupés,
+  visibles 38 → 31 / 57 → 36, mais lacs naturels 9 → 23 / 16 → 25 — au
+  témoin la nouvelle embouchure est à 117 m de l'axe avec la terrasse
+  entre, l'eau ne passe pas, la passe des mares fait un étang 10 m sous
+  le fleuve ; effacer la tranchée recrée la dépression que le perçage
+  drainait ; (b) coupe gatée sur la connexion + effacée : 59 / 52
+  coupés, 34 / 27 laissés derrière un seuil, lacs encore 9 → 16 / 16 →
+  19 ; (c) coupe gatée, tranchée gardée = LIVRÉE : 57 / 52 coupés (36 /
+  27 derrière un seuil), **visibles 38 → 29 (fleuves 29 → 19) et 57 →
+  36 (42 → 26), lits fendus 378 → 376 / 276 → 240, lacs 15 (9) → 14 (8)
+  / 35 (16) → 34 (15), mares 26 → 21 / 32 → 27, gorges 53,2 → 48,9 km,
+  fonds à côté 7,5 → 6,4 km / 9,9 → 9,1, relief 72 → 68 / 65, aiguilles
+  151 → 160 / 225 → 240, visibilité inchangée**. Prix nommé : la
+  tranchée de perçage au-delà de la nouvelle embouchure reste, SÈCHE,
+  un bras mort de 100-300 m à côté du receveur. Les deux témoins
+  restent derrière un seuil ((3955, 5828) : la terrasse ; (8659, 686) :
+  deux tranchées) — pour eux la seule issue reste le fleuve dans la
+  vallée (en amont : imprint contre érosion fine). Hash ré-épinglé,
+  caches (0,0)/(1,0) v142 cuits dans le dossier du dev (jeu fermé) et
+  recopiés en Debug. Bascule à OFF = v141.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que

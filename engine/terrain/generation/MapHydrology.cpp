@@ -173,6 +173,7 @@ struct HydroReleveling {
     void recenterCourses();
     void retraceBuriedRuns();
     void reseatWindowLakes();
+    void joinTributariesEarly();
     void buildEnvelopes();
     void linkTributaries();
     void fillProfiles();
@@ -1899,6 +1900,201 @@ void HydroReleveling::dumpWitness(const char* stage) const {
     }
 }
 
+// A tributary joins its receiver where it first comes alongside
+// (tributaryJoinsEarly). Walking up from the tail, every point whose
+// ribbon overlaps the receiver's (axis gap <= the two half-widths) is
+// the parallel run: the routing led the tributary beside its receiver
+// for 100-300 m, in its own valley, a level apart — the second, lower
+// river of a split bed. The course ends at the run's first point and
+// the outlet-piercing trench the routing dug along the removed run
+// stays, a dry gully (tributaryJoinErasesTrench erases it — the pierce
+// notch and the window ground back to the pre-pierce ground on the
+// cells nearer the removed run than the receiver — and the depression
+// the piercing drained ponds again, measured: off by default). A
+// removed run whose floor lies under both its lips is such a pocket
+// (joinPockets). Runs before the junction graph is built: the links
+// read the new tails.
+void HydroReleveling::joinTributariesEarly() {
+    if (!params.finalize.tributaryJoinsEarly) {
+        return;
+    }
+    const GridSpec& win = out.window;
+    const auto underAnyLake = [&](f32 x, f32 z) {
+        for (const Lake& lake : out.hydro.lakes) {
+            if (lake.covers(x, z)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    vector<size_t> nearIdx;
+    vector<Vec2> fords;
+    size_t candidates = 0, disconnected = 0;
+    // The two floors CONNECT at a point when the saddle of the fine
+    // ground between the two axes lies under the routed water of one
+    // of them: the tributary's water, seated at its receiver's level,
+    // flows across. A run beside the receiver behind a terrace (the
+    // tributary 20 m down in its own trench, measured) has no earlier
+    // mouth — cut there, its trench filled to a pond.
+    const auto connected = [&](const RiverPoint& a, const RiverPoint& b) {
+        const f32 dx = b.x - a.x;
+        const f32 dz = b.z - a.z;
+        const f32 len = std::hypot(dx, dz);
+        f32 saddle = -1.0e30f;
+        for (f32 d = 0.0f; d <= len; d += 4.0f) {
+            const f32 t = len > 0.01f ? d / len : 0.0f;
+            saddle = glm::max(saddle, fineAt(a.x + dx * t, a.z + dz * t));
+        }
+        return saddle <= glm::max(a.surface, b.surface) + 0.5f;
+    };
+    for (size_t r = 0; r < riverCount; ++r) {
+        River& river = rivers[r];
+        const size_t count = river.points.size();
+        if (count < 6) {
+            continue;
+        }
+        // The receiver, as the junction graph will find it.
+        const RiverPoint& tail = river.points.back();
+        i32 recv = -1;
+        size_t recvIdx = 0;
+        f32 bestD2 = 1.0e18f;
+        for (size_t o = 0; o < riverCount; ++o) {
+            if (o == r || rivers[o].points.empty()) {
+                continue;
+            }
+            const vector<RiverPoint>& opts = rivers[o].points;
+            for (size_t j = 0; j < opts.size(); ++j) {
+                const f32 reach = glm::max(
+                    (tail.halfWidth + opts[j].halfWidth) * 2.2f, 15.0f);
+                const f32 dx = opts[j].x - tail.x;
+                const f32 dz = opts[j].z - tail.z;
+                const f32 d2 = dx * dx + dz * dz;
+                if (d2 < bestD2 && d2 <= reach * reach) {
+                    bestD2 = d2;
+                    recv = static_cast<i32>(o);
+                    recvIdx = j;
+                }
+            }
+        }
+        if (recv < 0) {
+            continue;
+        }
+        const vector<RiverPoint>& rp = rivers[static_cast<size_t>(recv)].points;
+        // The parallel run, from the tail up: `first` is the uppermost
+        // beside point whose floor connects to the receiver's (the new
+        // mouth), `top` the uppermost beside point at all.
+        nearIdx.assign(count, 0);
+        size_t first = count - 1;
+        size_t top = count - 1;
+        size_t jj = recvIdx;
+        for (size_t i = count; i-- > 0;) {
+            const RiverPoint& p = river.points[i];
+            if (underAnyLake(p.x, p.z)) {
+                break;
+            }
+            const size_t lo = jj >= 60 ? jj - 60 : 0;
+            const size_t hi = glm::min(jj + 60, rp.size() - 1);
+            f32 nd2 = 1.0e30f;
+            size_t nj = jj;
+            for (size_t k = lo; k <= hi; ++k) {
+                const f32 dx = rp[k].x - p.x;
+                const f32 dz = rp[k].z - p.z;
+                const f32 d2 = dx * dx + dz * dz;
+                if (d2 < nd2) {
+                    nd2 = d2;
+                    nj = k;
+                }
+            }
+            if (std::sqrt(nd2) > p.halfWidth + rp[nj].halfWidth) {
+                break;
+            }
+            jj = nj;
+            nearIdx[i] = nj;
+            top = i;
+            if (i + 1 < count && connected(p, rp[nj])) {
+                first = i;
+            }
+        }
+        // At least two points removed, at least four kept.
+        if (top + 2 <= count - 1 && top >= 3) {
+            ++candidates;
+        }
+        if (first + 2 > count - 1 || first < 3) {
+            disconnected += top + 2 <= count - 1 && top >= 3;
+            continue;
+        }
+        // The trench along the removed run.
+        const bool erase = params.finalize.tributaryJoinErasesTrench;
+        f32 floorMin = 1.0e30f;
+        for (size_t i = first + 1; i < count; ++i) {
+            const RiverPoint& p = river.points[i];
+            floorMin = glm::min(floorMin, ground.at(p.x, p.z));
+            stats.joinedEarlyM += std::hypot(p.x - river.points[i - 1].x,
+                                             p.z - river.points[i - 1].z);
+            if (!erase) {
+                continue;
+            }
+            const f32 rad = p.halfWidth + 2.0f * win.texelSize;
+            const GridSpec::Cell c0 = win.cellOf(p.x - rad, p.z - rad);
+            const GridSpec::Cell c1 = win.cellOf(p.x + rad, p.z + rad);
+            const size_t j0 = nearIdx[i] >= 3 ? nearIdx[i] - 3 : 0;
+            const size_t j1 = glm::min(nearIdx[i] + 3, rp.size() - 1);
+            for (i32 row = glm::max(c0.row, 0);
+                 row <= glm::min(c1.row, static_cast<i32>(win.n) - 1); ++row) {
+                for (i32 col = glm::max(c0.col, 0);
+                     col <= glm::min(c1.col, static_cast<i32>(win.n) - 1);
+                     ++col) {
+                    const size_t c = static_cast<size_t>(row) * win.n +
+                                     static_cast<size_t>(col);
+                    if (out.pierceDelta[c] > -0.01f) {
+                        continue;
+                    }
+                    const f32 wx = win.x(static_cast<u32>(col));
+                    const f32 wz = win.z(static_cast<u32>(row));
+                    const f32 d1 = (wx - p.x) * (wx - p.x) + (wz - p.z) * (wz - p.z);
+                    if (d1 > rad * rad) {
+                        continue;
+                    }
+                    f32 d2 = 1.0e30f;
+                    for (size_t k = j0; k <= j1; ++k) {
+                        d2 = glm::min(d2, (wx - rp[k].x) * (wx - rp[k].x) +
+                                              (wz - rp[k].z) * (wz - rp[k].z));
+                    }
+                    if (d1 < d2) {
+                        out.pierceDelta[c] = 0.0f;
+                        out.ground[c] = preGround[c];
+                        ++stats.trenchErased;
+                    }
+                }
+            }
+        }
+        const f32 lipUp = ground.at(river.points[first].x, river.points[first].z);
+        const f32 lipDown = ground.at(rp[recvIdx].x, rp[recvIdx].z);
+        if (floorMin < glm::min(lipUp, lipDown) - 1.0f) {
+            ++stats.joinPockets;
+        }
+        river.points.resize(first + 1);
+        fords.clear();
+        for (const Vec2& ford : river.fords) {
+            f32 best = 1.0e18f;
+            for (size_t i = 0; i <= first; ++i) {
+                const f32 dx = river.points[i].x - ford.x;
+                const f32 dz = river.points[i].z - ford.y;
+                best = glm::min(best, dx * dx + dz * dz);
+            }
+            if (best <= 144.0f) {
+                fords.push_back(ford);
+            }
+        }
+        river.fords.swap(fords);
+        ++stats.joinedEarly;
+    }
+    LOG_INFO("tributaries joining early: {} runs beside a receiver, {} cut "
+             "back at a connected mouth, {} left whole behind a sill, {} "
+             "pockets",
+             candidates, stats.joinedEarly, disconnected, stats.joinPockets);
+}
+
 // Fleuve points routed on a terrace: the lowest fine ground across the
 // course within kValleyProbe lies outside the footprint (|offset| >
 // halfWidth) and kValleyDrop under the axis ground. The master trace
@@ -2712,6 +2908,7 @@ const RelevelPass kRelevelPasses[] = {
     { "recenter", [](HydroReleveling& c) { c.recenterCourses(); } },
     { "retrace", [](HydroReleveling& c) { c.retraceBuriedRuns(); } },
     { "relakes", [](HydroReleveling& c) { c.reseatWindowLakes(); } },
+    { "join", [](HydroReleveling& c) { c.joinTributariesEarly(); } },
     { "fill103",
       [](HydroReleveling& c) {
           c.buildEnvelopes();
