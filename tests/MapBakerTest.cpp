@@ -170,7 +170,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
 #if defined(_MSC_VER)
-    CHECK(hash == 11675473627021778282ull); // MSVC (Debug == Release), kTileBakeVersion 143, a master node has one carrier
+    CHECK(hash == 18305942500000795773ull); // MSVC (Debug == Release), kTileBakeVersion 144 / continent 12, the floor stops at walls, no basin under the sea
 #endif
 
     // The lake budget (passe EAU E5): natural lakes per map, counted

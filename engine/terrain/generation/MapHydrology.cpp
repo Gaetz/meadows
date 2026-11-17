@@ -224,8 +224,14 @@ f32 HydroReleveling::fineAt(f32 x, f32 z) const {
 // junction tails and points under a sheet stay put. The gate
 // is per-river and HARD: if any turn ends sharper than 45°,
 // the river's shift is rolled back whole.
+// A rise of this much over the axis ground, outward across a
+// footprint, is a wall: the samples beyond belong to another valley
+// (floorStopsAtWalls).
+constexpr f32 kFloorWallRise = 8.0f;
+
 void HydroReleveling::recenterCourses() {
     constexpr i32 kRecenterPasses = 10;
+    const bool stopAtWalls = params.finalize.floorStopsAtWalls;
     constexpr f32 kRecenterStep = 4.0f; // m per smoothed pass
     constexpr f32 kKinkGateCos = 0.70710678f; // 45 degrees
     vector<f32> prePos;
@@ -289,15 +295,20 @@ void HydroReleveling::recenterCourses() {
                 const f32 axisG = fineAt(pt.x, pt.z);
                 f32 bestG = axisG;
                 f32 bestD = 0.0f;
-                for (const f32 off :
-                     { -1.4f, -1.2f, -1.0f, -0.75f, -0.5f,
-                       0.5f, 0.75f, 1.0f, 1.2f, 1.4f }) {
-                    const f32 d = off * pt.halfWidth;
-                    const f32 g = fineAt(pt.x + px * d,
-                                         pt.z + pz * d);
-                    if (g < bestG - 0.01f) {
-                        bestG = g;
-                        bestD = d;
+                // Outward each side, stopped at a wall
+                // (floorStopsAtWalls): the groove of THIS valley.
+                for (const f32 dir : { -1.0f, 1.0f }) {
+                    for (const f32 off : { 0.5f, 0.75f, 1.0f, 1.2f, 1.4f }) {
+                        const f32 d = dir * off * pt.halfWidth;
+                        const f32 g = fineAt(pt.x + px * d,
+                                             pt.z + pz * d);
+                        if (stopAtWalls && g > axisG + kFloorWallRise) {
+                            break;
+                        }
+                        if (g < bestG - 0.01f) {
+                            bestG = g;
+                            bestD = d;
+                        }
                     }
                 }
                 // Converge instead of marching: only a point
@@ -834,6 +845,7 @@ void HydroReleveling::reseatWindowLakes() {
 // surface the seam softening blends back to.
 void HydroReleveling::buildEnvelopes() {
     floors.resize(riverCount);
+    const bool stopAtWalls = params.finalize.floorStopsAtWalls;
     bounds.resize(riverCount);
     // Per point, the level of the accepted lake covering it (or
     // far below): a course traced THROUGH a lake must never be
@@ -868,12 +880,20 @@ void HydroReleveling::buildEnvelopes() {
             if (len > 0.5f) {
                 const f32 px = -dz / len;
                 const f32 pz = dx / len;
-                for (const f32 off :
-                     { -1.4f, -1.2f, -1.0f, -0.75f, -0.5f, 0.5f,
-                       0.75f, 1.0f, 1.2f, 1.4f }) {
-                    const f32 d = off * pt.halfWidth;
-                    floor = glm::min(
-                        floor, fineAt(pt.x + px * d, pt.z + pz * d));
+                // Outward from the axis, each side stopped at a wall
+                // (floorStopsAtWalls): a sample past a rise of
+                // kFloorWallRise over the axis ground lies in another
+                // valley — at a hairpin, the other arm's.
+                const f32 axisG = floor;
+                for (const f32 dir : { -1.0f, 1.0f }) {
+                    for (const f32 off : { 0.5f, 0.75f, 1.0f, 1.2f, 1.4f }) {
+                        const f32 d = dir * off * pt.halfWidth;
+                        const f32 g = fineAt(pt.x + px * d, pt.z + pz * d);
+                        if (stopAtWalls && g > axisG + kFloorWallRise) {
+                            break;
+                        }
+                        floor = glm::min(floor, g);
+                    }
                 }
             }
             raw[i] = floor;
@@ -1875,6 +1895,35 @@ void HydroReleveling::dumpWitness(const char* stage) const {
         row += cell;
     }
     LOG_INFO("{}", row);
+    // Along the witness's course, +-40 points every 4: where the
+    // course goes, its water and the fine ground under it — a hairpin,
+    // a knickpoint, a buried run read along the flow.
+    if (std::string_view(stage) == "extract" ||
+        std::string_view(stage) == "fill103" ||
+        std::string_view(stage) == "valley") {
+        LOG_INFO("  along river {} ({}): pt | x z | surface | axis ground - "
+                 "surface | hw | distance to the witness | envelope floor, "
+                 "bound, lake level (once built)",
+                 br, stage);
+        const size_t lo = i >= 40 ? i - 40 : 0;
+        const size_t hi = glm::min(i + 40, count - 1);
+        const bool env = floors.size() > br && floors[br].size() == count;
+        for (size_t k = lo; k <= hi; k += 4) {
+            const RiverPoint& q = river.points[k];
+            char envText[64];
+            if (env) {
+                std::snprintf(envText, sizeof(envText), "%.2f %.2f %s",
+                              floors[br][k], bounds[br][k],
+                              lakeLvls[br][k] > -1.0e17f ? "lake" : "-");
+            } else {
+                std::snprintf(envText, sizeof(envText), "-");
+            }
+            LOG_INFO("    {:5} | {:7.1f} {:7.1f} | {:7.2f} | {:+7.2f} | {:5.1f} | "
+                     "{:6.0f} | {}",
+                     k, q.x, q.z, q.surface, fineAt(q.x, q.z) - q.surface,
+                     q.halfWidth, std::hypot(q.x - wx, q.z - wz), envText);
+        }
+    }
     // At extraction, the same cut through the phase-A ground WITHOUT
     // the pierce notches: a valley present here was dug by the
     // erosion, one present only above by the outlet piercing.

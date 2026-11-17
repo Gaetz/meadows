@@ -896,9 +896,15 @@ TEST_CASE("controls v3: calm is the rule, pieces and massifs the "
         }
     }
     // A POI's own lift leaves the calm family at its summit.
+    // The sites as the plan builds them: with the zones when they are
+    // on (the moyen is the POI of its zone, placed at its centre —
+    // the zone-free lattice lists sites the zoned plan never raises).
+    const ZoneParams* zonesHere = controls.params().rhythm.zones
+                                      ? &controls.params().zones
+                                      : nullptr;
     const auto sites = poiSitesNear(controls.params().world,
                                     controls.params().poi, -8192.0f,
-                                    -8192.0f, 16384.0f, 16384.0f);
+                                    -8192.0f, 16384.0f, 16384.0f, zonesHere);
     u32 checked = 0;
     for (const PoiSite& site : sites) {
         if (site.tier == PoiTier::Petit || site.height < 60.0f) {
@@ -1193,12 +1199,17 @@ TEST_CASE("verticality: the plan terraces the country into cliffs") {
     // is already steep, the knob's RELATIVE pull narrows (1.38 at the
     // E1b re-anchor; the N5 tuning arbitrates the shares).
     CHECK(hardShare >= 1.3 * softShare);
+    // The plan sampled as the controls sample it: with the zones when
+    // they are on (the zones place the sites and their corridors).
+    const ZoneParams* zones =
+        hard.params().rhythm.zones ? &hard.params().zones : nullptr;
     u32 corridorSamples = 0;
     f32 worstTerrace = 0.0f;
     for (f32 z = world.startZ - 2000.0f; z <= world.startZ + 2000.0f; z += 100.0f) {
         for (f32 x = world.startX - 2000.0f; x <= world.startX + 2000.0f;
              x += 100.0f) {
-            const PlanSample ps = planSampleAt(world, hard.params().poi, x, z);
+            const PlanSample ps =
+                planSampleAt(world, hard.params().poi, x, z, zones);
             if (ps.corridor > 0.9f) {
                 ++corridorSamples;
                 worstTerrace = glm::max(worstTerrace, hard.at(x, z).terrace);

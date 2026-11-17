@@ -3618,6 +3618,55 @@ briques Z0-Z5 dans le fichier de plan.
   analytique sous le fond marin, seed 31 ; calm ≤ gentle ; terrasses de
   verticalité ≤ 0,15), à régler avant tout push.
 
+- **2026-11-17 — Les trois tests des contrôles réglés, une cuvette ne
+  creuse plus sous la mer (continent 12), le plancher d'empreinte
+  s'arrête au mur (A/B `FinalizeParams::floorStopsAtWalls`, bump v144),
+  et LE MUR DE (1600, 4000) DIAGNOSTIQUÉ, pas réglé.** Dev : « corrige
+  les trois tests restants, et on a encore un problème de fleuve
+  double avec un mur de pierre fin entre les deux bras à (1600, 4000) ».
+  (1) Les tests, sondés un par un : « the analytic macro matches the
+  tier floors » échouait à (700, −5600), seed 31 : base 124 m, cuvette
+  de zone 211 m → sol à − 76 m, sous le fond marin (− 70). Code :
+  `landHeight` borne la fouille d'une cuvette à `kBasinFloorOverSea` (2
+  m) au-dessus du niveau de la mer — un trou dont aucune eau ne sort ;
+  change le sol analytique partout où une cuvette était plus profonde
+  que sa terre → continent 12, recuisson (260 s). « calm is the rule »
+  : les sept sommets en échec étaient des buttes de niveau moyen dont
+  le lift du plan AU SITE RAPPORTÉ valait 0 — le test listait
+  `poiSitesNear` SANS les zones alors que le plan les lit avec depuis
+  M1/M2 (le moyen est le POI de sa zone, au centre de sa zone) : le
+  test liste les sites avec les zones. « verticality: the plan
+  terraces » : même cause, `planSampleAt` sans zones dans le test,
+  corridor 1 côté test, 0 côté contrôles → le test échantillonne le
+  plan avec les zones. Suite complète Release : 850 / 850, golden
+  ré-épinglé (18305942500000795773). (2)
+  Le mur de (1600, 4000), témoin de cuisson avec le profil LE LONG du
+  cours 32 et ses enveloppes : le fleuve vient d'un lac à 658,3 (points
+  932-960 sous une nappe), fait une ÉPINGLE autour d'une crête de 130 m
+  (points 964 → 1012, 400 m, descente naturelle de 36 m, 9 %), et la
+  passe `fill` assoit toute l'épingle à 622,91, plat, 22 à 34 m sous
+  son propre sol : ce n'est pas le plancher (630-655 m, correct) mais
+  le PLAFOND de pente (`bounds`, 619 → 622 sur 400 m, 0,75 %) qui le
+  tient — remonté depuis l'aval à la pente maximale du fleuve, il
+  interdit les 9 % du coude ; la coupe de gorge creuse ensuite 34 m
+  dans les deux bras, la crête entre eux devient une lame de 115 m, et
+  le lac tombe de 35 m en un segment au point 964. Au passage, le
+  plancher d'empreinte lisait l'autre bras à travers la crête (614 m,
+  36 m plus bas) : réglé (`floorStopsAtWalls`, marche depuis l'axe,
+  arrêt à + 8 m), 8 m de gagnés seulement ici, correct par principe,
+  neutre en mesure (visibles 19 → 20 / 25 → 27, lacs, relief,
+  visibilité inchangés). Trois issues pour le mur, au choix du dev : le
+  coude COURT-CIRCUITE sa boucle (recoupement de méandre : les deux
+  points du cours de part et d'autre du col sont reliés, la boucle
+  devient un bras mort sec, la gorge ne creuse que le col) ; ou le
+  plafond de pente tolère un rapide sur un tronçon court (la pente
+  maximale des fleuves, réglée à 2 % « rampe de percée », lue par
+  tronçon) ; ou accepter. Livré chez le dev : continent
+  b3373c8869f7bbbc, réseaux, cartes (0,0)/(1,0) v144, recopiés en
+  Debug. Correction au journal précédent : la clé du continent mélange
+  les paramètres d'hydrologie, v143 a recuit le continent (06:50) sans
+  que je le note.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que

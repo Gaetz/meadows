@@ -113,6 +113,15 @@ struct FinalizeParams {
     // lakes on one map, measured) — off by default.
     bool tributaryJoinsEarly { true };
     bool tributaryJoinErasesTrench { false };
+    // The footprint floor stops at a wall (docs/PAYSAGE.md §7.7): the
+    // envelope floor and the re-center's groove read the fine ground
+    // outward from the axis and stop where it rises 8 m above the axis
+    // ground — the samples beyond lie in another valley. Off: the
+    // footprint's far samples read across a ridge; at a hairpin the
+    // upstream arm read the downstream arm's floor 36 m below, the
+    // fill seated it there and the gorge cut dug both arms, leaving a
+    // thin rock blade between two waters (measured at (1600, 4000)).
+    bool floorStopsAtWalls { true };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -192,6 +201,7 @@ struct FinalizeParams {
         REFLECT_FIELD(junctionCutCycleOnly)
         REFLECT_FIELD(tributaryJoinsEarly)
         REFLECT_FIELD(tributaryJoinErasesTrench)
+        REFLECT_FIELD(floorStopsAtWalls)
         REFLECT_FIELD(seaLevel)
         REFLECT_FIELD(beachBand)
         REFLECT_FIELD(wetnessReach)

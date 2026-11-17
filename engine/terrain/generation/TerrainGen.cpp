@@ -21,6 +21,11 @@ namespace {
 
 // Seed salts: one per independent noise field, so a control tweak never
 // re-rolls an unrelated field.
+// A designed basin's floor stays this far over the sea level inland
+// (landHeight): a depression deeper than its land is a hole no water
+// could leave.
+constexpr f32 kBasinFloorOverSea = 2.0f;
+
 constexpr u32 kSaltRelief = 0xe5f6a7b8u;
 constexpr u32 kSaltReliefWarpX = 0xc3d4e5f6u;
 constexpr u32 kSaltReliefWarpZ = 0xd9eafb0cu;
@@ -250,10 +255,13 @@ f32 landHeight(const MacroParams& p, u32 seed, const ControlSample& s,
     const f32 floor = s.hasBase ? p.seaLevel + s.base : t.altitude;
     f32 h = floor + relief + s.plateau;
     // Designed depressions (basins, canyons): dug into the floor, never
-    // below the shore (the sea gate), like the beds.
+    // below the shore (the sea gate), like the beds — and never under
+    // the sea level inland either: a zone basin deeper than its land
+    // dug 87 m under the sea (measured), a hole no water could leave.
     if (s.basinDepth > 0.0f) {
-        h -= s.basinDepth *
-             noise::smoothstep01(6.0f, 25.0f, floor - p.seaLevel);
+        h = glm::max(h - s.basinDepth *
+                             noise::smoothstep01(6.0f, 25.0f, floor - p.seaLevel),
+                     glm::min(h, p.seaLevel + kBasinFloorOverSea));
     }
     if (s.hillRelief > 0.0f && hillChainWavelength > 1.0f) {
         // Ridged chains: elongated crests, the erosion pass rounds
