@@ -3301,6 +3301,67 @@ void reportZoom(const ReportContext& ctx) {
              "wet {}",
              at.x, at.y, view.height(at.x, at.y), flowAt(at.x, at.y),
              view.wet(at.x, at.y) ? "yes" : "no");
+    // Across the nearest course (within 150 m): the published ground
+    // and the continent ground (stage 1, 16 m) against its water,
+    // -160..+160 m by 8 — whether a slot beside the course was dug by
+    // the erosion or by the bake.
+    {
+        f32 bestD2 = 150.0f * 150.0f;
+        f32 cx = at.x, cz = at.y, px = 0.0f, pz = 1.0f, surface = 0.0f;
+        f32 hw = 0.0f;
+        bool found = false;
+        for (const auto& river : view.rivers) {
+            for (size_t i = 1; i + 1 < river.points.size(); ++i) {
+                const auto& pt = river.points[i];
+                const f32 d2 = (pt.x - at.x) * (pt.x - at.x) +
+                               (pt.z - at.y) * (pt.z - at.y);
+                if (d2 < bestD2) {
+                    bestD2 = d2;
+                    found = true;
+                    cx = pt.x;
+                    cz = pt.z;
+                    surface = pt.surface;
+                    hw = pt.halfWidth;
+                    const f32 dx = river.points[i + 1].x - river.points[i - 1].x;
+                    const f32 dz = river.points[i + 1].z - river.points[i - 1].z;
+                    const f32 len = glm::max(std::sqrt(dx * dx + dz * dz), 0.01f);
+                    px = -dz / len;
+                    pz = dx / len;
+                }
+            }
+        }
+        if (found) {
+            std::optional<render::terraingen::ContinentGround> continent;
+            if (ctx.params.continent.enabled) {
+                const auto& net = ctx.params.network;
+                continent = render::terraingen::loadContinentGround(
+                    ctx.cacheDir, ctx.params, view.mapSize,
+                    render::terraingen::continentSuperIndex(net, view.centreX()),
+                    render::terraingen::continentSuperIndex(net, view.centreZ()));
+            }
+            std::string line, cont;
+            for (i32 d = -160; d <= 160; d += 8) {
+                const f32 x = cx + px * static_cast<f32>(d);
+                const f32 z = cz + pz * static_cast<f32>(d);
+                char buf[16];
+                std::snprintf(buf, sizeof(buf), "%+.0f ", view.height(x, z) - surface);
+                line += buf;
+                f32 h = 0.0f;
+                if (continent && continent->heightAt(x, z, h)) {
+                    std::snprintf(buf, sizeof(buf), "%+.0f ", h - surface);
+                } else {
+                    std::snprintf(buf, sizeof(buf), "- ");
+                }
+                cont += buf;
+            }
+            LOG_INFO("    across the course at ({:.0f}, {:.0f}) hw {:.0f} water "
+                     "{:.1f}, -160..+160 m by 8, published - water: {}",
+                     cx, cz, hw, surface, line);
+            LOG_INFO("    across the course at ({:.0f}, {:.0f}) continent - "
+                     "water:      {}",
+                     cx, cz, cont);
+        }
+    }
     for (size_t l = 0; l < view.lakes.size(); ++l) {
         const auto& lake = view.lakes[l];
         if (!lake.covers(at.x, at.y)) {

@@ -1874,6 +1874,29 @@ void HydroReleveling::dumpWitness(const char* stage) const {
         row += cell;
     }
     LOG_INFO("{}", row);
+    // At extraction, the same cut through the phase-A ground WITHOUT
+    // the pierce notches: a valley present here was dug by the
+    // erosion, one present only above by the outlet piercing.
+    if (std::string_view(stage) == "extract") {
+        LOG_INFO("  the same cut before the piercing (phase-A ground):");
+        row.clear();
+        for (i32 k = -span; k <= span; ++k) {
+            if ((k + span) % 20 == 0) {
+                if (!row.empty()) {
+                    LOG_INFO("{}", row);
+                }
+                std::snprintf(cell, sizeof(cell), "  %+5.0f m:",
+                              static_cast<f32>(k) * kFloorStep);
+                row = cell;
+            }
+            const f32 d = static_cast<f32>(k) * kFloorStep;
+            std::snprintf(cell, sizeof(cell), " %+6.1f",
+                          this->ground.at(p.x + px * d, p.z + pz * d) -
+                              p.surface);
+            row += cell;
+        }
+        LOG_INFO("{}", row);
+    }
 }
 
 // Fleuve points routed on a terrace: the lowest fine ground across the
