@@ -3667,6 +3667,54 @@ briques Z0-Z5 dans le fichier de plan.
   les paramètres d'hydrologie, v143 a recuit le continent (06:50) sans
   que je le note.
 
+- **2026-11-17 — Le mur de (1600, 4000) remesuré (quelques mètres en
+  haut, pas 40) et le RECENSEMENT DES COLS MINCES (rapport seul, sans
+  recuisson).** Dev : « on ne parle pas de la même crête, je parle
+  d'une crête qui ne mesure que quelques mètres de large en haut, pas
+  40 ». Même crête, largeur corrigée : le profil `--at` en travers du
+  cours à (1573, 3980) et la coupe fine du témoin à 2 m donnent, dans
+  le continent (texel 16 m), 133 / 154 m au-dessus des deux bras, 32 à
+  40 m à mi-hauteur, 16 à 24 m sous le sommet (la limite du texel) ;
+  dans le sol publié 115 / 129 m, 24 m à mi-hauteur, 10 m sous le
+  sommet, flancs à 5 pour 1 ; entraxe des bras 68 m dans les deux. Les
+  « 40 m » étaient la mi-hauteur du continent. La lame naît donc dans
+  l'érosion (deux passes d'une même trace maîtresse à 68 m d'axe en
+  axe, chaque bande de percée ~ 50 m : il reste un texel), et la coupe
+  de gorge l'affûte en creusant les bras de 42 et 34 m à parois
+  raides. Pourquoi le ruban ne fusionne pas les bras (question du dev)
+  : la loi de largeur donnait hw 48,5 (97 m, plus que l'entraxe) mais
+  `fitValleys` lit la lame comme un mur de vallée (sol > eau + 8 m) et
+  ramène le ruban à 11,7 m — c'est la contrainte voulue (« le fleuve
+  ne rase pas la montagne »), qui ici garde un mur entre deux bras du
+  même cours. Instrument : `reportThinNecks` dans le rapport = deux
+  points d'UN MÊME cours à moins de 150 m après ≥ 200 m de cours, sol
+  publié entre eux ≥ 30 m au-dessus des deux eaux ; par col : la paire
+  la plus mince, hauteur de crête publiée et continent, largeur à
+  mi-hauteur et sous le sommet, hw des bras contre la loi, trace
+  maîtresse. Mesure : (0,0) 4 cols (1 fleuve = celui du dev : rivière
+  15 pts 27..58 à (1693, 3901), col 59 m, boucle 205 m, crête + 96 m
+  publiée / + 177 continent, 14 m à mi-hauteur, 4 m sous le sommet,
+  bras 11,9 / 11,6 pour une loi 15,1 ; trois autres de 41-42 m en
+  rivière, 24 m sous le sommet) ; (1,0) 4 cols (un fleuve en trois
+  entrées, rivière 170 à (14777, 6114), col 138-148 m, crête + 42 à
+  55 m publiée / + 216 continent, eaux égales 440,9, bras 24-26 pour
+  une loi 47-60 ; une rivière de 63 m). Les 8 sont déjà ≥ 30 m dans le
+  continent et les deux bras de chacun sont sur une trace maîtresse :
+  les épingles sont dans le réseau, l'érosion les prend au mot. Un à
+  trois cols par carte → brique ciblée, pas l'érosion. Trois issues
+  proposées au dev : (A) fusion des bras = le mur n'est pas un mur de
+  vallée quand l'eau du même cours est derrière à moins de la largeur
+  de loi (ruban élargi sur la lame) — mais l'empreinte est bornée et
+  ne creuserait pas 96 m : la lame resterait en banc dans un ruban de
+  100 m ; (B) recoupement = le cours passe par le col, la boucle
+  devient un bras mort sec (vallée du continent), la coupe de gorge
+  creuse les 59 m du col (elle descend déjà à 165 m sur la carte) —
+  brique ciblée, A/B ; (C) à la racine = recoupement des cols dans la
+  TRACE avant la percée du continent (un fleuve ne garde pas un col
+  plus mince que sa vallée) — juste, mais recuisson du continent et
+  toutes les cartes bougent : à noter pour le prochain bump continent.
+  Recommandation : B.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que

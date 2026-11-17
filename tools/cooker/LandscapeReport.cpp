@@ -3432,6 +3432,186 @@ void reportParallelFleuves(const ReportContext& ctx) {
     }
 }
 
+// Thin necks: two reaches of ONE course within kNeckMax of each
+// other, >= kLoopMin apart along the course, with the published ground
+// between them standing >= kNeckRise over both waters — a hairpin
+// around a blade (the dev's "mur de pierre fin entre les deux bras").
+// Per neck: the thinnest pair, the ridge over the water (published and
+// continent: born in the erosion or in the bake), its width at
+// mid-height and under its top, the two arms' widths against the
+// law's (the valley fit reads the blade as a valley wall and narrows
+// the ribbon below the law), and whether both arms ride a master trace.
+void reportThinNecks(const ReportContext& ctx) {
+    constexpr f32 kNeckMax = 150.0f;
+    constexpr f32 kLoopMin = 200.0f;
+    constexpr f32 kNeckRise = 30.0f;
+    constexpr f32 kStep = 2.0f;
+    const game::MapView& view = *ctx.view;
+    std::optional<render::terraingen::ContinentGround> continent;
+    if (ctx.params.continent.enabled) {
+        const auto& net = ctx.params.network;
+        continent = render::terraingen::loadContinentGround(
+            ctx.cacheDir, ctx.params, view.mapSize,
+            render::terraingen::continentSuperIndex(net, view.centreX()),
+            render::terraingen::continentSuperIndex(net, view.centreZ()));
+    }
+    const auto master = render::terraingen::masterRiversNear(
+        ctx.controls, ctx.params.macro, ctx.net, view.minX - 1024.0f,
+        view.minZ - 1024.0f, view.maxX + 1024.0f, view.maxZ + 1024.0f);
+    vector<Vec2> nodes;
+    for (const auto& m : master) {
+        for (const auto& node : m.nodes) {
+            nodes.push_back({ node.x, node.z });
+        }
+    }
+    const auto onTrace = [&](f32 x, f32 z) {
+        for (const Vec2& n : nodes) {
+            if ((n.x - x) * (n.x - x) + (n.y - z) * (n.y - z) <= 150.0f * 150.0f) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto law = ctx.params.hydrology.widthLaw();
+    struct Neck {
+        size_t r, i, j;
+        f32 neck, loop, rise, riseCont, midWidth, topWidth;
+        u32 tier;
+    };
+    vector<Neck> necks;
+    u32 lowRidges = 0;
+    for (size_t r = 0; r < view.rivers.size(); ++r) {
+        const auto& pts = view.rivers[r].points;
+        const size_t n = pts.size();
+        if (n < 8) {
+            continue;
+        }
+        vector<f32> s(n, 0.0f);
+        for (size_t i = 1; i < n; ++i) {
+            s[i] = s[i - 1] + std::hypot(pts[i].x - pts[i - 1].x,
+                                         pts[i].z - pts[i - 1].z);
+        }
+        // Each i: its nearest j further than the loop minimum along the
+        // course; consecutive matched i form one neck, kept at its
+        // thinnest pair.
+        bool open = false;
+        Neck best {};
+        const auto close = [&]() {
+            if (!open) {
+                return;
+            }
+            open = false;
+            const auto& a = pts[best.i];
+            const auto& b = pts[best.j];
+            const f32 water = glm::max(a.surface, b.surface);
+            const f32 dx = b.x - a.x;
+            const f32 dz = b.z - a.z;
+            const f32 len = glm::max(std::hypot(dx, dz), kStep);
+            vector<f32> ridge;
+            f32 riseCont = -1.0e9f;
+            for (f32 d = 0.0f; d <= len; d += kStep) {
+                const f32 x = a.x + dx * d / len;
+                const f32 z = a.z + dz * d / len;
+                ridge.push_back(view.height(x, z) - water);
+                f32 h = 0.0f;
+                if (continent && continent->heightAt(x, z, h)) {
+                    riseCont = glm::max(riseCont, h - water);
+                }
+            }
+            f32 rise = -1.0e9f;
+            for (const f32 h : ridge) {
+                rise = glm::max(rise, h);
+            }
+            if (rise < kNeckRise) {
+                ++lowRidges;
+                return;
+            }
+            u32 mid = 0, top = 0;
+            for (const f32 h : ridge) {
+                mid += h >= 0.5f * rise;
+                top += h >= rise - 10.0f;
+            }
+            best.rise = rise;
+            best.riseCont = riseCont;
+            best.midWidth = static_cast<f32>(mid) * kStep;
+            best.topWidth = static_cast<f32>(top) * kStep;
+            best.tier = glm::max(a.tier, b.tier);
+            necks.push_back(best);
+        };
+        for (size_t i = 0; i < n; ++i) {
+            f32 bestD2 = kNeckMax * kNeckMax;
+            size_t bj = n;
+            for (size_t j = i + 1; j < n; ++j) {
+                if (s[j] - s[i] < kLoopMin) {
+                    continue;
+                }
+                const f32 d2 = (pts[j].x - pts[i].x) * (pts[j].x - pts[i].x) +
+                               (pts[j].z - pts[i].z) * (pts[j].z - pts[i].z);
+                if (d2 < bestD2) {
+                    bestD2 = d2;
+                    bj = j;
+                }
+            }
+            if (bj == n) {
+                close();
+                continue;
+            }
+            const f32 d = std::sqrt(bestD2);
+            if (!open || d < best.neck) {
+                if (!open) {
+                    best = Neck {};
+                    best.r = r;
+                    open = true;
+                }
+                best.i = i;
+                best.j = bj;
+                best.neck = d;
+                best.loop = s[bj] - s[i];
+            }
+        }
+        close();
+    }
+    std::sort(necks.begin(), necks.end(),
+              [](const Neck& x, const Neck& y) { return x.rise > y.rise; });
+    // The law read here from the point's area is a floor of the bake's
+    // ribbon (the extraction's own width and the master match can be
+    // wider): an arm under it was narrowed for sure.
+    u32 tier2 = 0, born = 0, narrowed = 0;
+    for (const Neck& k : necks) {
+        tier2 += k.tier == 2;
+        born += k.riseCont >= kNeckRise;
+        const auto& a = view.rivers[k.r].points[k.i];
+        const auto& b = view.rivers[k.r].points[k.j];
+        const f32 lawA = render::terraingen::riverLawHalfWidth(law, a.area);
+        const f32 lawB = render::terraingen::riverLawHalfWidth(law, b.area);
+        narrowed += a.halfWidth < 0.9f * lawA || b.halfWidth < 0.9f * lawB;
+    }
+    LOG_INFO("  thin necks (one course back within {:.0f} m of itself after "
+             ">= {:.0f} m, ground between >= {:.0f} m over both waters): {} "
+             "({} on a tier-2 reach), {} already >= {:.0f} m in the continent, "
+             "{} with an arm narrowed under the width law; {} loops with a "
+             "lower ground between",
+             kNeckMax, kLoopMin, kNeckRise, necks.size(), tier2, born,
+             kNeckRise, narrowed, lowRidges);
+    for (size_t k = 0; k < necks.size() && k < 12; ++k) {
+        const Neck& x = necks[k];
+        const auto& a = view.rivers[x.r].points[x.i];
+        const auto& b = view.rivers[x.r].points[x.j];
+        LOG_INFO("    river {} pts {}..{} at ({:.0f}, {:.0f}) tier {}: neck "
+                 "{:.0f} m, loop {:.0f} m, waters {:.1f} / {:.1f}; ridge "
+                 "+{:.0f} m (continent {:+.0f}), {:.0f} m wide at mid-height, "
+                 "{:.0f} m under its top; arms hw {:.1f} / {:.1f} (law {:.1f} "
+                 "/ {:.1f}); on a master trace {} / {}",
+                 x.r, x.i, x.j, 0.5f * (a.x + b.x), 0.5f * (a.z + b.z), x.tier,
+                 x.neck, x.loop, a.surface, b.surface, x.rise, x.riseCont,
+                 x.midWidth, x.topWidth, a.halfWidth, b.halfWidth,
+                 render::terraingen::riverLawHalfWidth(law, a.area),
+                 render::terraingen::riverLawHalfWidth(law, b.area),
+                 onTrace(a.x, a.z) ? "yes" : "no",
+                 onTrace(b.x, b.z) ? "yes" : "no");
+    }
+}
+
 // --at x z: the ribbons near one point, their ground, flow gate and
 // drawn mesh at every LOD, and a transverse cut — for a spot the dev
 // names in game.
@@ -3813,6 +3993,7 @@ int landscapeReport(char** argv, int argc) {
     reportRiversVsMapLines(ctx);
     reportRiverSections(ctx);
     reportParallelFleuves(ctx);
+    reportThinNecks(ctx);
     reportLodMeshVsWater(ctx);
     reportFarWater(ctx);
     reportZoom(ctx);
