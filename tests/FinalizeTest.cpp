@@ -146,12 +146,17 @@ TEST_CASE("tier carve: wadeable stream, entrenched riviere, ford cap") {
         return fine.height[static_cast<size_t>(row) * fine.fineSpec.n +
                            col];
     };
-    // Ruisseau (tier 0): the cap keeps the whole bed wadeable.
+    // Ruisseau (tier 0): the cap keeps the whole bed wadeable. The
+    // probe reads the fine texel nearest the axis, a few metres off
+    // it: the tolerance covers the bed's parabola there (flatter when
+    // the water owns its floor — the bank ends kRibbonWet under the
+    // waterline — so a few centimetres deeper off the axis).
+    constexpr f32 kOffAxis = 0.12f;
     main->tier = 0;
     const auto stream =
         finalizeTerrain(coarse(), h, macro, hydro, coarse(), params, 5);
     CHECK(bedAt(stream, mid.x, mid.z) >=
-          mid.surface - params.streamDepthMax - 0.05f);
+          mid.surface - params.streamDepthMax - kOffAxis);
     // Rivière (tier 1) with a ford at mid-course: entrenched away from
     // the ford, wading depth on it.
     main->tier = 1;
@@ -159,7 +164,7 @@ TEST_CASE("tier carve: wadeable stream, entrenched riviere, ford cap") {
     const auto riviere =
         finalizeTerrain(coarse(), h, macro, hydro, coarse(), params, 5);
     CHECK(bedAt(riviere, mid.x, mid.z) >=
-          mid.surface - params.fordDepth - 0.08f);
+          mid.surface - params.fordDepth - kOffAxis);
     const RiverPoint far =
         main->points[std::min(main->points.size() / 2 + 12,
                               main->points.size() - 1)];

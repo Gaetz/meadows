@@ -3276,6 +3276,162 @@ void reportFarWater(const ReportContext& ctx) {
     census(view.sandbox.get(), "seated");
 }
 
+// Parallel fleuves: every pair of tier-2 courses running within 150 m
+// of each other over 200 m or more — the drainage each carries at the
+// matched points (a tributary carries its own small catchment, a
+// DUPLICATE carries the receiver's), the level gap, and whether both
+// lie on a master trace (the promotion matched both to the same
+// course). Plus every tier-2 course against the master traces.
+void reportParallelFleuves(const ReportContext& ctx) {
+    const game::MapView& view = *ctx.view;
+    const auto master = render::terraingen::masterRiversNear(
+        ctx.controls, ctx.params.macro, ctx.net, view.minX - 1024.0f,
+        view.minZ - 1024.0f, view.maxX + 1024.0f, view.maxZ + 1024.0f);
+    vector<Vec2> nodes;
+    for (const auto& m : master) {
+        for (const auto& node : m.nodes) {
+            nodes.push_back({ node.x, node.z });
+        }
+    }
+    const auto masterDist = [&](f32 x, f32 z) {
+        f32 best = 1.0e30f;
+        for (const Vec2& n : nodes) {
+            best = glm::min(best, (n.x - x) * (n.x - x) + (n.y - z) * (n.y - z));
+        }
+        return std::sqrt(best);
+    };
+    vector<size_t> fleuves;
+    for (size_t r = 0; r < view.rivers.size(); ++r) {
+        for (const auto& p : view.rivers[r].points) {
+            if (p.tier == 2) {
+                fleuves.push_back(r);
+                break;
+            }
+        }
+    }
+    // Every tier-2 course: its mouth area and its share on a master
+    // trace (points within 150 m of a master node).
+    u32 offTrace = 0;
+    std::string offList;
+    for (const size_t r : fleuves) {
+        const auto& river = view.rivers[r];
+        u32 n = 0, on = 0;
+        for (const auto& p : river.points) {
+            if (p.tier != 2) {
+                continue;
+            }
+            ++n;
+            on += masterDist(p.x, p.z) <= 150.0f;
+        }
+        if (n > 0 && on * 2 < n) {
+            ++offTrace;
+            if (offList.size() < 600) {
+                char buf[96];
+                std::snprintf(buf, sizeof(buf),
+                              " | river %zu %u pts, %.0f km2, %.0f %% on a trace",
+                              r, n, river.mouthArea / 1.0e6f,
+                              100.0f * static_cast<f32>(on) / static_cast<f32>(n));
+                offList += buf;
+            }
+        }
+    }
+    LOG_INFO("  fleuves vs the master traces: {} tier-2 courses, {} with "
+             "less than half their fleuve points within 150 m of a master "
+             "node{}",
+             fleuves.size(), offTrace, offList);
+    struct Pair {
+        size_t a, b;
+        u32 n;
+        f32 len, gap, dLevel, areaA, areaB, onA, onB;
+        f32 px, pz, qx, qz; // the first matched pair of points
+        size_t ia, ib;      // their indices
+    };
+    vector<Pair> pairs;
+    f64 kmParallel = 0.0;
+    u32 sameWater = 0, bothOnTrace = 0;
+    for (size_t ia = 0; ia < fleuves.size(); ++ia) {
+        for (size_t ib = ia + 1; ib < fleuves.size(); ++ib) {
+            const auto& A = view.rivers[fleuves[ia]];
+            const auto& B = view.rivers[fleuves[ib]];
+            Pair pr { fleuves[ia], fleuves[ib], 0, 0.0f, 0.0f, 0.0f,
+                      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+            vector<f32> areasA, areasB;
+            for (size_t i = 1; i < A.points.size(); ++i) {
+                const auto& p = A.points[i];
+                if (p.tier != 2) {
+                    continue;
+                }
+                f32 best = 150.0f * 150.0f;
+                const render::terraingen::RiverPoint* q = nullptr;
+                for (const auto& c : B.points) {
+                    const f32 d2 = (c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z);
+                    if (d2 < best) {
+                        best = d2;
+                        q = &c;
+                    }
+                }
+                if (!q) {
+                    continue;
+                }
+                if (pr.n == 0) {
+                    pr.px = p.x;
+                    pr.pz = p.z;
+                    pr.qx = q->x;
+                    pr.qz = q->z;
+                    pr.ia = i;
+                    pr.ib = static_cast<size_t>(q - B.points.data());
+                }
+                ++pr.n;
+                pr.len += std::hypot(p.x - A.points[i - 1].x, p.z - A.points[i - 1].z);
+                pr.gap += std::sqrt(best);
+                pr.dLevel += std::abs(p.surface - q->surface);
+                areasA.push_back(p.area);
+                areasB.push_back(q->area);
+                pr.onA += masterDist(p.x, p.z) <= 150.0f;
+                pr.onB += masterDist(q->x, q->z) <= 150.0f;
+            }
+            if (pr.n < 25) {
+                continue;
+            }
+            pr.gap /= static_cast<f32>(pr.n);
+            pr.dLevel /= static_cast<f32>(pr.n);
+            pr.onA = 100.0f * pr.onA / static_cast<f32>(pr.n);
+            pr.onB = 100.0f * pr.onB / static_cast<f32>(pr.n);
+            pr.areaA = median(areasA);
+            pr.areaB = median(areasB);
+            kmParallel += pr.len / 1000.0;
+            const f32 lo = glm::min(pr.areaA, pr.areaB);
+            const f32 hi = glm::max(pr.areaA, pr.areaB);
+            sameWater += hi > 0.0f && lo >= 0.5f * hi;
+            bothOnTrace += pr.onA >= 80.0f && pr.onB >= 80.0f;
+            pairs.push_back(pr);
+        }
+    }
+    std::sort(pairs.begin(), pairs.end(),
+              [](const Pair& x, const Pair& y) { return x.len > y.len; });
+    LOG_INFO("  parallel fleuves (tier-2 pairs within 150 m over >= 200 m): "
+             "{} pairs, {:.1f} km; the same water twice (areas within x2) {}, "
+             "both on a master trace {}",
+             pairs.size(), kmParallel, sameWater, bothOnTrace);
+    for (size_t k = 0; k < pairs.size() && k < 12; ++k) {
+        const Pair& p = pairs[k];
+        const auto& A = view.rivers[p.a];
+        const auto& B = view.rivers[p.b];
+        LOG_INFO("    rivers {} ({} pts, mouth {:.0f} km2) and {} ({} pts, "
+                 "mouth {:.0f} km2): {:.0f} m side by side, gap {:.0f} m, "
+                 "levels {:.1f} m apart; area at the matched points {:.1f} "
+                 "vs {:.1f} km2; on a master trace {:.0f} % / {:.0f} %; "
+                 "first match pt {} ({:.0f}, {:.0f}) vs pt {} ({:.0f}, "
+                 "{:.0f}), {:.0f} m from a tile line",
+                 p.a, A.points.size(), A.mouthArea / 1.0e6f, p.b,
+                 B.points.size(), B.mouthArea / 1.0e6f, p.len, p.gap,
+                 p.dLevel, p.areaA / 1.0e6f, p.areaB / 1.0e6f, p.onA, p.onB,
+                 p.ia, p.px, p.pz, p.ib, p.qx, p.qz,
+                 glm::min(std::abs(std::fmod(p.px, 4096.0f)),
+                          std::abs(std::fmod(p.pz, 4096.0f))));
+    }
+}
+
 // --at x z: the ribbons near one point, their ground, flow gate and
 // drawn mesh at every LOD, and a transverse cut — for a spot the dev
 // names in game.
@@ -3656,6 +3812,7 @@ int landscapeReport(char** argv, int argc) {
     reportPinnacles(ctx);
     reportRiversVsMapLines(ctx);
     reportRiverSections(ctx);
+    reportParallelFleuves(ctx);
     reportLodMeshVsWater(ctx);
     reportFarWater(ctx);
     reportZoom(ctx);

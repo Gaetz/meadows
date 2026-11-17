@@ -1851,11 +1851,11 @@ void HydroReleveling::dumpWitness(const char* stage) const {
         }
         LOG_INFO("  course river {} pt {}/{} tier {} at ({:.1f}, {:.1f}), "
                  "{:.0f} m off | surface {:.2f} hw {:.1f} axis ground {:+.2f} "
-                 "| {} | {}{}",
+                 "area {:.1f} km2 | {} | {}{}",
                  r, wpi, pts.size(), q.tier, q.x, q.z,
                  std::hypot(q.x - wx, q.z - wz), q.surface, q.halfWidth,
-                 fineAt(q.x, q.z) - q.surface, linkText, runText,
-                 r == br ? " (the witness's)" : "");
+                 fineAt(q.x, q.z) - q.surface, q.area / 1.0e6f, linkText,
+                 runText, r == br ? " (the witness's)" : "");
     }
     const i32 span = static_cast<i32>(kWitnessSpan / kFloorStep);
     std::string row;
@@ -1879,6 +1879,31 @@ void HydroReleveling::dumpWitness(const char* stage) const {
     // the pierce notches: a valley present here was dug by the
     // erosion, one present only above by the outlet piercing.
     if (std::string_view(stage) == "extract") {
+        // The routing's accumulation across the cut (km2 per window
+        // cell): where the water actually runs.
+        LOG_INFO("  the routing's drainage across the cut (km2 per 8 m cell):");
+        row.clear();
+        for (i32 k = -span; k <= span; ++k) {
+            if ((k + span) % 20 == 0) {
+                if (!row.empty()) {
+                    LOG_INFO("{}", row);
+                }
+                std::snprintf(cell, sizeof(cell), "  %+5.0f m:",
+                              static_cast<f32>(k) * kFloorStep);
+                row = cell;
+            }
+            const f32 d = static_cast<f32>(k) * kFloorStep;
+            const GridSpec::Cell c = out.window.cellOf(p.x + px * d, p.z + pz * d);
+            f32 a = 0.0f;
+            if (c.col >= 0 && c.row >= 0 && c.col < static_cast<i32>(out.window.n) &&
+                c.row < static_cast<i32>(out.window.n) && !out.hydro.area.empty()) {
+                a = out.hydro.area[static_cast<size_t>(c.row) * out.window.n +
+                                   static_cast<size_t>(c.col)] / 1.0e6f;
+            }
+            std::snprintf(cell, sizeof(cell), " %6.1f", a);
+            row += cell;
+        }
+        LOG_INFO("{}", row);
         LOG_INFO("  the same cut before the piercing (phase-A ground):");
         row.clear();
         for (i32 k = -span; k <= span; ++k) {

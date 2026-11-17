@@ -338,6 +338,15 @@ struct HydrologyParams {
     f32 fleuveRampLow { 4.0e6f };
     f32 fleuveRampHigh { 1.0e7f };
     f32 tier2MinHalfWidth { 12.0f };
+    // Each master node is claimed by ONE extracted course — of the
+    // courses with a point within the match distance, the one with the
+    // largest routed mouth area, the carrier (docs/PAYSAGE.md §7.7).
+    // Off: every course reads every node within reach, so a tributary
+    // running beside the master trace for its last 300 m inherited the
+    // fleuve's discharge, tier and width and became a second, parallel
+    // fleuve (27 of 29 parallel tier-2 pairs carried the same area
+    // twice on one map, measured). The legacy A/B.
+    bool masterMatchExclusive { true };
     u32 minRiverPoints { 6 };
     // Ponds smooth over the two spots ribbon geometry handles badly:
     // confluences (overlapping ribbons at slightly different levels) and
@@ -370,6 +379,7 @@ struct HydrologyParams {
         REFLECT_FIELD(mouthFlareLength)
         REFLECT_FIELD(riverArea)
         REFLECT_FIELD(riviereArea)
+        REFLECT_FIELD(masterMatchExclusive)
         REFLECT_FIELD(fleuveArea)
         REFLECT_FIELD(fleuveWidthScale)
         REFLECT_FIELD(fordSpacing)

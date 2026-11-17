@@ -3565,6 +3565,59 @@ briques Z0-Z5 dans le fichier de plan.
   caches (0,0)/(1,0) v142 cuits dans le dossier du dev (jeu fermé) et
   recopiés en Debug. Bascule à OFF = v141.
 
+- **2026-11-17 — LE DOUBLON DES FLEUVES ÉTAIT LA PROMOTION (A/B
+  `HydrologyParams::masterMatchExclusive`, bump v143, continent
+  inchangé).** Dev : « mouais, ça change pas grand chose, je vois
+  toujours des fleuves en parallèle … est-ce qu'on est sûr qu'il n'y a
+  pas un bug dans le creusement des vallées avec l'érosion qui duplique
+  des fleuves ? ». Vérifié par deux instruments du rapport : (1)
+  « parallel fleuves » — chaque paire de cours de tier 2 à moins de 150
+  m l'un de l'autre sur ≥ 200 m, avec l'AIRE DE DRAINAGE portée par
+  chacun aux points appariés, l'écart de niveau et la présence sur une
+  trace maître ; (2) « fleuves vs the master traces » — les cours de
+  tier 2 dont moins de la moitié des points sont à 150 m d'un nœud
+  maître. Mesuré v142 : (0,0) 66 cours de tier 2 (!), 29 paires
+  parallèles sur 8,8 km, dont 27 portent LA MÊME AIRE deux fois (6,3 vs
+  6,3 km², 20,6 vs 20,6…) ; (1,0) 89 cours de tier 2, 33 paires sur
+  11,2 km, 33 fois la même aire. Pas l'érosion : au témoin (3955,
+  5828), le routage porte 15,8 km² dans le chenal du fleuve et 4,3 km²
+  dans le chenal parallèle (ligne « drainage across the cut » du
+  témoin), mais les deux cours publient ~21 km². La cause est dans
+  `classifyRivers` : chaque point de CHAQUE cours lisait le nœud maître
+  le plus proche à moins de 260 m et prenait son qArea (« la vérité du
+  maître bat celle de la fenêtre »), tier et largeur par max courant. Un
+  affluent qui longe la trace maître sur ses 300 derniers mètres
+  héritait de l'aire, du tier et de la largeur du fleuve : deux fleuves
+  identiques côte à côte (hw 58,6 et 58,7 au témoin). La brique : chaque
+  nœud maître est RÉCLAMÉ par un seul cours, celui à la plus grande aire
+  routée d'embouchure (`mouthArea`) parmi ceux qui passent à 260 m — le
+  porteur ; les autres gardent l'aire de la fenêtre. **Mesuré v142 →
+  v143, même voisinage** : (0,0) cours de tier 2 66 → 35, paires
+  parallèles 29 → 7 (8,8 → 2,0 km), même aire 27 → 5, lits fendus
+  VISIBLES 38 → 19 (fleuves 29 → 12), lits fendus 378 → 329, km de
+  fleuve 63 → 45, fonds à côté 6,6 → 2,9 km, lacs 15 (9) inchangés,
+  relief 68, visibilité 65,0 → 64,8 % ; (1,0) tier 2 89 → 37, paires 33
+  → 5 (11,2 → 1,7 km), visibles 57 → 25 (fleuves 42 → 7), lacs 35 (16)
+  → 32 (13), relief 64. Résidus : les 5-7 paires restantes portent la
+  même aire de FENÊTRE (mêmes cellules : trois traces sur un même chenal
+  à (4154, 5221), 30 km² chacune — un doublon d'extraction, à
+  instrumenter) ; au témoin (3955, 5828) l'affluent 79 est un vrai cours
+  maître (tier 2 par ses propres nœuds amont, hw 58,7 → 29,7) toujours
+  5 m sous le fleuve dans sa gorge. Leçon : « la vérité du maître »
+  doit être attribuée, pas lue — toute lecture par proximité promeut
+  les voisins. Les paires restantes sont les copies des tranches qui se
+  chevauchent (± 64 m de part et d'autre des lignes de tuile, mêmes
+  coordonnées au premier point apparié) et des approches d'affluents
+  (aire 0 d'un côté) — pas des doublons de cuisson. Livré chez le dev :
+  (0,0) visibles 19 (12 fleuves), lacs 15 (9) ; (1,0) 25 (7), lacs 32
+  (13). Suite complète Release lancée (845 / 850) : golden ré-épinglé
+  (11675473627021778282) ; le test « tier carve » relu à 0,12 m hors
+  axe (le lit « l'eau possède son fond » est plus plat en travers, 4 cm
+  plus profond à 3 m de l'axe, le plafond tient à l'axe, échec depuis
+  v140) ; TROIS échecs antérieurs à la session, côté contrôles (macro
+  analytique sous le fond marin, seed 31 ; calm ≤ gentle ; terrasses de
+  verticalité ≤ 0,15), à régler avant tout push.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que

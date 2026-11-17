@@ -1312,7 +1312,44 @@ HydrologyResult extractHydrology(const GridSpec& spec,
 void classifyRivers(vector<River>& rivers, const HydrologyParams& params,
                     u32 seed, const vector<MasterRiver>& master) {
     const RiverWidthLaw law = params.widthLaw();
-    for (River& river : rivers) {
+    constexpr f32 kMatchDist = 260.0f;
+    // The carrier of each master node (masterMatchExclusive): the
+    // course with the largest routed mouth area among those passing
+    // within kMatchDist of it. Empty = every course reads every node.
+    vector<i32> claim;
+    if (params.masterMatchExclusive) {
+        size_t nodeCount = 0;
+        for (const MasterRiver& mr : master) {
+            nodeCount += mr.nodes.size();
+        }
+        claim.assign(nodeCount, -1);
+        vector<f32> claimArea(nodeCount, -1.0f);
+        for (size_t r = 0; r < rivers.size(); ++r) {
+            const River& river = rivers[r];
+            if (river.points.size() < 2) {
+                continue;
+            }
+            size_t n = 0;
+            for (const MasterRiver& mr : master) {
+                for (const MasterNode& node : mr.nodes) {
+                    if (river.mouthArea > claimArea[n]) {
+                        for (const RiverPoint& pt : river.points) {
+                            const f32 dx = node.x - pt.x;
+                            const f32 dz = node.z - pt.z;
+                            if (dx * dx + dz * dz < kMatchDist * kMatchDist) {
+                                claimArea[n] = river.mouthArea;
+                                claim[n] = static_cast<i32>(r);
+                                break;
+                            }
+                        }
+                    }
+                    ++n;
+                }
+            }
+        }
+    }
+    for (size_t r = 0; r < rivers.size(); ++r) {
+        River& river = rivers[r];
         if (river.points.size() < 2) {
             continue;
         }
@@ -1328,7 +1365,6 @@ void classifyRivers(vector<River>& rivers, const HydrologyParams& params,
         // running max: an obstacle never pinches back into a
         // crossable brook. The fleuve GRAND read is the law's own
         // discharge ramp now — no whole-course scale, no hard floor.
-        constexpr f32 kMatchDist = 260.0f;
         f32 runningHalf = 0.0f;
         u32 runningTier = 0;
         u32 maxTier = baseTier;
@@ -1343,8 +1379,13 @@ void classifyRivers(vector<River>& rivers, const HydrologyParams& params,
             f32 best = kMatchDist * kMatchDist;
             f32 q = 0.0f;
             u32 nearType = 0;
+            size_t n = 0;
             for (const MasterRiver& mr : master) {
                 for (const MasterNode& node : mr.nodes) {
+                    const size_t id = n++;
+                    if (!claim.empty() && claim[id] != static_cast<i32>(r)) {
+                        continue; // another course carries this node
+                    }
                     const f32 dx = node.x - pt.x;
                     const f32 dz = node.z - pt.z;
                     const f32 d = dx * dx + dz * dz;
