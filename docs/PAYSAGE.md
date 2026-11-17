@@ -3409,6 +3409,68 @@ briques Z0-Z5 dans le fichier de plan.
   le dev (continent et réseaux inchangés). Verdict dev en jeu attendu
   (bascule à OFF = l'état v139).
 
+- **2026-11-17 — L'instrument de cuisson du témoin, et la porte
+  trouvée : la coupe des cycles de jonction (A/B
+  `FinalizeParams::junctionCutCycleOnly`, bump v141, continent
+  inchangé).** Dev : « continuons sur l'instrument de cuisson du
+  témoin ». (1) L'instrument : `cooker landscape-report <gameDir> mx
+  mz --witness x z` recuit la carte (le témoin `TileBakeParams::witness`
+  n'est dans aucune clé, la sortie est bit-identique — vérifié par deux
+  recuissons) et la releveling journalise après chaque passe le point
+  de cours le plus proche du témoin (surface, demi-largeur, sol d'axe,
+  niveau de lac, murs, marche du fond des deux côtés, coupe du sol fin
+  à 2 m sur ± 200 m), chaque cours à portée (150 m) avec son lien de
+  jonction et la longueur de son tronçon parallèle au receveur, et les
+  passes `seat` et `valley` disent leur décision au point témoin (murs,
+  fond mouillé, décalage brut / lissé, fit / érodé / moyenne →
+  demi-largeur). Le rapport compte en plus les seconds chenaux qui sont
+  le ruban d'un AUTRE cours (et à un autre niveau), et les lits fendus
+  VISIBLES (barre ≥ 0,3 m hors de l'eau, second chenal ≥ 1 m de
+  profondeur et ≥ 6 m de large). Leçon au passage : une carte recuite
+  à côté d'une voisine cuite lit ses tranches de bordure
+  (`loadNeighbourBorderSlices`), deux tuiles de (0,0) diffèrent donc de
+  sa cuisson « seule » — ne comparer que des cuissons de même
+  voisinage. (2) Ce que le témoin (2449, 122) a montré : ce n'est pas
+  la passe `valley` qui ne voyait pas le fond, c'est un second COURS.
+  Le fleuve 27 (99 points) finit à 13 m du fleuve 15 et n'a « aucun
+  receveur » après `linkTributaries` alors que la portée de liage est
+  de 317 m : au liage, un seul cycle de proximité bloque tout l'arbre
+  des cours en amont (51 cours en attente au premier blocage) et la
+  coupe prenait le plancher d'embouchure le plus haut parmi TOUS les
+  cours bloqués, pas dans le cycle — 46 liens coupés sur 148 sur (0,0),
+  les affluents de tête d'abord, le cycle en dernier. Le 27 se
+  remplissait sur son propre fond, 1,5 m sous l'eau du 15, la coupe de
+  gorge lui creusait une tranchée, et les deux carves à deux niveaux
+  faisaient les deux rivières parallèles. (3) La brique : la coupe ne
+  considère que les membres du cycle (suivre les receveurs depuis un
+  cours bloqué jusqu'au premier revu) ; coupes 46 → 5 sur (0,0), 4 sur
+  (1,0) ; 41 affluents de plus assis à la surface de leur receveur.
+  **Mesuré v140 → v141, même réseau, même voisinage** : (0,0) au
+  témoin, les deux cours au même niveau (724,01 / 723,98), plus de lit
+  fendu à cet endroit ; lits fendus 369 → 374 (fleuves 122 → 124), dans
+  le ruban d'un autre cours 43 → 46, ruban à sec 9,5 → 9,5 %, lacs 14
+  (8) → 15 (9), rivières 187 → 191, relief 72, visibilité 65,0 %,
+  aiguilles 191 → 193 ; (1,0) 273 → 276 (fleuves 157 → 162), lacs 35
+  (16), rivières 217, relief 65, 67,9 % inchangés. Le recensement ne
+  bouge pas parce que les lits fendus de l'ancien instrument sont à
+  85 % des plages à la ligne d'eau (second chenal 0,4-0,7 m sous l'eau,
+  barre à − 0,1 m : la marge de 0,2 m du rapport), invisibles en jeu.
+  (4) Les lits fendus VISIBLES : 38 sur (0,0) (29 fleuves, 7 d'un autre
+  cours), 57 sur (1,0) (42 fleuves, 20 d'un autre cours) — barre de
+  5-30 m à + 1..+ 20 m, second chenal de 6 à 12 m de profondeur à 60-77
+  m de l'axe. Témoin (3955, 5828) : le fleuve 28 (1 981 pts) est routé
+  sur une TERRASSE 20 m au-dessus de la vallée érodée, où coule
+  l'affluent 78 à 100 m, parallèle sur 126 m avant de le rejoindre ; le
+  fill descend le fleuve de 18 m (son aval est dans la vallée), la
+  coupe de gorge lui creuse une seconde gorge à côté de la vraie ; le
+  recentrage (± hw = 58 m) ne pouvait pas l'y porter. Brique suivante
+  proposée : LE FLEUVE PREND LA VALLÉE — recentrage à sonde élargie
+  pour les fleuves quand un fond ≥ 5 m plus bas est à moins de ~150 m,
+  ou le tronçon parallèle de l'affluent devient la trace du fleuve ; à
+  mesurer d'abord (part des points de fleuve avec un tel fond hors
+  empreinte). Hash ré-épinglé (16158018088502435258), caches
+  (0,0)/(1,0) v141 recopiés chez le dev. Bascule à OFF = la coupe v140.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que

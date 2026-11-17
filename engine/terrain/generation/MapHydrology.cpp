@@ -955,7 +955,14 @@ void HydroReleveling::linkTributaries() {
     size_t cuts = 0;
     // Receivers fill before their tributaries; a coincidental
     // proximity cycle drops the link whose mouth floor sits
-    // highest (that course falls back to its own floor).
+    // highest (that course falls back to its own floor). At a stall
+    // every unfilled course waits on an unfilled receiver, so the
+    // receivers walked from any of them lead into a cycle: only the
+    // cycle's own links are candidates (junctionCutCycleOnly) — a
+    // course upstream of the cycle merely waits for it.
+    const bool cycleOnly = params.finalize.junctionCutCycleOnly;
+    vector<u8> onPath;
+    vector<size_t> path;
     vector<u8> filled(riverCount, 0);
     order.clear();
     order.reserve(riverCount);
@@ -975,15 +982,41 @@ void HydroReleveling::linkTributaries() {
         if (!progressed) {
             size_t cut = riverCount;
             f32 hi = -1.0e18f;
-            for (size_t r = 0; r < riverCount; ++r) {
-                if (filled[r] || links[r].receiver < 0) {
-                    continue;
-                }
+            const auto consider = [&](size_t r) {
                 const f32 h = floors[r].empty() ? -1.0e18f
                                                 : floors[r].back();
                 if (cut == riverCount || h > hi) {
                     hi = h;
                     cut = r;
+                }
+            };
+            if (cycleOnly) {
+                onPath.assign(riverCount, 0);
+                path.clear();
+                size_t r = 0;
+                while (r < riverCount && filled[r]) {
+                    ++r;
+                }
+                while (r < riverCount && !filled[r] && !onPath[r] &&
+                       links[r].receiver >= 0) {
+                    onPath[r] = 1;
+                    path.push_back(r);
+                    r = static_cast<size_t>(links[r].receiver);
+                }
+                // r is the course met twice: the cycle runs from its
+                // first visit to the path's end.
+                size_t start = 0;
+                while (start < path.size() && path[start] != r) {
+                    ++start;
+                }
+                for (size_t k = start; k < path.size(); ++k) {
+                    consider(path[k]);
+                }
+            } else {
+                for (size_t r = 0; r < riverCount; ++r) {
+                    if (!filled[r] && links[r].receiver >= 0) {
+                        consider(r);
+                    }
                 }
             }
             if (cut == riverCount) {

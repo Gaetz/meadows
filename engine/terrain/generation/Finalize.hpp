@@ -92,6 +92,14 @@ struct FinalizeParams {
     // at the waterline then bars a second, parallel sheet (82 % of the
     // split beds, measured). The legacy A/B.
     bool waterOwnsFloor { true };
+    // A junction link is cut only INSIDE the proximity cycle that
+    // stalls the fill order (docs/PAYSAGE.md §7.7). Off: the legacy
+    // cut — the highest mouth floor of every stalled course, so the
+    // headwater tributaries upstream of a cycle lost their receiver
+    // first (46 of 148 links on one map, measured) and filled on their
+    // own floors, a level apart from their receiver's water: the two
+    // parallel beds at a confluence.
+    bool junctionCutCycleOnly { true };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -168,6 +176,7 @@ struct FinalizeParams {
         REFLECT_FIELD(brookMinHalfWidth)
         REFLECT_FIELD(ribbonSeatOnBed)
         REFLECT_FIELD(waterOwnsFloor)
+        REFLECT_FIELD(junctionCutCycleOnly)
         REFLECT_FIELD(seaLevel)
         REFLECT_FIELD(beachBand)
         REFLECT_FIELD(wetnessReach)
