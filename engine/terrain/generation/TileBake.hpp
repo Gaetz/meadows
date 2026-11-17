@@ -154,6 +154,17 @@ struct TileBakeParams {
         { 0.9f, 1.0f, 1.15f, 0.8f },   // clearing (temperate)
         { 1.0f, 0.9f, 1.4f, 0.5f },    // marsh (soft, fills flat)
     };
+    // The bake-time witness (docs/PAYSAGE.md §7.7): when `on`, the map
+    // hydrology logs, after every re-leveling pass, the course point
+    // nearest (x, z) — surface, half-width, the fine ground across it
+    // and the floor walk — and the seat and valley passes log their
+    // decision on that point. A diagnostic: not reflected, in no key,
+    // no effect on the bake (`cooker landscape-report --witness x z`).
+    struct Witness {
+        bool on { false };
+        f32 x { 0.0f };
+        f32 z { 0.0f };
+    } witness;
     // The top-level scalars; every nested params struct and the biome
     // table are hashed explicitly in hashKey — reflection is flat.
     REFLECT_BEGIN(TileBakeParams, void)

@@ -325,10 +325,13 @@ void reportColdCosts(const ReportContext& ctx) {
     LOG_INFO("  warm: masterRiversNear {:.1f} ms", lapMs());
 }
 
-// Bakes the map when its cache is stale for the game's params.
+// Bakes the map when its cache is stale for the game's params — or
+// whatever the cache, when a witness is on: its lines come from the
+// bake, which rewrites the same slices (the witness is in no key).
 bool bakeIfStale(ReportContext& ctx) {
     const auto start = std::chrono::steady_clock::now();
-    if (game::mapBakedAndValid(ctx.cacheDir, ctx.mapX, ctx.mapZ,
+    if (!ctx.params.witness.on &&
+        game::mapBakedAndValid(ctx.cacheDir, ctx.mapX, ctx.mapZ,
                                game::kMapTilesPerSide, &ctx.params)) {
         return true;
     }
@@ -1956,6 +1959,24 @@ void reportRiverSections(const ReportContext& ctx) {
     // The second channel lies under an accepted LAKE (its shallow
     // margin beside the course, not a channel of the course).
     u32 secondIsLake = 0, secondIsLakeF = 0;
+    // The second channel lies inside ANOTHER course's ribbon (a point
+    // of it within its half-width + 4 m): two courses side by side,
+    // not one course and its sheet.
+    u32 secondIsCourse = 0, secondIsCourseF = 0;
+    // ... and that course's water at another level than this one's
+    // (its nearest point's surface more than 0.5 m apart).
+    u32 secondCourseLevel = 0, secondCourseLevelF = 0;
+    // The split beds the EYE sees: a bar standing >= 0.3 m over the
+    // water between the ribbon and a second channel >= 1 m deep and
+    // >= 6 m wide — the dev's "two parallel rivers"; the rest is a
+    // shelf at the waterline (the report's 0.2 m margin).
+    u32 visible = 0, visibleF = 0, visibleCourse = 0, visibleCourseF = 0;
+    struct Visible {
+        f32 x, z, surface, hw, gap, width, crest, depth2, width2;
+        u32 tier;
+        bool course, level;
+    };
+    vector<Visible> visibles;
     vector<f32> bankLow;   // the lower bank at hw + 30 m, above water
     vector<f32> bankHigh;  // the higher bank
     vector<f32> ribbonDry; // % of the ribbon's width standing dry
@@ -1980,9 +2001,11 @@ void reportRiverSections(const ReportContext& ctx) {
     struct Example {
         f32 x, z, surface, hw, gap, width, crest;
         u32 tier;
+        bool course; // the second channel is another course's ribbon
     };
     vector<Example> examples;
-    for (const auto& river : view.rivers) {
+    for (size_t ri = 0; ri < view.rivers.size(); ++ri) {
+        const auto& river = view.rivers[ri];
         const size_t count = river.points.size();
         if (count < 9) {
             continue;
@@ -2156,11 +2179,49 @@ void reportRiverSections(const ReportContext& ctx) {
             gapM.push_back(gap);
             secondDepth.push_back(depth2);
             secondWidth.push_back(width2);
+            bool secondCourse = false;
+            bool secondLevel = false;
             {
                 const f32 d2 = static_cast<f32>(secondK);
-                const bool lake2 = underLake(pt.x + px * d2, pt.z + pz * d2);
+                const f32 sx = pt.x + px * d2;
+                const f32 sz = pt.z + pz * d2;
+                const bool lake2 = underLake(sx, sz);
                 secondIsLake += lake2;
                 secondIsLakeF += lake2 && tier == 2;
+                f32 nearD2 = 1.0e30f;
+                f32 nearSurface = pt.surface;
+                for (size_t rj = 0; rj < view.rivers.size(); ++rj) {
+                    if (rj == ri) {
+                        continue;
+                    }
+                    for (const auto& q : view.rivers[rj].points) {
+                        const f32 reach = q.halfWidth + 4.0f;
+                        const f32 qd2 =
+                            (q.x - sx) * (q.x - sx) + (q.z - sz) * (q.z - sz);
+                        if (qd2 <= reach * reach && qd2 < nearD2) {
+                            nearD2 = qd2;
+                            nearSurface = q.surface;
+                            secondCourse = true;
+                        }
+                    }
+                }
+                secondLevel =
+                    secondCourse && std::abs(nearSurface - pt.surface) > 0.5f;
+                secondIsCourse += secondCourse;
+                secondIsCourseF += secondCourse && tier == 2;
+                secondCourseLevel += secondLevel;
+                secondCourseLevelF += secondLevel && tier == 2;
+                if (crest >= 0.3f && depth2 >= 1.0f && width2 >= 6.0f) {
+                    ++visible;
+                    visibleF += tier == 2;
+                    visibleCourse += secondCourse;
+                    visibleCourseF += secondCourse && tier == 2;
+                    if (visibles.size() < 12 && tier == 2) {
+                        visibles.push_back({ pt.x, pt.z, pt.surface, hw, gap,
+                                             width, crest, depth2, width2, tier,
+                                             secondCourse, secondLevel });
+                    }
+                }
             }
             shelf += depth2 <= 2.0f;
             bar += crest <= 1.0f;
@@ -2207,7 +2268,7 @@ void reportRiverSections(const ReportContext& ctx) {
                 sliverH.push_back(crest);
                 if (examples.size() < 6 && crest > 0.3f) {
                     examples.push_back({ pt.x, pt.z, pt.surface, hw, gap,
-                                         width, crest, tier });
+                                         width, crest, tier, secondCourse });
                 }
             }
         }
@@ -2236,13 +2297,27 @@ void reportRiverSections(const ReportContext& ctx) {
              "fleuves only: depth median {:.1f} m, crest median {:.1f} m, "
              "shelf {} of {}, bar {}, second on the thalweg {} of {} (axis "
              "{}); the second channel under an accepted lake {} ({} of the "
-             "fleuves')",
+             "fleuves'), inside another course's ribbon {} ({} of the "
+             "fleuves'), that course's water at another level {} ({})",
              median(secondDepth), percentile(secondDepth, 90),
              median(secondWidth), shelf, split, bar, secondOnThalweg,
              splitWithContinent, axisOnThalweg, median(secondDepthF),
              median(secondCrestF), shelfF, splitByTier[2], barF,
              secondOnThalwegF, splitWithContinentF, axisOnThalwegF,
-             secondIsLake, secondIsLakeF);
+             secondIsLake, secondIsLakeF, secondIsCourse, secondIsCourseF,
+             secondCourseLevel, secondCourseLevelF);
+    LOG_INFO("  river sections, the VISIBLE split beds (bar >= 0.3 m over the "
+             "water, second channel >= 1 m deep and >= 6 m wide): {} ({} "
+             "fleuves), another course's ribbon {} ({} of the fleuves')",
+             visible, visibleF, visibleCourse, visibleCourseF);
+    for (const Visible& v : visibles) {
+        LOG_INFO("    visible split at ({:.0f}, {:.0f}) surf {:.1f} hw {:.1f}: "
+                 "second channel {:.0f} m off, bar {:.0f} m wide at {:+.2f} m, "
+                 "second {:.1f} m deep, {:.0f} m wet{}{}",
+                 v.x, v.z, v.surface, v.hw, v.gap, v.width, v.crest, v.depth2,
+                 v.width2, v.course ? " — another course's ribbon" : "",
+                 v.level ? " at another level" : "");
+    }
     LOG_INFO("  river sections: deepest sample off the axis median {:.2f} / "
              "p90 {:.2f} halfWidths; ribbon with dry ground {} ({:.1f} %), "
              "dry share of the ribbon median {:.0f} / p90 {:.0f} %; banks "
@@ -2273,9 +2348,9 @@ void reportRiverSections(const ReportContext& ctx) {
     for (const Example& e : examples) {
         LOG_INFO("    sliver: tier {} at ({:.0f}, {:.0f}) surf {:.1f} hw "
                  "{:.1f}: second channel {:.0f} m off, dry strip {:.0f} m "
-                 "wide, crest +{:.2f} m",
+                 "wide, crest +{:.2f} m{}",
                  e.tier, e.x, e.z, e.surface, e.hw, e.gap, e.width,
-                 e.crest);
+                 e.crest, e.course ? " — another course's ribbon" : "");
     }
     // Two transverse profiles (ground - water, 2 m steps) for the eye.
     for (size_t n = 0; n < glm::min<size_t>(examples.size(), 2); ++n) {
@@ -3369,9 +3444,19 @@ int landscapeReport(char** argv, int argc) {
     const i32 mapX = argc >= 5 ? std::atoi(argv[3]) : 0;
     const i32 mapZ = argc >= 5 ? std::atoi(argv[4]) : 0;
     std::optional<Vec2> zoomAt;
-    if (argc == 8 && std::string(argv[5]) == "--at") {
-        zoomAt = Vec2 { static_cast<f32>(std::atof(argv[6])),
-                        static_cast<f32>(std::atof(argv[7])) };
+    std::optional<Vec2> witness;
+    for (int a = 5; a + 2 < argc; a += 3) {
+        const std::string flag = argv[a];
+        const Vec2 at { static_cast<f32>(std::atof(argv[a + 1])),
+                        static_cast<f32>(std::atof(argv[a + 2])) };
+        if (flag == "--at") {
+            zoomAt = at;
+        } else if (flag == "--witness") {
+            witness = at;
+        } else {
+            LOG_ERROR("landscape-report: unknown flag {}", flag);
+            return 1;
+        }
     }
 
     // The game's data stack -> the game's bake params (pupitre included).
@@ -3399,8 +3484,13 @@ int landscapeReport(char** argv, int argc) {
     data::resolve(data::pointersOf(stack), formTypes, forms);
     const data::LandscapeTuningForm tuning =
         data::resolveLandscapeTuning(forms);
-    const TileBakeParams params = game::makeTerrainBakeParams(
+    TileBakeParams params = game::makeTerrainBakeParams(
         tuning, data::resolveTerrainGenTuning(forms), &forms);
+    if (witness) {
+        params.witness.on = true;
+        params.witness.x = witness->x;
+        params.witness.z = witness->y;
+    }
     const auto cacheDir = gameDir / "terrain-cache" /
                           std::to_string(tuning.terrainSeed);
     std::error_code ec;
