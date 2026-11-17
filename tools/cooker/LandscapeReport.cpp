@@ -1971,10 +1971,19 @@ void reportRiverSections(const ReportContext& ctx) {
     // >= 6 m wide — the dev's "two parallel rivers"; the rest is a
     // shelf at the waterline (the report's 0.2 m margin).
     u32 visible = 0, visibleF = 0, visibleCourse = 0, visibleCourseF = 0;
+    // Who owns the visible second channel: the nearest other course
+    // within 150 m of it — a TRIBUTARY of this course (its tail within
+    // the junction reach of this course's points), another course, or
+    // none at all.
+    u32 visibleTrib = 0, visibleOther = 0, visibleNone = 0;
+    u32 visibleTribF = 0, visibleOtherF = 0, visibleNoneF = 0;
     struct Visible {
         f32 x, z, surface, hw, gap, width, crest, depth2, width2;
         u32 tier;
         bool course, level;
+        f32 nearDist, nearSurface; // the nearest other course
+        u32 nearTier;
+        i32 who; // 0 none, 1 a tributary of this course, 2 another course
     };
     vector<Visible> visibles;
     vector<f32> bankLow;   // the lower bank at hw + 30 m, above water
@@ -2216,10 +2225,53 @@ void reportRiverSections(const ReportContext& ctx) {
                     visibleF += tier == 2;
                     visibleCourse += secondCourse;
                     visibleCourseF += secondCourse && tier == 2;
-                    if (visibles.size() < 12 && tier == 2) {
+                    // The nearest other course to the second channel.
+                    f32 nd2 = 150.0f * 150.0f;
+                    size_t nearR = view.rivers.size();
+                    f32 nearSurf = 0.0f;
+                    u32 nearTier = 0;
+                    for (size_t rj = 0; rj < view.rivers.size(); ++rj) {
+                        if (rj == ri) {
+                            continue;
+                        }
+                        for (const auto& q : view.rivers[rj].points) {
+                            const f32 qd2 = (q.x - sx) * (q.x - sx) +
+                                            (q.z - sz) * (q.z - sz);
+                            if (qd2 < nd2) {
+                                nd2 = qd2;
+                                nearR = rj;
+                                nearSurf = q.surface;
+                                nearTier = q.tier;
+                            }
+                        }
+                    }
+                    i32 who = 0;
+                    if (nearR < view.rivers.size()) {
+                        who = 2;
+                        const auto& tail = view.rivers[nearR].points.back();
+                        for (const auto& q : river.points) {
+                            const f32 reach = glm::max(
+                                (tail.halfWidth + q.halfWidth) * 2.2f, 15.0f);
+                            const f32 td2 = (q.x - tail.x) * (q.x - tail.x) +
+                                            (q.z - tail.z) * (q.z - tail.z);
+                            if (td2 <= reach * reach) {
+                                who = 1;
+                                break;
+                            }
+                        }
+                    }
+                    visibleTrib += who == 1;
+                    visibleOther += who == 2;
+                    visibleNone += who == 0;
+                    visibleTribF += who == 1 && tier == 2;
+                    visibleOtherF += who == 2 && tier == 2;
+                    visibleNoneF += who == 0 && tier == 2;
+                    if (visibles.size() < 40 && tier == 2) {
                         visibles.push_back({ pt.x, pt.z, pt.surface, hw, gap,
                                              width, crest, depth2, width2, tier,
-                                             secondCourse, secondLevel });
+                                             secondCourse, secondLevel,
+                                             std::sqrt(nd2), nearSurf, nearTier,
+                                             who });
                     }
                 }
             }
@@ -2308,15 +2360,29 @@ void reportRiverSections(const ReportContext& ctx) {
              secondCourseLevel, secondCourseLevelF);
     LOG_INFO("  river sections, the VISIBLE split beds (bar >= 0.3 m over the "
              "water, second channel >= 1 m deep and >= 6 m wide): {} ({} "
-             "fleuves), another course's ribbon {} ({} of the fleuves')",
-             visible, visibleF, visibleCourse, visibleCourseF);
+             "fleuves), another course's ribbon {} ({} of the fleuves'); the "
+             "nearest other course within 150 m of the second channel: a "
+             "tributary of this course {} ({}), another course {} ({}), none "
+             "{} ({})",
+             visible, visibleF, visibleCourse, visibleCourseF, visibleTrib,
+             visibleTribF, visibleOther, visibleOtherF, visibleNone,
+             visibleNoneF);
     for (const Visible& v : visibles) {
+        char who[96];
+        if (v.who == 0) {
+            std::snprintf(who, sizeof(who), "no course within 150 m");
+        } else {
+            std::snprintf(who, sizeof(who),
+                          "%s tier %u at %.0f m, its water %+.1f m",
+                          v.who == 1 ? "a tributary" : "another course",
+                          v.nearTier, v.nearDist, v.nearSurface - v.surface);
+        }
         LOG_INFO("    visible split at ({:.0f}, {:.0f}) surf {:.1f} hw {:.1f}: "
                  "second channel {:.0f} m off, bar {:.0f} m wide at {:+.2f} m, "
-                 "second {:.1f} m deep, {:.0f} m wet{}{}",
+                 "second {:.1f} m deep, {:.0f} m wet{}{} | {}",
                  v.x, v.z, v.surface, v.hw, v.gap, v.width, v.crest, v.depth2,
                  v.width2, v.course ? " — another course's ribbon" : "",
-                 v.level ? " at another level" : "");
+                 v.level ? " at another level" : "", who);
     }
     LOG_INFO("  river sections: deepest sample off the axis median {:.2f} / "
              "p90 {:.2f} halfWidths; ribbon with dry ground {} ({:.1f} %), "
