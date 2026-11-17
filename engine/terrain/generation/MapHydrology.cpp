@@ -196,6 +196,10 @@ struct HydroReleveling {
     // when the river passes nowhere near).
     void dumpWitness(const char* stage) const;
     i64 witnessPoint(size_t r) const;
+
+    // The fleuve points whose valley floor lies BESIDE the ribbon
+    // (censusFleuveValleys): logged after a pass.
+    void censusFleuveValleys(const char* stage) const;
 };
 
 f32 HydroReleveling::fineAt(f32 x, f32 z) const {
@@ -1872,6 +1876,132 @@ void HydroReleveling::dumpWitness(const char* stage) const {
     LOG_INFO("{}", row);
 }
 
+// Fleuve points routed on a terrace: the lowest fine ground across the
+// course within kValleyProbe lies outside the footprint (|offset| >
+// halfWidth) and kValleyDrop under the axis ground. The master trace
+// and the erosion's valley disagree there; the gorge cut then digs a
+// second gorge beside the real one (measured: the visible split beds).
+// Runs of kValleyRunMin and more are terraces; shorter ones are mostly
+// confluences, where a tributary's valley enters the probe.
+constexpr f32 kValleyProbe = 150.0f;
+constexpr f32 kValleyDrop = 5.0f;
+constexpr f32 kValleyRunMin = 160.0f;
+
+void HydroReleveling::censusFleuveValleys(const char* stage) const {
+    struct Run {
+        f32 x, z, len, dropSum, offSum;
+        size_t river, n;
+    };
+    vector<Run> runs;
+    size_t pts = 0, off = 0, off10 = 0, off20 = 0;
+    f64 km = 0.0, kmOff = 0.0, kmRuns = 0.0;
+    size_t longRuns = 0;
+    Run cur {};
+    bool inRun = false;
+    const auto closeRun = [&] {
+        if (inRun) {
+            runs.push_back(cur);
+            if (cur.len >= kValleyRunMin) {
+                ++longRuns;
+                kmRuns += cur.len / 1000.0;
+            }
+        }
+        inRun = false;
+    };
+    for (size_t r = 0; r < rivers.size(); ++r) {
+        const vector<RiverPoint>& p = rivers[r].points;
+        closeRun();
+        for (size_t i = 0; i < p.size(); ++i) {
+            if (p[i].tier != 2) {
+                closeRun();
+                continue;
+            }
+            bool lake = false;
+            for (const Lake& l : out.hydro.lakes) {
+                if (l.covers(p[i].x, p[i].z)) {
+                    lake = true;
+                    break;
+                }
+            }
+            if (lake) {
+                closeRun();
+                continue;
+            }
+            const RiverPoint& fw = p[i + 1 < p.size() ? i + 1 : i];
+            const RiverPoint& bw = p[i > 0 ? i - 1 : i];
+            const f32 dx = fw.x - bw.x;
+            const f32 dz = fw.z - bw.z;
+            const f32 len = std::hypot(dx, dz);
+            if (len < 0.01f) {
+                closeRun();
+                continue;
+            }
+            const f32 px = -dz / len;
+            const f32 pz = dx / len;
+            const f32 seg = i > 0 ? std::hypot(p[i].x - p[i - 1].x,
+                                               p[i].z - p[i - 1].z)
+                                  : 0.0f;
+            ++pts;
+            km += seg / 1000.0;
+            const f32 axis = fineAt(p[i].x, p[i].z);
+            f32 low = axis;
+            f32 lowD = 0.0f;
+            const f32 probe = glm::max(kValleyProbe, 2.5f * p[i].halfWidth);
+            for (f32 d = kFloorStep; d <= probe; d += kFloorStep) {
+                for (const f32 dir : { -1.0f, 1.0f }) {
+                    const f32 h = fineAt(p[i].x + px * dir * d,
+                                         p[i].z + pz * dir * d);
+                    if (h < low) {
+                        low = h;
+                        lowD = dir * d;
+                    }
+                }
+            }
+            const f32 drop = axis - low;
+            const bool beside =
+                std::abs(lowD) > p[i].halfWidth && drop >= kValleyDrop;
+            if (!beside) {
+                closeRun();
+                continue;
+            }
+            ++off;
+            off10 += drop >= 10.0f;
+            off20 += drop >= 20.0f;
+            kmOff += seg / 1000.0;
+            if (!inRun) {
+                cur = Run { p[i].x, p[i].z, 0.0f, 0.0f, 0.0f, r, 0 };
+                inRun = true;
+            } else {
+                cur.len += seg;
+            }
+            cur.dropSum += drop;
+            cur.offSum += std::abs(lowD);
+            ++cur.n;
+        }
+    }
+    closeRun();
+    std::sort(runs.begin(), runs.end(),
+              [](const Run& a, const Run& b) { return a.len > b.len; });
+    std::string top;
+    char buf[160];
+    for (size_t k = 0; k < runs.size() && k < 5; ++k) {
+        const Run& u = runs[k];
+        std::snprintf(buf, sizeof(buf),
+                      " | river %zu from (%.0f, %.0f) %.0f m, floor %.0f m "
+                      "off, %.1f m under",
+                      u.river, u.x, u.z, u.len,
+                      u.offSum / static_cast<f32>(u.n),
+                      u.dropSum / static_cast<f32>(u.n));
+        top += buf;
+    }
+    LOG_INFO("fleuve valleys after {}: {} fleuve pts ({:.1f} km); floor "
+             "beside the ribbon (> hw off, >= {:.0f} m under the axis, probe "
+             "{:.0f} m) {} pts {:.1f} km, >= 10 m {}, >= 20 m {}; runs >= "
+             "{:.0f} m: {} ({:.1f} km); longest{}",
+             stage, pts, km, kValleyDrop, kValleyProbe, off, kmOff, off10,
+             off20, kValleyRunMin, longRuns, kmRuns, top);
+}
+
 // The ribbon fits its valley: the width law reads the discharge,
 // never the ground, so a fleuve's law width crossed gorges a fifth
 // as wide — the carve shaved the walls to the waterline over the
@@ -2651,10 +2781,15 @@ HydroRelevelStats relevelMapHydrology(
                   fine10, fine30, win2, buried10, buried30);
     std::string trail = buf;
     ctx.dumpWitness("extract");
+    ctx.censusFleuveValleys("extract");
     for (const RelevelPass& pass : kRelevelPasses) {
         pass.run(ctx);
         lap(pass.name);
         ctx.dumpWitness(pass.name);
+        if (std::string_view(pass.name) == "recenter" ||
+            std::string_view(pass.name) == "valley") {
+            ctx.censusFleuveValleys(pass.name);
+        }
         const f64 k2 = buriedKm(false);
         std::snprintf(buf, sizeof(buf), " | %s %.1f/%.1f/%.1f", pass.name,
                       k2, buried10, buried30);

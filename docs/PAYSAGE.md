@@ -3471,6 +3471,50 @@ briques Z0-Z5 dans le fichier de plan.
   empreinte). Hash ré-épinglé (16158018088502435258), caches
   (0,0)/(1,0) v141 recopiés chez le dev. Bascule à OFF = la coupe v140.
 
+- **2026-11-17 — « Le fleuve prend la vallée » : mesuré, essayé en
+  trois variantes, NON LIVRÉ ; l'instrument reste.** Dev : « continuons
+  sur le fleuve prend la vallée ». (1) L'instrument (`censusFleuveValleys`,
+  une ligne de cuisson après extract / recenter / valley) : points de
+  fleuve dont le sol le plus bas sur ± 150 m (2 m de pas) est HORS du
+  ruban et ≥ 5 m sous l'axe — le fleuve sur une terrasse. Mesuré v141 :
+  (0,0) 1 323 / 10 161 points (13 %, 8,2 km sur 64,7), ≥ 20 m 741,
+  tronçons ≥ 160 m 13 (3,5 km) ; (1,0) 1 504 / 10 059 (15 %, 9,1 km),
+  ≥ 20 m 842, tronçons 14 (3,6 km) ; quelques fonds à 130-240 m sous
+  un rebord (gouffres, pas des vallées). (2) La brique essayée, dans
+  `recenterCourses` avant ses passes : un point de fleuve dont le fond
+  est à côté (5 à 40 m sous l'axe) glisse dessus, décalage lissé (± 25
+  m) et borné en m/m, bascule A/B. Variante 1 (1 m/m) : 2 295 / 2 542
+  points glissés de 43 m en moyenne, mais le TÉMOIN (3955, 5828) n'a
+  pas bougé — un coude à 45° pile sur le seuil de la porte de coude du
+  recentrage, qui annule la course entière en cascade ; recensement
+  7,3 → 7,5 km, lits fendus visibles 38 → 36 / 57 → 56, fendus + 12 /
+  + 25. Variante 2 (0,75 m/m, la ligne déplacée devient la référence de
+  la porte) : RÉGRESSION — visibles 38 → 43 / 57 → 112, relief (1,0) 65
+  → 62, le témoin glisse de 33 m sur la LÈVRE de la terrasse puis la
+  passe valley le pince à 15 m : un déplacement partiel pose le fleuve
+  sur le flanc, où la coupe de gorge creuse. Variante 3 (tout ou rien
+  par tronçon : un tronçon que le coude ne porte pas à 80 % de sa cible
+  sur 70 % de ses points reste sur sa terrasse) : 114 / 140 points
+  seulement (1 %), recensement 7,3 → 7,2 km / 9,9 → 9,2, visibles 38 →
+  41 / 57 → 57, lacs / relief / visibilité inchangés. (3) Pourquoi : le
+  « fond à côté » n'est presque jamais une vallée parallèle que le
+  fleuve pourrait prendre ; c'est la vallée d'un AFFLUENT qui arrive le
+  long du fleuve sur 100-150 m avant la confluence, 20 m plus bas que
+  le lit du fleuve — au témoin, le fleuve 28 sur son chenal d'imprint à
+  610,8 m, l'affluent 79 dans sa vallée érodée à 588,5 m, parallèle sur
+  126 m. Un coude ne peut pas porter le fleuve dans une vallée qui
+  n'existe que sur 150 m. La cause est EN AMONT : à la confluence, le
+  lit du fleuve (chenal construit par l'imprint S1) est plus haut que
+  la vallée que l'érosion du continent a creusée pour son affluent — le
+  niveau de base est inversé. Prochain pas, continent / imprint : au
+  stage 0 bis, mesurer sur les confluences maîtresses la hauteur du
+  chenal imprimé du fleuve contre le fond érodé de ses affluents, puis
+  soit approfondir l'imprint des fleuves à la profondeur d'incision de
+  l'érosion, soit laisser l'érosion inciser le chenal imprimé (budget
+  rough sur le chenal). Code du déplacement retiré (patchs conservés
+  dans le journal de session), clé inchangée, caches v141 inchangés ;
+  l'instrument de recensement commité seul.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que
