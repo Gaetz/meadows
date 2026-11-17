@@ -273,7 +273,66 @@ struct ReportContext {
     decltype(render::TerrainParams::biomes) biomes;
     f32 snowLine { 0.0f };
     f32 treeLineFactor { 1.0f };
+
+    // Loaded on first use, after the bake, and shared by the
+    // instruments: the continent ground under the map (none when the
+    // continent is off or its file is missing) and the master courses
+    // within 1 km of the map, their nodes flattened.
+    const std::optional<render::terraingen::ContinentGround>& continent() const;
+    const vector<render::terraingen::MasterRiver>& masterNear() const;
+    const vector<Vec2>& masterNodes() const;
+
+private:
+    mutable bool continentLoaded { false };
+    mutable std::optional<render::terraingen::ContinentGround> continentGround;
+    mutable std::optional<vector<render::terraingen::MasterRiver>> master;
+    mutable std::optional<vector<Vec2>> nodes;
 };
+
+const std::optional<render::terraingen::ContinentGround>&
+ReportContext::continent() const {
+    if (!continentLoaded) {
+        continentLoaded = true;
+        if (params.continent.enabled && view) {
+            const auto& network = params.network;
+            continentGround = render::terraingen::loadContinentGround(
+                cacheDir, params, view->mapSize,
+                render::terraingen::continentSuperIndex(network, view->centreX()),
+                render::terraingen::continentSuperIndex(network, view->centreZ()));
+        }
+    }
+    return continentGround;
+}
+
+const vector<render::terraingen::MasterRiver>& ReportContext::masterNear() const {
+    if (!master) {
+        master = render::terraingen::masterRiversNear(
+            controls, params.macro, net, view->minX - 1024.0f,
+            view->minZ - 1024.0f, view->maxX + 1024.0f, view->maxZ + 1024.0f);
+    }
+    return *master;
+}
+
+const vector<Vec2>& ReportContext::masterNodes() const {
+    if (!nodes) {
+        nodes.emplace();
+        for (const auto& m : masterNear()) {
+            for (const auto& node : m.nodes) {
+                nodes->push_back({ node.x, node.z });
+            }
+        }
+    }
+    return *nodes;
+}
+
+// Distance from (x, z) to the nearest master node (huge with none).
+f32 masterNodeDistance(const ReportContext& ctx, f32 x, f32 z) {
+    f32 best = 1.0e30f;
+    for (const Vec2& n : ctx.masterNodes()) {
+        best = glm::min(best, (n.x - x) * (n.x - x) + (n.y - z) * (n.y - z));
+    }
+    return std::sqrt(best);
+}
 
 // The zones the POI plan types its moyens with (none when the zones
 // are off: the climate tables).
@@ -1461,12 +1520,8 @@ void reportPinnacles(const ReportContext& ctx) {
         }
         // The same point in the continent ground (16 m, before the map
         // bake): is the spike inherited or made by the map?
-        if (ctx.params.continent.enabled) {
-            const auto& net = ctx.params.network;
-            const auto continent = render::terraingen::loadContinentGround(
-                ctx.cacheDir, ctx.params, view.mapSize,
-                render::terraingen::continentSuperIndex(net, view.centreX()),
-                render::terraingen::continentSuperIndex(net, view.centreZ()));
+        {
+            const auto& continent = ctx.continent();
             if (continent) {
                 LOG_INFO("  pinnacles: the continent ground at 16 m around "
                          "({:.0f}, {:.0f}), -64..+64 m, rows = z",
@@ -1508,14 +1563,7 @@ void reportPlanVsGround(const ReportContext& ctx) {
     const auto& cp = ctx.cp;
     const auto& ctl = ctx.controls;
     const vis::Raster r = vis::rasterOf(view, 16.0f);
-    std::optional<render::terraingen::ContinentGround> continent;
-    if (ctx.params.continent.enabled) {
-        const auto& net = ctx.params.network;
-        continent = render::terraingen::loadContinentGround(
-            ctx.cacheDir, ctx.params, view.mapSize,
-            render::terraingen::continentSuperIndex(net, view.centreX()),
-            render::terraingen::continentSuperIndex(net, view.centreZ()));
-    }
+    const auto& continent = ctx.continent();
     enum Level : u32 { kPlan, kLandform, kFloor, kAnalytic, kContinent, kBaked, kLevels };
     const auto sampleAt = [&](u32 level, f32 x, f32 z) -> f32 {
         switch (level) {
@@ -1912,32 +1960,388 @@ void reportRiversVsMapLines(ReportContext& ctx) {
     ctx.longestZ = longestZ;
 }
 
+// --- shared by the river instruments ---------------------------------
+
+// The course point nearest (x, z) within `reach` (interior points only:
+// the perpendicular reads the neighbours), with the course's
+// perpendicular there.
+struct CoursePoint {
+    bool found { false };
+    const render::terraingen::RiverPoint* pt { nullptr };
+    f32 px { 0.0f };
+    f32 pz { 1.0f };
+};
+CoursePoint nearestCoursePoint(const game::MapView& view, f32 x, f32 z,
+                               f32 reach) {
+    CoursePoint out;
+    f32 bestD2 = reach * reach;
+    for (const auto& river : view.rivers) {
+        for (size_t i = 1; i + 1 < river.points.size(); ++i) {
+            const auto& pt = river.points[i];
+            const f32 d2 = (pt.x - x) * (pt.x - x) + (pt.z - z) * (pt.z - z);
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                out.found = true;
+                out.pt = &pt;
+                const f32 dx = river.points[i + 1].x - river.points[i - 1].x;
+                const f32 dz = river.points[i + 1].z - river.points[i - 1].z;
+                const f32 len = glm::max(std::sqrt(dx * dx + dz * dz), 0.01f);
+                out.px = -dz / len;
+                out.pz = dx / len;
+            }
+        }
+    }
+    return out;
+}
+
+// A cut across a course at (x, z) along its perpendicular (px, pz):
+// the published ground and the continent ground (stage 1, 16 m)
+// against the water, -160..+160 m by 8 — whether the slot the water
+// runs in was dug by the erosion or by the finalize.
+void logCrossSection(const game::MapView& view,
+                     const std::optional<render::terraingen::ContinentGround>& continent,
+                     const char* label, f32 x, f32 z, f32 px, f32 pz,
+                     f32 surface, f32 hw) {
+    std::string line, cont;
+    for (i32 d = -160; d <= 160; d += 8) {
+        const f32 sx = x + px * static_cast<f32>(d);
+        const f32 sz = z + pz * static_cast<f32>(d);
+        char buf[16];
+        std::snprintf(buf, sizeof(buf), "%+.0f ", view.height(sx, sz) - surface);
+        line += buf;
+        f32 h = 0.0f;
+        if (continent && continent->heightAt(sx, sz, h)) {
+            std::snprintf(buf, sizeof(buf), "%+.0f ", h - surface);
+        } else {
+            std::snprintf(buf, sizeof(buf), "- ");
+        }
+        cont += buf;
+    }
+    LOG_INFO("    {} ({:.0f}, {:.0f}) hw {:.0f} water {:.1f}, -160..+160 m by "
+             "8, published - water: {}",
+             label, x, z, hw, surface, line);
+    LOG_INFO("    {} ({:.0f}, {:.0f}) continent - water:      {}", label, x, z,
+             cont);
+}
+
+// One cut across a course with a second wet run beside the ribbon's
+// (reportRiverSections): the dry strip between them and the second run.
+struct SplitCut {
+    size_t river;
+    const render::terraingen::RiverPoint* pt;
+    f32 px, pz, hw;
+    u32 tier;
+    i32 half;    // the probe's half-extent (1 m samples)
+    f32 gap;     // axis to the second channel, m
+    f32 width;   // the dry strip, m
+    f32 crest;   // the dry strip's top over the water, m
+    f32 depth2;  // the second run's depth under the water, m
+    f32 width2;  // the second run's wet width, m
+    i32 secondK; // the second run's first sample (signed offset)
+};
+
+// The second channel of every split bed: its depth under the water,
+// its wet width, whether it sits on the continent's thalweg (the
+// lowest 16 m ground across the section) while the axis does not —
+// the old valley floor beside a course moved off it; whether it lies
+// under an accepted LAKE (the lake's shallow margin beside the course,
+// not a channel of the course) or inside ANOTHER course's ribbon (a
+// point of it within its half-width + 4 m: two courses side by side,
+// not one course and its sheet), that course's water at another level
+// (its nearest point's surface more than 0.5 m apart). The split beds
+// the EYE sees: a bar standing >= 0.3 m over the water between the
+// ribbon and a second channel >= 1 m deep and >= 6 m wide — the dev's
+// "two parallel rivers"; the rest is a shelf at the waterline. Who
+// owns a visible second channel: the nearest other course within 150
+// m of it — a TRIBUTARY of this course (its tail within the junction
+// reach of this course's points), another course, or none at all.
+struct SecondChannelCensus {
+    vector<f32> depth, width, depthF, crestF;
+    u32 shelf { 0 }, bar { 0 }, onThalweg { 0 }, axisOnThalweg { 0 };
+    u32 shelfF { 0 }, barF { 0 }, onThalwegF { 0 }, axisOnThalwegF { 0 };
+    u32 withContinent { 0 }, withContinentF { 0 };
+    u32 isLake { 0 }, isLakeF { 0 };
+    u32 isCourse { 0 }, isCourseF { 0 };
+    u32 courseLevel { 0 }, courseLevelF { 0 };
+    u32 visible { 0 }, visibleF { 0 }, visibleCourse { 0 }, visibleCourseF { 0 };
+    u32 visibleTrib { 0 }, visibleOther { 0 }, visibleNone { 0 };
+    u32 visibleTribF { 0 }, visibleOtherF { 0 }, visibleNoneF { 0 };
+    struct Visible {
+        f32 x, z, surface, hw, gap, width, crest, depth2, width2;
+        u32 tier;
+        bool course, level;
+        f32 nearDist, nearSurface; // the nearest other course
+        u32 nearTier;
+        i32 who; // 0 none, 1 a tributary of this course, 2 another course
+    };
+    vector<Visible> visibles;
+
+    // Accounts one split cut; true when the second channel lies inside
+    // another course's ribbon.
+    bool account(const game::MapView& view,
+                 const std::optional<render::terraingen::ContinentGround>& continent,
+                 const SplitCut& s);
+    void log(u32 split, u32 splitF); // sorts its samples
+};
+
+bool SecondChannelCensus::account(
+    const game::MapView& view,
+    const std::optional<render::terraingen::ContinentGround>& continent,
+    const SplitCut& s) {
+    const auto& pt = *s.pt;
+    const bool fleuve = s.tier == 2;
+    depth.push_back(s.depth2);
+    width.push_back(s.width2);
+    const f32 sx = pt.x + s.px * static_cast<f32>(s.secondK);
+    const f32 sz = pt.z + s.pz * static_cast<f32>(s.secondK);
+    const bool lake2 = render::terraingen::lakeCovering(view.lakes, sx, sz) != nullptr;
+    isLake += lake2;
+    isLakeF += lake2 && fleuve;
+    bool secondCourse = false;
+    f32 nearD2 = 1.0e30f;
+    f32 nearSurface = pt.surface;
+    for (size_t rj = 0; rj < view.rivers.size(); ++rj) {
+        if (rj == s.river) {
+            continue;
+        }
+        for (const auto& q : view.rivers[rj].points) {
+            const f32 reach = q.halfWidth + 4.0f;
+            const f32 qd2 = (q.x - sx) * (q.x - sx) + (q.z - sz) * (q.z - sz);
+            if (qd2 <= reach * reach && qd2 < nearD2) {
+                nearD2 = qd2;
+                nearSurface = q.surface;
+                secondCourse = true;
+            }
+        }
+    }
+    const bool secondLevel =
+        secondCourse && std::abs(nearSurface - pt.surface) > 0.5f;
+    isCourse += secondCourse;
+    isCourseF += secondCourse && fleuve;
+    courseLevel += secondLevel;
+    courseLevelF += secondLevel && fleuve;
+    if (s.crest >= 0.3f && s.depth2 >= 1.0f && s.width2 >= 6.0f) {
+        ++visible;
+        visibleF += fleuve;
+        visibleCourse += secondCourse;
+        visibleCourseF += secondCourse && fleuve;
+        // The nearest other course to the second channel.
+        f32 nd2 = 150.0f * 150.0f;
+        size_t nearR = view.rivers.size();
+        f32 nearSurf = 0.0f;
+        u32 nearTier = 0;
+        for (size_t rj = 0; rj < view.rivers.size(); ++rj) {
+            if (rj == s.river) {
+                continue;
+            }
+            for (const auto& q : view.rivers[rj].points) {
+                const f32 qd2 = (q.x - sx) * (q.x - sx) + (q.z - sz) * (q.z - sz);
+                if (qd2 < nd2) {
+                    nd2 = qd2;
+                    nearR = rj;
+                    nearSurf = q.surface;
+                    nearTier = q.tier;
+                }
+            }
+        }
+        i32 who = 0;
+        if (nearR < view.rivers.size()) {
+            who = 2;
+            const auto& tail = view.rivers[nearR].points.back();
+            for (const auto& q : view.rivers[s.river].points) {
+                const f32 reach =
+                    glm::max((tail.halfWidth + q.halfWidth) * 2.2f, 15.0f);
+                const f32 td2 = (q.x - tail.x) * (q.x - tail.x) +
+                                (q.z - tail.z) * (q.z - tail.z);
+                if (td2 <= reach * reach) {
+                    who = 1;
+                    break;
+                }
+            }
+        }
+        visibleTrib += who == 1;
+        visibleOther += who == 2;
+        visibleNone += who == 0;
+        visibleTribF += who == 1 && fleuve;
+        visibleOtherF += who == 2 && fleuve;
+        visibleNoneF += who == 0 && fleuve;
+        if (visibles.size() < 40 && fleuve) {
+            visibles.push_back({ pt.x, pt.z, pt.surface, s.hw, s.gap, s.width,
+                                 s.crest, s.depth2, s.width2, s.tier,
+                                 secondCourse, secondLevel, std::sqrt(nd2),
+                                 nearSurf, nearTier, who });
+        }
+    }
+    shelf += s.depth2 <= 2.0f;
+    bar += s.crest <= 1.0f;
+    if (fleuve) {
+        depthF.push_back(s.depth2);
+        crestF.push_back(s.crest);
+        shelfF += s.depth2 <= 2.0f;
+        barF += s.crest <= 1.0f;
+    }
+    if (continent) {
+        // The continent's lowest ground across the probe.
+        i32 lowK = 0;
+        f32 low = 1.0e30f;
+        bool any = false;
+        for (i32 k = -s.half; k <= s.half; k += 2) {
+            const f32 d = static_cast<f32>(k);
+            f32 h = 0.0f;
+            if (continent->heightAt(pt.x + s.px * d, pt.z + s.pz * d, h) &&
+                h < low) {
+                low = h;
+                lowK = k;
+                any = true;
+            }
+        }
+        if (any) {
+            ++withContinent;
+            const bool secondAt = std::abs(lowK - s.secondK) <= 8;
+            const bool axisAt = std::abs(lowK) <= 8;
+            onThalweg += secondAt;
+            axisOnThalweg += axisAt;
+            if (fleuve) {
+                ++withContinentF;
+                onThalwegF += secondAt;
+                axisOnThalwegF += axisAt;
+            }
+        }
+    }
+    return secondCourse;
+}
+
+void SecondChannelCensus::log(u32 split, u32 splitF) {
+    LOG_INFO("  river sections, the second channel: depth under the water "
+             "median {:.1f} / p90 {:.1f} m, wet width median {:.0f} m; a "
+             "shelf (<= 2 m deep) {} of {}, behind a bar (crest <= 1 m) {}; "
+             "on the continent's thalweg {} of {} (the axis on it {}); "
+             "fleuves only: depth median {:.1f} m, crest median {:.1f} m, "
+             "shelf {} of {}, bar {}, second on the thalweg {} of {} (axis "
+             "{}); the second channel under an accepted lake {} ({} of the "
+             "fleuves'), inside another course's ribbon {} ({} of the "
+             "fleuves'), that course's water at another level {} ({})",
+             median(depth), percentile(depth, 90), median(width), shelf, split,
+             bar, onThalweg, withContinent, axisOnThalweg, median(depthF),
+             median(crestF), shelfF, splitF, barF, onThalwegF, withContinentF,
+             axisOnThalwegF, isLake, isLakeF, isCourse, isCourseF, courseLevel,
+             courseLevelF);
+    LOG_INFO("  river sections, the VISIBLE split beds (bar >= 0.3 m over the "
+             "water, second channel >= 1 m deep and >= 6 m wide): {} ({} "
+             "fleuves), another course's ribbon {} ({} of the fleuves'); the "
+             "nearest other course within 150 m of the second channel: a "
+             "tributary of this course {} ({}), another course {} ({}), none "
+             "{} ({})",
+             visible, visibleF, visibleCourse, visibleCourseF, visibleTrib,
+             visibleTribF, visibleOther, visibleOtherF, visibleNone,
+             visibleNoneF);
+    for (const Visible& v : visibles) {
+        char who[96];
+        if (v.who == 0) {
+            std::snprintf(who, sizeof(who), "no course within 150 m");
+        } else {
+            std::snprintf(who, sizeof(who),
+                          "%s tier %u at %.0f m, its water %+.1f m",
+                          v.who == 1 ? "a tributary" : "another course",
+                          v.nearTier, v.nearDist, v.nearSurface - v.surface);
+        }
+        LOG_INFO("    visible split at ({:.0f}, {:.0f}) surf {:.1f} hw {:.1f}: "
+                 "second channel {:.0f} m off, bar {:.0f} m wide at {:+.2f} m, "
+                 "second {:.1f} m deep, {:.0f} m wet{}{} | {}",
+                 v.x, v.z, v.surface, v.hw, v.gap, v.width, v.crest, v.depth2,
+                 v.width2, v.course ? " — another course's ribbon" : "",
+                 v.level ? " at another level" : "", who);
+    }
+}
+
+// Who owns the water near the player (docs/PAYSAGE.md §1.5): the sim
+// pins a course only from kPinHalfWidth of half-width AND while the
+// bed stays within max(9, 1.5 hw) of the water; under the pin width
+// the ribbon is a BROOK — the baked ribbon stays drawn inside the sim
+// window (film relief only). A brook whose bed lies metres under its
+// surface is a ribbon hanging in the air at close range; a brook that
+// was a river a few points upstream is the steep narrowing at work.
+struct BrookCensus {
+    static constexpr f32 kPinHalfWidth = 4.0f; // sim default (pinRiverHalfWidth)
+    static constexpr f32 kHangMin = 3.0f;      // bed this far under = hanging
+    u32 count { 0 }, hang { 0 }, deep { 0 }, narrowed { 0 }, narrowedHang { 0 };
+    u32 riverUnpinned { 0 }, riverDeep { 0 };
+    vector<f32> hangM;
+    vector<f32> hw;
+    struct Hang {
+        f32 x, z, surface, hw, lawHw, drop;
+    };
+    vector<Hang> hangs;
+
+    void account(const game::MapView& view,
+                 const render::terraingen::River& river, size_t i);
+    void log(u32 sections); // sorts its samples
+};
+
+void BrookCensus::account(const game::MapView& view,
+                          const render::terraingen::River& river, size_t i) {
+    const auto& pt = river.points[i];
+    const size_t count_ = river.points.size();
+    const f32 halfWidth = pt.halfWidth;
+    const f32 drop = pt.surface - view.height(pt.x, pt.z);
+    if (halfWidth < kPinHalfWidth) {
+        ++count;
+        hw.push_back(halfWidth);
+        f32 lawHw = halfWidth;
+        for (size_t k = i >= 10 ? i - 10 : 0; k <= glm::min(i + 10, count_ - 1);
+             ++k) {
+            lawHw = glm::max(lawHw, river.points[k].halfWidth);
+        }
+        const bool fromRiver = lawHw >= kPinHalfWidth;
+        narrowed += fromRiver ? 1 : 0;
+        if (drop > kHangMin) {
+            ++hang;
+            hangM.push_back(drop);
+            narrowedHang += fromRiver ? 1 : 0;
+            deep += drop > 8.0f ? 1 : 0;
+            if (hangs.size() < 6 && fromRiver && drop > 8.0f) {
+                hangs.push_back({ pt.x, pt.z, pt.surface, halfWidth, lawHw, drop });
+            }
+        }
+    } else if (drop > glm::max(9.0f, 1.5f * halfWidth)) {
+        ++riverUnpinned;
+        riverDeep += drop > 20.0f ? 1 : 0;
+    }
+}
+
+void BrookCensus::log(u32 sections) {
+    const auto pct = [&](u32 n) {
+        return 100.0f * static_cast<f32>(n) / static_cast<f32>(sections);
+    };
+    LOG_INFO("  sim ownership (pin >= {:.0f} m hw, bed <= max(9, 1.5 hw) under): "
+             "brooks {} cuts ({:.1f} %; hw median {:.1f} / p90 {:.1f} m), of "
+             "which narrowed from a river (law hw >= pin within 10 pts) {} "
+             "({:.1f} %); brook ribbons hanging "
+             "> {:.0f} m over their bed {} ({:.1f} %; narrowed {}; > 8 m "
+             "{}), hang median {:.1f} / p90 {:.1f} m; rivers too deep to "
+             "pin {} ({:.1f} %; > 20 m {})",
+             kPinHalfWidth, count, pct(count), median(hw), percentile(hw, 90),
+             narrowed, pct(narrowed), kHangMin, hang, pct(hang), narrowedHang,
+             deep, median(hangM), percentile(hangM, 90), riverUnpinned,
+             pct(riverUnpinned), riverDeep);
+    for (const Hang& h : hangs) {
+        LOG_INFO("    hanging brook at ({:.0f}, {:.0f}) surf {:.1f}: hw {:.1f} "
+                 "(law {:.1f}), bed {:.1f} m under",
+                 h.x, h.z, h.surface, h.hw, h.lawHw, h.drop);
+    }
+}
+
 // River sections: the published ground cut ACROSS every ribbon. A
 // river reads as one channel when the water under its ribbon is one
 // wet run; two wet runs with a thin dry strip between them (the groove
 // the erosion dug beside the groove the carve dug) is a SPLIT bed. The
 // deepest sample's lateral offset from the axis tells how far the
 // course sits from its own thalweg; the banks at halfWidth + 30 m tell
-// how incised the water runs; the surface drop per ~50 m of course,
-// weighted by length, tells whether the water visibly descends.
+// how incised the water runs. The second channels (SecondChannelCensus)
+// and the sim's ownership (BrookCensus) read the same cuts.
 void reportRiverSections(const ReportContext& ctx) {
     const game::MapView& view = *ctx.view;
-    const auto underLake = [&](f32 x, f32 z) {
-        for (const auto& lake : view.lakes) {
-            if (lake.covers(x, z)) {
-                return true;
-            }
-        }
-        return false;
-    };
-    std::optional<render::terraingen::ContinentGround> continent;
-    if (ctx.params.continent.enabled) {
-        const auto& net = ctx.params.network;
-        continent = render::terraingen::loadContinentGround(
-            ctx.cacheDir, ctx.params, view.mapSize,
-            render::terraingen::continentSuperIndex(net, view.centreX()),
-            render::terraingen::continentSuperIndex(net, view.centreZ()));
-    }
+    const auto& continent = ctx.continent();
     constexpr f32 kWetMargin = 0.2f;   // ground this far under the water
     constexpr f32 kSliverMax = 12.0f;  // dry strip still "thin"
     constexpr f32 kBankOut = 30.0f;    // bank probe beyond the ribbon
@@ -1948,65 +2352,11 @@ void reportRiverSections(const ReportContext& ctx) {
     vector<f32> sliverW;   // dry strip width (m) of split sections
     vector<f32> sliverH;   // dry strip crest above the water (m)
     vector<f32> gapM;      // axis-to-second-channel distance (m)
-    // The second channel itself: its depth under the water, its wet
-    // width, and whether it sits on the continent's thalweg (the
-    // lowest 16 m ground across the section) while the axis does not
-    // — the old valley floor beside a course moved off it.
-    vector<f32> secondDepth, secondWidth, secondDepthF, secondCrestF;
-    u32 shelf = 0, bar = 0, secondOnThalweg = 0, axisOnThalweg = 0;
-    u32 shelfF = 0, barF = 0, secondOnThalwegF = 0, axisOnThalwegF = 0;
-    u32 splitWithContinent = 0, splitWithContinentF = 0;
-    // The second channel lies under an accepted LAKE (its shallow
-    // margin beside the course, not a channel of the course).
-    u32 secondIsLake = 0, secondIsLakeF = 0;
-    // The second channel lies inside ANOTHER course's ribbon (a point
-    // of it within its half-width + 4 m): two courses side by side,
-    // not one course and its sheet.
-    u32 secondIsCourse = 0, secondIsCourseF = 0;
-    // ... and that course's water at another level than this one's
-    // (its nearest point's surface more than 0.5 m apart).
-    u32 secondCourseLevel = 0, secondCourseLevelF = 0;
-    // The split beds the EYE sees: a bar standing >= 0.3 m over the
-    // water between the ribbon and a second channel >= 1 m deep and
-    // >= 6 m wide — the dev's "two parallel rivers"; the rest is a
-    // shelf at the waterline (the report's 0.2 m margin).
-    u32 visible = 0, visibleF = 0, visibleCourse = 0, visibleCourseF = 0;
-    // Who owns the visible second channel: the nearest other course
-    // within 150 m of it — a TRIBUTARY of this course (its tail within
-    // the junction reach of this course's points), another course, or
-    // none at all.
-    u32 visibleTrib = 0, visibleOther = 0, visibleNone = 0;
-    u32 visibleTribF = 0, visibleOtherF = 0, visibleNoneF = 0;
-    struct Visible {
-        f32 x, z, surface, hw, gap, width, crest, depth2, width2;
-        u32 tier;
-        bool course, level;
-        f32 nearDist, nearSurface; // the nearest other course
-        u32 nearTier;
-        i32 who; // 0 none, 1 a tributary of this course, 2 another course
-    };
-    vector<Visible> visibles;
     vector<f32> bankLow;   // the lower bank at hw + 30 m, above water
     vector<f32> bankHigh;  // the higher bank
     vector<f32> ribbonDry; // % of the ribbon's width standing dry
-    // Who owns the water near the player (docs/PAYSAGE.md §1.5): the
-    // sim pins a course only from kPinHalfWidth of half-width AND
-    // while the bed stays within max(9, 1.5 hw) of the water; under
-    // the pin width the ribbon is a BROOK — the baked ribbon stays
-    // drawn inside the sim window (film relief only). A brook whose
-    // bed lies metres under its surface is a ribbon hanging in the
-    // air at close range; a brook that was a river a few points
-    // upstream is the steep narrowing at work.
-    constexpr f32 kPinHalfWidth = 4.0f; // sim default (pinRiverHalfWidth)
-    constexpr f32 kHangMin = 3.0f;      // bed this far under = hanging
-    u32 brooks = 0, brookHang = 0, brookDeep = 0, brookNarrowed = 0;
-    u32 brookNarrowedHang = 0, riverUnpinned = 0, riverDeep = 0;
-    vector<f32> brookHangM;
-    vector<f32> brookHw;
-    struct Hang {
-        f32 x, z, surface, hw, lawHw, drop;
-    };
-    vector<Hang> hangs;
+    SecondChannelCensus second;
+    BrookCensus brooks;
     struct Example {
         f32 x, z, surface, hw, gap, width, crest;
         u32 tier;
@@ -2021,7 +2371,8 @@ void reportRiverSections(const ReportContext& ctx) {
         }
         for (size_t i = 3; i + 3 < count; i += 2) {
             const auto& pt = river.points[i];
-            if (underLake(pt.x, pt.z) || pt.halfWidth < 0.5f) {
+            if (render::terraingen::lakeCovering(view.lakes, pt.x, pt.z) ||
+                pt.halfWidth < 0.5f) {
                 continue;
             }
             if (pt.x < view.minX + 40.0f || pt.x > view.maxX - 40.0f ||
@@ -2063,33 +2414,7 @@ void reportRiverSections(const ReportContext& ctx) {
             ++sections;
             const u32 tier = glm::min(pt.tier, 2u);
             ++byTier[tier];
-            {
-                const f32 drop = pt.surface - view.height(pt.x, pt.z);
-                if (hw < kPinHalfWidth) {
-                    ++brooks;
-                    brookHw.push_back(hw);
-                    f32 lawHw = hw;
-                    for (size_t k = i >= 10 ? i - 10 : 0;
-                         k <= glm::min(i + 10, count - 1); ++k) {
-                        lawHw = glm::max(lawHw, river.points[k].halfWidth);
-                    }
-                    const bool narrowed = lawHw >= kPinHalfWidth;
-                    brookNarrowed += narrowed ? 1 : 0;
-                    if (drop > kHangMin) {
-                        ++brookHang;
-                        brookHangM.push_back(drop);
-                        brookNarrowedHang += narrowed ? 1 : 0;
-                        brookDeep += drop > 8.0f ? 1 : 0;
-                        if (hangs.size() < 6 && narrowed && drop > 8.0f) {
-                            hangs.push_back({ pt.x, pt.z, pt.surface, hw,
-                                              lawHw, drop });
-                        }
-                    }
-                } else if (drop > glm::max(9.0f, 1.5f * hw)) {
-                    ++riverUnpinned;
-                    riverDeep += drop > 20.0f ? 1 : 0;
-                }
-            }
+            brooks.account(view, river, i);
             offsets.push_back(std::abs(deepestD) / hw);
             if (ribbonN > 0) {
                 ribbonDry.push_back(100.0f * static_cast<f32>(ribbonDryN) /
@@ -2186,131 +2511,10 @@ void reportRiverSections(const ReportContext& ctx) {
             ++split;
             ++splitByTier[tier];
             gapM.push_back(gap);
-            secondDepth.push_back(depth2);
-            secondWidth.push_back(width2);
-            bool secondCourse = false;
-            bool secondLevel = false;
-            {
-                const f32 d2 = static_cast<f32>(secondK);
-                const f32 sx = pt.x + px * d2;
-                const f32 sz = pt.z + pz * d2;
-                const bool lake2 = underLake(sx, sz);
-                secondIsLake += lake2;
-                secondIsLakeF += lake2 && tier == 2;
-                f32 nearD2 = 1.0e30f;
-                f32 nearSurface = pt.surface;
-                for (size_t rj = 0; rj < view.rivers.size(); ++rj) {
-                    if (rj == ri) {
-                        continue;
-                    }
-                    for (const auto& q : view.rivers[rj].points) {
-                        const f32 reach = q.halfWidth + 4.0f;
-                        const f32 qd2 =
-                            (q.x - sx) * (q.x - sx) + (q.z - sz) * (q.z - sz);
-                        if (qd2 <= reach * reach && qd2 < nearD2) {
-                            nearD2 = qd2;
-                            nearSurface = q.surface;
-                            secondCourse = true;
-                        }
-                    }
-                }
-                secondLevel =
-                    secondCourse && std::abs(nearSurface - pt.surface) > 0.5f;
-                secondIsCourse += secondCourse;
-                secondIsCourseF += secondCourse && tier == 2;
-                secondCourseLevel += secondLevel;
-                secondCourseLevelF += secondLevel && tier == 2;
-                if (crest >= 0.3f && depth2 >= 1.0f && width2 >= 6.0f) {
-                    ++visible;
-                    visibleF += tier == 2;
-                    visibleCourse += secondCourse;
-                    visibleCourseF += secondCourse && tier == 2;
-                    // The nearest other course to the second channel.
-                    f32 nd2 = 150.0f * 150.0f;
-                    size_t nearR = view.rivers.size();
-                    f32 nearSurf = 0.0f;
-                    u32 nearTier = 0;
-                    for (size_t rj = 0; rj < view.rivers.size(); ++rj) {
-                        if (rj == ri) {
-                            continue;
-                        }
-                        for (const auto& q : view.rivers[rj].points) {
-                            const f32 qd2 = (q.x - sx) * (q.x - sx) +
-                                            (q.z - sz) * (q.z - sz);
-                            if (qd2 < nd2) {
-                                nd2 = qd2;
-                                nearR = rj;
-                                nearSurf = q.surface;
-                                nearTier = q.tier;
-                            }
-                        }
-                    }
-                    i32 who = 0;
-                    if (nearR < view.rivers.size()) {
-                        who = 2;
-                        const auto& tail = view.rivers[nearR].points.back();
-                        for (const auto& q : river.points) {
-                            const f32 reach = glm::max(
-                                (tail.halfWidth + q.halfWidth) * 2.2f, 15.0f);
-                            const f32 td2 = (q.x - tail.x) * (q.x - tail.x) +
-                                            (q.z - tail.z) * (q.z - tail.z);
-                            if (td2 <= reach * reach) {
-                                who = 1;
-                                break;
-                            }
-                        }
-                    }
-                    visibleTrib += who == 1;
-                    visibleOther += who == 2;
-                    visibleNone += who == 0;
-                    visibleTribF += who == 1 && tier == 2;
-                    visibleOtherF += who == 2 && tier == 2;
-                    visibleNoneF += who == 0 && tier == 2;
-                    if (visibles.size() < 40 && tier == 2) {
-                        visibles.push_back({ pt.x, pt.z, pt.surface, hw, gap,
-                                             width, crest, depth2, width2, tier,
-                                             secondCourse, secondLevel,
-                                             std::sqrt(nd2), nearSurf, nearTier,
-                                             who });
-                    }
-                }
-            }
-            shelf += depth2 <= 2.0f;
-            bar += crest <= 1.0f;
-            if (tier == 2) {
-                secondDepthF.push_back(depth2);
-                secondCrestF.push_back(crest);
-                shelfF += depth2 <= 2.0f;
-                barF += crest <= 1.0f;
-            }
-            if (continent) {
-                // The continent's lowest ground across the probe.
-                i32 lowK = 0;
-                f32 low = 1.0e30f;
-                bool any = false;
-                for (i32 k = -half; k <= half; k += 2) {
-                    const f32 d = static_cast<f32>(k);
-                    f32 h = 0.0f;
-                    if (continent->heightAt(pt.x + px * d, pt.z + pz * d, h) &&
-                        h < low) {
-                        low = h;
-                        lowK = k;
-                        any = true;
-                    }
-                }
-                if (any) {
-                    ++splitWithContinent;
-                    const bool secondAt = std::abs(lowK - secondK) <= 8;
-                    const bool axisAt = std::abs(lowK) <= 8;
-                    secondOnThalweg += secondAt;
-                    axisOnThalweg += axisAt;
-                    if (tier == 2) {
-                        ++splitWithContinentF;
-                        secondOnThalwegF += secondAt;
-                        axisOnThalwegF += axisAt;
-                    }
-                }
-            }
+            const SplitCut cut { ri,    &pt,   px,     pz,     hw,     tier,
+                                 half,  gap,   width,  crest,  depth2, width2,
+                                 secondK };
+            const bool secondCourse = second.account(view, continent, cut);
             const bool inside = gap <= hw;
             splitIn += inside ? 1 : 0;
             if (width <= kSliverMax) {
@@ -2342,48 +2546,7 @@ void reportRiverSections(const ReportContext& ctx) {
              splitByTier[0], splitByTier[1], splitByTier[2], splitIn,
              kSliverMax, sliver, pct(sliver), sliverIn, median(sliverW),
              median(sliverH), percentile(sliverH, 90), median(gapM));
-    LOG_INFO("  river sections, the second channel: depth under the water "
-             "median {:.1f} / p90 {:.1f} m, wet width median {:.0f} m; a "
-             "shelf (<= 2 m deep) {} of {}, behind a bar (crest <= 1 m) {}; "
-             "on the continent's thalweg {} of {} (the axis on it {}); "
-             "fleuves only: depth median {:.1f} m, crest median {:.1f} m, "
-             "shelf {} of {}, bar {}, second on the thalweg {} of {} (axis "
-             "{}); the second channel under an accepted lake {} ({} of the "
-             "fleuves'), inside another course's ribbon {} ({} of the "
-             "fleuves'), that course's water at another level {} ({})",
-             median(secondDepth), percentile(secondDepth, 90),
-             median(secondWidth), shelf, split, bar, secondOnThalweg,
-             splitWithContinent, axisOnThalweg, median(secondDepthF),
-             median(secondCrestF), shelfF, splitByTier[2], barF,
-             secondOnThalwegF, splitWithContinentF, axisOnThalwegF,
-             secondIsLake, secondIsLakeF, secondIsCourse, secondIsCourseF,
-             secondCourseLevel, secondCourseLevelF);
-    LOG_INFO("  river sections, the VISIBLE split beds (bar >= 0.3 m over the "
-             "water, second channel >= 1 m deep and >= 6 m wide): {} ({} "
-             "fleuves), another course's ribbon {} ({} of the fleuves'); the "
-             "nearest other course within 150 m of the second channel: a "
-             "tributary of this course {} ({}), another course {} ({}), none "
-             "{} ({})",
-             visible, visibleF, visibleCourse, visibleCourseF, visibleTrib,
-             visibleTribF, visibleOther, visibleOtherF, visibleNone,
-             visibleNoneF);
-    for (const Visible& v : visibles) {
-        char who[96];
-        if (v.who == 0) {
-            std::snprintf(who, sizeof(who), "no course within 150 m");
-        } else {
-            std::snprintf(who, sizeof(who),
-                          "%s tier %u at %.0f m, its water %+.1f m",
-                          v.who == 1 ? "a tributary" : "another course",
-                          v.nearTier, v.nearDist, v.nearSurface - v.surface);
-        }
-        LOG_INFO("    visible split at ({:.0f}, {:.0f}) surf {:.1f} hw {:.1f}: "
-                 "second channel {:.0f} m off, bar {:.0f} m wide at {:+.2f} m, "
-                 "second {:.1f} m deep, {:.0f} m wet{}{} | {}",
-                 v.x, v.z, v.surface, v.hw, v.gap, v.width, v.crest, v.depth2,
-                 v.width2, v.course ? " — another course's ribbon" : "",
-                 v.level ? " at another level" : "", who);
-    }
+    second.log(split, splitByTier[2]);
     LOG_INFO("  river sections: deepest sample off the axis median {:.2f} / "
              "p90 {:.2f} halfWidths; ribbon with dry ground {} ({:.1f} %), "
              "dry share of the ribbon median {:.0f} / p90 {:.0f} %; banks "
@@ -2393,24 +2556,7 @@ void reportRiverSections(const ReportContext& ctx) {
              pct(dryInRibbon), median(ribbonDry), percentile(ribbonDry, 90),
              kBankOut, median(bankLow), percentile(bankLow, 90),
              median(bankHigh), percentile(bankHigh, 90));
-    LOG_INFO("  sim ownership (pin >= {:.0f} m hw, bed <= max(9, 1.5 hw) under): "
-             "brooks {} cuts ({:.1f} %; hw median {:.1f} / p90 {:.1f} m), of "
-             "which narrowed from a river (law hw >= pin within 10 pts) {} "
-             "({:.1f} %); brook ribbons hanging "
-             "> {:.0f} m over their bed {} ({:.1f} %; narrowed {}; > 8 m "
-             "{}), hang median {:.1f} / p90 {:.1f} m; rivers too deep to "
-             "pin {} ({:.1f} %; > 20 m {})",
-             kPinHalfWidth, brooks, pct(brooks), median(brookHw),
-             percentile(brookHw, 90), brookNarrowed, pct(brookNarrowed),
-             kHangMin, brookHang, pct(brookHang),
-             brookNarrowedHang, brookDeep, median(brookHangM),
-             percentile(brookHangM, 90), riverUnpinned, pct(riverUnpinned),
-             riverDeep);
-    for (const Hang& h : hangs) {
-        LOG_INFO("    hanging brook at ({:.0f}, {:.0f}) surf {:.1f}: hw {:.1f} "
-                 "(law {:.1f}), bed {:.1f} m under",
-                 h.x, h.z, h.surface, h.hw, h.lawHw, h.drop);
-    }
+    brooks.log(sections);
     for (const Example& e : examples) {
         LOG_INFO("    sliver: tier {} at ({:.0f}, {:.0f}) surf {:.1f} hw "
                  "{:.1f}: second channel {:.0f} m off, dry strip {:.0f} m "
@@ -2418,168 +2564,130 @@ void reportRiverSections(const ReportContext& ctx) {
                  e.tier, e.x, e.z, e.surface, e.hw, e.gap, e.width,
                  e.crest, e.course ? " — another course's ribbon" : "");
     }
-    // Two transverse profiles (ground - water, 2 m steps) for the eye.
+    // Two transverse profiles for the eye.
     for (size_t n = 0; n < glm::min<size_t>(examples.size(), 2); ++n) {
         const Example& e = examples[n];
-        // Re-find the perpendicular from the nearest course point.
-        f32 px = 0.0f, pz = 0.0f;
-        f32 bestD2 = 1.0e30f;
-        for (const auto& river : view.rivers) {
-            for (size_t i = 1; i + 1 < river.points.size(); ++i) {
-                const auto& pt = river.points[i];
-                const f32 d2 = (pt.x - e.x) * (pt.x - e.x) +
-                               (pt.z - e.z) * (pt.z - e.z);
-                if (d2 < bestD2) {
-                    bestD2 = d2;
-                    const f32 dx = river.points[i + 1].x - river.points[i - 1].x;
-                    const f32 dz = river.points[i + 1].z - river.points[i - 1].z;
-                    const f32 len = glm::max(std::sqrt(dx * dx + dz * dz), 0.01f);
-                    px = -dz / len;
-                    pz = dx / len;
-                }
-            }
+        const CoursePoint cp = nearestCoursePoint(view, e.x, e.z, 1.0e15f);
+        logCrossSection(view, continent, "profile", e.x, e.z, cp.px, cp.pz,
+                        e.surface, e.hw);
+    }
+}
+
+// Along the two longest fleuves: water, published axis ground,
+// continent axis ground and the lower bank, every ~250 m — the flats
+// and falls of the profile against the floor they ride; then the
+// longest run of flat water (< 0.1 m per point) with a bank over 20 m,
+// every 3rd point (24 m) — what the slot the flat water runs in is made
+// of.
+void reportFleuveProfiles(const ReportContext& ctx) {
+    const game::MapView& view = *ctx.view;
+    const auto& continent = ctx.continent();
+    vector<size_t> fleuves;
+    for (size_t r = 0; r < view.rivers.size(); ++r) {
+        const auto& river = view.rivers[r];
+        if (river.points.size() > 40 && river.tier == 2) {
+            fleuves.push_back(r);
         }
-        // Published ground and the continent ground (stage 1, 16 m)
-        // across +-160 m: whether the slot the water runs in was dug
-        // by the erosion or by the finalize.
-        std::string line, cont;
-        for (i32 d = -160; d <= 160; d += 8) {
-            const f32 x = e.x + px * static_cast<f32>(d);
-            const f32 z = e.z + pz * static_cast<f32>(d);
-            char buf[16];
-            std::snprintf(buf, sizeof(buf), "%+.0f ",
-                          view.height(x, z) - e.surface);
+    }
+    std::sort(fleuves.begin(), fleuves.end(), [&](size_t a, size_t b) {
+        return view.rivers[a].points.size() > view.rivers[b].points.size();
+    });
+    for (size_t n = 0; n < glm::min<size_t>(fleuves.size(), 2); ++n) {
+        const auto& river = view.rivers[fleuves[n]];
+        std::string line;
+        f32 arc = 0.0f, nextAt = 0.0f;
+        for (size_t i = 1; i + 1 < river.points.size(); ++i) {
+            const auto& pt = river.points[i];
+            arc += std::hypot(pt.x - river.points[i - 1].x,
+                              pt.z - river.points[i - 1].z);
+            if (arc < nextAt) {
+                continue;
+            }
+            nextAt += 250.0f;
+            const f32 dx = river.points[i + 1].x - river.points[i - 1].x;
+            const f32 dz = river.points[i + 1].z - river.points[i - 1].z;
+            const f32 len = glm::max(std::sqrt(dx * dx + dz * dz), 0.01f);
+            const f32 px = -dz / len;
+            const f32 pz = dx / len;
+            const f32 out = pt.halfWidth + 30.0f;
+            const f32 bank = glm::min(
+                view.height(pt.x - px * out, pt.z - pz * out),
+                view.height(pt.x + px * out, pt.z + pz * out));
+            f32 c = 0.0f;
+            const bool hasC = continent && continent->heightAt(pt.x, pt.z, c);
+            char buf[96];
+            std::snprintf(buf, sizeof(buf), "[%.1fkm w%.0f g%+.0f c%s%.0f b%+.0f] ",
+                          arc / 1000.0f, pt.surface,
+                          view.height(pt.x, pt.z) - pt.surface,
+                          hasC ? (c - pt.surface >= 0 ? "+" : "") : "?",
+                          hasC ? c - pt.surface : 0.0f, bank - pt.surface);
             line += buf;
-            f32 h = 0.0f;
-            if (continent && continent->heightAt(x, z, h)) {
-                std::snprintf(buf, sizeof(buf), "%+.0f ", h - e.surface);
-            } else {
-                std::snprintf(buf, sizeof(buf), "- ");
-            }
-            cont += buf;
         }
-        LOG_INFO("    profile ({:.0f}, {:.0f}) hw {:.0f}, -160..+160 m by 8, "
-                 "published - water: {}",
-                 e.x, e.z, e.hw, line);
-        LOG_INFO("    profile ({:.0f}, {:.0f}) continent - water:      {}",
-                 e.x, e.z, cont);
-    }
-    // Along the two longest fleuves: water, published axis ground,
-    // continent axis ground and the lower bank, every ~250 m — the
-    // flats and falls of the profile against the floor they ride.
-    {
-        vector<size_t> fleuves;
-        for (size_t r = 0; r < view.rivers.size(); ++r) {
-            const auto& river = view.rivers[r];
-            if (river.points.size() > 40 && river.tier == 2) {
-                fleuves.push_back(r);
-            }
-        }
-        std::sort(fleuves.begin(), fleuves.end(), [&](size_t a, size_t b) {
-            return view.rivers[a].points.size() > view.rivers[b].points.size();
-        });
-        for (size_t n = 0; n < glm::min<size_t>(fleuves.size(), 2); ++n) {
-            const auto& river = view.rivers[fleuves[n]];
-            std::string line;
-            f32 arc = 0.0f, nextAt = 0.0f;
-            for (size_t i = 1; i + 1 < river.points.size(); ++i) {
-                const auto& pt = river.points[i];
-                arc += std::hypot(pt.x - river.points[i - 1].x,
-                                  pt.z - river.points[i - 1].z);
-                if (arc < nextAt) {
-                    continue;
-                }
-                nextAt += 250.0f;
-                const f32 dx = river.points[i + 1].x - river.points[i - 1].x;
-                const f32 dz = river.points[i + 1].z - river.points[i - 1].z;
-                const f32 len = glm::max(std::sqrt(dx * dx + dz * dz), 0.01f);
-                const f32 px = -dz / len;
-                const f32 pz = dx / len;
-                const f32 out = pt.halfWidth + 30.0f;
+        LOG_INFO("  fleuve {} ({} pts, hw {:.0f}-{:.0f} m) along: w water, "
+                 "g axis ground - w, c continent - w, b lower bank - w: {}",
+                 fleuves[n], river.points.size(),
+                 river.points.front().halfWidth,
+                 river.points.back().halfWidth, line);
+        size_t bestA = 0, bestB = 0;
+        size_t a = 0;
+        for (size_t i = 1; i <= river.points.size(); ++i) {
+            bool cont = i < river.points.size();
+            if (cont) {
+                const auto& p = river.points[i];
+                const auto& q = river.points[i - 1];
+                const f32 dx = p.x - q.x, dz = p.z - q.z;
+                const f32 len = glm::max(std::hypot(dx, dz), 0.01f);
+                const f32 out = p.halfWidth + 30.0f;
                 const f32 bank = glm::min(
-                    view.height(pt.x - px * out, pt.z - pz * out),
-                    view.height(pt.x + px * out, pt.z + pz * out));
-                f32 c = 0.0f;
-                const bool hasC = continent && continent->heightAt(pt.x, pt.z, c);
-                char buf[96];
-                std::snprintf(buf, sizeof(buf), "[%.1fkm w%.0f g%+.0f c%s%.0f b%+.0f] ",
-                              arc / 1000.0f, pt.surface,
-                              view.height(pt.x, pt.z) - pt.surface,
-                              hasC ? (c - pt.surface >= 0 ? "+" : "") : "?",
-                              hasC ? c - pt.surface : 0.0f, bank - pt.surface);
-                line += buf;
+                    view.height(p.x + dz / len * out, p.z - dx / len * out),
+                    view.height(p.x - dz / len * out, p.z + dx / len * out));
+                cont = std::abs(q.surface - p.surface) < 0.1f &&
+                       bank - p.surface > 20.0f;
             }
-            LOG_INFO("  fleuve {} ({} pts, hw {:.0f}-{:.0f} m) along: w water, "
-                     "g axis ground - w, c continent - w, b lower bank - w: {}",
-                     fleuves[n], river.points.size(),
-                     river.points.front().halfWidth,
-                     river.points.back().halfWidth, line);
-            // Zoom: the longest run of flat water (< 0.1 m per point)
-            // with a bank over 20 m, every 3rd point (24 m) — what the
-            // slot the flat water runs in is made of.
-            {
-                size_t bestA = 0, bestB = 0;
-                size_t a = 0;
-                for (size_t i = 1; i <= river.points.size(); ++i) {
-                    bool cont = i < river.points.size();
-                    if (cont) {
-                        const auto& p = river.points[i];
-                        const auto& q = river.points[i - 1];
-                        const f32 dx = p.x - q.x, dz = p.z - q.z;
-                        const f32 len = glm::max(std::hypot(dx, dz), 0.01f);
-                        const f32 out = p.halfWidth + 30.0f;
-                        const f32 bank = glm::min(
-                            view.height(p.x + dz / len * out, p.z - dx / len * out),
-                            view.height(p.x - dz / len * out, p.z + dx / len * out));
-                        cont = std::abs(q.surface - p.surface) < 0.1f &&
-                               bank - p.surface > 20.0f;
-                    }
-                    if (!cont) {
-                        if (i - a > bestB - bestA) {
-                            bestA = a;
-                            bestB = i;
-                        }
-                        a = i;
-                    }
+            if (!cont) {
+                if (i - a > bestB - bestA) {
+                    bestA = a;
+                    bestB = i;
                 }
-                if (bestB > bestA + 6) {
-                    std::string zoom;
-                    for (size_t i = bestA; i < bestB; i += 3) {
-                        const auto& p = river.points[i];
-                        const size_t j = i + 1 < river.points.size() ? i + 1 : i;
-                        const size_t k = i > 0 ? i - 1 : i;
-                        const f32 dx = river.points[j].x - river.points[k].x;
-                        const f32 dz = river.points[j].z - river.points[k].z;
-                        const f32 len = glm::max(std::hypot(dx, dz), 0.01f);
-                        const f32 out = p.halfWidth + 30.0f;
-                        const f32 bank = glm::min(
-                            view.height(p.x + dz / len * out, p.z - dx / len * out),
-                            view.height(p.x - dz / len * out, p.z + dx / len * out));
-                        f32 c = 0.0f;
-                        const bool hasC = continent && continent->heightAt(p.x, p.z, c);
-                        bool inLake = false;
-                        for (const auto& lake : view.lakes) {
-                            if (lake.covers(p.x, p.z)) {
-                                inLake = true;
-                                break;
-                            }
-                        }
-                        char buf[96];
-                        std::snprintf(buf, sizeof(buf), "[w%.1f g%+.0f c%+.0f b%+.0f hw%.0f%s] ",
-                                      p.surface, view.height(p.x, p.z) - p.surface,
-                                      hasC ? c - p.surface : 0.0f, bank - p.surface,
-                                      p.halfWidth, inLake ? " L" : "");
-                        zoom += buf;
-                    }
-                    LOG_INFO("    flat-in-gorge run of {} pts from ({:.0f}, {:.0f}), "
-                             "every 24 m: {}",
-                             bestB - bestA, river.points[bestA].x,
-                             river.points[bestA].z, zoom);
-                }
+                a = i;
             }
         }
+        if (bestB > bestA + 6) {
+            std::string zoom;
+            for (size_t i = bestA; i < bestB; i += 3) {
+                const auto& p = river.points[i];
+                const size_t j = i + 1 < river.points.size() ? i + 1 : i;
+                const size_t k = i > 0 ? i - 1 : i;
+                const f32 dx = river.points[j].x - river.points[k].x;
+                const f32 dz = river.points[j].z - river.points[k].z;
+                const f32 len = glm::max(std::hypot(dx, dz), 0.01f);
+                const f32 out = p.halfWidth + 30.0f;
+                const f32 bank = glm::min(
+                    view.height(p.x + dz / len * out, p.z - dx / len * out),
+                    view.height(p.x - dz / len * out, p.z + dx / len * out));
+                f32 c = 0.0f;
+                const bool hasC = continent && continent->heightAt(p.x, p.z, c);
+                const bool inLake =
+                    render::terraingen::lakeCovering(view.lakes, p.x, p.z) != nullptr;
+                char buf[96];
+                std::snprintf(buf, sizeof(buf), "[w%.1f g%+.0f c%+.0f b%+.0f hw%.0f%s] ",
+                              p.surface, view.height(p.x, p.z) - p.surface,
+                              hasC ? c - p.surface : 0.0f, bank - p.surface,
+                              p.halfWidth, inLake ? " L" : "");
+                zoom += buf;
+            }
+            LOG_INFO("    flat-in-gorge run of {} pts from ({:.0f}, {:.0f}), "
+                     "every 24 m: {}",
+                     bestB - bestA, river.points[bestA].x,
+                     river.points[bestA].z, zoom);
+        }
     }
-    // Longitudinal: the water slope per ~48 m of course, length-weighted.
+}
+
+// Longitudinal: the water slope per ~48 m of course, length-weighted —
+// whether the water visibly descends.
+void reportRiverSlopes(const ReportContext& ctx) {
+    const game::MapView& view = *ctx.view;
     f64 lenTotal = 0.0, lenFlat = 0.0, lenGentle = 0.0, lenSteep = 0.0;
     vector<f32> slopes;
     f64 dropTotal = 0.0;
@@ -2624,153 +2732,160 @@ void reportRiverSections(const ReportContext& ctx) {
                  100.0 * lenSteep / lenTotal, median(slopes),
                  percentile(slopes, 90));
     }
-    // Buried runs: consecutive course points whose published axis
-    // ground stands > 2 m above the water (outside lakes), as RUNS.
-    // Each run is sorted into one family by what surrounds it:
-    //   groove  — a lower ground (< +2 m) within 60 m beside the axis:
-    //             the polyline rides a spur next to its real channel;
-    //   inherit — no groove and the continent ground is itself above
-    //             the water there: the map routed water through
-    //             terrain the continent never pierced;
-    //   fine    — no groove, continent at or under the water: the fine
-    //             stage (erosion, carve gate) raised the ground back.
-    {
-        constexpr f32 kBuried = 2.0f;
-        constexpr f32 kGrooveOut = 60.0f;
-        constexpr f32 kBorder = 100.0f;
-        struct Run {
-            f32 x, z, len, worst, groove, cont;
-            u32 tier, family; // 0 groove, 1 inherit, 2 fine
-            bool border;
-        };
-        vector<Run> runs;
-        f64 courseLen = 0.0, buriedLen = 0.0;
-        f64 lenByTier[3] = {}, buriedByTier[3] = {};
-        for (const auto& river : view.rivers) {
-            const size_t count = river.points.size();
-            if (count < 3) {
+}
+
+// Buried runs: consecutive course points whose published axis ground
+// stands > 2 m above the water (outside lakes), as RUNS. Each run is
+// sorted into one family by what surrounds it:
+//   groove  — a lower ground (< +2 m) within 60 m beside the axis:
+//             the polyline rides a spur next to its real channel;
+//   inherit — no groove and the continent ground is itself above
+//             the water there: the map routed water through
+//             terrain the continent never pierced;
+//   fine    — no groove, continent at or under the water: the fine
+//             stage (erosion, carve gate) raised the ground back.
+void reportBuriedRuns(const ReportContext& ctx) {
+    const game::MapView& view = *ctx.view;
+    const auto& continent = ctx.continent();
+    constexpr f32 kBuried = 2.0f;
+    constexpr f32 kGrooveOut = 60.0f;
+    constexpr f32 kBorder = 100.0f;
+    struct Run {
+        f32 x, z, len, worst, groove, cont;
+        u32 tier, family; // 0 groove, 1 inherit, 2 fine
+        bool border;
+    };
+    vector<Run> runs;
+    f64 courseLen = 0.0, buriedLen = 0.0;
+    f64 lenByTier[3] = {}, buriedByTier[3] = {};
+    for (const auto& river : view.rivers) {
+        const size_t count = river.points.size();
+        if (count < 3) {
+            continue;
+        }
+        const u32 tier = glm::min(static_cast<u32>(river.tier), 2u);
+        vector<f32> excess(count, 0.0f);
+        vector<f32> seg(count, 0.0f);
+        vector<u8> flag(count, 0);
+        for (size_t i = 0; i < count; ++i) {
+            const auto& pt = river.points[i];
+            excess[i] = view.height(pt.x, pt.z) - pt.surface;
+            flag[i] = excess[i] > kBuried &&
+                              !render::terraingen::lakeCovering(view.lakes, pt.x, pt.z)
+                          ? 1
+                          : 0;
+            if (i > 0) {
+                seg[i] = std::hypot(pt.x - river.points[i - 1].x,
+                                    pt.z - river.points[i - 1].z);
+                courseLen += seg[i];
+                lenByTier[tier] += seg[i];
+            }
+        }
+        size_t i = 0;
+        while (i < count) {
+            if (!flag[i]) {
+                ++i;
                 continue;
             }
-            const u32 tier = glm::min(static_cast<u32>(river.tier), 2u);
-            vector<f32> excess(count, 0.0f);
-            vector<f32> seg(count, 0.0f);
-            vector<u8> flag(count, 0);
-            for (size_t i = 0; i < count; ++i) {
-                const auto& pt = river.points[i];
-                excess[i] = view.height(pt.x, pt.z) - pt.surface;
-                flag[i] = excess[i] > kBuried && !underLake(pt.x, pt.z) ? 1 : 0;
-                if (i > 0) {
-                    seg[i] = std::hypot(pt.x - river.points[i - 1].x,
-                                        pt.z - river.points[i - 1].z);
-                    courseLen += seg[i];
-                    lenByTier[tier] += seg[i];
+            size_t j = i;
+            f32 len = 0.0f, worst = excess[i];
+            size_t worstAt = i;
+            while (j + 1 < count && flag[j + 1]) {
+                ++j;
+                len += seg[j];
+                if (excess[j] > worst) {
+                    worst = excess[j];
+                    worstAt = j;
                 }
             }
-            size_t i = 0;
-            while (i < count) {
-                if (!flag[i]) {
-                    ++i;
-                    continue;
-                }
-                size_t j = i;
-                f32 len = 0.0f, worst = excess[i];
-                size_t worstAt = i;
-                while (j + 1 < count && flag[j + 1]) {
-                    ++j;
-                    len += seg[j];
-                    if (excess[j] > worst) {
-                        worst = excess[j];
-                        worstAt = j;
-                    }
-                }
-                buriedLen += len;
-                buriedByTier[tier] += len;
-                // Groove probe at the deepest burial, across the course.
-                const auto& pt = river.points[worstAt];
-                const size_t fwI = worstAt + 1 < count ? worstAt + 1 : worstAt;
-                const size_t bwI = worstAt > 0 ? worstAt - 1 : worstAt;
-                const f32 dx = river.points[fwI].x - river.points[bwI].x;
-                const f32 dz = river.points[fwI].z - river.points[bwI].z;
-                const f32 dl = glm::max(std::hypot(dx, dz), 0.01f);
-                const f32 px = -dz / dl;
-                const f32 pz = dx / dl;
-                f32 groove = 1.0e30f;
-                for (f32 d = 4.0f; d <= pt.halfWidth + kGrooveOut; d += 4.0f) {
-                    groove = glm::min(groove,
-                                      view.height(pt.x + px * d, pt.z + pz * d) -
-                                          pt.surface);
-                    groove = glm::min(groove,
-                                      view.height(pt.x - px * d, pt.z - pz * d) -
-                                          pt.surface);
-                }
-                f32 c = 0.0f;
-                const bool hasC = continent && continent->heightAt(pt.x, pt.z, c);
-                const f32 cont = hasC ? c - pt.surface : -1.0e30f;
-                const u32 family = groove < kBuried ? 0u
-                                   : cont > kBuried  ? 1u
-                                                     : 2u;
-                const bool border =
-                    pt.x < view.minX + kBorder || pt.x > view.maxX - kBorder ||
-                    pt.z < view.minZ + kBorder || pt.z > view.maxZ - kBorder;
-                runs.push_back({ pt.x, pt.z, len, worst, groove, cont, tier,
-                                 family, border });
-                i = j + 1;
+            buriedLen += len;
+            buriedByTier[tier] += len;
+            // Groove probe at the deepest burial, across the course.
+            const auto& pt = river.points[worstAt];
+            const size_t fwI = worstAt + 1 < count ? worstAt + 1 : worstAt;
+            const size_t bwI = worstAt > 0 ? worstAt - 1 : worstAt;
+            const f32 dx = river.points[fwI].x - river.points[bwI].x;
+            const f32 dz = river.points[fwI].z - river.points[bwI].z;
+            const f32 dl = glm::max(std::hypot(dx, dz), 0.01f);
+            const f32 px = -dz / dl;
+            const f32 pz = dx / dl;
+            f32 groove = 1.0e30f;
+            for (f32 d = 4.0f; d <= pt.halfWidth + kGrooveOut; d += 4.0f) {
+                groove = glm::min(groove,
+                                  view.height(pt.x + px * d, pt.z + pz * d) -
+                                      pt.surface);
+                groove = glm::min(groove,
+                                  view.height(pt.x - px * d, pt.z - pz * d) -
+                                      pt.surface);
             }
+            f32 c = 0.0f;
+            const bool hasC = continent && continent->heightAt(pt.x, pt.z, c);
+            const f32 cont = hasC ? c - pt.surface : -1.0e30f;
+            const u32 family = groove < kBuried ? 0u
+                               : cont > kBuried  ? 1u
+                                                 : 2u;
+            const bool border =
+                pt.x < view.minX + kBorder || pt.x > view.maxX - kBorder ||
+                pt.z < view.minZ + kBorder || pt.z > view.maxZ - kBorder;
+            runs.push_back({ pt.x, pt.z, len, worst, groove, cont, tier,
+                             family, border });
+            i = j + 1;
         }
-        if (!runs.empty() && courseLen > 0.0) {
-            u32 byFamily[3] = {}, byFamilyBorder[3] = {};
-            f64 lenByFamily[3] = {};
-            vector<f32> lens, worsts;
-            u32 shortRuns = 0, deepRuns = 0, shallowRuns = 0;
-            for (const Run& r : runs) {
-                ++byFamily[r.family];
-                lenByFamily[r.family] += r.len;
-                byFamilyBorder[r.family] += r.border ? 1 : 0;
-                lens.push_back(r.len);
-                worsts.push_back(r.worst);
-                shortRuns += r.len <= 160.0f && r.worst <= 32.0f ? 1 : 0;
-                shallowRuns += r.worst <= 8.0f ? 1 : 0;
-                deepRuns += r.worst > 32.0f ? 1 : 0;
-            }
-            const auto pctLen = [](f64 part, f64 whole) {
-                return whole > 0.0 ? 100.0 * part / whole : 0.0;
-            };
-            LOG_INFO("  buried runs (axis ground > {:.0f} m over the water, "
-                     "outside lakes): {} runs, {:.1f} of {:.1f} km ({:.1f} %; by "
-                     "tier r/R/F {:.1f}/{:.1f}/{:.1f} %), length median {:.0f} / "
-                     "p90 {:.0f} m, burial median {:.1f} / p90 {:.1f} m; saddle-"
-                     "sized (<= 160 m, <= 32 m) {}, shallow <= 8 m {}, deep > 32 "
-                     "m {}",
-                     kBuried, runs.size(), buriedLen / 1000.0, courseLen / 1000.0,
-                     pctLen(buriedLen, courseLen),
-                     pctLen(buriedByTier[0], lenByTier[0]),
-                     pctLen(buriedByTier[1], lenByTier[1]),
-                     pctLen(buriedByTier[2], lenByTier[2]), median(lens),
-                     percentile(lens, 90), median(worsts),
-                     percentile(worsts, 90), shortRuns, shallowRuns, deepRuns);
-            LOG_INFO("  buried runs by family: groove beside (< {:.0f} m within "
-                     "{:.0f} m) {} runs {:.1f} km ({} at a map line), continent "
-                     "above the water too {} runs {:.1f} km ({} at a line), fine "
-                     "stage only {} runs {:.1f} km ({} at a line)",
-                     kBuried, kGrooveOut, byFamily[0], lenByFamily[0] / 1000.0,
-                     byFamilyBorder[0], byFamily[1], lenByFamily[1] / 1000.0,
-                     byFamilyBorder[1], byFamily[2], lenByFamily[2] / 1000.0,
-                     byFamilyBorder[2]);
-            std::sort(runs.begin(), runs.end(), [](const Run& a, const Run& b) {
-                return a.len > b.len;
-            });
-            for (size_t n = 0; n < glm::min<size_t>(runs.size(), 8); ++n) {
-                const Run& r = runs[n];
-                LOG_INFO("    buried run tier {} at ({:.0f}, {:.0f}): {:.0f} m "
-                         "long, burial {:.0f} m, groove beside {:+.0f} m, "
-                         "continent {:+.0f} m, {}{}",
-                         r.tier, r.x, r.z, r.len, r.worst,
-                         r.groove < 1.0e29f ? r.groove : 0.0f,
-                         r.cont > -1.0e29f ? r.cont : 0.0f,
-                         r.family == 0 ? "groove" : r.family == 1 ? "inherit" : "fine",
-                         r.border ? ", at a map line" : "");
-            }
-        }
+    }
+    if (runs.empty() || courseLen <= 0.0) {
+        return;
+    }
+    u32 byFamily[3] = {}, byFamilyBorder[3] = {};
+    f64 lenByFamily[3] = {};
+    vector<f32> lens, worsts;
+    u32 shortRuns = 0, deepRuns = 0, shallowRuns = 0;
+    for (const Run& r : runs) {
+        ++byFamily[r.family];
+        lenByFamily[r.family] += r.len;
+        byFamilyBorder[r.family] += r.border ? 1 : 0;
+        lens.push_back(r.len);
+        worsts.push_back(r.worst);
+        shortRuns += r.len <= 160.0f && r.worst <= 32.0f ? 1 : 0;
+        shallowRuns += r.worst <= 8.0f ? 1 : 0;
+        deepRuns += r.worst > 32.0f ? 1 : 0;
+    }
+    const auto pctLen = [](f64 part, f64 whole) {
+        return whole > 0.0 ? 100.0 * part / whole : 0.0;
+    };
+    LOG_INFO("  buried runs (axis ground > {:.0f} m over the water, "
+             "outside lakes): {} runs, {:.1f} of {:.1f} km ({:.1f} %; by "
+             "tier r/R/F {:.1f}/{:.1f}/{:.1f} %), length median {:.0f} / "
+             "p90 {:.0f} m, burial median {:.1f} / p90 {:.1f} m; saddle-"
+             "sized (<= 160 m, <= 32 m) {}, shallow <= 8 m {}, deep > 32 "
+             "m {}",
+             kBuried, runs.size(), buriedLen / 1000.0, courseLen / 1000.0,
+             pctLen(buriedLen, courseLen),
+             pctLen(buriedByTier[0], lenByTier[0]),
+             pctLen(buriedByTier[1], lenByTier[1]),
+             pctLen(buriedByTier[2], lenByTier[2]), median(lens),
+             percentile(lens, 90), median(worsts),
+             percentile(worsts, 90), shortRuns, shallowRuns, deepRuns);
+    LOG_INFO("  buried runs by family: groove beside (< {:.0f} m within "
+             "{:.0f} m) {} runs {:.1f} km ({} at a map line), continent "
+             "above the water too {} runs {:.1f} km ({} at a line), fine "
+             "stage only {} runs {:.1f} km ({} at a line)",
+             kBuried, kGrooveOut, byFamily[0], lenByFamily[0] / 1000.0,
+             byFamilyBorder[0], byFamily[1], lenByFamily[1] / 1000.0,
+             byFamilyBorder[1], byFamily[2], lenByFamily[2] / 1000.0,
+             byFamilyBorder[2]);
+    std::sort(runs.begin(), runs.end(), [](const Run& a, const Run& b) {
+        return a.len > b.len;
+    });
+    for (size_t n = 0; n < glm::min<size_t>(runs.size(), 8); ++n) {
+        const Run& r = runs[n];
+        LOG_INFO("    buried run tier {} at ({:.0f}, {:.0f}): {:.0f} m "
+                 "long, burial {:.0f} m, groove beside {:+.0f} m, "
+                 "continent {:+.0f} m, {}{}",
+                 r.tier, r.x, r.z, r.len, r.worst,
+                 r.groove < 1.0e29f ? r.groove : 0.0f,
+                 r.cont > -1.0e29f ? r.cont : 0.0f,
+                 r.family == 0 ? "groove" : r.family == 1 ? "inherit" : "fine",
+                 r.border ? ", at a map line" : "");
     }
 }
 
@@ -2781,10 +2896,7 @@ void reportRiverSections(const ReportContext& ctx) {
 // reached the sea or the super-cell rim.
 void reportMasterCourses(const ReportContext& ctx) {
     const game::MapView& view = *ctx.view;
-    const auto master = render::terraingen::masterRiversNear(
-        ctx.controls, ctx.params.macro,
-        ctx.net, view.minX - 1024.0f, view.minZ - 1024.0f,
-        view.maxX + 1024.0f, view.maxZ + 1024.0f);
+    const auto& master = ctx.masterNear();
     u32 mTotal = 0, mNear = 0, mRun = 0;
     f32 mX = 0.0f, mZ = 0.0f;
     for (const auto& river : master) {
@@ -2847,7 +2959,7 @@ void reportMasterCourses(const ReportContext& ctx) {
                  "/ max {:.0f} m), {:.1f} km; imprinted bed flat < 0.3 % on "
                  "{:.0f} %, steep >= 8 % on {:.0f} %",
                  nodes, lakeNodes, bowlNodes, median(depths),
-                 percentile(depths, 90.0f),
+                 percentile(depths, 90),
                  depths.empty() ? 0.0f
                                 : *std::max_element(depths.begin(), depths.end()),
                  lenAll / 1000.0, 100.0 * flatBed / L, 100.0 * steepBed / L);
@@ -2948,11 +3060,7 @@ void reportGroundAcrossLine(const ReportContext& ctx) {
     }
     LOG_INFO("  analytic: {}", an);
     if (ctx.params.continent.enabled) {
-        const auto& net = ctx.params.network;
-        const auto continent = render::terraingen::loadContinentGround(
-            ctx.cacheDir, ctx.params, view.mapSize,
-            render::terraingen::continentSuperIndex(net, view.centreX()),
-            render::terraingen::continentSuperIndex(net, view.centreZ()));
+        const auto& continent = ctx.continent();
         str cont;
         for (f32 d = -400.0f; d <= 400.0f; d += 32.0f) {
             const f32 x = vertical ? line + d : longestX;
@@ -3078,12 +3186,7 @@ struct LodMesh {
 void reportLodMeshVsWater(const ReportContext& ctx) {
     const game::MapView& view = *ctx.view;
     const auto underLake = [&](f32 x, f32 z) {
-        for (const auto& lake : view.lakes) {
-            if (lake.covers(x, z)) {
-                return true;
-            }
-        }
-        return false;
+        return render::terraingen::lakeCovering(view.lakes, x, z) != nullptr;
     };
     constexpr f32 kWetMargin = 0.2f;
     constexpr u32 kLods = render::TerrainSystem::kLodCount;
@@ -3284,21 +3387,8 @@ void reportFarWater(const ReportContext& ctx) {
 // course). Plus every tier-2 course against the master traces.
 void reportParallelFleuves(const ReportContext& ctx) {
     const game::MapView& view = *ctx.view;
-    const auto master = render::terraingen::masterRiversNear(
-        ctx.controls, ctx.params.macro, ctx.net, view.minX - 1024.0f,
-        view.minZ - 1024.0f, view.maxX + 1024.0f, view.maxZ + 1024.0f);
-    vector<Vec2> nodes;
-    for (const auto& m : master) {
-        for (const auto& node : m.nodes) {
-            nodes.push_back({ node.x, node.z });
-        }
-    }
     const auto masterDist = [&](f32 x, f32 z) {
-        f32 best = 1.0e30f;
-        for (const Vec2& n : nodes) {
-            best = glm::min(best, (n.x - x) * (n.x - x) + (n.y - z) * (n.y - z));
-        }
-        return std::sqrt(best);
+        return masterNodeDistance(ctx, x, z);
     };
     vector<size_t> fleuves;
     for (size_t r = 0; r < view.rivers.size(); ++r) {
@@ -3447,30 +3537,10 @@ void reportThinNecks(const ReportContext& ctx) {
     constexpr f32 kNeckRise = 30.0f;
     constexpr f32 kStep = 2.0f;
     const game::MapView& view = *ctx.view;
-    std::optional<render::terraingen::ContinentGround> continent;
-    if (ctx.params.continent.enabled) {
-        const auto& net = ctx.params.network;
-        continent = render::terraingen::loadContinentGround(
-            ctx.cacheDir, ctx.params, view.mapSize,
-            render::terraingen::continentSuperIndex(net, view.centreX()),
-            render::terraingen::continentSuperIndex(net, view.centreZ()));
-    }
-    const auto master = render::terraingen::masterRiversNear(
-        ctx.controls, ctx.params.macro, ctx.net, view.minX - 1024.0f,
-        view.minZ - 1024.0f, view.maxX + 1024.0f, view.maxZ + 1024.0f);
-    vector<Vec2> nodes;
-    for (const auto& m : master) {
-        for (const auto& node : m.nodes) {
-            nodes.push_back({ node.x, node.z });
-        }
-    }
+    const auto& continent = ctx.continent();
+    const auto& master = ctx.masterNear();
     const auto onTrace = [&](f32 x, f32 z) {
-        for (const Vec2& n : nodes) {
-            if ((n.x - x) * (n.x - x) + (n.y - z) * (n.y - z) <= 150.0f * 150.0f) {
-                return true;
-            }
-        }
-        return false;
+        return masterNodeDistance(ctx, x, z) <= 150.0f;
     };
     const auto law = ctx.params.hydrology.widthLaw();
     struct Neck {
@@ -3664,62 +3734,11 @@ void reportZoom(const ReportContext& ctx) {
     // and the continent ground (stage 1, 16 m) against its water,
     // -160..+160 m by 8 — whether a slot beside the course was dug by
     // the erosion or by the bake.
-    {
-        f32 bestD2 = 150.0f * 150.0f;
-        f32 cx = at.x, cz = at.y, px = 0.0f, pz = 1.0f, surface = 0.0f;
-        f32 hw = 0.0f;
-        bool found = false;
-        for (const auto& river : view.rivers) {
-            for (size_t i = 1; i + 1 < river.points.size(); ++i) {
-                const auto& pt = river.points[i];
-                const f32 d2 = (pt.x - at.x) * (pt.x - at.x) +
-                               (pt.z - at.y) * (pt.z - at.y);
-                if (d2 < bestD2) {
-                    bestD2 = d2;
-                    found = true;
-                    cx = pt.x;
-                    cz = pt.z;
-                    surface = pt.surface;
-                    hw = pt.halfWidth;
-                    const f32 dx = river.points[i + 1].x - river.points[i - 1].x;
-                    const f32 dz = river.points[i + 1].z - river.points[i - 1].z;
-                    const f32 len = glm::max(std::sqrt(dx * dx + dz * dz), 0.01f);
-                    px = -dz / len;
-                    pz = dx / len;
-                }
-            }
-        }
-        if (found) {
-            std::optional<render::terraingen::ContinentGround> continent;
-            if (ctx.params.continent.enabled) {
-                const auto& net = ctx.params.network;
-                continent = render::terraingen::loadContinentGround(
-                    ctx.cacheDir, ctx.params, view.mapSize,
-                    render::terraingen::continentSuperIndex(net, view.centreX()),
-                    render::terraingen::continentSuperIndex(net, view.centreZ()));
-            }
-            std::string line, cont;
-            for (i32 d = -160; d <= 160; d += 8) {
-                const f32 x = cx + px * static_cast<f32>(d);
-                const f32 z = cz + pz * static_cast<f32>(d);
-                char buf[16];
-                std::snprintf(buf, sizeof(buf), "%+.0f ", view.height(x, z) - surface);
-                line += buf;
-                f32 h = 0.0f;
-                if (continent && continent->heightAt(x, z, h)) {
-                    std::snprintf(buf, sizeof(buf), "%+.0f ", h - surface);
-                } else {
-                    std::snprintf(buf, sizeof(buf), "- ");
-                }
-                cont += buf;
-            }
-            LOG_INFO("    across the course at ({:.0f}, {:.0f}) hw {:.0f} water "
-                     "{:.1f}, -160..+160 m by 8, published - water: {}",
-                     cx, cz, hw, surface, line);
-            LOG_INFO("    across the course at ({:.0f}, {:.0f}) continent - "
-                     "water:      {}",
-                     cx, cz, cont);
-        }
+    if (const CoursePoint cp = nearestCoursePoint(view, at.x, at.y, 150.0f);
+        cp.found) {
+        logCrossSection(view, ctx.continent(), "across the course at",
+                        cp.pt->x, cp.pt->z, cp.px, cp.pz, cp.pt->surface,
+                        cp.pt->halfWidth);
     }
     for (size_t l = 0; l < view.lakes.size(); ++l) {
         const auto& lake = view.lakes[l];
@@ -3906,9 +3925,9 @@ void reportZoom(const ReportContext& ctx) {
             const auto& other = view.rivers[r];
             for (size_t k = 0; k < other.points.size(); ++k) {
                 const auto& p = other.points[k];
-                const f32 dx = p.x - at.x;
-                const f32 dz = p.z - at.y;
-                if (dx * dx + dz * dz > 40.0f * 40.0f) {
+                const f32 ox = p.x - at.x;
+                const f32 oz = p.z - at.y;
+                if (ox * ox + oz * oz > 40.0f * 40.0f) {
                     continue;
                 }
                 LOG_INFO("        {:>4} {:>4} | {:7.0f} {:7.0f} | {:7.1f} | "
@@ -4015,6 +4034,9 @@ int landscapeReport(char** argv, int argc) {
     reportPinnacles(ctx);
     reportRiversVsMapLines(ctx);
     reportRiverSections(ctx);
+    reportFleuveProfiles(ctx);
+    reportRiverSlopes(ctx);
+    reportBuriedRuns(ctx);
     reportParallelFleuves(ctx);
     reportThinNecks(ctx);
     reportLodMeshVsWater(ctx);
