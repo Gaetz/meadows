@@ -104,6 +104,10 @@ struct ControlSample {
     // Relief-regime extras (defaults keep painted/test sources legacy):
     f32 plateau { 0.0f };    // extra base altitude (old massifs + swell)
     f32 hillRelief { 0.0f }; // ridged hill-chain relief amplitude (m)
+    // The DESIGNED share of `plateau` (POI kernels, zone pieces): what
+    // the base lift owes to the plan; the rest is texture
+    // (reliefSourcesAt reads the split, nothing downstream does).
+    f32 designedLift { 0.0f };
     // Passability corridors [0,1]: 1 = soften the erosion here (soft
     // rock -> gentle equilibrium slopes, no fine ravines) — mountain
     // passes and walkable gaps between hills, drama kept elsewhere.
@@ -575,5 +579,26 @@ f32 macroHeightAnalytic(const ProceduralControls& controls,
 f32 macroHeightAnalytic(const ProceduralControls& controls,
                         const MacroParams& params, f32 x, f32 z,
                         WorldSample& outWorld);
+
+// The land height at a point split by SOURCE (docs/PAYSAGE.md §7.9,
+// the instrument of the base relief): the terms landHeight sums, in
+// meters, before the coast profile and the recurve. `land` is their
+// sum (meters above sea level). An instrument: the report reads it,
+// nothing in the bake does.
+struct ReliefSources {
+    bool sea { false };
+    f32 world { 0.0f };    // the world layer's floor
+    f32 storey { 0.0f };   // the zones' storeys, walls, gates, ridges
+    f32 rolling { 0.0f };  // the étage carrier (x the archetype's reliefMul)
+    f32 designed { 0.0f }; // POI kernels, zone pieces, screens
+    f32 story { 0.0f };    // the story-mode mountains beyond the designed lift
+    f32 chains { 0.0f };   // ridged crest chains (massif belt + archetype)
+    f32 beds { 0.0f };     // valley-bed skeleton and trunk depression (<= 0)
+    f32 basin { 0.0f };    // designed depressions (<= 0)
+    f32 terrace { 0.0f };  // the strata and cliff quantizations' residual
+    f32 land { 0.0f };
+};
+ReliefSources reliefSourcesAt(const ProceduralControls& controls,
+                              const MacroParams& params, f32 x, f32 z);
 
 } // namespace render::terraingen

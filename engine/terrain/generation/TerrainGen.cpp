@@ -194,12 +194,26 @@ PieceSample pieceLayer(const ProceduralControlParams& p, f32 x, f32 z,
     return out;
 }
 
+// The terms of landHeight, for the instrument (reliefSourcesAt): they
+// sum to the height it returns.
+struct LandTerms {
+    f32 floor { 0.0f };
+    f32 relief { 0.0f };
+    f32 lift { 0.0f };
+    f32 basin { 0.0f };
+    f32 chains { 0.0f };
+    f32 beds { 0.0f }; // beds and trunk
+    f32 terrace { 0.0f };
+};
+
 // Land surface before the coast profile: the FLOOR (the world layer's
 // base when the sample carries one, else the tier table's altitude) +
 // the tier's warped relief + the piece lift + the massif crests - the
 // valley beds + soft strata quantization. Fields at 0 = legacy.
+// `terms`, when given, receives the split.
 f32 landHeight(const MacroParams& p, u32 seed, const ControlSample& s,
-               f32 hillChainWavelength, f32 bedWavelength, f32 x, f32 z) {
+               f32 hillChainWavelength, f32 bedWavelength, f32 x, f32 z,
+               LandTerms* terms = nullptr) {
     const f32 tier = s.tier;
     const TierBlend t = blendTiers(p, tier);
     const f32 wx =
@@ -259,34 +273,51 @@ f32 landHeight(const MacroParams& p, u32 seed, const ControlSample& s,
     // the sea level inland either: a zone basin deeper than its land
     // dug 87 m under the sea (measured), a hole no water could leave.
     if (s.basinDepth > 0.0f) {
+        const f32 before = h;
         h = glm::max(h - s.basinDepth *
                              noise::smoothstep01(6.0f, 25.0f, floor - p.seaLevel),
                      glm::min(h, p.seaLevel + kBasinFloorOverSea));
+        if (terms) {
+            terms->basin = h - before;
+        }
     }
     if (s.hillRelief > 0.0f && hillChainWavelength > 1.0f) {
         // Ridged chains: elongated crests, the erosion pass rounds
         // them into rolling hill country.
-        h += noise::ridgedFbm(seed ^ kSaltHillChain, awx, awz,
-                              1.0f / hillChainWavelength, 3, 2.0f,
-                              0.5f) *
-             s.hillRelief * s.reliefScale;
+        const f32 chains = noise::ridgedFbm(seed ^ kSaltHillChain, awx, awz,
+                                            1.0f / hillChainWavelength, 3,
+                                            2.0f, 0.5f) *
+                           s.hillRelief * s.reliefScale;
+        h += chains;
+        if (terms) {
+            terms->chains = chains;
+        }
     }
     // Master-valley depression: a wide flat floor dug into whatever
     // stands here (a gorge through a range), fading out near the sea
     // so no inland trough floods below the waterline.
     if (s.trunkDepth > 0.0f) {
-        h -= s.trunkDepth *
-             noise::smoothstep01(40.0f, 90.0f, h - p.seaLevel);
+        const f32 trunk = s.trunkDepth *
+                          noise::smoothstep01(40.0f, 90.0f, h - p.seaLevel);
+        h -= trunk;
+        if (terms) {
+            terms->beds -= trunk;
+        }
     }
     // Valley beds: a ridged skeleton dug into the floor — the
     // drainage the erosion deepens instead of inventing, fading out
     // near the sea so no bed floods below the waterline.
     if (s.bedDepth > 0.0f && bedWavelength > 1.0f) {
-        h -= s.bedDepth *
-             noise::ridgedFbm(seed ^ kSaltBed, wx, wz,
-                              1.0f / bedWavelength, 2, 2.0f, 0.5f) *
-             noise::smoothstep01(40.0f, 90.0f, h - p.seaLevel);
+        const f32 bed = s.bedDepth *
+                        noise::ridgedFbm(seed ^ kSaltBed, wx, wz,
+                                         1.0f / bedWavelength, 2, 2.0f, 0.5f) *
+                        noise::smoothstep01(40.0f, 90.0f, h - p.seaLevel);
+        h -= bed;
+        if (terms) {
+            terms->beds -= bed;
+        }
     }
+    const f32 beforeSteps = h;
     if (t.terrace > 0.0f && p.terraceStep > 0.0f) {
         // Soft quantization: flat strata with a short warped slope at
         // each step edge — mesas, not ziggurats (the relief warp above
@@ -310,6 +341,12 @@ f32 landHeight(const MacroParams& p, u32 seed, const ControlSample& s,
             noise::smoothstep01(0.5f - edge, 0.5f + edge, frac);
         const f32 q = (cell + soft) * cliffStep;
         h = glm::mix(h, q, s.terrace);
+    }
+    if (terms) {
+        terms->floor = floor;
+        terms->relief = relief;
+        terms->lift = s.plateau;
+        terms->terrace = h - beforeSteps;
     }
     return h;
 }
@@ -427,6 +464,19 @@ f32 lerpByEtage(const f32 (&table)[4], f32 tier) {
     return glm::mix(table[i0], table[i0 + 1], t - static_cast<f32>(i0));
 }
 
+// The story-mode mountains (RhythmParams::storyMountain*): ridged
+// ranges masked by a slow field.
+f32 storyMountainAt(const ProceduralControlParams& p, f32 x, f32 z) {
+    const RhythmParams& r = p.rhythm;
+    const f32 storyMask = noise::smoothstep01(
+        r.storyMountainMaskLow, r.storyMountainMaskHigh,
+        noise::fbm(p.seed ^ kSaltStoryMask, x, z,
+                   1.0f / r.storyMountainWavelength, 3, 2.0f, 0.5f));
+    return storyMask * r.storyMountainAmplitude *
+           noise::ridgedFbm(p.seed ^ kSaltStoryRidge, x, z,
+                            2.0f / r.storyMountainWavelength, 4, 2.0f, 0.5f);
+}
+
 } // namespace
 
 ControlSample ProceduralControls::at(f32 x, f32 z) const {
@@ -456,14 +506,7 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
     // The story-mode mountains: with the plan, a HALF-height texture
     // between the sites (the ridged relief the dev wants under his
     // feet); the POI stand above it. P3 turns it into a character.
-    const f32 storyMask = noise::smoothstep01(
-        r.storyMountainMaskLow, r.storyMountainMaskHigh,
-        noise::fbm(p.seed ^ kSaltStoryMask, x, z,
-                   1.0f / r.storyMountainWavelength, 3, 2.0f, 0.5f));
-    const f32 storyMountain =
-        storyMask * r.storyMountainAmplitude *
-        noise::ridgedFbm(p.seed ^ kSaltStoryRidge, x, z,
-                         2.0f / r.storyMountainWavelength, 4, 2.0f, 0.5f);
+    const f32 storyMountain = storyMountainAt(p, x, z);
     f32 regimeHills = 0.0f;
     f32 characterWet = 0.0f;
     f32 characterHard = 0.0f;
@@ -589,6 +632,7 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
         s.reliefScale = 1.0f - 0.7f * piece.mesaTop;
     }
     s.plateau = lift * shoreGate;
+    s.designedLift = designedLift * shoreGate;
     // Massif belts: ridged crests sized by the étage, and the uplift
     // that feeds the stream power — never on a mesa top.
     const f32 inland = noise::smoothstep01(25.0f, 80.0f, s.base);
@@ -1170,6 +1214,30 @@ f32 macroHeightAnalytic(const ProceduralControls& controls,
                              kContinentGain
                        : world.continentWavelength * kShoreProxy);
     return coastProfile(params, land, s.tier, d, s.hardness);
+}
+
+ReliefSources reliefSourcesAt(const ProceduralControls& controls,
+                              const MacroParams& params, f32 x, f32 z) {
+    WorldSample w;
+    const ControlSample s = controls.at(x, z, w);
+    LandTerms terms;
+    const f32 h = landHeight(params, controls.params().seed, s,
+                             controls.params().rhythm.crestWavelength,
+                             controls.params().rhythm.bedWavelength, x, z,
+                             &terms);
+    ReliefSources out;
+    out.sea = s.sea;
+    out.world = glm::max(w.base, 0.0f);
+    out.storey = s.base - out.world;
+    out.rolling = terms.relief;
+    out.designed = s.designedLift;
+    out.story = s.plateau - s.designedLift;
+    out.chains = terms.chains;
+    out.beds = terms.beds;
+    out.basin = terms.basin;
+    out.terrace = terms.terrace;
+    out.land = h - params.seaLevel;
+    return out;
 }
 
 } // namespace render::terraingen

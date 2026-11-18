@@ -1673,6 +1673,230 @@ void reportPlanVsGround(const ReportContext& ctx) {
              continent ? "" : " (no continent ground: continent = analytic)");
 }
 
+// The base relief by SOURCE (docs/PAYSAGE.md §7.9): the analytic macro
+// of the land split into the terms of landHeight (reliefSourcesAt) —
+// world floor, zone storeys, the étage carrier (rolling), the designed
+// landforms, the story-mode mountains beyond them, the crest chains,
+// the beds — so a brick that moves one source is read on that source;
+// the §4 families (socle / versant / drame) of the published ground;
+// the same split on the crest of each moyen (the analytic summit over
+// the ring at 1.2 r, the sources read at the same points, so they sum
+// to the analytic prominence); the land under a landform footprint.
+void reportReliefSources(const ReportContext& ctx) {
+    using render::terraingen::KernelShape;
+    using render::terraingen::PoiTier;
+    using render::terraingen::ReliefSources;
+    using render::terraingen::poiTraits;
+    const game::MapView& view = *ctx.view;
+    const auto& cp = ctx.cp;
+    const auto& ctl = ctx.controls;
+    const auto sourcesAt = [&](f32 x, f32 z) {
+        return render::terraingen::reliefSourcesAt(ctl, ctx.params.macro, x,
+                                                   z);
+    };
+    enum Src : u32 {
+        sWorld, sStorey, sRolling, sDesigned, sStory, sChains, sBeds, sBasin,
+        sTerrace, kSrc
+    };
+    const char* srcName[kSrc] = { "world", "storey", "rolling", "designed",
+                                  "story", "chains", "beds", "basin",
+                                  "terrace" };
+    const auto termsOf = [](const ReliefSources& r, f32 (&t)[kSrc]) {
+        t[sWorld] = r.world;
+        t[sStorey] = r.storey;
+        t[sRolling] = r.rolling;
+        t[sDesigned] = r.designed;
+        t[sStory] = r.story;
+        t[sChains] = r.chains;
+        t[sBeds] = r.beds;
+        t[sBasin] = r.basin;
+        t[sTerrace] = r.terrace;
+    };
+    // The silhouette landforms of the map (a grand or a moyen that
+    // stands up): their footprint is 1.5 r.
+    const auto sites = render::terraingen::poiSitesNear(
+        cp.world, cp.poi, view.minX, view.minZ, view.maxX, view.maxZ,
+        zonesOf(cp));
+    const auto silhouette = [&](const render::terraingen::PoiSite& s) {
+        const KernelShape shape = poiTraits(s.type).shape;
+        return s.tier != PoiTier::Petit && view.inside(s.x, s.z) &&
+               s.height >= 30.0f && shape != KernelShape::Basin &&
+               shape != KernelShape::Pad && shape != KernelShape::Mound &&
+               shape != KernelShape::Trench;
+    };
+    const auto underFootprint = [&](f32 x, f32 z) {
+        for (const auto& s : sites) {
+            if (silhouette(s) &&
+                std::hypot(x - s.x, z - s.z) <= 1.5f * s.radius) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    // (a) The sources over the land, 64 m lattice.
+    vector<f32> mag[kSrc];
+    u32 land = 0, under = 0;
+    u32 largest[kSrc] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    for (f32 z = view.minZ + 32.0f; z < view.maxZ; z += 64.0f) {
+        for (f32 x = view.minX + 32.0f; x < view.maxX; x += 64.0f) {
+            if (!view.inside(x, z)) {
+                continue;
+            }
+            const ReliefSources r = sourcesAt(x, z);
+            if (r.sea) {
+                continue;
+            }
+            ++land;
+            under += underFootprint(x, z) ? 1u : 0u;
+            f32 t[kSrc];
+            termsOf(r, t);
+            u32 big = sRolling;
+            for (u32 k = 0; k < kSrc; ++k) {
+                mag[k].push_back(std::abs(t[k]));
+                if (k >= sRolling && k <= sBeds &&
+                    std::abs(t[k]) > std::abs(t[big])) {
+                    big = k;
+                }
+            }
+            ++largest[big];
+        }
+    }
+    if (land == 0) {
+        LOG_INFO("  relief sources: no land");
+        return;
+    }
+    str line;
+    for (u32 k = 0; k < kSrc; ++k) {
+        char buf[96];
+        std::snprintf(buf, sizeof(buf), "%s%s %.0f / %.0f", k ? ", " : "",
+                      srcName[k], median(mag[k]), percentile(mag[k], 90));
+        line += buf;
+    }
+    LOG_INFO("  relief sources ({} land points at 64 m), median |m| / p90: {}",
+             land, line);
+    LOG_INFO("  relief sources: the largest texture term is the rolling on "
+             "{:.0f} % of the land, the designed on {:.0f} %, the story on "
+             "{:.0f} %, the chains on {:.0f} %, the beds on {:.0f} %; land "
+             "under a landform footprint (1.5 r of a silhouette grand or "
+             "moyen) {:.0f} %",
+             100.0 * largest[sRolling] / land, 100.0 * largest[sDesigned] / land,
+             100.0 * largest[sStory] / land, 100.0 * largest[sChains] / land,
+             100.0 * largest[sBeds] / land, 100.0 * under / land);
+
+    // (b) The §4 families of the published ground, 32 m lattice on a
+    // 16 m raster: socle = slope < 10 deg and relief < 15 m over 250 m,
+    // drame = slope > 30 deg, versant between.
+    {
+        const vis::Raster r = vis::rasterOf(view, 16.0f);
+        u32 pts = 0, socle = 0, drame = 0, steep = 0;
+        vector<f32> reliefs;
+        for (f32 z = view.minZ + 16.0f; z < view.maxZ; z += 32.0f) {
+            for (f32 x = view.minX + 16.0f; x < view.maxX; x += 32.0f) {
+                const f32 h = r.sample(x, z);
+                if (h <= view.seaLevel() + 1.0f) {
+                    continue;
+                }
+                ++pts;
+                const f32 slope = r.slope(x, z);
+                f32 lo = h, hi = h;
+                for (f32 dz = -128.0f; dz <= 128.0f; dz += 16.0f) {
+                    for (f32 dx = -128.0f; dx <= 128.0f; dx += 16.0f) {
+                        const f32 v = r.sample(x + dx, z + dz);
+                        lo = glm::min(lo, v);
+                        hi = glm::max(hi, v);
+                    }
+                }
+                const f32 relief = hi - lo;
+                reliefs.push_back(relief);
+                if (slope > 0.5774f) {
+                    ++drame;
+                } else if (slope < 0.1763f && relief < 15.0f) {
+                    ++socle;
+                }
+                steep += slope > 0.5774f;
+            }
+        }
+        const u32 versant = pts - socle - drame;
+        LOG_INFO("  families (§4) on the published ground ({} points): socle "
+                 "{:.0f} % (slope < 10 deg, relief < 15 m / 250 m), versant "
+                 "{:.0f} %, drame {:.0f} % (slope > 30 deg) — target 40 / 35 "
+                 "/ 25; relief 250 m median {:.0f} m, p90 {:.0f} m (target "
+                 "20-40)",
+                 pts, pts ? 100.0 * socle / pts : 0.0,
+                 pts ? 100.0 * versant / pts : 0.0,
+                 pts ? 100.0 * drame / pts : 0.0, median(reliefs),
+                 percentile(reliefs, 90));
+    }
+
+    // (c) The crest of each moyen by source: the analytic summit (the
+    // highest land within 0.3 r) over the ring at 1.2 r, every source
+    // read at those same points.
+    vector<f32> prom[kSrc], total;
+    u32 moyens = 0;
+    for (const auto& s : sites) {
+        if (s.tier != PoiTier::Moyen || !silhouette(s)) {
+            continue;
+        }
+        const f32 core = glm::min(0.3f * s.radius, 400.0f);
+        f32 best = -1.0e9f;
+        ReliefSources summit;
+        for (f32 z = s.z - core; z <= s.z + core; z += 32.0f) {
+            for (f32 x = s.x - core; x <= s.x + core; x += 32.0f) {
+                if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) >
+                    core * core) {
+                    continue;
+                }
+                const ReliefSources r = sourcesAt(x, z);
+                if (r.land > best) {
+                    best = r.land;
+                    summit = r;
+                }
+            }
+        }
+        f32 ring[kSrc] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        f32 ringLand = 0.0f;
+        for (u32 k = 0; k < 8; ++k) {
+            const f32 a = static_cast<f32>(k) * 0.7853982f;
+            const ReliefSources r =
+                sourcesAt(s.x + 1.2f * s.radius * std::cos(a),
+                          s.z + 1.2f * s.radius * std::sin(a));
+            f32 t[kSrc];
+            termsOf(r, t);
+            for (u32 j = 0; j < kSrc; ++j) {
+                ring[j] += t[j] * 0.125f;
+            }
+            ringLand += r.land * 0.125f;
+        }
+        f32 top[kSrc];
+        termsOf(summit, top);
+        f32 p[kSrc];
+        for (u32 j = 0; j < kSrc; ++j) {
+            p[j] = top[j] - ring[j];
+            prom[j].push_back(p[j]);
+        }
+        total.push_back(summit.land - ringLand);
+        ++moyens;
+        LOG_INFO("    crest sources of the moyen {} at ({:.0f}, {:.0f}): "
+                 "analytic {:.0f} m = world {:+.0f}, storey {:+.0f}, rolling "
+                 "{:+.0f}, designed {:+.0f}, story {:+.0f}, chains {:+.0f}, "
+                 "beds {:+.0f}, basin {:+.0f}, terrace {:+.0f}",
+                 render::terraingen::poiTypeName(s.type), s.x, s.z,
+                 summit.land - ringLand, p[sWorld], p[sStorey], p[sRolling],
+                 p[sDesigned], p[sStory], p[sChains], p[sBeds], p[sBasin],
+                 p[sTerrace]);
+    }
+    LOG_INFO("  crest sources over {} moyens (median): analytic {:.0f} m = "
+             "world {:+.0f}, storey {:+.0f}, rolling {:+.0f}, designed "
+             "{:+.0f}, story {:+.0f}, chains {:+.0f}, beds {:+.0f}, basin "
+             "{:+.0f}, terrace {:+.0f}",
+             moyens, median(total), median(prom[sWorld]),
+             median(prom[sStorey]), median(prom[sRolling]),
+             median(prom[sDesigned]), median(prom[sStory]),
+             median(prom[sChains]), median(prom[sBeds]), median(prom[sBasin]),
+             median(prom[sTerrace]));
+}
+
 void reportPoiVisibility(ReportContext& ctx) {
     using render::terraingen::PoiTier;
     const game::MapView& view = *ctx.view;
@@ -4031,6 +4255,7 @@ int landscapeReport(char** argv, int argc) {
     reportWallsAndGates(ctx);
     reportPoiVisibility(ctx);
     reportPlanVsGround(ctx);
+    reportReliefSources(ctx);
     reportPinnacles(ctx);
     reportRiversVsMapLines(ctx);
     reportRiverSections(ctx);
