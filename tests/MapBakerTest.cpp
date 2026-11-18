@@ -170,7 +170,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
 #if defined(_MSC_VER)
-    CHECK(hash == 7690499506424024806ull); // MSVC (Debug == Release), kTileBakeVersion 145 / continent 13, thin necks breached after the pierce
+    CHECK(hash == 1774140022357895701ull); // MSVC (Debug == Release), kTileBakeVersion 146 / continent 14, the story mountains out of the zones' composition
 #endif
 
     // The lake budget (passe EAU E5): natural lakes per map, counted

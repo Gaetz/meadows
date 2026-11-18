@@ -503,9 +503,12 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
     f32 lift = 0.0f;
     f32 designedLift = 0.0f; // the POI's own lift (the calm gate reads it)
     f32 corridor = 0.0f;
-    // The story-mode mountains: with the plan, a HALF-height texture
-    // between the sites (the ridged relief the dev wants under his
-    // feet); the POI stand above it. P3 turns it into a character.
+    // The story-mode mountains: a texture of the A/B references (plan
+    // off, zones off). Under the zones the texture between the sites
+    // is the archetype's grammar alone (docs/PAYSAGE.md §7.9): a
+    // ridged range blind to the zones and the POI raised every ring
+    // and never a summit (measured: the largest relief term on a third
+    // of the land, -20 m of prominence per moyen).
     const f32 storyMountain = storyMountainAt(p, x, z);
     f32 regimeHills = 0.0f;
     f32 characterWet = 0.0f;
@@ -530,7 +533,7 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
         designedLift = glm::max(ps.lift, piece.add);
         // Hill country: the archetype's ridged crests (off the beach).
         regimeHills = zs.hillCrests * noise::smoothstep01(8.0f, 40.0f, s.base);
-        lift = glm::max(designedLift, storyMountain * r.planStoryScale);
+        lift = designedLift;
         piece.mesaTop = glm::max(piece.mesaTop, ps.mesaTop);
         piece.ridgeFlank = glm::max(piece.ridgeFlank, ps.flank);
         // A walk's corridor or a zone gate (a notch, a breach, a col):
