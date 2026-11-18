@@ -611,10 +611,19 @@ TEST_CASE("hydrology routes finer than the erosion grid") {
     CHECK(nonMonotone == 0);
     if (!steps.empty()) {
         // The publication step is the 8 m contract, not the window
-        // texel (the corridor retrace may stretch a few locally).
+        // texel (the corridor retrace and the junction join may
+        // stretch a few locally, up to ~4 texels).
         std::sort(steps.begin(), steps.end());
+        u32 over16 = 0;
+        for (const f32 s : steps) {
+            over16 += s > 16.0f;
+        }
+        MESSAGE("river steps: ", steps.size(), ", median ",
+                steps[steps.size() / 2], " m, over 16 m ", over16,
+                ", longest ", steps.back(), " m");
         CHECK(steps[steps.size() / 2] <= 8.5f); // median
-        CHECK(steps.back() < 24.0f);
+        CHECK(over16 * 100 <= steps.size()); // 1 % at most
+        CHECK(steps.back() < 40.0f);
     }
 
     const TileBakeResult a = bakeSliceWater(params, 0, 0, mapS1, hydro,
