@@ -221,6 +221,11 @@ struct RhythmParams {
     // the calm band, the intimate grid and the POI characters below.
     // Off = that previous layering (the A/B reference).
     bool zones { true };
+    // The erosion's calm family read on the GRAMMAR (docs/PAYSAGE.md
+    // §7.9): the archetype's ridged crests are versant (the budget
+    // dissects them), the rolling country is socle. Off = the massif
+    // belt alone decided (the A/B of one series).
+    bool calmFromGrammar { true };
     // The VARIETY AT 45 s (docs/PAYSAGE.md §7.6, P3 — the August
     // layers in their new role): a walk of ~250 m must meet a point of
     // interest or a new landscape. Type selectors run SHORT.
@@ -259,6 +264,7 @@ struct RhythmParams {
         REFLECT_FIELD(plan)
         REFLECT_FIELD(planStoryScale)
         REFLECT_FIELD(zones)
+        REFLECT_FIELD(calmFromGrammar)
         REFLECT_FIELD(regimeWavelength)
         REFLECT_FIELD(regimeHillAmplitude)
         REFLECT_FIELD(regimeMassifHeight)

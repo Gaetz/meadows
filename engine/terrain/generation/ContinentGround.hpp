@@ -36,7 +36,7 @@ struct TileBakeParams;
 // or a draw table changes without a param change (the continent key
 // and networkFileKey mix it; a bump re-cooks both). A finalize-only
 // change bumps kTileBakeVersion alone and leaves the continent alone.
-constexpr u32 kContinentFormatVersion = 15; // 15: the ridged crests are the archetype's
+constexpr u32 kContinentFormatVersion = 16; // 16: the calm family reads the archetype's crests
 
 struct ContinentGroundParams {
     // Off = every map erodes alone (the legacy pipeline, the A/B).

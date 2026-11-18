@@ -662,14 +662,18 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
         s.gentle = glm::clamp(colK * rangeNeed + piece.col + corridor, 0.0f,
                               1.0f);
     }
-    // Calm is the RULE: everything that is neither a piece, a massif
-    // nor a piece's flank is habitable ground; corridors are members.
-    // Calm is the rule: only a DESIGNED lift (a POI, a piece), a massif
-    // or a flank leaves it — the story texture is socle, kept raw by
-    // the budget (the fastscape used to flatten it into floors).
+    // Calm is the RULE: only a DESIGNED lift (a POI, a piece), a flank,
+    // the massif belt (its uplift feeds the stream power: the ground
+    // under it must be free to erode) and — the grammar's versant —
+    // the archetype's ridged crests leave it; the rolling country is
+    // socle, kept raw by the budget (the fastscape used to flatten it
+    // into floors). Corridors and clearings are members.
+    const f32 crestRough =
+        r.calmFromGrammar ? noise::smoothstep01(30.0f, 90.0f, s.hillRelief)
+                          : 0.0f;
     const f32 calm = (1.0f - noise::smoothstep01(20.0f, 70.0f, designedLift)) *
                      (1.0f - noise::smoothstep01(0.35f, 0.7f, w.massif)) *
-                     (1.0f - 0.5f * piece.ridgeFlank);
+                     (1.0f - crestRough) * (1.0f - 0.5f * piece.ridgeFlank);
     s.calm = glm::max(glm::max(calm, s.gentle), piece.clearing);
     // The cliffs never cross a col or a clearing.
     s.terrace = terraceRaw * (1.0f - s.gentle) * (1.0f - piece.clearing);

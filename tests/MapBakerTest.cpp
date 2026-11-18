@@ -170,7 +170,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
 #if defined(_MSC_VER)
-    CHECK(hash == 15627056043992996190ull); // MSVC (Debug == Release), kTileBakeVersion 147 / continent 15, the ridged crests are the archetype's
+    CHECK(hash == 3442770205847439031ull); // MSVC (Debug == Release), kTileBakeVersion 148 / continent 16, the calm family reads the archetype's crests
 #endif
 
     // The lake budget (passe EAU E5): natural lakes per map, counted
