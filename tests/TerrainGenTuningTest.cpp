@@ -43,14 +43,14 @@ TEST_CASE("terrain gen tuning: the form's defaults equal the C++ defaults") {
 
 TEST_CASE("terrain gen tuning: apply and capture round-trip, the key follows") {
     data::TerrainGenTuningForm form;
-    form.worldPlateauStep = 90.0f;
+    form.worldBenchAmp = 0.3f;
     form.poiVerticality = 0.25f;
     form.bakeFluvialIterations = 12;
     form.rhythmPlan = false;
     form.macroReliefAmplitudeEtage2 = 33.0f;
     TileBakeParams params;
     game::applyTerrainGenTuning(form, params);
-    CHECK(params.controls.world.plateauStep == 90.0f);
+    CHECK(params.controls.world.benchAmp == 0.3f);
     CHECK(params.controls.poi.verticality == 0.25f);
     CHECK(params.fluvial.iterations == 12);
     CHECK_FALSE(params.controls.rhythm.plan);

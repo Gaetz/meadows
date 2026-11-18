@@ -10,12 +10,8 @@
 // the coast proximity and the climate. Pure functions of (seed, x, z):
 // infinite, deterministic, continuous across map lines by construction
 // (no cells, no per-map state). ProceduralControls derives every
-// control field from one sample of this layer; the local rhythm
-// (pieces, crests, beds) is drawn on top of its floor.
-//
-// Start decree: the map around (startX, startZ) is pulled to low
-// temperate land for EVERY seed — the sandbox opens on a meadow, the
-// world beyond varies freely.
+// control field from one sample of this layer; the zones' storeys and
+// the local rhythm (crests, beds) are drawn on top of its floor.
 
 namespace render::terraingen {
 
@@ -81,36 +77,12 @@ struct WorldLayerParams {
     // province, not only from province to province.
     f32 benchWavelength { 7000.0f };
     f32 benchAmp { 0.2f }; // +/- fraction of the province altitude
-    // Plateaus — the SHORT étage: the floor steps between a few levels
-    // every ~3 km (the plain, a plateau a step up, a higher one), an
-    // escarpment between two levels; height zones change over a short
-    // walk instead of a province. Additive (a low province has them
-    // too), off inside the meadow, ramped (not stepped) along a walk's
-    // corridor (ControlSample reads baseSmooth there). 0 levels = off.
-    f32 plateauWavelength { 3000.0f };
-    f32 plateauStep { 120.0f };
-    u32 plateauLevels { 0 }; // 0 = off: the zones carry the storeys
-    f32 plateauEdge { 0.18f };     // fraction of a level band kept as riser
-    f32 plateauStartGap { 1600.0f }; // meters past the meadow before they rise
-    // Start decree, three reaches. The ANCHOR: the étage field is
-    // re-based so the start reads `startEtage` (a low province), the
-    // shift fading out far away — the country around the start keeps
-    // its own variation, no basin is dug (a flattened disc in high
-    // country was a closed bowl: straight rivers, lakes). The LOW
-    // COUNTRY ring: land, no massif, temperate climate. The MEADOW:
-    // the first steps are flat and low.
+    // The start: the world as drawn there — land at the start is the
+    // lattice's job (the start continent's jitter is clamped so the
+    // spawn sits inland) plus the spawn probe's; the zones keep their
+    // start gap around it (ZoneParams::startGap).
     f32 startX { 4096.0f };
     f32 startZ { 4096.0f };
-    f32 startEtage { 0.30f };
-    // No start decree: no flattened disc, no étage anchor, no meadow,
-    // no low-country ring — the start is the world as drawn. Land at
-    // the start is the lattice's job (the start continent's jitter is
-    // clamped so the spawn sits inland) plus the spawn probe's; 0 =
-    // off for the legacy anchor/meadow knobs kept below.
-    f32 anchorRadius { 0.0f };
-    f32 anchorFade { 0.0f };
-    f32 startRadius { 0.0f };
-    f32 startFade { 0.0f };
     // Climate: regional fields plus a continental drift, and the
     // altitude lapse (per km of floor).
     f32 climateWavelength { 9000.0f };
@@ -161,18 +133,8 @@ struct WorldLayerParams {
         REFLECT_FIELD(massifLift)
         REFLECT_FIELD(benchWavelength)
         REFLECT_FIELD(benchAmp)
-        REFLECT_FIELD(plateauWavelength)
-        REFLECT_FIELD(plateauStep)
-        REFLECT_FIELD(plateauLevels)
-        REFLECT_FIELD(plateauEdge)
-        REFLECT_FIELD(plateauStartGap)
         REFLECT_FIELD(startX)
         REFLECT_FIELD(startZ)
-        REFLECT_FIELD(startEtage)
-        REFLECT_FIELD(anchorRadius)
-        REFLECT_FIELD(anchorFade)
-        REFLECT_FIELD(startRadius)
-        REFLECT_FIELD(startFade)
         REFLECT_FIELD(climateWavelength)
         REFLECT_FIELD(climateSlowWavelength)
         REFLECT_FIELD(lapsePerKm)
@@ -185,8 +147,6 @@ struct WorldLayerParams {
 
 struct WorldSample {
     f32 base { 0.0f };      // the elevation floor (m above sea), < 0 at sea
-    f32 baseSmooth { 0.0f }; // the floor with the plateaus ramped, not stepped
-    f32 scarp { 0.0f };      // [0,1] on a plateau's escarpment (a wall to hold)
     f32 continent { 0.5f }; // carrier value (sea below seaThreshold)
     f32 etage { 0.0f };     // raw province field [0,1]
     f32 massif { 0.0f };    // [0,1] range belt strength

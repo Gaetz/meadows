@@ -115,7 +115,7 @@ RawCell rawCell(const WorldLayerParams& world, const ZoneParams& zones, i32 cx,
     c.dStart = std::hypot(c.x - world.startX, c.z - world.startZ);
     const vector<ZoneArchetype>& table = zoneArchetypesOf(zones);
     c.sea = w.sea;
-    c.startMeadow = c.dStart < world.startRadius + zones.startGap;
+    c.startMeadow = c.dStart < zones.startGap;
     c.archetype = 0;
     c.storey = 0;
     if (c.sea || c.startMeadow || table.empty()) {
@@ -221,9 +221,8 @@ const Zone& zoneCell(const WorldLayerParams& world, const ZoneParams& zones,
                 glm::max(zone.storey, highest) + zones.rampartSteps, 0,
                 static_cast<i32>(zones.storeys));
         }
-        const f32 gate = noise::smoothstep01(
-            world.startRadius + zones.startGap * 0.25f,
-            world.startRadius + zones.startGap, raw.dStart);
+        const f32 gate = noise::smoothstep01(zones.startGap * 0.25f,
+                                             zones.startGap, raw.dStart);
         zone.storeyHeight =
             static_cast<f32>(zone.storey) * zones.stepHeight * gate;
     }

@@ -20,7 +20,6 @@ constexpr u32 kSaltCoastDetail = 0xc0a57de7u;
 constexpr u32 kSaltEtage = 0xe7a9e000u;
 constexpr u32 kSaltMassif = 0x3a551f00u;
 constexpr u32 kSaltBench = 0xbe9c4000u;
-constexpr u32 kSaltPlateau = 0x91a7ea00u;
 constexpr u32 kSaltTemperature = 0x7ea7be57u;
 constexpr u32 kSaltMoisture = 0x6d015745u;
 constexpr u32 kSaltTemperatureSlow = 0x7ea7be58u;
@@ -247,39 +246,6 @@ f32 provinceAltitude(f32 e) {
     return kA[6];
 }
 
-// The raw (contrasted) étage field at a point.
-f32 etageRaw(const WorldLayerParams& p, f32 x, f32 z) {
-    const f32 wx =
-        x + (noise::fbm(p.seed ^ kSaltWarpX, x, z,
-                        1.0f / p.continentWarpWavelength, 2, 2.0f, 0.5f) *
-                 2.0f -
-             1.0f) *
-                p.continentWarpStrength;
-    const f32 wz =
-        z + (noise::fbm(p.seed ^ kSaltWarpZ, x, z,
-                        1.0f / p.continentWarpWavelength, 2, 2.0f, 0.5f) *
-                 2.0f -
-             1.0f) *
-                p.continentWarpStrength;
-    const f32 e = noise::fbm(p.seed ^ kSaltEtage, wx, wz,
-                             1.0f / p.etageWavelength, 3, 2.0f, 0.45f);
-    return 0.5f + (e - 0.5f) * 1.3f;
-}
-
-// The étage shift that anchors the start: memoized on the whole
-// params (exact compare against a stored copy) — pure, thread-local.
-f32 etageAnchorShift(const WorldLayerParams& p) {
-    thread_local WorldLayerParams memoParams;
-    thread_local f32 memoShift = 0.0f;
-    thread_local bool valid = false;
-    if (!valid || !(memoParams == p)) {
-        memoParams = p;
-        memoShift = p.startEtage - etageRaw(p, p.startX, p.startZ);
-        valid = true;
-    }
-    return memoShift;
-}
-
 } // namespace
 
 WorldSample worldSampleAt(const WorldLayerParams& p, f32 x, f32 z) {
@@ -308,12 +274,6 @@ WorldSample worldSampleAt(const WorldLayerParams& p, f32 x, f32 z) {
         // sea are decided and the coast belt stays a belt.
         c = 0.5f + (c - 0.5f) * 1.6f;
     }
-    // Legacy meadow pull (0 = off, the default): the start is the
-    // world as drawn — land there is the lattice clamp's job.
-    const f32 dStart = std::hypot(x - p.startX, z - p.startZ);
-    const f32 pull =
-        1.0f - noise::smoothstep01(p.startRadius,
-                                   p.startRadius + p.startFade, dStart);
     if (lattice) {
         // The edge guard wins over everything, start pull included:
         // land past a host core would hand a river head to a window
@@ -335,15 +295,10 @@ WorldSample worldSampleAt(const WorldLayerParams& p, f32 x, f32 z) {
     w.sea = c < p.seaThreshold;
     w.coast = 1.0f - noise::smoothstep01(0.0f, p.coastBand,
                                          std::abs(c - p.seaThreshold));
-    // The étage at the warped point (provinces wander with the coasts),
-    // re-based on the start (the anchor fades out far away).
+    // The étage at the warped point (provinces wander with the coasts).
     f32 e = noise::fbm(p.seed ^ kSaltEtage, wx, wz, 1.0f / p.etageWavelength,
                        3, 2.0f, 0.45f);
     e = 0.5f + (e - 0.5f) * 1.3f;
-    const f32 anchor =
-        1.0f - noise::smoothstep01(p.anchorRadius,
-                                   p.anchorRadius + p.anchorFade, dStart);
-    e += etageAnchorShift(p) * anchor;
     w.etage = glm::clamp(e, 0.0f, 1.0f);
     // Massif belts: ridges of a slow field, only on the higher
     // provinces.
@@ -369,42 +324,10 @@ WorldSample worldSampleAt(const WorldLayerParams& p, f32 x, f32 z) {
                                2.0f -
                            1.0f);
         alt += p.massifLift * w.massif;
-        // The meadow: the first steps are flat and low (the tier
-        // relief and the beds give its rivers their texture).
-        alt = glm::mix(alt, glm::min(80.0f, 40.0f + (alt - 40.0f) * 0.06f),
-                       pull);
-        // Plateaus: the short étage, stepped (the floor) and ramped
-        // (baseSmooth, for the corridors), past the meadow.
-        f32 stepped = 0.0f;
-        f32 ramped = 0.0f;
-        f32 scarp = 0.0f;
-        if (p.plateauLevels > 0 && p.plateauStep > 0.0f) {
-            const f32 n = static_cast<f32>(p.plateauLevels);
-            f32 v = noise::fbm(p.seed ^ kSaltPlateau, wx, wz,
-                               1.0f / p.plateauWavelength, 3, 2.0f, 0.5f);
-            v = glm::clamp(0.5f + (v - 0.5f) * 1.8f, 0.0f, 1.0f);
-            const f32 t = v * n;
-            const f32 cell = std::floor(t);
-            const f32 frac = t - cell;
-            const f32 edge = glm::clamp(p.plateauEdge, 0.01f, 0.49f);
-            const f32 soft =
-                noise::smoothstep01(0.5f - edge, 0.5f + edge, frac);
-            const f32 gate = noise::smoothstep01(
-                p.startRadius + p.plateauStartGap * 0.25f,
-                p.startRadius + p.plateauStartGap, dStart);
-            stepped = glm::min(cell + soft, n) * p.plateauStep * gate;
-            ramped = t * p.plateauStep * gate;
-            scarp = (cell < n ? 1.0f - glm::clamp(std::abs(frac - 0.5f) / edge,
-                                                  0.0f, 1.0f)
-                              : 0.0f) *
-                    gate;
-        }
         const f32 inland = noise::smoothstep01(
             0.0f, p.coastBand * (1.5f + 4.0f * w.etage),
             carrier - p.seaThreshold);
-        w.base = (alt + stepped) * inland;
-        w.baseSmooth = (alt + ramped) * inland;
-        w.scarp = scarp * noise::smoothstep01(0.3f, 0.8f, inland);
+        w.base = alt * inland;
     }
     // Climate: regional + continental drift, altitude lapse, wetter
     // coasts.

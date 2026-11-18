@@ -49,15 +49,6 @@ constexpr Lane<tg::WorldLayerParams, f32> kWorldLanesF32[] = {
     { &tg::WorldLayerParams::massifLift, &Tuning::worldMassifLift },
     { &tg::WorldLayerParams::benchWavelength, &Tuning::worldBenchWavelength },
     { &tg::WorldLayerParams::benchAmp, &Tuning::worldBenchAmp },
-    { &tg::WorldLayerParams::plateauWavelength, &Tuning::worldPlateauWavelength },
-    { &tg::WorldLayerParams::plateauStep, &Tuning::worldPlateauStep },
-    { &tg::WorldLayerParams::plateauEdge, &Tuning::worldPlateauEdge },
-    { &tg::WorldLayerParams::plateauStartGap, &Tuning::worldPlateauStartGap },
-    { &tg::WorldLayerParams::startEtage, &Tuning::worldStartEtage },
-    { &tg::WorldLayerParams::startRadius, &Tuning::worldStartRadius },
-    { &tg::WorldLayerParams::startFade, &Tuning::worldStartFade },
-    { &tg::WorldLayerParams::anchorRadius, &Tuning::worldAnchorRadius },
-    { &tg::WorldLayerParams::anchorFade, &Tuning::worldAnchorFade },
     { &tg::WorldLayerParams::climateWavelength, &Tuning::worldClimateWavelength },
     { &tg::WorldLayerParams::lapsePerKm, &Tuning::worldLapsePerKm },
     { &tg::WorldLayerParams::subalpineBase, &Tuning::worldSubalpineBase },
@@ -67,37 +58,20 @@ constexpr Lane<tg::WorldLayerParams, f32> kWorldLanesF32[] = {
 };
 constexpr Lane<tg::WorldLayerParams, u32> kWorldLanesU32[] = {
     { &tg::WorldLayerParams::continentCellSupers, &Tuning::worldContinentCellSupers },
-    { &tg::WorldLayerParams::plateauLevels, &Tuning::worldPlateauLevels },
 };
 constexpr Lane<tg::WorldLayerParams, bool> kWorldLanesBool[] = {
     { &tg::WorldLayerParams::borderFromWorld, &Tuning::worldBorderFromWorld },
 };
 
 constexpr Lane<tg::RhythmParams, f32> kRhythmLanesF32[] = {
-    { &tg::RhythmParams::planStoryScale, &Tuning::rhythmPlanStoryScale },
-    { &tg::RhythmParams::storyMountainWavelength, &Tuning::rhythmStoryMountainWavelength },
-    { &tg::RhythmParams::storyMountainAmplitude, &Tuning::rhythmStoryMountainAmplitude },
-    { &tg::RhythmParams::storyMountainMaskLow, &Tuning::rhythmStoryMountainMaskLow },
-    { &tg::RhythmParams::storyMountainMaskHigh, &Tuning::rhythmStoryMountainMaskHigh },
-    { &tg::RhythmParams::regimeWavelength, &Tuning::rhythmRegimeWavelength },
-    { &tg::RhythmParams::regimeHillAmplitude, &Tuning::rhythmRegimeHillAmplitude },
-    { &tg::RhythmParams::regimeMassifHeight, &Tuning::rhythmRegimeMassifHeight },
-    { &tg::RhythmParams::calmBandWavelength, &Tuning::rhythmCalmBandWavelength },
-    { &tg::RhythmParams::intimateCellSize, &Tuning::rhythmIntimateCellSize },
-    { &tg::RhythmParams::intimateChance, &Tuning::rhythmIntimateChance },
-    { &tg::RhythmParams::intimateHeightMin, &Tuning::rhythmIntimateHeightMin },
-    { &tg::RhythmParams::intimateHeightMax, &Tuning::rhythmIntimateHeightMax },
-    { &tg::RhythmParams::intimateRadiusMin, &Tuning::rhythmIntimateRadiusMin },
-    { &tg::RhythmParams::intimateRadiusMax, &Tuning::rhythmIntimateRadiusMax },
     { &tg::RhythmParams::crestWavelength, &Tuning::rhythmCrestWavelength },
     { &tg::RhythmParams::bedWavelength, &Tuning::rhythmBedWavelength },
     { &tg::RhythmParams::colSpacing, &Tuning::rhythmColSpacing },
     { &tg::RhythmParams::hardnessWavelength, &Tuning::rhythmHardnessWavelength },
-    { &tg::RhythmParams::ridgeColWavelength, &Tuning::rhythmRidgeColWavelength },
 };
 constexpr Lane<tg::RhythmParams, bool> kRhythmLanesBool[] = {
     { &tg::RhythmParams::plan, &Tuning::rhythmPlan },
-    { &tg::RhythmParams::zones, &Tuning::rhythmZones },
+    { &tg::RhythmParams::calmFromGrammar, &Tuning::rhythmCalmFromGrammar },
 };
 
 constexpr Lane<tg::PoiPlanParams, f32> kPoiLanesF32[] = {
@@ -135,7 +109,6 @@ constexpr Lane<tg::MacroParams, f32> kMacroLanesF32[] = {
     { &tg::MacroParams::cliffEdge, &Tuning::macroCliffEdge },
     { &tg::MacroParams::warpWavelength, &Tuning::macroWarpWavelength },
     { &tg::MacroParams::warpStrength, &Tuning::macroWarpStrength },
-    { &tg::MacroParams::valleyStretch, &Tuning::macroValleyStretch },
 };
 constexpr Lane<tg::MacroParams, i32> kMacroLanesI32[] = {
     { &tg::MacroParams::reliefOctaves, &Tuning::macroReliefOctaves },

@@ -167,7 +167,7 @@ TEST_CASE("zones: height zones within a short walk, walls marked, corridors ramp
     for (f32 cz = 1000.0f; cz <= 7200.0f; cz += 1000.0f) {
         for (f32 cx = 1000.0f; cx <= 7200.0f; cx += 1000.0f) {
             if (std::hypot(cx - world.startX, cz - world.startZ) <
-                world.startRadius + zones.startGap) {
+                zones.startGap) {
                 continue;
             }
             vector<f32> bases;

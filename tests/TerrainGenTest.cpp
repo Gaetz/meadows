@@ -256,11 +256,6 @@ TEST_CASE("control sample with out-world-sample is bit-identical") {
             REQUIRE(a.gentle == b.gentle);
             REQUIRE(a.calm == b.calm);
             REQUIRE(a.reliefScale == b.reliefScale);
-            REQUIRE(a.axisCos == b.axisCos);
-            REQUIRE(a.axisSin == b.axisSin);
-            REQUIRE(a.axisStrength == b.axisStrength);
-            REQUIRE(a.trunk == b.trunk);
-            REQUIRE(a.trunkDepth == b.trunkDepth);
             REQUIRE(a.hardness == b.hardness);
             REQUIRE(a.base == b.base);
             REQUIRE(a.hasBase == b.hasBase);
@@ -352,7 +347,7 @@ TEST_CASE("the analytic macro matches the tier floors away from shore") {
             CHECK(a == b);
             CHECK(a >= params.seaFloor - 1.0f);
             // Ceiling: the top étage + the massif lift + relief + the
-            // tallest piece + the tallest archetype crests.
+            // tallest designed lift + the tallest archetype crests.
             const WorldLayerParams& world = controls.params().world;
             const RhythmParams& rhythm = controls.params().rhythm;
             f32 crests = 0.0f;
@@ -361,8 +356,7 @@ TEST_CASE("the analytic macro matches the tier floors away from shore") {
             }
             CHECK(a <= world.etageAltitude[3] + world.massifLift +
                            params.tiers.back().reliefAmplitude +
-                           glm::max(rhythm.pieceHeightByEtage[3][1],
-                                    rhythm.storyMountainAmplitude) +
+                           controls.params().poi.grandHeightMax +
                            crests * rhythm.crestScaleByEtage[3] + 1.0f);
             maxSeen = std::max(maxSeen, a);
         }
@@ -643,10 +637,9 @@ TEST_CASE("map border transitions: shared lines, coherent shapes") {
 
 TEST_CASE("world layer: continuous across a map line, bounded slopes") {
     // No per-map state anywhere: the floor read 4 m on either side of
-    // the x = 8192 line is the same floor, and the province ramp
-    // (baseSmooth) stays walkable away from the coast; the plateaus'
-    // escarpments on the stepped floor are walls by design, bounded by
-    // their geometry (a 120 m step over >= 50 m).
+    // the x = 8192 line is the same floor, and the province ramp stays
+    // walkable away from the coast; the zones' walls on the stepped
+    // floor are walls by design, bounded by their geometry.
     ProceduralControlParams pc;
     pc.seed = 1337;
     const ProceduralControls controls { pc };
@@ -687,11 +680,11 @@ TEST_CASE("world layer: continuous across a map line, bounded slopes") {
                              controls.params().world.seaThreshold + 0.5f) {
                 continue;
             }
-            const f32 gx = (worldSampleAt(wl, x + 50.0f, z).baseSmooth -
-                            worldSampleAt(wl, x - 50.0f, z).baseSmooth) /
+            const f32 gx = (worldSampleAt(wl, x + 50.0f, z).base -
+                            worldSampleAt(wl, x - 50.0f, z).base) /
                            100.0f;
-            const f32 gz = (worldSampleAt(wl, x, z + 50.0f).baseSmooth -
-                            worldSampleAt(wl, x, z - 50.0f).baseSmooth) /
+            const f32 gz = (worldSampleAt(wl, x, z + 50.0f).base -
+                            worldSampleAt(wl, x, z - 50.0f).base) /
                            100.0f;
             const f32 sx = (controls.at(x + 50.0f, z).base -
                             controls.at(x - 50.0f, z).base) /
@@ -795,14 +788,8 @@ TEST_CASE("world layer: etage distribution over 200 km") {
     const ProceduralControls controls { pc };
     u64 samples = 0, sea = 0, low = 0, hills = 0, plateau = 0, high = 0,
         massif = 0;
-    const WorldLayerParams& world = controls.params().world;
-    const f32 anchored = world.anchorRadius + world.anchorFade;
     for (f32 z = -100000.0f; z <= 100000.0f; z += 1000.0f) {
         for (f32 x = -100000.0f; x <= 100000.0f; x += 1000.0f) {
-            // Outside the start anchor: the world's own statistics.
-            if (std::hypot(x - world.startX, z - world.startZ) < anchored) {
-                continue;
-            }
             WorldSample w;
             const ControlSample s = controls.at(x, z, w);
             ++samples;
@@ -860,9 +847,6 @@ TEST_CASE("controls v3: derived fields are bounded and consistent") {
         for (f32 x = -40000.0f; x <= 40000.0f; x += 1250.0f) {
             const ControlSample s = controls.at(x, z);
             CHECK(s.hasBase);
-            CHECK(s.trunk == 0.0f);
-            CHECK(s.trunkDepth == 0.0f);
-            CHECK(s.axisStrength == 0.0f);
             CHECK(s.uplift >= 0.0f);
             CHECK(s.uplift <= 1.0f);
             CHECK(s.calm >= s.gentle - 1.0e-6f);
@@ -892,8 +876,8 @@ TEST_CASE("controls v3: calm is the rule, pieces and massifs the "
             if (s.sea) {
                 continue;
             }
-            // The story texture is socle (calm): only a massif leaves
-            // the family here; the designed lifts are checked below.
+            // The rolling texture is socle (calm): a massif leaves the
+            // family here; the designed lifts are checked below.
             if (w.massif > 0.75f && s.gentle < 0.05f) {
                 CHECK(s.calm < 0.4f);
             }
@@ -903,9 +887,7 @@ TEST_CASE("controls v3: calm is the rule, pieces and massifs the "
     // The sites as the plan builds them: with the zones when they are
     // on (the moyen is the POI of its zone, placed at its centre —
     // the zone-free lattice lists sites the zoned plan never raises).
-    const ZoneParams* zonesHere = controls.params().rhythm.zones
-                                      ? &controls.params().zones
-                                      : nullptr;
+    const ZoneParams* zonesHere = &controls.params().zones;
     const auto sites = poiSitesNear(controls.params().world,
                                     controls.params().poi, -8192.0f,
                                     -8192.0f, 16384.0f, 16384.0f, zonesHere);
@@ -989,15 +971,15 @@ TEST_CASE("controls v3: landmark summits on every map") {
             }
         }
     }
-    MESSAGE("piece summits > 30 m: ", peaks, " in 64 cells (",
+    MESSAGE("designed summits > 30 m: ", peaks, " in 64 cells (",
             static_cast<f64>(peaks) / 64.0, " per map), land maps ",
             landMaps, " min ", least, ", any map max ", worst);
-    // Archipelago world: most of the sweep is ocean — the summit
-    // rhythm is a LAND-map measure (263 peaks over 4 land maps at the
-    // E1b re-anchor), not a plane-wide density.
+    // The base lift is the DESIGNED one (the plan's grand and moyens,
+    // the zones' pieces; no texture in it since docs/PAYSAGE.md §7.9):
+    // a land map carries its landmarks, never none, never a crowd.
     CHECK(landMaps >= 3);
-    CHECK(peaks >= 25u * landMaps);
-    CHECK(least >= 1); // never an empty land map
+    CHECK(peaks >= 10u * landMaps);
+    CHECK(least >= 5); // never an empty land map
     CHECK(worst <= 90);
 }
 
@@ -1205,8 +1187,7 @@ TEST_CASE("verticality: the plan terraces the country into cliffs") {
     CHECK(hardShare >= 1.3 * softShare);
     // The plan sampled as the controls sample it: with the zones when
     // they are on (the zones place the sites and their corridors).
-    const ZoneParams* zones =
-        hard.params().rhythm.zones ? &hard.params().zones : nullptr;
+    const ZoneParams* zones = &hard.params().zones;
     u32 corridorSamples = 0;
     f32 worstTerrace = 0.0f;
     for (f32 z = world.startZ - 2000.0f; z <= world.startZ + 2000.0f; z += 100.0f) {

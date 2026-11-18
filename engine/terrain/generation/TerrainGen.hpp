@@ -15,7 +15,7 @@
 // on the render side. docs/PAYSAGE.md §1.3 holds the pipeline overview.
 //
 // The pipeline consumes CONTROL FIELDS (elevation tier, uplift, sea,
-// biome, calm, gentle, trunk...) through the ControlSource seam. The one
+// biome, calm, gentle...) through the ControlSource seam. The one
 // production provider is ProceduralControls (everything derived from
 // the world seed); the seam exists so painted/authored control maps can
 // feed the same stages later (docs/PAYSAGE.md §6.1) — nothing downstream
@@ -122,19 +122,6 @@ struct ControlSample {
     // chains) in landHeight — never on the tier floor or the base
     // lift. Landmark clearings flatten with it; 1 = legacy.
     f32 reliefScale { 1.0f };
-    // Valley axis (undirected, mod pi): landHeight stretches the
-    // relief carriers along it so crests and valleys elongate into
-    // sightlines. Strength 0 = isotropic legacy (the default keeps
-    // painted/test control sources unchanged).
-    f32 axisCos { 1.0f };
-    f32 axisSin { 0.0f };
-    f32 axisStrength { 0.0f };
-    // Master-valley (trunk) transverse profile: [0,1] floorness (1 on
-    // the flat valley floor — future fleuve beds, site scoring) and
-    // the depression depth in meters landHeight digs (already faded
-    // by profile/inland/axis strength; 0 = none).
-    f32 trunk { 0.0f };
-    f32 trunkDepth { 0.0f };
     // Lithology [0,1]: rock hardness. Hard rock erodes slow, holds
     // steeper scree, and cliffs into the sea (calanques); soft rock
     // rolls gentle and beaches. 0.5 = neutral (painted/test default).
@@ -171,27 +158,12 @@ public:
     }
 };
 
-// The local RHYTHM drawn on the world layer's floor (docs/PAYSAGE.md
-// §7.5): pieces (one landmark per cell — a dome, a ridge with cols, a
-// mesa), the massif crests, the valley beds, the guaranteed cols and
-// the lithology. Everything indexed by étage reads the province the
-// piece or point stands in, so the same rhythm scales with the floor.
+// The local RHYTHM drawn on the world layer's floor and the zones'
+// storeys (docs/PAYSAGE.md §7.9): the archetypes' ridged crests scaled
+// by the étage, the valley beds, the guaranteed cols and the
+// lithology. Everything indexed by étage reads the province the point
+// stands in, so the same rhythm scales with the floor.
 struct RhythmParams {
-    // One piece per ~2.4 km cell: from anywhere, two or three in
-    // sight within a walk — the pull from point of interest to point
-    // of interest (the open-world rule of thumb, docs/PAYSAGE.md §7.5).
-    f32 pieceCellSize { 2400.0f };
-    f32 pieceChance { 0.85f };
-    f32 pieceRadiusMin { 350.0f };
-    f32 pieceRadiusMax { 1000.0f };
-    // [étage][min, max] meters of lift at the piece's summit: a
-    // landmark reads from the next one (a 40 m knoll vanished behind
-    // the rolling plain).
-    f32 pieceHeightByEtage[4][2] { { 80.0f, 220.0f },
-                                   { 100.0f, 280.0f },
-                                   { 80.0f, 220.0f },
-                                   { 200.0f, 500.0f } };
-    f32 ridgeColWavelength { 1300.0f }; // saddles along a ridge piece
     f32 crestWavelength { 1800.0f };    // the archetypes' ridged crests
     // x ZoneArchetype::hillCrests by étage: the same grammar stands
     // taller in high country (hand-tuned).
@@ -200,81 +172,25 @@ struct RhythmParams {
     f32 bedDepthByEtage[4] { 14.0f, 22.0f, 20.0f, 35.0f };
     f32 colSpacing { 2500.0f };         // guaranteed passes in massifs
     f32 hardnessWavelength { 4000.0f };
-    // The story-mode mountains (docs/PAYSAGE.md §7.5.2: the look the
-    // dev wants): ridged ranges at 2 km masked by a slow field, so
-    // the plain stays the rule and a range is a place. Added to the
-    // base lift (the erosion keep protects it, calm leaves it).
-    // Mask thresholds measured against the story's START region (the
-    // `rhythm diagnostic`: a third of the ground there stands 100 m
-    // above its 2 km-local minimum) — the story's own 0.45-0.75 gives
-    // that only where its noise happens to be rich.
-    f32 storyMountainWavelength { 2000.0f };
-    f32 storyMountainAmplitude { 270.0f };
-    f32 storyMountainMaskLow { 0.36f };
-    f32 storyMountainMaskHigh { 0.62f };
     // The POI plan drives the landforms (docs/PAYSAGE.md §7.6). Off =
-    // the jittered pieces + the story mountains (the A/B reference).
+    // the zones alone, no kernel: the A/B reference, and the plan-free
+    // analytic the water POIs are typed against (poiNearestCourse).
     bool plan { true };
-    f32 planStoryScale { 0.8f }; // story mountains under the plan
-    // The ZONES (docs/PAYSAGE.md §4 bis, ZonePlan): storeys, walls and
-    // grammars per ~1 km place, replacing the plateaus, the regime,
-    // the calm band, the intimate grid and the POI characters below.
-    // Off = that previous layering (the A/B reference).
-    bool zones { true };
     // The erosion's calm family read on the GRAMMAR (docs/PAYSAGE.md
     // §7.9): the archetype's ridged crests are versant (the budget
     // dissects them), the rolling country is socle. Off = the massif
     // belt alone decided (the A/B of one series).
     bool calmFromGrammar { true };
-    // The VARIETY AT 45 s (docs/PAYSAGE.md §7.6, P3 — the August
-    // layers in their new role): a walk of ~250 m must meet a point of
-    // interest or a new landscape. Type selectors run SHORT.
-    //   regime: sorts the land between POI into hill-chain country,
-    //   old massif (a low plateau wearing hills) and plain.
-    f32 regimeWavelength { 875.0f };
-    f32 regimeHillAmplitude { 90.0f };  // ridged crests of hill country
-    f32 regimeMassifHeight { 110.0f };  // the old massif's floor lift
-    //   calm band: rugged plains vs calm plains (relief x0.6..x1.3).
-    f32 calmBandWavelength { 1200.0f };
-    //   the intimate grid: a marked hill, a knoll or a clearing every
-    //   ~1.2 km (between the plan's petits and moyens).
-    f32 intimateCellSize { 1000.0f };
-    f32 intimateChance { 0.85f };
-    f32 intimateHeightMin { 60.0f };
-    f32 intimateHeightMax { 120.0f };
-    f32 intimateRadiusMin { 300.0f };
-    f32 intimateRadiusMax { 600.0f };
 
-    // Every scalar; the three per-etage arrays are hashed explicitly in
+    // Every scalar; the two per-etage arrays are hashed explicitly in
     // hashKey — reflection is flat.
     REFLECT_BEGIN(RhythmParams, void)
-        REFLECT_FIELD(pieceCellSize)
-        REFLECT_FIELD(pieceChance)
-        REFLECT_FIELD(pieceRadiusMin)
-        REFLECT_FIELD(pieceRadiusMax)
-        REFLECT_FIELD(ridgeColWavelength)
         REFLECT_FIELD(crestWavelength)
         REFLECT_FIELD(bedWavelength)
         REFLECT_FIELD(colSpacing)
         REFLECT_FIELD(hardnessWavelength)
-        REFLECT_FIELD(storyMountainWavelength)
-        REFLECT_FIELD(storyMountainAmplitude)
-        REFLECT_FIELD(storyMountainMaskLow)
-        REFLECT_FIELD(storyMountainMaskHigh)
         REFLECT_FIELD(plan)
-        REFLECT_FIELD(planStoryScale)
-        REFLECT_FIELD(zones)
         REFLECT_FIELD(calmFromGrammar)
-        REFLECT_FIELD(regimeWavelength)
-        REFLECT_FIELD(regimeHillAmplitude)
-        REFLECT_FIELD(regimeMassifHeight)
-        REFLECT_FIELD(calmBandWavelength)
-        REFLECT_FIELD(intimateCellSize)
-        REFLECT_FIELD(intimateChance)
-        REFLECT_FIELD(intimateHeightMin)
-        REFLECT_FIELD(intimateHeightMax)
-        REFLECT_FIELD(intimateRadiusMin)
-        REFLECT_FIELD(intimateRadiusMax)
     REFLECT_END()
 };
 
@@ -380,9 +296,6 @@ struct MacroParams {
     // value in at the bake (TileBake); part of MacroParams so
     // synthesizeMacro's input set is ONE struct, not struct + stray arg.
     f32 hillChainWavelength { 0.0f };
-    // Anisotropy of the relief carriers along ControlSample's valley
-    // axis (1 = isotropic; applied at the sample's axisStrength).
-    f32 valleyStretch { 2.5f };
     // Valley-bed skeleton wavelength for ControlSample::bedDepth (the
     // control seam copies its own value in at the bake, like
     // hillChainWavelength). 0 disables.
@@ -423,7 +336,6 @@ struct MacroParams {
         REFLECT_FIELD(cliffTierStart)
         REFLECT_FIELD(cliffTierEnd)
         REFLECT_FIELD(hillChainWavelength)
-        REFLECT_FIELD(valleyStretch)
         REFLECT_FIELD(bedWavelength)
         REFLECT_FIELD(terraceStep)
         REFLECT_FIELD(terraceEdge)
@@ -448,7 +360,6 @@ struct MacroResult {
     vector<u8> biome;
     vector<f32> gentle;  // [0,1] passability corridors (erosion softener)
     vector<f32> calm;    // [0,1] calm-socle family (ControlSample::calm)
-    vector<f32> trunk;   // [0,1] master-valley floorness (fleuve beds)
     // Regime + swell base lift (m): what the erosion `keep` protects so
     // swelled highlands and old-massif plateaus survive the stream power
     // instead of being carved back toward sea base level.
@@ -599,9 +510,8 @@ struct ReliefSources {
     f32 storey { 0.0f };   // the zones' storeys, walls, gates, ridges
     f32 rolling { 0.0f };  // the étage carrier (x the archetype's reliefMul)
     f32 designed { 0.0f }; // POI kernels, zone pieces, screens
-    f32 story { 0.0f };    // the story-mode mountains beyond the designed lift
-    f32 chains { 0.0f };   // ridged crest chains (massif belt + archetype)
-    f32 beds { 0.0f };     // valley-bed skeleton and trunk depression (<= 0)
+    f32 chains { 0.0f };   // the archetype's ridged crests
+    f32 beds { 0.0f };     // the valley-bed skeleton (<= 0)
     f32 basin { 0.0f };    // designed depressions (<= 0)
     f32 terrace { 0.0f };  // the strata and cliff quantizations' residual
     f32 land { 0.0f };

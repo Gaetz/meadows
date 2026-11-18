@@ -334,11 +334,10 @@ f32 masterNodeDistance(const ReportContext& ctx, f32 x, f32 z) {
     return std::sqrt(best);
 }
 
-// The zones the POI plan types its moyens with (none when the zones
-// are off: the climate tables).
+// The zones the POI plan types its moyens with.
 const render::terraingen::ZoneParams* zonesOf(
     const render::terraingen::ProceduralControlParams& cp) {
-    return cp.rhythm.zones ? &cp.zones : nullptr;
+    return &cp.zones;
 }
 
 // Distance from (x, z) to the nearest of the map's four border lines.
@@ -1734,18 +1733,16 @@ void reportReliefSources(const ReportContext& ctx) {
                                                    z);
     };
     enum Src : u32 {
-        sWorld, sStorey, sRolling, sDesigned, sStory, sChains, sBeds, sBasin,
+        sWorld, sStorey, sRolling, sDesigned, sChains, sBeds, sBasin,
         sTerrace, kSrc
     };
     const char* srcName[kSrc] = { "world", "storey", "rolling", "designed",
-                                  "story", "chains", "beds", "basin",
-                                  "terrace" };
+                                  "chains", "beds", "basin", "terrace" };
     const auto termsOf = [](const ReliefSources& r, f32 (&t)[kSrc]) {
         t[sWorld] = r.world;
         t[sStorey] = r.storey;
         t[sRolling] = r.rolling;
         t[sDesigned] = r.designed;
-        t[sStory] = r.story;
         t[sChains] = r.chains;
         t[sBeds] = r.beds;
         t[sBasin] = r.basin;
@@ -1776,7 +1773,7 @@ void reportReliefSources(const ReportContext& ctx) {
     // (a) The sources over the land, 64 m lattice.
     vector<f32> mag[kSrc];
     u32 land = 0, under = 0;
-    u32 largest[kSrc] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    u32 largest[kSrc] = { 0, 0, 0, 0, 0, 0, 0, 0 };
     for (f32 z = view.minZ + 32.0f; z < view.maxZ; z += 64.0f) {
         for (f32 x = view.minX + 32.0f; x < view.maxX; x += 64.0f) {
             if (!view.inside(x, z)) {
@@ -1815,13 +1812,12 @@ void reportReliefSources(const ReportContext& ctx) {
     LOG_INFO("  relief sources ({} land points at 64 m), median |m| / p90: {}",
              land, line);
     LOG_INFO("  relief sources: the largest texture term is the rolling on "
-             "{:.0f} % of the land, the designed on {:.0f} %, the story on "
-             "{:.0f} %, the chains on {:.0f} %, the beds on {:.0f} %; land "
-             "under a landform footprint (1.5 r of a silhouette grand or "
-             "moyen) {:.0f} %",
+             "{:.0f} % of the land, the designed on {:.0f} %, the chains on "
+             "{:.0f} %, the beds on {:.0f} %; land under a landform "
+             "footprint (1.5 r of a silhouette grand or moyen) {:.0f} %",
              100.0 * largest[sRolling] / land, 100.0 * largest[sDesigned] / land,
-             100.0 * largest[sStory] / land, 100.0 * largest[sChains] / land,
-             100.0 * largest[sBeds] / land, 100.0 * under / land);
+             100.0 * largest[sChains] / land, 100.0 * largest[sBeds] / land,
+             100.0 * under / land);
 
     // (b) The §4 families of the published ground, 32 m lattice on a
     // 16 m raster: socle = slope < 10 deg and relief < 15 m over 250 m,
@@ -1893,7 +1889,7 @@ void reportReliefSources(const ReportContext& ctx) {
                 }
             }
         }
-        f32 ring[kSrc] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        f32 ring[kSrc] = { 0, 0, 0, 0, 0, 0, 0, 0 };
         f32 ringLand = 0.0f;
         for (u32 k = 0; k < 8; ++k) {
             const f32 a = static_cast<f32>(k) * 0.7853982f;
@@ -1918,21 +1914,20 @@ void reportReliefSources(const ReportContext& ctx) {
         ++moyens;
         LOG_INFO("    crest sources of the moyen {} at ({:.0f}, {:.0f}): "
                  "analytic {:.0f} m = world {:+.0f}, storey {:+.0f}, rolling "
-                 "{:+.0f}, designed {:+.0f}, story {:+.0f}, chains {:+.0f}, "
-                 "beds {:+.0f}, basin {:+.0f}, terrace {:+.0f}",
+                 "{:+.0f}, designed {:+.0f}, chains {:+.0f}, beds {:+.0f}, "
+                 "basin {:+.0f}, terrace {:+.0f}",
                  render::terraingen::poiTypeName(s.type), s.x, s.z,
                  summit.land - ringLand, p[sWorld], p[sStorey], p[sRolling],
-                 p[sDesigned], p[sStory], p[sChains], p[sBeds], p[sBasin],
-                 p[sTerrace]);
+                 p[sDesigned], p[sChains], p[sBeds], p[sBasin], p[sTerrace]);
     }
     LOG_INFO("  crest sources over {} moyens (median): analytic {:.0f} m = "
              "world {:+.0f}, storey {:+.0f}, rolling {:+.0f}, designed "
-             "{:+.0f}, story {:+.0f}, chains {:+.0f}, beds {:+.0f}, basin "
-             "{:+.0f}, terrace {:+.0f}",
+             "{:+.0f}, chains {:+.0f}, beds {:+.0f}, basin {:+.0f}, terrace "
+             "{:+.0f}",
              moyens, median(total), median(prom[sWorld]),
              median(prom[sStorey]), median(prom[sRolling]),
-             median(prom[sDesigned]), median(prom[sStory]),
-             median(prom[sChains]), median(prom[sBeds]), median(prom[sBasin]),
+             median(prom[sDesigned]), median(prom[sChains]),
+             median(prom[sBeds]), median(prom[sBasin]),
              median(prom[sTerrace]));
 }
 

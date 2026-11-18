@@ -31,16 +31,8 @@ constexpr u32 kSaltReliefWarpX = 0xc3d4e5f6u;
 constexpr u32 kSaltReliefWarpZ = 0xd9eafb0cu;
 constexpr u32 kSaltHillChain = 0x91c0ffeeu;
 constexpr u32 kSaltHardness = 0x11780c1cu;
-constexpr u32 kSaltPiece = 0xa1b13e00u;
-constexpr u32 kSaltRidgeCol = 0x51d9ec01u;
 constexpr u32 kSaltCol = 0xc0110000u;
-constexpr u32 kSaltAxialWarp = 0x51deca5eu;
 constexpr u32 kSaltBed = 0xbed0bed0u;
-constexpr u32 kSaltRegime = 0x4b1d5eedu;
-constexpr u32 kSaltCalm = 0xca1a90c1u;
-constexpr u32 kSaltIntimate = 0x811c0113u;
-constexpr u32 kSaltStoryMask = 0x51ed270bu;
-constexpr u32 kSaltStoryRidge = 0xc2b2ae35u;
 
 struct TierBlend {
     f32 altitude;
@@ -66,134 +58,6 @@ TierBlend blendTiers(const MacroParams& p, f32 tier) {
              glm::mix(a.terrace, b.terrace, tt) };
 }
 
-// The PIECES (docs/PAYSAGE.md §7.5): one landmark per jittered cell —
-// fbm cannot promise spacing, the grid bounds the distance to the
-// nearest piece — drawn at the height of the étage its CENTRE stands
-// in (one world sample, only when the point is inside the footprint),
-// so a piece never reads a seam of its own. Three silhouettes per
-// hash: a dome, a RIDGE modulated along its axis (the saddles are the
-// cols, handed to `gentle`), a MESA (flat top, short rim). Pure
-// function of (seed, x, z); the analytic mirror gets it for free.
-struct PieceSample {
-    f32 add { 0.0f };        // meters of base lift
-    f32 mesaTop { 0.0f };    // [0,1] on a mesa's flat top
-    f32 ridgeFlank { 0.0f }; // [0,1] on a dome/ridge flank
-    f32 col { 0.0f };        // [0,1] saddle corridor of a ridge piece
-    f32 clearing { 0.0f };   // [0,1] relief-suppression bowl (no lift)
-};
-
-// A jittered-grid layer of landforms: the pieces (the plan-off
-// reference, heights by étage) or the INTIMATE grid under the plan
-// (one height range, clearings allowed — the August landmark grid).
-struct PieceGrid {
-    u32 salt;
-    f32 cellSize, chance, radiusMin, radiusMax;
-    f32 heightMin, heightMax; // used when !byEtage
-    bool byEtage, clearings, startCellAlways;
-};
-
-PieceSample pieceLayer(const ProceduralControlParams& p, f32 x, f32 z,
-                       const PieceGrid& g) {
-    const RhythmParams& r = p.rhythm;
-    PieceSample out;
-    const f32 cellSize = g.cellSize;
-    const i32 cellX = static_cast<i32>(std::floor(x / cellSize));
-    const i32 cellZ = static_cast<i32>(std::floor(z / cellSize));
-    // The start cell always has its piece: the meadow the decree
-    // flattens gets its landmark (the hill the player orients by).
-    const i32 startCellX =
-        static_cast<i32>(std::floor(p.world.startX / cellSize));
-    const i32 startCellZ =
-        static_cast<i32>(std::floor(p.world.startZ / cellSize));
-    for (i32 dz = -1; dz <= 1; ++dz) {
-        for (i32 dx = -1; dx <= 1; ++dx) {
-            const i32 gx = cellX + dx;
-            const i32 gz = cellZ + dz;
-            const auto jitter = [&](u32 k) {
-                return noise::lattice((p.seed ^ g.salt) + k * 0x9e3779b9u,
-                                      gx, gz);
-            };
-            const bool startCell =
-                g.startCellAlways && gx == startCellX && gz == startCellZ;
-            if (!startCell && jitter(9) > g.chance) {
-                continue;
-            }
-            const f32 px =
-                (static_cast<f32>(gx) + 0.2f + 0.6f * jitter(0)) *
-                cellSize;
-            const f32 pz =
-                (static_cast<f32>(gz) + 0.2f + 0.6f * jitter(1)) *
-                cellSize;
-            const f32 radius = glm::mix(g.radiusMin, g.radiusMax, jitter(3));
-            const f32 variant = jitter(4);
-            const bool clearing = g.clearings && variant < 0.25f;
-            const bool mesa = !clearing && variant >= 0.75f;
-            const bool ridge = !clearing && variant >= 0.4f && !mesa;
-            const f32 aspect = ridge ? glm::mix(2.8f, 4.5f, jitter(5))
-                                     : 1.0f + 0.4f * jitter(5);
-            const f32 theta = jitter(6) * core::kPi;
-            const f32 ct = std::cos(theta);
-            const f32 st = std::sin(theta);
-            const f32 rx = x - px;
-            const f32 rz = z - pz;
-            const f32 u = (ct * rx + st * rz) / (radius * aspect);
-            const f32 v = (-st * rx + ct * rz) / radius;
-            const f32 n2 = u * u + v * v;
-            if (n2 >= 1.0f) {
-                continue;
-            }
-            // The piece's étage: where its centre stands (a piece in
-            // the sea does not exist).
-            const WorldSample centre = worldSampleAt(p.world, px, pz);
-            if (centre.sea) {
-                continue;
-            }
-            f32 height;
-            if (g.byEtage) {
-                const u32 tier = glm::min(
-                    3u, static_cast<u32>(std::lround(etageIndexFor(
-                            p.world, glm::max(centre.base, 0.0f)))));
-                height = glm::mix(r.pieceHeightByEtage[tier][0],
-                                  r.pieceHeightByEtage[tier][1], jitter(2));
-            } else {
-                height = glm::mix(g.heightMin, g.heightMax, jitter(2));
-            }
-            if (clearing) {
-                // An open bowl: the relief carriers flatten, no lift.
-                out.clearing = glm::max(out.clearing, (1.0f - n2) * (1.0f - n2));
-                continue;
-            }
-            const f32 n = std::sqrt(n2);
-            if (mesa) {
-                const f32 k = 1.0f - noise::smoothstep01(0.55f, 0.9f, n);
-                out.add = glm::max(out.add, height * k);
-                out.mesaTop = glm::max(
-                    out.mesaTop, 1.0f - noise::smoothstep01(0.3f, 0.55f, n));
-                continue;
-            }
-            // Dome/ridge: C1 kernel the erosion carves into flanks. A
-            // ridge is modulated along its length: the lows are
-            // saddles — the cols a walker crosses it by.
-            const f32 k = (1.0f - n2) * (1.0f - n2);
-            f32 mod = 1.0f;
-            if (ridge) {
-                mod = glm::mix(
-                    0.55f, 1.0f,
-                    noise::fbm(p.seed ^ kSaltRidgeCol, x, z,
-                               1.0f / r.ridgeColWavelength, 2, 2.0f,
-                               0.5f));
-                out.col = glm::max(out.col, (1.0f - mod) / 0.45f * k);
-            }
-            out.add = glm::max(out.add, height * k * mod);
-            out.ridgeFlank = glm::max(
-                out.ridgeFlank,
-                noise::smoothstep01(0.08f, 0.4f, k) *
-                    (1.0f - noise::smoothstep01(0.6f, 0.9f, k)));
-        }
-    }
-    return out;
-}
-
 // The terms of landHeight, for the instrument (reliefSourcesAt): they
 // sum to the height it returns.
 struct LandTerms {
@@ -202,7 +66,7 @@ struct LandTerms {
     f32 lift { 0.0f };
     f32 basin { 0.0f };
     f32 chains { 0.0f };
-    f32 beds { 0.0f }; // beds and trunk
+    f32 beds { 0.0f };
     f32 terrace { 0.0f };
 };
 
@@ -228,33 +92,13 @@ f32 landHeight(const MacroParams& p, u32 seed, const ControlSample& s,
                  2.0f -
              1.0f) *
                 p.warpStrength;
-    // Anisotropy: smear the oscillating carriers ALONG the local
-    // valley axis with an axial domain warp — a LOCAL displacement, so
-    // it stays translation-invariant (a rotated/scaled frame with a
-    // varying angle tears far from the origin). Strength 0 (tests,
-    // painted sources) = legacy.
-    f32 awx = wx;
-    f32 awz = wz;
-    if (s.axisStrength > 0.0f && p.valleyStretch > 1.0f) {
-        const f32 amp = t.reliefWavelength * 0.6f *
-                        (p.valleyStretch - 1.0f) * s.axisStrength;
-        const f32 slide =
-            (noise::fbm(seed ^ kSaltAxialWarp, x, z,
-                        1.0f / (t.reliefWavelength * 1.7f), 2, 2.0f,
-                        0.5f) *
-                 2.0f -
-             1.0f) *
-            amp;
-        awx += s.axisCos * slide;
-        awz += s.axisSin * slide;
-    }
     // The character's wavelength: a blend of FIXED-scale carriers
     // (0.7x, 1x, 1.8x), never a position-dependent frequency — sampling
     // one noise at a varying scale chirps into concentric arcs where
     // the scale changes.
     const i32 octaves = glm::max(p.reliefOctaves, 1);
     const auto carrier = [&](f32 mul) {
-        return noise::fbm(seed ^ kSaltRelief, awx, awz,
+        return noise::fbm(seed ^ kSaltRelief, wx, wz,
                           1.0f / (t.reliefWavelength * mul), octaves, 2.0f,
                           0.5f) *
                    2.0f -
@@ -284,24 +128,13 @@ f32 landHeight(const MacroParams& p, u32 seed, const ControlSample& s,
     if (s.hillRelief > 0.0f && hillChainWavelength > 1.0f) {
         // Ridged chains: elongated crests, the erosion pass rounds
         // them into rolling hill country.
-        const f32 chains = noise::ridgedFbm(seed ^ kSaltHillChain, awx, awz,
+        const f32 chains = noise::ridgedFbm(seed ^ kSaltHillChain, wx, wz,
                                             1.0f / hillChainWavelength, 3,
                                             2.0f, 0.5f) *
                            s.hillRelief * s.reliefScale;
         h += chains;
         if (terms) {
             terms->chains = chains;
-        }
-    }
-    // Master-valley depression: a wide flat floor dug into whatever
-    // stands here (a gorge through a range), fading out near the sea
-    // so no inland trough floods below the waterline.
-    if (s.trunkDepth > 0.0f) {
-        const f32 trunk = s.trunkDepth *
-                          noise::smoothstep01(40.0f, 90.0f, h - p.seaLevel);
-        h -= trunk;
-        if (terms) {
-            terms->beds -= trunk;
         }
     }
     // Valley beds: a ridged skeleton dug into the floor — the
@@ -464,19 +297,6 @@ f32 lerpByEtage(const f32 (&table)[4], f32 tier) {
     return glm::mix(table[i0], table[i0 + 1], t - static_cast<f32>(i0));
 }
 
-// The story-mode mountains (RhythmParams::storyMountain*): ridged
-// ranges masked by a slow field.
-f32 storyMountainAt(const ProceduralControlParams& p, f32 x, f32 z) {
-    const RhythmParams& r = p.rhythm;
-    const f32 storyMask = noise::smoothstep01(
-        r.storyMountainMaskLow, r.storyMountainMaskHigh,
-        noise::fbm(p.seed ^ kSaltStoryMask, x, z,
-                   1.0f / r.storyMountainWavelength, 3, 2.0f, 0.5f));
-    return storyMask * r.storyMountainAmplitude *
-           noise::ridgedFbm(p.seed ^ kSaltStoryRidge, x, z,
-                            2.0f / r.storyMountainWavelength, 4, 2.0f, 0.5f);
-}
-
 } // namespace
 
 ControlSample ProceduralControls::at(f32 x, f32 z) const {
@@ -494,161 +314,71 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
     s.base = glm::max(w.base, 0.0f);
     s.hasBase = true;
     s.tier = etageIndexFor(p.world, s.base);
-    // The landforms: the POI plan's kernels (sites, walks' screens),
-    // or — plan off, the A/B reference — the jittered pieces and the
-    // story-mode mountains. Gated off the beach so no shore rises into
-    // a wall.
+    // The landforms are gated off the beach so no shore rises into a
+    // wall.
     const f32 shoreGate = noise::smoothstep01(2.0f, 12.0f, s.base);
-    PieceSample piece;
-    f32 lift = 0.0f;
-    f32 designedLift = 0.0f; // the POI's own lift (the calm gate reads it)
-    f32 corridor = 0.0f;
-    // The story-mode mountains: a texture of the A/B references (plan
-    // off, zones off). Under the zones the texture between the sites
-    // is the archetype's grammar alone (docs/PAYSAGE.md §7.9): a
-    // ridged range blind to the zones and the POI raised every ring
-    // and never a summit (measured: the largest relief term on a third
-    // of the land, -20 m of prominence per moyen).
-    const f32 storyMountain = storyMountainAt(p, x, z);
-    f32 regimeHills = 0.0f;
-    f32 characterWet = 0.0f;
-    f32 characterHard = 0.0f;
-    f32 characterCover = 0.0f;
-    f32 clearingPalette = 0.0f;
-    f32 terraceRaw = 0.0f;
-    u32 zonePalette = 0;
-    if (r.plan && r.zones) {
-        // THE ZONES (docs/PAYSAGE.md §4 bis): the place's storey, wall,
-        // grammar and small landform; the POI plan's kernels, walks
-        // and screens on top (the moyens typed by their zone).
-        const PlanSample ps = planSampleAt(p.world, p.poi, x, z, &p.zones);
-        const ZoneSample zs = zoneSampleAt(p.world, p.zones, x, z);
-        piece.add = zs.pieceLift;
-        // A clearing is walk-scale country: never a decree against a
-        // massif's orogeny (August's rule), never under a POI.
-        piece.clearing =
-            zs.pieceClearing * (1.0f - noise::smoothstep01(0.35f, 0.6f, w.massif));
-        clearingPalette = piece.clearing;
-        piece.clearing *= 1.0f - noise::smoothstep01(30.0f, 80.0f, ps.lift);
-        designedLift = glm::max(ps.lift, piece.add);
-        // Hill country: the archetype's ridged crests (off the beach).
-        regimeHills = zs.hillCrests * noise::smoothstep01(8.0f, 40.0f, s.base);
-        lift = designedLift;
-        piece.mesaTop = glm::max(piece.mesaTop, ps.mesaTop);
-        piece.ridgeFlank = glm::max(piece.ridgeFlank, ps.flank);
-        // A walk's corridor or a zone gate (a notch, a breach, a col):
-        // the same ramp through the wall.
-        corridor = glm::max(ps.corridor, zs.gate);
-        // The storey: the zone's floor lift (zoneFloorLift — the one
-        // formula refineFloor and biomeIdAt read too).
-        s.base = glm::max(w.base + zoneFloorLift(zs, corridor, shoreGate),
-                          0.0f);
-        s.tier = etageIndexFor(p.world, s.base);
-        s.corridor = corridor;
-        s.scarp = zs.wall * (1.0f - corridor);
-        terraceRaw = glm::max(zs.terrace * p.poi.verticality, s.scarp);
-        s.basinDepth = (ps.basin + zs.pieceBasin) * shoreGate;
-        // The relief calms along a wall (both sides, ~250 m): a relief
-        // trough against a riser is a closed hollow — a lake the walk
-        // never asked for (measured: 62 lakes on the walls of one map).
-        const f32 wallBand =
-            zs.wallSteps > 0.0f
-                ? 1.0f - noise::smoothstep01(100.0f, 250.0f,
-                                             std::abs(zs.borderDist))
-                : 0.0f;
-        s.reliefScale = (1.0f - 0.7f * piece.mesaTop) *
-                        (1.0f - 0.8f * glm::max(ps.padFlat, zs.gatePad)) *
-                        (1.0f - 0.5f * corridor) *
-                        (1.0f - 0.75f * piece.clearing) *
-                        (1.0f - 0.6f * wallBand) * zs.reliefMul;
-        s.reliefWavelengthScale = zs.wavelengthMul;
-        s.cliffStep = zs.cliffStep;
-        s.erosionCut = zs.erosionCut;
-        s.character = static_cast<u8>(zs.archetype);
-        characterWet = zs.wetBias;
-        characterHard = zs.hardBias;
-        characterCover = zs.coverBias;
-        zonePalette = zs.palette;
-    } else if (r.plan) {
-        const PlanSample ps = planSampleAt(p.world, p.poi, x, z);
-        // The intimate grid (the August landmark grid): a marked hill,
-        // a knoll or a clearing every ~1.2 km between the plan's sites.
-        const PieceGrid intimate { kSaltIntimate,      r.intimateCellSize,
-                                   r.intimateChance,   r.intimateRadiusMin,
-                                   r.intimateRadiusMax, r.intimateHeightMin,
-                                   r.intimateHeightMax, false, true, false };
-        piece = pieceLayer(p, x, z, intimate);
-        // A clearing is walk-scale country: never a decree against a
-        // massif's orogeny (August's rule).
-        piece.clearing *= 1.0f - noise::smoothstep01(0.35f, 0.6f, w.massif);
-        clearingPalette = piece.clearing; // what biomeIdAt mirrors per texel
-        piece.clearing *= 1.0f - noise::smoothstep01(30.0f, 80.0f, ps.lift);
-        designedLift = glm::max(ps.lift, piece.add);
-        // The relief regime (August): hill-chain country, old massif,
-        // plain — a short selector, the landscape between two POI.
-        const f32 regime = noise::fbm(p.seed ^ kSaltRegime, x, z,
-                                      1.0f / r.regimeWavelength, 3, 2.0f,
-                                      0.5f);
-        const f32 hills = 1.0f - noise::smoothstep01(0.22f, 0.33f, regime);
-        const f32 old = noise::smoothstep01(0.55f, 0.68f, regime);
-        // Low country has its hill chains too: the gate only spares
-        // the beach.
-        const f32 regimeGate = noise::smoothstep01(8.0f, 40.0f, s.base);
-        regimeHills = hills * regimeGate * r.regimeHillAmplitude;
-        const f32 regimeLift = old * regimeGate * r.regimeMassifHeight;
-        lift = glm::max(glm::max(designedLift, storyMountain * r.planStoryScale),
-                        regimeLift);
-        piece.mesaTop = glm::max(piece.mesaTop, ps.mesaTop);
-        piece.ridgeFlank = glm::max(piece.ridgeFlank, ps.flank);
-        corridor = ps.corridor;
-        // A walk ramps the plateaus' escarpments (a pass, not a wall);
-        // elsewhere the escarpment is a wall the thermal pass holds.
-        s.base = glm::max(glm::mix(w.base, w.baseSmooth, corridor), 0.0f);
-        s.tier = etageIndexFor(p.world, s.base);
-        s.corridor = corridor;
-        s.scarp = w.scarp * (1.0f - corridor);
-        terraceRaw = glm::max(ps.terrace, s.scarp);
-        s.basinDepth = ps.basin * shoreGate;
-        // Rugged plains vs calm plains: the calm band scales the roll.
-        const f32 calmBand = noise::smoothstep01(
-            0.36f, 0.52f,
-            noise::fbm(p.seed ^ kSaltCalm, x, z, 1.0f / r.calmBandWavelength,
-                       3, 2.0f, 0.5f));
-        s.reliefScale = (1.0f - 0.7f * piece.mesaTop) *
-                        (1.0f - 0.8f * ps.padFlat) * (1.0f - 0.5f * corridor) *
-                        (1.0f - 0.75f * piece.clearing) *
-                        glm::mix(1.3f, 0.6f, calmBand) * ps.reliefMul;
-        s.reliefWavelengthScale = ps.wavelengthMul;
-        s.character = ps.character;
-        characterWet = ps.wetBias;
-        characterHard = ps.hardBias;
-        characterCover = ps.coverBias;
-    } else {
-        const PieceGrid pieces { kSaltPiece,        r.pieceCellSize,
-                                 r.pieceChance,     r.pieceRadiusMin,
-                                 r.pieceRadiusMax,  0.0f,
-                                 0.0f,              true,
-                                 false,             true };
-        piece = pieceLayer(p, x, z, pieces);
-        lift = glm::max(piece.add, storyMountain);
-        designedLift = lift;
-        s.reliefScale = 1.0f - 0.7f * piece.mesaTop;
-    }
-    s.plateau = lift * shoreGate;
-    s.designedLift = designedLift * shoreGate;
+    // THE ZONES (docs/PAYSAGE.md §4 bis): the place's storey, wall,
+    // grammar and small landform; the POI plan's kernels, walks and
+    // screens on top (the moyens typed by their zone). Plan off = the
+    // zones alone, no kernel: the A/B reference, and the plan-free
+    // analytic the water POIs are typed against (poiNearestCourse).
+    const PlanSample ps =
+        r.plan ? planSampleAt(p.world, p.poi, x, z, &p.zones) : PlanSample {};
+    const ZoneSample zs = zoneSampleAt(p.world, p.zones, x, z);
+    // A clearing is walk-scale country: never a decree against a
+    // massif's orogeny (August's rule), never under a POI.
+    const f32 clearingPalette =
+        zs.pieceClearing * (1.0f - noise::smoothstep01(0.35f, 0.6f, w.massif));
+    const f32 clearing =
+        clearingPalette * (1.0f - noise::smoothstep01(30.0f, 80.0f, ps.lift));
+    const f32 designedLift = glm::max(ps.lift, zs.pieceLift);
+    // A walk's corridor or a zone gate (a notch, a breach, a col): the
+    // same ramp through the wall.
+    const f32 corridor = glm::max(ps.corridor, zs.gate);
+    // The storey: the zone's floor lift (zoneFloorLift — the one
+    // formula refineFloor and biomeIdAt read too).
+    s.base = glm::max(w.base + zoneFloorLift(zs, corridor, shoreGate), 0.0f);
+    s.tier = etageIndexFor(p.world, s.base);
+    s.corridor = corridor;
+    s.scarp = zs.wall * (1.0f - corridor);
+    const f32 terraceRaw = glm::max(zs.terrace * p.poi.verticality, s.scarp);
+    s.basinDepth = (ps.basin + zs.pieceBasin) * shoreGate;
+    // The relief calms along a wall (both sides, ~250 m): a relief
+    // trough against a riser is a closed hollow — a lake the walk
+    // never asked for (measured: 62 lakes on the walls of one map).
+    const f32 wallBand =
+        zs.wallSteps > 0.0f
+            ? 1.0f - noise::smoothstep01(100.0f, 250.0f,
+                                         std::abs(zs.borderDist))
+            : 0.0f;
+    // The texture yields under the designed flats and along the walls.
+    s.reliefScale = (1.0f - 0.7f * ps.mesaTop) *
+                    (1.0f - 0.8f * glm::max(ps.padFlat, zs.gatePad)) *
+                    (1.0f - 0.5f * corridor) * (1.0f - 0.75f * clearing) *
+                    (1.0f - 0.6f * wallBand) * zs.reliefMul;
+    s.reliefWavelengthScale = zs.wavelengthMul;
+    s.cliffStep = zs.cliffStep;
+    s.erosionCut = zs.erosionCut;
+    s.character = static_cast<u8>(zs.archetype);
+    // The base lift is the DESIGNED one (POI kernels, zone pieces): the
+    // texture between the forms is the archetype's grammar alone
+    // (docs/PAYSAGE.md §7.9) — the story-mode ridges that stood beside
+    // it raised every ring and never a summit.
+    s.plateau = designedLift * shoreGate;
+    s.designedLift = s.plateau;
     // The ridged crests are the archetype's (hillCrests: the zone's
-    // grammar, scaled by the étage) — the world's massif belt picks the
-    // archetypes that carry them (their minMassif windows) and draws
-    // none itself: a chain the belt laid over every zone of its reach
-    // doubled the grammar and raised the moyens' rings, never their
-    // summits (docs/PAYSAGE.md §7.9). The uplift that feeds the stream
+    // grammar, off the beach, scaled by the étage) — the world's massif
+    // belt picks the archetypes that carry them (their minMassif
+    // windows) and draws none itself: a chain the belt laid over every
+    // zone of its reach doubled the grammar and raised the moyens'
+    // rings, never their summits. The uplift that feeds the stream
     // power stays the belt's — never on a mesa top.
-    s.hillRelief = regimeHills * lerpByEtage(r.crestScaleByEtage, s.tier);
+    s.hillRelief = zs.hillCrests * noise::smoothstep01(8.0f, 40.0f, s.base) *
+                   lerpByEtage(r.crestScaleByEtage, s.tier);
     s.uplift = w.massif * noise::smoothstep01(0.3f, 0.8f, w.massif) *
-               (1.0f - piece.mesaTop);
+               (1.0f - ps.mesaTop);
     // Guaranteed cols: thin stripes of a potential cut across every
-    // massif every ~colSpacing — no range is a regional wall. A ridge
-    // piece's saddles are corridors too.
+    // massif every ~colSpacing — no range is a regional wall.
     const f32 rangeNeed = noise::smoothstep01(0.35f, 0.7f, w.massif);
     {
         const f32 psi = noise::fbm(p.seed ^ kSaltCol, x, z,
@@ -659,8 +389,7 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
         const f32 colK =
             1.0f -
             noise::smoothstep01(0.045f, 0.13f, std::abs(frac - 0.5f));
-        s.gentle = glm::clamp(colK * rangeNeed + piece.col + corridor, 0.0f,
-                              1.0f);
+        s.gentle = glm::clamp(colK * rangeNeed + corridor, 0.0f, 1.0f);
     }
     // Calm is the RULE: only a DESIGNED lift (a POI, a piece), a flank,
     // the massif belt (its uplift feeds the stream power: the ground
@@ -673,51 +402,42 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
                           : 0.0f;
     const f32 calm = (1.0f - noise::smoothstep01(20.0f, 70.0f, designedLift)) *
                      (1.0f - noise::smoothstep01(0.35f, 0.7f, w.massif)) *
-                     (1.0f - crestRough) * (1.0f - 0.5f * piece.ridgeFlank);
-    s.calm = glm::max(glm::max(calm, s.gentle), piece.clearing);
+                     (1.0f - crestRough) * (1.0f - 0.5f * ps.flank);
+    s.calm = glm::max(glm::max(calm, s.gentle), clearing);
     // The cliffs never cross a col or a clearing.
-    s.terrace = terraceRaw * (1.0f - s.gentle) * (1.0f - piece.clearing);
+    s.terrace = terraceRaw * (1.0f - s.gentle) * (1.0f - clearing);
     // Lithology: a slow hardness field, harder on massif coasts
-    // (calanques).
+    // (calanques), biased by the archetype.
     s.hardness = glm::clamp(
         noise::fbm(p.seed ^ kSaltHardness, x, z, 1.0f / r.hardnessWavelength,
                    3, 2.0f, 0.5f) +
-            0.3f * w.massif * w.coast + characterHard,
+            0.3f * w.massif * w.coast + zs.hardBias,
         0.0f, 1.0f);
     s.bedDepth = lerpByEtage(r.bedDepthByEtage, s.tier) *
                  noise::smoothstep01(25.0f, 70.0f, s.base) *
-                 (1.0f + characterWet);
-    // The character names the temperate palette (dense woods, bocage,
-    // marsh); a clearing of the intimate grid is a clearing (8).
-    u8 namedPalette = r.plan ? (r.zones ? static_cast<u8>(zonePalette)
-                                        : characterPalette(s.character))
-                             : 0;
-    if (r.plan && clearingPalette > 0.5f) {
+                 (1.0f + zs.wetBias);
+    // The archetype names the temperate palette (dense woods, bocage,
+    // marsh); a clearing is a clearing (8).
+    u8 namedPalette = static_cast<u8>(zs.palette);
+    if (clearingPalette > 0.5f) {
         namedPalette = 8;
     }
     s.biome = paletteIdFor(w.temperature, w.moisture, s.base,
                            p.world.subalpineBase, p.world.alpineBase,
-                           w.cover + characterCover, namedPalette);
+                           w.cover + zs.coverBias, namedPalette);
     return s;
 }
 
 void ProceduralControls::refineFloor(f32 x, f32 z, ControlSample& s) const {
     const WorldSample w = worldSampleAt(p.world, x, z);
-    if (p.rhythm.plan && p.rhythm.zones) {
-        const ZoneSample zs = zoneSampleAt(p.world, p.zones, x, z);
-        const f32 shoreGate =
-            noise::smoothstep01(2.0f, 12.0f, glm::max(w.base, 0.0f));
-        const f32 corridor = glm::max(s.corridor, zs.gate);
-        s.base = glm::max(w.base + zoneFloorLift(zs, corridor, shoreGate),
-                          0.0f);
-        s.tier = etageIndexFor(p.world, s.base);
-        s.corridor = corridor;
-        s.scarp = zs.wall * (1.0f - corridor);
-        return;
-    }
-    s.base = glm::max(glm::mix(w.base, w.baseSmooth, s.corridor), 0.0f);
+    const ZoneSample zs = zoneSampleAt(p.world, p.zones, x, z);
+    const f32 shoreGate =
+        noise::smoothstep01(2.0f, 12.0f, glm::max(w.base, 0.0f));
+    const f32 corridor = glm::max(s.corridor, zs.gate);
+    s.base = glm::max(w.base + zoneFloorLift(zs, corridor, shoreGate), 0.0f);
     s.tier = etageIndexFor(p.world, s.base);
-    s.scarp = w.scarp * (1.0f - s.corridor);
+    s.corridor = corridor;
+    s.scarp = zs.wall * (1.0f - corridor);
 }
 
 u8 ProceduralControls::biomeIdAt(f32 x, f32 z, f32 corridor) const {
@@ -725,42 +445,24 @@ u8 ProceduralControls::biomeIdAt(f32 x, f32 z, f32 corridor) const {
     // sample `at` derives the id from, so the per-texel id and the
     // lattice sample never disagree.
     const WorldSample w = worldSampleAt(p.world, x, z);
-    f32 coverBias = 0.0f;
-    u8 namedPalette = 0;
-    f32 base = glm::max(w.base, 0.0f);
-    if (p.rhythm.plan && p.rhythm.zones) {
-        const ZoneSample zs = zoneSampleAt(p.world, p.zones, x, z);
-        coverBias = zs.coverBias;
-        namedPalette = static_cast<u8>(zs.palette);
-        if (zs.pieceClearing *
-                (1.0f - noise::smoothstep01(0.35f, 0.6f, w.massif)) >
-            0.5f) {
-            namedPalette = 8;
-        }
-        // The floor the palette's altitude rules read: the zone's
-        // storey on the world's base, ramped along the corridor the
-        // texel's refined floor used (zoneFloorLift, as refineFloor).
-        const f32 shoreGate = noise::smoothstep01(2.0f, 12.0f, base);
-        base = glm::max(
-            w.base + zoneFloorLift(zs, glm::max(corridor, zs.gate), shoreGate),
-            0.0f);
-    } else if (p.rhythm.plan) {
-        const PlanCharacter pc = planCharacterAt(p.world, p.poi, x, z);
-        coverBias = pc.coverBias;
-        namedPalette = characterPalette(pc.character);
-        const RhythmParams& r = p.rhythm;
-        const PieceGrid intimate { kSaltIntimate,      r.intimateCellSize,
-                                   r.intimateChance,   r.intimateRadiusMin,
-                                   r.intimateRadiusMax, r.intimateHeightMin,
-                                   r.intimateHeightMax, false, true, false };
-        if (pieceLayer(p, x, z, intimate).clearing *
-                (1.0f - noise::smoothstep01(0.35f, 0.6f, w.massif)) >
-            0.5f) {
-            namedPalette = 8;
-        }
+    const ZoneSample zs = zoneSampleAt(p.world, p.zones, x, z);
+    u8 namedPalette = static_cast<u8>(zs.palette);
+    if (zs.pieceClearing *
+            (1.0f - noise::smoothstep01(0.35f, 0.6f, w.massif)) >
+        0.5f) {
+        namedPalette = 8;
     }
+    // The floor the palette's altitude rules read: the zone's storey
+    // on the world's base, ramped along the corridor the texel's
+    // refined floor used (zoneFloorLift, as refineFloor).
+    const f32 shoreGate =
+        noise::smoothstep01(2.0f, 12.0f, glm::max(w.base, 0.0f));
+    const f32 base = glm::max(
+        w.base + zoneFloorLift(zs, glm::max(corridor, zs.gate), shoreGate),
+        0.0f);
     return paletteIdFor(w.temperature, w.moisture, base, p.world.subalpineBase,
-                        p.world.alpineBase, w.cover + coverBias, namedPalette);
+                        p.world.alpineBase, w.cover + zs.coverBias,
+                        namedPalette);
 }
 
 MacroResult synthesizeMacro(const ControlSource& controls,
@@ -773,7 +475,6 @@ MacroResult synthesizeMacro(const ControlSource& controls,
     out.biome.resize(spec.cells());
     out.gentle.resize(spec.cells());
     out.calm.resize(spec.cells());
-    out.trunk.resize(spec.cells());
     out.plateau.resize(spec.cells());
     out.hillRelief.resize(spec.cells());
     out.hardness.resize(spec.cells());
@@ -854,16 +555,6 @@ MacroResult synthesizeMacro(const ControlSource& controls,
                             s11.hardness);
         out.reliefScale = lerp(s00.reliefScale, s10.reliefScale,
                                s01.reliefScale, s11.reliefScale);
-        out.trunk = lerp(s00.trunk, s10.trunk, s01.trunk, s11.trunk);
-        out.trunkDepth = lerp(s00.trunkDepth, s10.trunkDepth,
-                              s01.trunkDepth, s11.trunkDepth);
-        out.axisCos = lerp(s00.axisCos, s10.axisCos, s01.axisCos,
-                           s11.axisCos);
-        out.axisSin = lerp(s00.axisSin, s10.axisSin, s01.axisSin,
-                           s11.axisSin);
-        out.axisStrength =
-            lerp(s00.axisStrength, s10.axisStrength, s01.axisStrength,
-                 s11.axisStrength);
         out.base = lerp(s00.base, s10.base, s01.base, s11.base);
         out.bedDepth = lerp(s00.bedDepth, s10.bedDepth, s01.bedDepth,
                             s11.bedDepth);
@@ -908,7 +599,6 @@ MacroResult synthesizeMacro(const ControlSource& controls,
             out.biome[i] = s.biome;
             out.gentle[i] = s.gentle;
             out.calm[i] = s.sea ? 0.0f : s.calm;
-            out.trunk[i] = s.sea ? 0.0f : s.trunk;
             out.plateau[i] = s.sea ? 0.0f : s.plateau;
             out.hillRelief[i] = s.sea ? 0.0f : s.hillRelief;
             out.hardness[i] = s.hardness;
@@ -1092,10 +782,6 @@ u64 hashKey(const RhythmParams& p) {
     reflect::hashReflected(RhythmParams::staticTypeInfo(), &p, h);
     // Not reflectable (arrays), hashed by hand — the only members to
     // keep in step with the struct:
-    for (const auto& row : p.pieceHeightByEtage) {
-        h.mix(row[0]);
-        h.mix(row[1]);
-    }
     for (const f32 a : p.crestScaleByEtage) {
         h.mix(a);
     }
@@ -1240,7 +926,6 @@ ReliefSources reliefSourcesAt(const ProceduralControls& controls,
     out.storey = s.base - out.world;
     out.rolling = terms.relief;
     out.designed = s.designedLift;
-    out.story = s.plateau - s.designedLift;
     out.chains = terms.chains;
     out.beds = terms.beds;
     out.basin = terms.basin;

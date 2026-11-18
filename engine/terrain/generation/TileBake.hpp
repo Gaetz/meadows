@@ -201,8 +201,6 @@ struct TileStage1 {
     vector<f32> gentle;  // passability corridors (fine-erosion damp)
     vector<f32> calm;    // calm-socle family, control calm fused with
                          //   post-erosion valley floors (erosion damp)
-    vector<f32> trunk;   // master-valley floorness (fleuve promotion,
-                         //   site scoring)
     // Diagnostics (never persisted): the pre-erosion macro the
     // budget applied to, and the per-texel cut budget itself.
     vector<f32> macroHeight;
@@ -349,7 +347,7 @@ bool lakeReachesPoint(const vector<Lake>& lakes, f32 x, f32 z);
 // stale caches keep the old landscape. The map cache key also hashes
 // the generation pupitre (game::mapBakeKey): an edited parameter is a
 // new map on its own; a changed C++ DEFAULT still needs this bump.
-constexpr u32 kTileBakeVersion = 148;
+constexpr u32 kTileBakeVersion = 149;
 
 // The production stage-1 apron of a map (game::bakeMap): the ring past
 // the map rect that the erosion simulates and the rim basins resolve

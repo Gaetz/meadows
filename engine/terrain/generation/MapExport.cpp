@@ -92,8 +92,7 @@ vector<u8> renderTerrainMap(const ProceduralControls& controls,
                 c = { 0.85f, 0.77f, 0.54f }; // sand line
             } else {
                 c = landColor(h - sea);
-                if (controls.params().rhythm.plan &&
-                    controls.params().rhythm.zones) {
+                {
                     // The zones: a hue per archetype, light, so the
                     // mosaic reads under the shading.
                     static const Rgb kZoneHue[14] = {
@@ -198,8 +197,7 @@ vector<u8> renderTerrainMap(const ProceduralControls& controls,
     if (params.drawPoi) {
         const WorldLayerParams& world = controls.params().world;
         const PoiPlanParams& plan = controls.params().poi;
-        const ZoneParams* zones =
-            controls.params().rhythm.zones ? &controls.params().zones : nullptr;
+        const ZoneParams* zones = &controls.params().zones;
         const f32 maxX = minX + params.span;
         const f32 maxZ = minZ + params.span;
         const auto toCol = [&](f32 x) {

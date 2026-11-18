@@ -580,7 +580,6 @@ TileStage1 bakeTileStage1(const TileBakeParams& params, const GridSpec& sim,
         out.biome = std::move(macro.biome);
         out.gentle = std::move(macro.gentle);
         out.uplift = std::move(macro.uplift);
-        out.trunk = macro.trunk;
         lap("fusion");
         LOG_INFO("stage-1 [{:.0f}, {:.0f}] {}x{} at {:.0f} m: {} | total "
                  "{:.1f} s",

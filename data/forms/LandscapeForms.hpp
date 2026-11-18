@@ -510,16 +510,6 @@ struct TerrainGenTuningForm : Form {
     f32 worldMassifLift { 350.0f };
     f32 worldBenchWavelength { 7000.0f };
     f32 worldBenchAmp { 0.2f };
-    f32 worldPlateauWavelength { 3000.0f };
-    f32 worldPlateauStep { 120.0f };
-    u32 worldPlateauLevels { 0 };
-    f32 worldPlateauEdge { 0.18f };
-    f32 worldPlateauStartGap { 1600.0f };
-    f32 worldStartEtage { 0.30f };
-    f32 worldStartRadius { 0.0f };
-    f32 worldStartFade { 0.0f };
-    f32 worldAnchorRadius { 0.0f };
-    f32 worldAnchorFade { 0.0f };
     f32 worldClimateWavelength { 9000.0f };
     // The defaults mirror the engine's (the tests' contract); the game's
     // climate over its bounded maps is the base record in landscape.toml.
@@ -530,21 +520,7 @@ struct TerrainGenTuningForm : Form {
     f32 worldCoverAmp { 0.16f };
     // --- Rhythm (TerrainGen.hpp RhythmParams)
     bool rhythmPlan { true };
-    f32 rhythmPlanStoryScale { 0.8f };
-    f32 rhythmStoryMountainWavelength { 2000.0f };
-    f32 rhythmStoryMountainAmplitude { 270.0f };
-    f32 rhythmStoryMountainMaskLow { 0.36f };
-    f32 rhythmStoryMountainMaskHigh { 0.62f };
-    f32 rhythmRegimeWavelength { 875.0f };
-    f32 rhythmRegimeHillAmplitude { 90.0f };
-    f32 rhythmRegimeMassifHeight { 110.0f };
-    f32 rhythmCalmBandWavelength { 1200.0f };
-    f32 rhythmIntimateCellSize { 1000.0f };
-    f32 rhythmIntimateChance { 0.85f };
-    f32 rhythmIntimateHeightMin { 60.0f };
-    f32 rhythmIntimateHeightMax { 120.0f };
-    f32 rhythmIntimateRadiusMin { 300.0f };
-    f32 rhythmIntimateRadiusMax { 600.0f };
+    bool rhythmCalmFromGrammar { true };
     f32 rhythmCrestWavelength { 1800.0f };
     f32 rhythmCrestScaleEtage0 { 0.8f };
     f32 rhythmCrestScaleEtage1 { 1.0f };
@@ -557,7 +533,6 @@ struct TerrainGenTuningForm : Form {
     f32 rhythmBedDepthEtage3 { 35.0f };
     f32 rhythmColSpacing { 2500.0f };
     f32 rhythmHardnessWavelength { 4000.0f };
-    f32 rhythmRidgeColWavelength { 1300.0f };
     // --- POI plan (PoiPlan.hpp PoiPlanParams)
     f32 poiMoyenCell { 2048.0f };
     f32 poiPetitCell { 350.0f };
@@ -599,9 +574,7 @@ struct TerrainGenTuningForm : Form {
     f32 macroCliffEdge { 0.05f };
     f32 macroWarpWavelength { 3500.0f };
     f32 macroWarpStrength { 700.0f };
-    f32 macroValleyStretch { 2.5f };
     // --- Zones (ZonePlan.hpp ZoneParams; the archetype table is ZoneArchetypeForm)
-    bool rhythmZones { true };
     f32 zoneCellSize { 512.0f };
     f32 zoneJitter { 0.6f };
     f32 zoneBorderWarp { 150.0f };
@@ -686,16 +659,6 @@ struct TerrainGenTuningForm : Form {
         REFLECT_FIELD(worldMassifLift)
         REFLECT_FIELD(worldBenchWavelength)
         REFLECT_FIELD(worldBenchAmp)
-        REFLECT_FIELD(worldPlateauWavelength)
-        REFLECT_FIELD(worldPlateauStep)
-        REFLECT_FIELD(worldPlateauLevels)
-        REFLECT_FIELD(worldPlateauEdge)
-        REFLECT_FIELD(worldPlateauStartGap)
-        REFLECT_FIELD(worldStartEtage)
-        REFLECT_FIELD(worldStartRadius)
-        REFLECT_FIELD(worldStartFade)
-        REFLECT_FIELD(worldAnchorRadius)
-        REFLECT_FIELD(worldAnchorFade)
         REFLECT_FIELD(worldClimateWavelength)
         REFLECT_FIELD(worldLapsePerKm)
         REFLECT_FIELD(worldSubalpineBase)
@@ -703,21 +666,7 @@ struct TerrainGenTuningForm : Form {
         REFLECT_FIELD(worldCoverWavelength)
         REFLECT_FIELD(worldCoverAmp)
         REFLECT_FIELD(rhythmPlan)
-        REFLECT_FIELD(rhythmPlanStoryScale)
-        REFLECT_FIELD(rhythmStoryMountainWavelength)
-        REFLECT_FIELD(rhythmStoryMountainAmplitude)
-        REFLECT_FIELD(rhythmStoryMountainMaskLow)
-        REFLECT_FIELD(rhythmStoryMountainMaskHigh)
-        REFLECT_FIELD(rhythmRegimeWavelength)
-        REFLECT_FIELD(rhythmRegimeHillAmplitude)
-        REFLECT_FIELD(rhythmRegimeMassifHeight)
-        REFLECT_FIELD(rhythmCalmBandWavelength)
-        REFLECT_FIELD(rhythmIntimateCellSize)
-        REFLECT_FIELD(rhythmIntimateChance)
-        REFLECT_FIELD(rhythmIntimateHeightMin)
-        REFLECT_FIELD(rhythmIntimateHeightMax)
-        REFLECT_FIELD(rhythmIntimateRadiusMin)
-        REFLECT_FIELD(rhythmIntimateRadiusMax)
+        REFLECT_FIELD(rhythmCalmFromGrammar)
         REFLECT_FIELD(rhythmCrestWavelength)
         REFLECT_FIELD(rhythmCrestScaleEtage0)
         REFLECT_FIELD(rhythmCrestScaleEtage1)
@@ -730,7 +679,6 @@ struct TerrainGenTuningForm : Form {
         REFLECT_FIELD(rhythmBedDepthEtage3)
         REFLECT_FIELD(rhythmColSpacing)
         REFLECT_FIELD(rhythmHardnessWavelength)
-        REFLECT_FIELD(rhythmRidgeColWavelength)
         REFLECT_FIELD(poiMoyenCell)
         REFLECT_FIELD(poiPetitCell)
         REFLECT_FIELD(poiPetitChance)
@@ -770,8 +718,6 @@ struct TerrainGenTuningForm : Form {
         REFLECT_FIELD(macroCliffEdge)
         REFLECT_FIELD(macroWarpWavelength)
         REFLECT_FIELD(macroWarpStrength)
-        REFLECT_FIELD(macroValleyStretch)
-        REFLECT_FIELD(rhythmZones)
         REFLECT_FIELD(zoneCellSize)
         REFLECT_FIELD(zoneJitter)
         REFLECT_FIELD(zoneBorderWarp)

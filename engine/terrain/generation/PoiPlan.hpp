@@ -259,7 +259,8 @@ u64 hashKey(const PoiPlanParams& p);
 
 // What the terrain reads at (x, z): the landform lift of the sites (the
 // max of their kernels; < 0 inside a basin), the walks' corridors and
-// screens, the pads, and the character region (P3 reads it).
+// screens, the pads. The grammar between the sites is the ZONE's
+// (ZoneArchetype), never the plan's.
 struct PlanSample {
     f32 lift { 0.0f };       // meters of base lift (positive kernels)
     f32 basin { 0.0f };      // meters of depression (basin kernels), >= 0
@@ -267,46 +268,11 @@ struct PlanSample {
     f32 flank { 0.0f };      // [0,1] on a cone's flank
     f32 corridor { 0.0f };   // [0,1] inside a walk's tube
     f32 padFlat { 0.0f };    // [0,1] inside a site pad
-    // The CHARACTER region (docs/POI-CATALOGUE.md §E): the nearest
-    // moyen/grand site owns a character; the multipliers blend over
-    // the three nearest (1/d^2) so nothing steps at a border.
-    u8 character { 0 };      // the dominant character id
-    f32 reliefMul { 1.0f };  // tier relief amplitude multiplier
-    f32 wavelengthMul { 1.0f }; // tier relief wavelength multiplier
-    f32 wetBias { 0.0f };    // beds deeper, cover wetter
-    f32 hardBias { 0.0f };   // lithology
-    f32 coverBias { 0.0f };  // pushes the cover selector (heath/dry)
-    // [0,1] cliff-and-bench quantization strength: the character's
-    // terracing and the cones' flanks, zero across a corridor or a pad.
-    f32 terrace { 0.0f };
 };
 
-// The character table: six landscape styles between the points of
-// interest, indexed by a site's hash.
-enum class PoiCharacter : u8 {
-    RollingMeadow = 0, // the reference: relief x1, lambda x1
-    Bocage,            // small close bumps, a little wetter
-    WoodedHills,       // ample hills (the scatter reads the cover)
-    Marsh,             // nearly flat, wet, long waves
-    RockyPlateau,      // mesa country: low relief, long waves, hard
-    Heath,             // bare rolling land, long waves, heath cover
-    Count
-};
-const char* poiCharacterName(PoiCharacter c);
 PlanSample planSampleAt(const WorldLayerParams& world,
                         const PoiPlanParams& plan, f32 x, f32 z,
                         const ZoneParams* zones = nullptr);
-// The character region alone (no kernels): the dominant character and
-// the blended cover bias — the per-texel palette id reads them.
-struct PlanCharacter {
-    u8 character { 0 };
-    f32 coverBias { 0.0f };
-};
-PlanCharacter planCharacterAt(const WorldLayerParams& world,
-                              const PoiPlanParams& plan, f32 x, f32 z,
-                              const ZoneParams* zones = nullptr);
-// The temperate palette a character names (0 = none: the climate's own).
-u8 characterPalette(u8 character);
 // The nearest fine master course (riviere tier) to a point, on the
 // plan-free analytic — what rule F5 types the water POIs against.
 struct PoiCourseHit {

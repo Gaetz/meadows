@@ -102,8 +102,7 @@ TEST_CASE("master network: two callers agree through masterRiversNear") {
 }
 
 // Seed-1337 look of the master network around the spawn: how many
-// fleuves, how far apart, do they align with the B4 trunk corridors
-// and reach the sea.
+// fleuves, how far apart, do they reach the sea.
 //   meadows-tests '-tc=master network diagnostic' -ns
 TEST_CASE("master network diagnostic" * doctest::skip()) {
     ProceduralControlParams controlParams;
@@ -116,7 +115,6 @@ TEST_CASE("master network diagnostic" * doctest::skip()) {
         controls, macro, params, -24000.0f, -24000.0f, 24000.0f,
         24000.0f);
     u32 toSea = 0;
-    f64 trunkAligned = 0.0;
     u64 nodes = 0;
     f64 totalLength = 0.0;
     // Distinct SYSTEMS: courses sharing a mouth (within a texel) are
@@ -133,10 +131,7 @@ TEST_CASE("master network diagnostic" * doctest::skip()) {
         }
         totalLength += length;
         longest = glm::max(longest, length);
-        for (const MasterNode& node : river.nodes) {
-            trunkAligned += controls.at(node.x, node.z).trunk > 0.3f;
-            ++nodes;
-        }
+        nodes += river.nodes.size();
         bool merged = false;
         for (const auto& mouth : mouths) {
             if (std::hypot(mouth.first - river.nodes.back().x,
@@ -155,8 +150,7 @@ TEST_CASE("master network diagnostic" * doctest::skip()) {
             rivers.size(), " courses, reaching sea ", toSea,
             "), longest course ", longest / 1000.0f,
             " km, total fleuve-tier length ", totalLength / 1000.0f,
-            " km, nodes on trunk corridors ",
-            nodes ? 100.0 * trunkAligned / nodes : 0.0, "%");
+            " km, ", nodes, " nodes");
     CHECK(true);
 }
 
