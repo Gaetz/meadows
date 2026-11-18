@@ -192,8 +192,10 @@ struct RhythmParams {
                                    { 80.0f, 220.0f },
                                    { 200.0f, 500.0f } };
     f32 ridgeColWavelength { 1300.0f }; // saddles along a ridge piece
-    f32 crestWavelength { 1800.0f };    // massif ridged crests
-    f32 crestAmplitudeByEtage[4] { 30.0f, 60.0f, 90.0f, 200.0f };
+    f32 crestWavelength { 1800.0f };    // the archetypes' ridged crests
+    // x ZoneArchetype::hillCrests by étage: the same grammar stands
+    // taller in high country (hand-tuned).
+    f32 crestScaleByEtage[4] { 0.8f, 1.0f, 1.25f, 1.6f };
     f32 bedWavelength { 3000.0f };      // valley-bed skeleton
     f32 bedDepthByEtage[4] { 14.0f, 22.0f, 20.0f, 35.0f };
     f32 colSpacing { 2500.0f };         // guaranteed passes in massifs

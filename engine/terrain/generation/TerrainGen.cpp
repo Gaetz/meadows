@@ -636,12 +636,14 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
     }
     s.plateau = lift * shoreGate;
     s.designedLift = designedLift * shoreGate;
-    // Massif belts: ridged crests sized by the étage, and the uplift
-    // that feeds the stream power — never on a mesa top.
-    const f32 inland = noise::smoothstep01(25.0f, 80.0f, s.base);
-    s.hillRelief =
-        w.massif * lerpByEtage(r.crestAmplitudeByEtage, s.tier) * inland +
-        regimeHills;
+    // The ridged crests are the archetype's (hillCrests: the zone's
+    // grammar, scaled by the étage) — the world's massif belt picks the
+    // archetypes that carry them (their minMassif windows) and draws
+    // none itself: a chain the belt laid over every zone of its reach
+    // doubled the grammar and raised the moyens' rings, never their
+    // summits (docs/PAYSAGE.md §7.9). The uplift that feeds the stream
+    // power stays the belt's — never on a mesa top.
+    s.hillRelief = regimeHills * lerpByEtage(r.crestScaleByEtage, s.tier);
     s.uplift = w.massif * noise::smoothstep01(0.3f, 0.8f, w.massif) *
                (1.0f - piece.mesaTop);
     // Guaranteed cols: thin stripes of a potential cut across every
@@ -1090,7 +1092,7 @@ u64 hashKey(const RhythmParams& p) {
         h.mix(row[0]);
         h.mix(row[1]);
     }
-    for (const f32 a : p.crestAmplitudeByEtage) {
+    for (const f32 a : p.crestScaleByEtage) {
         h.mix(a);
     }
     for (const f32 d : p.bedDepthByEtage) {

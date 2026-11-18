@@ -395,11 +395,11 @@ const vector<ZoneArchetype>& defaultZoneArchetypes() {
             "butte:40 ridge:25 mesa:20 waterfall:15");
         row("hills",        1.0f, 0.3f, 0.95f, 0.0f, 0.6f, 0.0f, 0.5f, 0.0f, 1.0f, 0, 1.3f, 0.9f, 0.3f, 30.0f, 90.0f, 0.0f, 0.0f, 0.0f, 0, 1, 50.0f, 160.0f, 40.0f,
             "butte:30 ridge:25 summit:15 mesa:10 waterfall:10 canyon:10");
-        row("woodedHills",  0.9f, 0.25f, 1.0f, 0.0f, 0.6f, 0.0f, 0.5f, 0.5f, 1.0f, 0, 1.2f, 0.85f, 0.4f, 30.0f, 0.0f, 0.0f, 0.0f, 0.0f, 6, 2, 0.0f, 150.0f, 20.0f,
+        row("woodedHills",  0.9f, 0.25f, 1.0f, 0.0f, 0.6f, 0.0f, 0.5f, 0.5f, 1.0f, 0, 1.2f, 0.85f, 0.4f, 30.0f, 90.0f, 0.0f, 0.0f, 0.0f, 6, 2, 0.0f, 150.0f, 20.0f,
             "butte:30 ridge:20 summit:15 mesa:10 escarpment:10 waterfall:15");
         row("mesaPlateau",  0.5f, 0.6f, 0.9f, 0.0f, 0.6f, 0.0f, 0.5f, 0.0f, 0.7f, 1, 0.6f, 1.4f, 0.9f, 40.0f, 0.0f, 0.35f, -0.2f, -0.1f, 5, 4, 15.0f, 45.0f, 15.0f,
             "mesa:35 butte:20 needle:10 escarpment:10 canyon:20 karst-towers:5");
-        row("highPlateau",  0.5f, 0.75f, 1.0f, 0.0f, 0.7f, 0.0f, 0.5f, 0.0f, 1.0f, 2, 0.7f, 1.2f, 0.6f, 45.0f, 0.0f, 0.2f, -0.1f, 0.2f, 4, 3, 6.0f, 80.0f, 20.0f,
+        row("highPlateau",  0.5f, 0.75f, 1.0f, 0.0f, 0.7f, 0.0f, 0.5f, 0.0f, 1.0f, 2, 0.7f, 1.2f, 0.6f, 45.0f, 150.0f, 0.2f, -0.1f, 0.2f, 4, 3, 6.0f, 80.0f, 20.0f,
             "summit:35 mesa:15 needle:10 cirque:15 tarn:10 escarpment:15");
         row("basin",        0.6f, 0.0f, 0.85f, 0.0f, 0.5f, 0.0f, 0.5f, 0.5f, 1.0f, -1, 0.5f, 1.1f, 0.0f, 30.0f, 0.0f, 0.0f, 0.4f, 0.0f, 0, 3, 8.0f, 180.0f, 0.0f,
             "butte:40 mesa:20 waterfall:15 escarpment:15 ridge:10");
@@ -407,13 +407,13 @@ const vector<ZoneArchetype>& defaultZoneArchetypes() {
             "butte:45 mesa:25 ridge:15 waterfall:15");
         row("badlands",     0.3f, 0.5f, 0.9f, 0.0f, 0.6f, 0.0f, 0.5f, 0.0f, 0.45f, 0, 1.5f, 0.35f, 0.7f, 15.0f, 0.0f, 0.3f, -0.2f, -0.3f, 5, 4, 20.0f, 50.0f, 120.0f,
             "hoodoos:30 mesa:20 butte:15 canyon:25 escarpment:10");
-        row("rockField",    0.4f, 0.4f, 1.0f, 0.3f, 1.0f, 0.0f, 0.5f, 0.0f, 1.0f, 0, 1.0f, 0.9f, 0.5f, 30.0f, 0.0f, 0.4f, -0.1f, 0.1f, 0, 4, 12.0f, 40.0f, 80.0f,
+        row("rockField",    0.4f, 0.4f, 1.0f, 0.3f, 1.0f, 0.0f, 0.5f, 0.0f, 1.0f, 0, 1.0f, 0.9f, 0.5f, 30.0f, 150.0f, 0.4f, -0.1f, 0.1f, 0, 4, 12.0f, 40.0f, 80.0f,
             "needle:25 summit:25 butte:20 boulders:15 karst-towers:15");
-        row("heath",        0.5f, 0.2f, 0.9f, 0.0f, 0.5f, 0.0f, 0.5f, 0.3f, 0.7f, 0, 0.9f, 1.8f, 0.5f, 30.0f, 0.0f, 0.1f, -0.1f, 0.3f, 4, 1, 25.0f, 150.0f, 10.0f,
+        row("heath",        0.5f, 0.2f, 0.9f, 0.0f, 0.5f, 0.0f, 0.5f, 0.3f, 0.7f, 0, 0.9f, 1.8f, 0.5f, 30.0f, 90.0f, 0.1f, -0.1f, 0.3f, 4, 1, 25.0f, 150.0f, 10.0f,
             "butte:35 ridge:25 mesa:15 boulders:15 escarpment:10");
-        row("ridgeCountry", 1.0f, 0.3f, 1.0f, 0.5f, 1.0f, 0.0f, 0.5f, 0.0f, 1.0f, 1, 1.4f, 1.0f, 0.5f, 35.0f, 150.0f, 0.3f, -0.1f, 0.0f, 0, 4, 25.0f, 60.0f, 160.0f,
+        row("ridgeCountry", 1.0f, 0.3f, 1.0f, 0.5f, 1.0f, 0.0f, 0.5f, 0.0f, 1.0f, 1, 1.4f, 1.0f, 0.5f, 35.0f, 180.0f, 0.3f, -0.1f, 0.0f, 0, 4, 25.0f, 60.0f, 160.0f,
             "ridge:30 summit:25 needle:15 col:15 canyon:15");
-        row("coastCliffs",  1.0f, 0.25f, 1.0f, 0.0f, 1.0f, 0.5f, 1.0f, 0.0f, 1.0f, 1, 0.8f, 1.0f, 0.8f, 40.0f, 0.0f, 0.3f, 0.0f, 0.0f, 0, 4, 15.0f, 50.0f, 60.0f,
+        row("coastCliffs",  1.0f, 0.25f, 1.0f, 0.0f, 1.0f, 0.5f, 1.0f, 0.0f, 1.0f, 1, 0.8f, 1.0f, 0.8f, 40.0f, 120.0f, 0.3f, 0.0f, 0.0f, 0, 4, 15.0f, 50.0f, 60.0f,
             "headland:35 sea-cliff:25 sea-stack:15 cove:15 needle:10");
         row("lowCoast",     1.0f, 0.0f, 0.4f, 0.0f, 0.4f, 0.5f, 1.0f, 0.0f, 1.0f, 0, 0.4f, 0.6f, 0.0f, 30.0f, 0.0f, -0.1f, 0.0f, -0.2f, 5, 1, 12.0f, 80.0f, 0.0f,
             "headland:35 cove:25 islet:15 sea-cliff:15 butte:10");

@@ -546,10 +546,10 @@ struct TerrainGenTuningForm : Form {
     f32 rhythmIntimateRadiusMin { 300.0f };
     f32 rhythmIntimateRadiusMax { 600.0f };
     f32 rhythmCrestWavelength { 1800.0f };
-    f32 rhythmCrestAmplitudeEtage0 { 30.0f };
-    f32 rhythmCrestAmplitudeEtage1 { 60.0f };
-    f32 rhythmCrestAmplitudeEtage2 { 90.0f };
-    f32 rhythmCrestAmplitudeEtage3 { 200.0f };
+    f32 rhythmCrestScaleEtage0 { 0.8f };
+    f32 rhythmCrestScaleEtage1 { 1.0f };
+    f32 rhythmCrestScaleEtage2 { 1.25f };
+    f32 rhythmCrestScaleEtage3 { 1.6f };
     f32 rhythmBedWavelength { 3000.0f };
     f32 rhythmBedDepthEtage0 { 14.0f };
     f32 rhythmBedDepthEtage1 { 22.0f };
@@ -719,10 +719,10 @@ struct TerrainGenTuningForm : Form {
         REFLECT_FIELD(rhythmIntimateRadiusMin)
         REFLECT_FIELD(rhythmIntimateRadiusMax)
         REFLECT_FIELD(rhythmCrestWavelength)
-        REFLECT_FIELD(rhythmCrestAmplitudeEtage0)
-        REFLECT_FIELD(rhythmCrestAmplitudeEtage1)
-        REFLECT_FIELD(rhythmCrestAmplitudeEtage2)
-        REFLECT_FIELD(rhythmCrestAmplitudeEtage3)
+        REFLECT_FIELD(rhythmCrestScaleEtage0)
+        REFLECT_FIELD(rhythmCrestScaleEtage1)
+        REFLECT_FIELD(rhythmCrestScaleEtage2)
+        REFLECT_FIELD(rhythmCrestScaleEtage3)
         REFLECT_FIELD(rhythmBedWavelength)
         REFLECT_FIELD(rhythmBedDepthEtage0)
         REFLECT_FIELD(rhythmBedDepthEtage1)

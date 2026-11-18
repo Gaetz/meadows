@@ -352,14 +352,18 @@ TEST_CASE("the analytic macro matches the tier floors away from shore") {
             CHECK(a == b);
             CHECK(a >= params.seaFloor - 1.0f);
             // Ceiling: the top étage + the massif lift + relief + the
-            // tallest piece + the massif crests.
+            // tallest piece + the tallest archetype crests.
             const WorldLayerParams& world = controls.params().world;
             const RhythmParams& rhythm = controls.params().rhythm;
+            f32 crests = 0.0f;
+            for (const ZoneArchetype& arch : defaultZoneArchetypes()) {
+                crests = std::max(crests, arch.hillCrests);
+            }
             CHECK(a <= world.etageAltitude[3] + world.massifLift +
                            params.tiers.back().reliefAmplitude +
                            glm::max(rhythm.pieceHeightByEtage[3][1],
                                     rhythm.storyMountainAmplitude) +
-                           rhythm.crestAmplitudeByEtage[3] + 1.0f);
+                           crests * rhythm.crestScaleByEtage[3] + 1.0f);
             maxSeen = std::max(maxSeen, a);
         }
     }

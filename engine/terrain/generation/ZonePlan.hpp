@@ -40,7 +40,10 @@ struct ZoneArchetype {
     f32 wavelengthMul { 1.0f };
     f32 terrace { 0.0f };     // cliff-and-bench strength inside the zone
     f32 cliffStep { 30.0f };  // bench height (m)
-    f32 hillCrests { 0.0f };  // ridged crest amplitude (m): hill country
+    // THE ridged relief of the zone (m, x RhythmParams::crestScaleByEtage):
+    // hill country, ranges, rock fields — the world's massif belt draws
+    // no crest of its own.
+    f32 hillCrests { 0.0f };
     f32 hardBias { 0.0f };
     f32 wetBias { 0.0f };
     f32 coverBias { 0.0f };
