@@ -10,6 +10,7 @@
 #include <glm/glm.hpp>
 
 #include "engine/core/Hash.hpp"
+#include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp"
 #include "engine/reflect/Fields.hpp"
 #include "engine/terrain/Noise.hpp"
@@ -101,13 +102,8 @@ namespace {
 
 constexpr u32 kSaltTier[3] = { 0x9a0d0001u, 0x9a0d0002u, 0x9a0d0003u };
 
-struct Weighted {
-    PoiType type;
-    f32 weight;
-};
-
 // Weighted draw by a [0,1) roll.
-PoiType pick(const Weighted* table, size_t n, f32 roll) {
+PoiType pick(const PoiWeight* table, size_t n, f32 roll) {
     f32 total = 0.0f;
     for (size_t i = 0; i < n; ++i) {
         total += table[i].weight;
@@ -136,52 +132,61 @@ PoiType poiTypeByName(std::string_view name) {
     return PoiType::Count;
 }
 
-// A zone archetype's `poi` table: "type:weight" pairs separated by
-// spaces (weight 1 when omitted, unknown names skipped). Two passes
-// over the string — the sites are memoized, this runs once per site.
-std::optional<PoiType> pickNamed(const str& table, f32 roll) {
-    const auto each = [&](auto&& fn) {
-        std::string_view rest { table };
-        while (!rest.empty()) {
-            const size_t sp = rest.find(' ');
-            std::string_view tok = rest.substr(0, sp);
-            rest = sp == std::string_view::npos ? std::string_view {}
-                                                : rest.substr(sp + 1);
-            if (tok.empty()) {
-                continue;
-            }
-            const size_t colon = tok.find(':');
-            const PoiType type = poiTypeByName(tok.substr(0, colon));
-            if (type == PoiType::Count) {
-                continue;
-            }
-            f32 weight = 1.0f;
-            if (colon != std::string_view::npos) {
-                weight = static_cast<f32>(
-                    std::atof(str { tok.substr(colon + 1) }.c_str()));
-            }
-            if (weight > 0.0f) {
-                fn(type, weight);
-            }
+} // namespace
+
+PoiTable parsePoiTable(std::string_view table) {
+    PoiTable out;
+    std::string_view rest { table };
+    while (!rest.empty()) {
+        const size_t sp = rest.find(' ');
+        const std::string_view tok = rest.substr(0, sp);
+        rest = sp == std::string_view::npos ? std::string_view {}
+                                            : rest.substr(sp + 1);
+        if (tok.empty()) {
+            continue;
         }
-    };
-    f32 total = 0.0f;
-    each([&](PoiType, f32 w) { total += w; });
-    if (total <= 0.0f) {
+        const size_t colon = tok.find(':');
+        const std::string_view name = tok.substr(0, colon);
+        const PoiType type = poiTypeByName(name);
+        if (type == PoiType::Count) {
+            out.unknown.push_back(str { name });
+            continue;
+        }
+        f32 weight = 1.0f;
+        if (colon != std::string_view::npos) {
+            weight = static_cast<f32>(
+                std::atof(str { tok.substr(colon + 1) }.c_str()));
+        }
+        if (weight > 0.0f) {
+            out.entries.push_back({ type, weight });
+        }
+    }
+    return out;
+}
+
+u32 warnUnknownPoiNames(const vector<ZoneArchetype>& archetypes) {
+    u32 count = 0;
+    for (const ZoneArchetype& a : archetypes) {
+        for (const str& name : parsePoiTable(a.poi).unknown) {
+            LOG_WARN("zone archetype '{}': '{}' in its poi table is no POI "
+                     "type (docs/POI-CATALOGUE.md), the entry is skipped",
+                     a.name, name);
+            ++count;
+        }
+    }
+    return count;
+}
+
+namespace {
+
+// The archetype's draw: the table as written (the sites are memoized,
+// this runs once per site); empty = the climate tables.
+std::optional<PoiType> pickNamed(const str& table, f32 roll) {
+    const PoiTable t = parsePoiTable(table);
+    if (t.entries.empty()) {
         return std::nullopt;
     }
-    f32 acc = 0.0f;
-    std::optional<PoiType> hit;
-    each([&](PoiType type, f32 w) {
-        if (hit) {
-            return;
-        }
-        acc += w;
-        if (roll * total < acc) {
-            hit = type;
-        }
-    });
-    return hit;
+    return pick(t.entries.data(), t.entries.size(), roll);
 }
 
 // The catalogue's tables (docs/POI-CATALOGUE.md §F1): the type of a
@@ -211,17 +216,17 @@ PoiType drawType(PoiTier tier, const WorldSample& w, u32 hash, u32 alt,
             return PoiType::Headland;
         }
         if (w.massif > 0.4f) {
-            const Weighted t[] = { { PoiType::Summit, 75.0f },
+            const PoiWeight t[] = { { PoiType::Summit, 75.0f },
                                    { PoiType::Needle, 25.0f } };
             return pick(t, 2, r);
         }
-        const Weighted t[] = { { PoiType::Summit, 70.0f },
+        const PoiWeight t[] = { { PoiType::Summit, 70.0f },
                                { PoiType::Crater, arid ? 30.0f : 15.0f },
                                { PoiType::Needle, 10.0f } };
         return pick(t, 3, r);
     }
     if (tier == PoiTier::Petit) {
-        const Weighted t[] = { { PoiType::Boulders, cold ? 45.0f : 25.0f },
+        const PoiWeight t[] = { { PoiType::Boulders, cold ? 45.0f : 25.0f },
                                { PoiType::Spring, 20.0f },
                                { PoiType::LoneTree, arid ? 5.0f : 20.0f },
                                { PoiType::Grove, arid ? 5.0f : 15.0f },
@@ -233,7 +238,7 @@ PoiType drawType(PoiTier tier, const WorldSample& w, u32 hash, u32 alt,
         return PoiType::Islet;
     }
     if (w.coast > 0.5f) {
-        const Weighted t[] = { { PoiType::Headland, 35.0f },
+        const PoiWeight t[] = { { PoiType::Headland, 35.0f },
                                { PoiType::SeaCliff, w.massif > 0.2f ||
                                                             base > 60.0f
                                                         ? 25.0f
@@ -243,7 +248,7 @@ PoiType drawType(PoiTier tier, const WorldSample& w, u32 hash, u32 alt,
         return pick(t, 4, r);
     }
     if (w.massif > 0.5f) {
-        const Weighted t[] = { { PoiType::Summit, 30.0f },
+        const PoiWeight t[] = { { PoiType::Summit, 30.0f },
                                { PoiType::Needle, 18.0f },
                                { PoiType::Ridge, 18.0f },
                                { PoiType::Col, 10.0f },
@@ -255,7 +260,7 @@ PoiType drawType(PoiTier tier, const WorldSample& w, u32 hash, u32 alt,
         return pick(t, 7, r);
     }
     if (base >= 450.0f) {
-        const Weighted t[] = { { PoiType::Mesa, 35.0f },
+        const PoiWeight t[] = { { PoiType::Mesa, 35.0f },
                                { PoiType::Escarpment, 20.0f },
                                { PoiType::Canyon, 20.0f },
                                { PoiType::KarstTowers, arid ? 0.0f : 10.0f },
@@ -264,7 +269,7 @@ PoiType drawType(PoiTier tier, const WorldSample& w, u32 hash, u32 alt,
         return pick(t, 6, r);
     }
     if (base >= 150.0f) {
-        const Weighted t[] = { { PoiType::Butte, 22.0f },
+        const PoiWeight t[] = { { PoiType::Butte, 22.0f },
                                { PoiType::Ridge, 22.0f },
                                { PoiType::Mesa, 13.0f },
                                { PoiType::Waterfall, 15.0f },
@@ -274,7 +279,7 @@ PoiType drawType(PoiTier tier, const WorldSample& w, u32 hash, u32 alt,
                                { PoiType::Oasis, arid ? 10.0f : 0.0f } };
         return pick(t, 8, r);
     }
-    const Weighted t[] = { { PoiType::Butte, 26.0f },
+    const PoiWeight t[] = { { PoiType::Butte, 26.0f },
                            { PoiType::PlainLake, 16.0f },
                            { PoiType::Ridge, 10.0f },
                            { PoiType::Mesa, 8.0f },

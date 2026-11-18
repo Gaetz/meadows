@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <string_view>
 
 #include "engine/core/Defines.hpp"
 #include "engine/reflect/Reflect.hpp"
@@ -23,6 +24,7 @@
 
 namespace render::terraingen {
 
+struct ZoneArchetype;
 struct ZoneParams;
 
 enum class PoiTier : u8 { Grand = 0, Moyen = 1, Petit = 2 };
@@ -127,6 +129,25 @@ struct PoiTypeTraits {
 
 const PoiTypeTraits& poiTraits(PoiType type);
 inline const char* poiTypeName(PoiType type) { return poiTraits(type).name; }
+
+// A zone archetype's `poi` table (ZoneArchetype::poi) parsed:
+// "type:weight" pairs separated by spaces, weight 1 when omitted, the
+// names the catalogue's (poiTypeName). A name that is no type is NOT an
+// entry: it comes back in `unknown` so the loader of the table can say
+// so (warnUnknownPoiNames) — skipped in silence, a typo thinned a
+// zone's table or sent the zone to the climate tables unnoticed.
+struct PoiWeight {
+    PoiType type;
+    f32 weight;
+};
+struct PoiTable {
+    vector<PoiWeight> entries; // weight > 0 only
+    vector<str> unknown;
+};
+PoiTable parsePoiTable(std::string_view table);
+// One warning per unknown name over the archetypes' tables (the data
+// load calls it); returns how many.
+u32 warnUnknownPoiNames(const vector<ZoneArchetype>& archetypes);
 
 struct PoiSite {
     f32 x { 0.0f };

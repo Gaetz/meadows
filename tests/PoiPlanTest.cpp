@@ -8,6 +8,7 @@
 #include "engine/terrain/generation/PoiPlan.hpp"
 #include "engine/terrain/generation/MasterNetwork.hpp"
 #include "engine/terrain/generation/TerrainGen.hpp"
+#include "engine/terrain/generation/ZonePlan.hpp"
 
 // The POI plan (docs/POI-CATALOGUE.md): world-anchored, deterministic,
 // identical from either side of a map line; the densities and the
@@ -469,3 +470,21 @@ TEST_CASE("poi plan: water points of interest sit on a master course") {
     CHECK(water >= 3);
 }
 
+TEST_CASE("poi plan: archetype tables name catalogue types") {
+    // The default table has no typo; a table is parsed as written, a
+    // weight of 0 drops the entry and an unknown name is reported, not
+    // drawn.
+    CHECK(warnUnknownPoiNames(defaultZoneArchetypes()) == 0);
+    const PoiTable t = parsePoiTable(" butte:40  sumit:30 ridge mesa:0");
+    REQUIRE(t.entries.size() == 2);
+    CHECK(t.entries[0].type == PoiType::Butte);
+    CHECK(t.entries[0].weight == 40.0f);
+    CHECK(t.entries[1].type == PoiType::Ridge);
+    CHECK(t.entries[1].weight == 1.0f);
+    REQUIRE(t.unknown.size() == 1);
+    CHECK(t.unknown[0] == "sumit");
+    ZoneArchetype bad;
+    bad.name = "typo";
+    bad.poi = "sumit:30 butte";
+    CHECK(warnUnknownPoiNames({ bad }) == 1);
+}

@@ -422,6 +422,8 @@ TileBakeParams makeTerrainBakeParams(const data::LandscapeTuningForm& tuning,
         // The archetype table of the zones (records, moddable); none =
         // the C++ default table.
         params.controls.zones.archetypes = resolveZoneArchetypes(*forms);
+        render::terraingen::warnUnknownPoiNames(
+            params.controls.zones.archetypes);
     }
     return params;
 }
