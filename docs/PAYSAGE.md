@@ -5880,6 +5880,99 @@ raboteuses (une bascule par mécanisme, retirée après validation).
    de plus) ; R2 et R3 ont chacune une bascule pour une série, retirée
    après le verdict.
 
+#### 7.9.7 Journal
+
+- **2026-11-18 — Arbitrage dev : « ok pour tes propositions, lance R0 et
+  fais toutes les étapes jusqu'à R4. On n'a plus besoin de la copie du
+  mode histoire en sandbox. » Livré en six commits, caches livrés
+  (Release + Debug : continent 17, cartes (0,0) et (1,0) v149).**
+  - **R0 `5469ad9` l'instrument** (bit-exact) : `reliefSourcesAt`
+    (TerrainGen) = le sol analytique découpé par source, `landHeight`
+    rend ses termes ; rapport `relief sources` (médiane / p90 par
+    source sur la terre à 64 m, le terme dominant, la terre sous une
+    empreinte), `families (§4)` (socle / versant / drame sur treillis
+    32 m, relief sur ±128 m), `crest sources` (la crête de chaque moyen
+    par source, lues au même point : elles somment). Baseline v145
+    (0,0) : terme dominant dessiné 45 %, histoire 32 %, roulis 8 %,
+    chaînes 7 %, lits 8 % ; crête 172 m = dessiné +144, histoire −20,
+    chaînes −5 ; socle 0 %, drame 40 % ; 70 % de la terre à moins de
+    1,5 rayon d'une silhouette.
+  - **R1a `003954b` la texture histoire sort de la composition** (v146,
+    continent 14) : `lift = designedLift`. Crête : histoire −20 → 0,
+    bakée 198 → 232 / 269 → 335 ; mais (0,0) relief 68 → 108, lacs
+    naturels 9 → 23, rivières 188 → 222 : la texture servait de
+    bouclier d'érosion (budget 2 m là où `plateau` > 30-80 m, comme
+    une forme dessinée).
+  - **R1b `80f286a` les crêtes sont celles de l'archétype** (v147,
+    continent 15) : `hillRelief = hillCrests × crestScaleByEtage`
+    (0,8 / 1,0 / 1,25 / 1,6), la ceinture de massif ne dessine plus de
+    chaîne ; table et records : woodedHills, heath 90 ; highPlateau,
+    rockField 150 ; ridgeCountry 180 ; coastCliffs 120. (0,0) chaînes
+    p90 39 → 56, relief 108 → 89, lacs naturels 23 → 10, rivières 222
+    → 194 (le pays à crêtes garde la roche dure) ; crête chaînes −7.
+  - **R2 sans objet, mesuré** : après R1 la texture ne pèse plus que
+    roulis −3 / chaînes −7 m sur l'anneau des moyens contre +144 de
+    forme dessinée, crête bakée 234 ≥ plan 150 ; `reliefScale` cède
+    déjà sur mesa, pad, corridor, clairière, mur. Pas de mécanisme.
+  - **R3 `ab69e25` la famille calme lit la grammaire** (v148, continent
+    16, A/B `calmFromGrammar`) : + ss(30, 90, hillRelief) dans le
+    masque ; la ceinture de massif reste rude (son soulèvement nourrit
+    le fastscape). (0,0) relief 89 → 85, rivières 194 → 186, drame 42 →
+    45 % ; (1,0) relief 63 → 72, drame 46 → 49 %. **Le socle §4 reste à
+    0 % sur les deux cartes** : le roulis (±75 m × reliefMul, médiane
+    8 m, p90 32) et les lits (−13 m) dépassent 15 m par 250 m presque
+    partout, et la mesure 2D est plus stricte que les transects d'août
+    — c'est une amplitude de donnée (table `tiers`, `reliefMul` des
+    archétypes, `bedDepthByEtage`), à arbitrer au pupitre, pas un
+    masque.
+  - **Instrument `025631f`** : le cratère de (0,0) était mal mesuré
+    dans les deux sens (le point du fond 9-11 %, le sommet du rebord
+    3 %) ; la cible d'un cratère est le rebord face à l'œil : **grand vu
+    57 %, les deux 2 → 45 %, 12 sommets sur 16**. Le « grand vu 40 → 9
+    % » noté au couvert était l'instrument, pas le sol.
+  - **R4 `17b8c1c` le ménage** (v149, continent 17) : une composition
+    (les zones toujours, le plan optionnel), chaque mécanisme retiré
+    nommé dans le commit — la copie du mode histoire, les pièces
+    jitterées, la grille intime, le régime, la bande calme, les
+    caractères de POI, les plateaux courts, le décret de départ, l'axe
+    de vallée et le tronc, 25 lanes du pupitre. **Trouvé en route** :
+    l'analytique PLAN-FREE sur lequel `poiNearestCourse` type les POI
+    d'eau lisait la référence d'avant le plan (pièces + montagnes
+    histoire, sans zones) ; il lit maintenant les zones sans noyau, le
+    sol cuit moins les formes. Un moyen par carte devient une cascade ;
+    (1,0) lacs naturels 12 → 16, rivières 192 → 217. Gardés, nommés :
+    la colonne `altitude` de `tiers` (sources peintes, tests), le
+    porteur fbm hérité de `continentWavelength`.
+
+  | Carte (0,0) | v145 | R1a | R1b | R3 | R4 |
+  |---|---|---|---|---|---|
+  | relief 250 m (census) | 68 | 108 | 89 | 85 | 83 |
+  | lacs (naturels) | 18 (9) | 31 (23) | 20 (10) | 21 (8) | 23 (7) |
+  | rivières | 188 | 222 | 194 | 186 | 192 |
+  | drame §4 (pente > 30°) | 40 % | 44 | 42 | 45 | 44 |
+  | crête bakée médiane | 198 | 232 | 234 | 232 | 192 |
+  | grand vu (cible rebord) | — | — | — | 57 % | 60 % |
+  | les deux | 8,7 % (fond) | 7,1 | 7,5 | 44,8 | 46,4 |
+  | sommets ≥ 2 + grand | 7/16 | 7 | 7 | 12 | 13 |
+
+  | Carte (1,0) | v145 | R1a | R1b | R3 | R4 |
+  |---|---|---|---|---|---|
+  | relief 250 m | 64 | 61 | 63 | 72 | 72 |
+  | lacs (naturels) | 31 (12) | 27 (15) | 29 (13) | 28 (12) | 32 (16) |
+  | rivières | 203 | 218 | 197 | 192 | 217 |
+  | drame §4 | 44 % | 45 | 46 | 49 | 49 |
+  | crête bakée médiane | 269 | 335 | 326 | 343 | 247 |
+  | les deux | 31,1 % | 31,4 | 31,1 | 31,1 | 30,3 |
+
+  Ce qui reste, pour le dev : le verdict en jeu (le pays sans montagnes
+  histoire, les crêtes par archétype, l'érosion du pays à crêtes) ; les
+  amplitudes du socle (le roulis ±75 m et les lits si la cible socle
+  40 % compte) ; les deux bascules `calmFromGrammar` et la cible du
+  cratère restent jusqu'au verdict. Z4 visibilité reprend sur ce
+  socle : les moyens sont vus de 64 % du sol à moins de 3 km, ce ne
+  sont plus les crêtes qui limitent mais les lignes de vue du sol
+  marchable (55 % de la terre).
+
 ## 8. Glossaire
 
 | Identifiant | Sens |
