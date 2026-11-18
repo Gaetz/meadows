@@ -5678,6 +5678,208 @@ l'hydrologie définitive).
 
 ---
 
+### 7.9 La réétude du relief de base — document de design (2026-11-18, à arbitrer)
+
+**Le constat du dev (ses mots)** : « j'avais pas du tout compris que
+c'est ce que l'utilisation du mode histoire avait eu lieu de cette
+manière. Je pensais qu'il y avait eu une modification de l'algorithme de
+génération du terrain, pas un copier-coller de la texture de heightmap.
+Peut-on revenir sur le sujet et mettre en place un système cohérent pour
+le mode sandbox ? » Le point de départ est la mesure de Z4 (16/11, §7.7)
+: la crête des moyens est absorbée AVANT toute cuisson, dans les
+contrôles, par la texture des « montagnes du mode histoire » et par les
+chaînes de crêtes, pas par l'érosion. Méthode de la maison : inventaire
+TOTAL d'abord (code vivant et code mort), puis un plan global ; jamais
+une correction locale.
+
+#### 7.9.1 Inventaire : comment le sol du sandbox est composé aujourd'hui
+
+Chemin de production = `rhythm.plan` et `rhythm.zones` vrais, continent
+activé. Tout est dans `ProceduralControls::at` (TerrainGen.cpp) puis
+`landHeight`, puis la cuisson du continent. Les couches, dans l'ordre où
+elles s'empilent :
+
+| # | Couche | Où | Échelle | Amplitude | Ce qui décide « où » | Composition avec le reste |
+|---|---|---|---|---|---|---|
+| 0 | **Le plancher monde** `w.base` | `worldSampleAt` | étage 28 km, bancs 7 km, massif 26 km, côte | table de province 10 → 1 100 m, bancs ±20 %, massif +350 m | la seed seule (continuité entre cartes) | la base |
+| 1 | **Les étages de zones** | `zoneFloorLift` | zones 512 m, tendance 4 km | 0-4 paliers × 60 m, murs, portes, crête 30 m | la tendance + le biais d'étage de l'archétype | + sur le plancher |
+| 2 | **Les formes dessinées** : POI, pièces de zone, écrans, pads | `planSampleAt`, `zs.pieceLift` | grand 1/carte, moyen 1/zone hôte, petit 350 m | grand 500-700 m, moyen 220-340, petit 10-40, pièce 0-50 | le plan de POI (tables de l'archétype) | `designedLift = max(POI, pièce)` |
+| 3 | **Les montagnes du mode histoire** | `storyMountain` | masque fbm 2 km (seuils 0,36-0,62), ridgé 1 km × 4 octaves | 270 m × 0,8 = 216 m | un bruit aléatoire, aveugle aux zones et aux POI | `lift = max(designedLift, 0,8 × story)` |
+| 4 | **Le roulis d'étage** (la porteuse de la table `tiers`) | `landHeight` | 500 m (700 en haute montagne), 5 octaves, warp 3,5 km / 700 m, ×0,7-1,8 par archétype | ±75 / 90 / 60 / 150 m par étage, × `reliefMul` de l'archétype | la table par étage + la grammaire de zone | + ; calmé par `reliefScale` (mesa, pad, corridor, clairière, bande de mur) |
+| 5 | **Les chaînes de crêtes** | `hillRelief` | ridgé 1,8 km (= `crestWavelength`) | massif × 30/60/90/200 m par étage + `hillCrests` d'archétype (90 hills, 150 ridgeCountry) | la ceinture de massif (monde) + l'archétype | + ; × `reliefScale` |
+| 6 | **Le squelette des lits** | `bedDepth` | ridgé 3 km | −14/22/20/35 m par étage, × (1 + wetBias) | la table par étage | − |
+| 7 | Les terrasses et falaises | `landHeight` | pas 40 m (étage plateau 0,3) ; pas 30 m ou `cliffStep` de zone | quantification | la table `tiers`, la verticalité du plan, les murs | mélange |
+| 8 | Côte, bordures de carte | `coastProfile`, `applyMapGridShape` | | | | |
+| 9 | **L'érosion du continent** | `cookContinentGround` | 16 m, 4097² | budget : 0,5 m sur le calme, 250 m ailleurs, 2 m sur les formes dessinées et les escarpements ; keep ≤ 0,5 sur les levées | `calm` = (1 − ss(20, 70, designedLift)) × (1 − massif) × (1 − flanc/2), ∨ portes ∨ clairières | fastscape 48 it, thermique sur le rude, percée 12 passes, cols minces |
+| 10 | La carte | `bakeMap` | 8 m hydrologie, 2 m fin | gorges, lits, releveling, érosion fine | | découpe du continent |
+
+Ce que ça donne au sol, carte (0,0) v145 : relief 68 m / 250 m sur la
+carte, 95 % du sol à plus de 100 m au-dessus de son minimum à 2 km ;
+autour du départ : pente 41 %, marches > 30° 22 %, murs 6/km, relief
+45 m. La cible §4 : socles calmes 40 % (< 15 m / 250 m, pentes < 10°),
+relief médian de transect 20-40 m, pentes > 30° < 15 %.
+
+**Code mort ou dormant sur ce chemin** (tout est encore compilé,
+hashé, et pour partie exposé au pupitre) :
+
+- `rhythm.plan = false` : les pièces jitterées (2,4 km, hauteurs par
+  étage, dôme / crête à cols / mesa) + les montagnes histoire = la
+  référence A/B d'avant le plan. Paramètres : `pieceCellSize`,
+  `pieceChance`, `pieceRadiusMin/Max`, `pieceHeightByEtage`,
+  `ridgeColWavelength`.
+- `rhythm.plan && !zones` : la grille intime (1 km, 60-120 m), le régime
+  (collines / vieux massif / plaine à 875 m), la bande calme (1,2 km), les
+  six caractères de POI. Paramètres : `intimate*` (6), `regime*` (3),
+  `calmBandWavelength` ; lanes du pupitre `rhythmIntimate*`,
+  `rhythmRegime*`, `rhythmCalmBand*`.
+- `WorldLayerParams` : les plateaux courts (`plateau*`, 5 paramètres,
+  `plateauLevels` 0 depuis les zones), le décret de départ (`anchor*`,
+  `start*`, `startEtage` : rayons à 0), `continentWavelength` (le
+  treillis d'archipels est actif), `baseSmooth` et `scarp` (égaux à
+  `base` et 0 sans plateaux). Lanes `worldPlateau*`, `worldStart*`,
+  `worldAnchor*`.
+- `ControlSample` : `trunk`, `trunkDepth`, `axisCos/Sin/Strength`
+  (jamais écrits par `ProceduralControls`, donc `valleyStretch` 2,5 est
+  mort) ; `hasBase` toujours vrai, donc la colonne `altitude` de la
+  table `tiers` ne sert qu'aux tests ; `recurve*` à l'identité.
+- Vocabulaire hérité : `s.plateau` et `kPlateauKeep*` désignent la levée
+  dessinée ; `hillChainWavelength` est recopié de `crestWavelength` à la
+  cuisson.
+
+#### 7.9.2 D'où viennent les montagnes du mode histoire, et ce qui est incohérent
+
+Le 5 octobre, le dev juge le mode histoire plus naturel (§7.5.2). Ses
+montagnes (ridgé 2 km, 270 m, masque) et son roulis (±75 m / 500 m)
+entrent tels quels dans la base du sandbox (brique « rythme histoire »,
+§7.5.5 bis) ; le masque est réglé pour retrouver la densité de montagnes
+du départ histoire (un tiers du sol à plus de 100 m de son minimum
+local). Quand le plan de POI arrive (v73), la texture devient « à
+mi-hauteur sous le plan » (×0,5 puis ×0,8), les POI sont poussés
+au-dessus (moyens 220-340 m, grands 500-700 m), et la règle du calme ne
+lit plus que la levée dessinée pour que le budget garde la texture brute.
+Deux jours plus tard, les zones (§4 bis) remplacent plateaux, régime,
+bande calme et caractères — mais pas les montagnes histoire ni les
+chaînes de massif, qui restent au-dessus des zones.
+
+Ce qui est incohérent, mesuré :
+
+1. **Cinq sources de relief, sans contrat commun.** Le roulis d'étage,
+   les montagnes histoire, les chaînes de crêtes (monde + archétype),
+   les pièces de zone et les noyaux de POI s'empilent par `+` et par
+   `max`, chacune avec sa longueur d'onde (500 / 1 000 / 1 800 / 2 400 /
+   3 000 m, warp 3 500), chacune avec sa porte (rivage 2-12 m, intérieur
+   8-40 ou 25-80 m), aucune ne sachant où sont les zones (512 m) ni les
+   POI (2 km). Un ridgé sur un ridgé sur un fbm : les 41 % de pente et
+   les 22 % de marches > 30° autour du départ.
+2. **Le `max` protège le sommet et ignore l'anneau** (Z4, 16/11) : la
+   texture relève le pays autour d'un moyen de ce qu'elle veut (jusqu'à
+   216 m) et rien au sommet, où le plan l'emporte : −21 / −27 m de
+   proéminence médiane par la texture, −25 / −14 par les chaînes (qui
+   sont pleines sur l'anneau et calmées au sommet), pire perte pour 15
+   moyens sur 16. Visibilité « les deux » 9 % et 31 % pour une cible de
+   90.
+3. **La texture est socle par décret.** 216 m de montagnes ridgées sont
+   « calmes » (budget 0,5 m) parce que `calm` ne lit que la levée
+   dessinée : les familles du §4 (socle 40 / versant 35 / drame 25)
+   perdent leur sens — 95 % du sol est « haut ». Le socle calme de la
+   cible (< 15 m / 250 m) n'existe plus nulle part.
+4. **Les zones ne tiennent pas leur identité.** Le modèle approuvé (§4
+   bis) dit : une zone de 1 km = un archétype, un palier de 60 m, une
+   grammaire ; le calme à l'intérieur, la verticalité aux frontières et
+   au POI. Une texture de 216 m qui ignore les zones noie les paliers de
+   60 m et contredit le principe 7 à l'intérieur de chaque zone. La
+   grammaire des archétypes (`reliefMul`, `wavelengthMul`, `hillCrests`,
+   `terrace`) existe et fait déjà ce travail — à côté d'une seconde
+   texture globale qui le défait.
+5. **Le pupitre a des leurres** : une quinzaine de lanes (régime, grille
+   intime, bande calme, pièces, plateaux, décret de départ) ne font
+   rien sur le chemin de production, à côté des cinq lanes `story`.
+
+#### 7.9.3 Le système proposé : une grammaire, trois échelles, un contrat de composition
+
+Rien de neuf n'est inventé : les mécanismes existent, il s'agit de
+donner à chaque échelle UN propriétaire et de retirer ce qui double.
+
+- **A. Le plancher** (monde + étages de zones) : inchangé. C'est ce que
+  le dev a validé (Z2/Z3, continent).
+- **B. Les formes dessinées** (POI, pièces, murs, portes, fleuves
+  imprimés) : inchangées en forme. Ce qui change est leur composition
+  avec la texture (C).
+- **C. La texture entre les formes = la grammaire de l'archétype, et
+  rien d'autre.** Deux porteuses, toutes deux déjà dans `ZoneArchetype` :
+  le roulis (la porteuse d'étage × `reliefMul`, la ±75 m / 500 m que le
+  dev aime sous les pieds) et les crêtes ridgées (`hillCrests`, 0 /
+  90 / 150 m aujourd'hui), toutes deux × `wavelengthMul`, mélangées sur
+  150 m aux frontières comme aujourd'hui. **Les montagnes histoire
+  disparaissent comme texture globale** : leur « où » (un masque
+  aléatoire à 2 km) est remplacé par la mosaïque des zones (un archétype
+  à crêtes tiré par étage et massif, à 512 m-1 km), leur « combien » par
+  `hillCrests` des archétypes de pays accidenté, scalé par l'étage. **Les
+  chaînes de massif du monde** (`crestAmplitudeByEtage` × ceinture)
+  rejoignent la même colonne : la ceinture de massif reste un sélecteur
+  du monde (continuité entre cartes, principe 2), ce sont les fenêtres
+  `minMassif` des archétypes (rockField, ridgeCountry) qui portent les
+  crêtes. Le squelette des lits (−14-35 m, ridgé 3 km) est à mesurer :
+  avec l'érosion du continent et les fleuves imprimés, compter lacs et
+  rivières sans lui avant de décider.
+- **Le contrat de composition : la texture CÈDE sous une forme
+  dessinée.** Aujourd'hui `reliefScale` fait déjà céder le roulis et les
+  chaînes sur une mesa, un pad, un corridor, une clairière, une bande de
+  mur. On étend ce mécanisme à l'empreinte des noyaux de POI (le disque à
+  1,2 rayon de la proéminence, fondu) et on remplace le `max` par une
+  addition : `h = plancher + texture × (1 − empreinte) + forme`. Le
+  sommet reste celui de la forme, l'anneau redescend à la texture
+  atténuée : la proéminence au sol tend vers la proéminence au plan.
+- **Les familles d'érosion depuis la grammaire, pas depuis un seuil de
+  levée** : calme = roulis (archétypes de prairie, bocage, bassin,
+  marais, côte basse) et pads ; versant = crêtes ridgées, flancs de
+  formes ; drame = murs et POI. Le budget (0,5 / 250 / 2 m) et le keep
+  restent, c'est leur masque qui change de source.
+- **Le mode histoire n'est pas touché** : son générateur
+  (`proceduralBase`, `hill*` / `mountain*` de `LandscapeTuningForm`)
+  reste celui d'une carte « tirée puis peinte » (§7.5.3 bis). Ce sont les
+  COPIES dans `RhythmParams` (`storyMountain*`, `planStoryScale`) et
+  leurs lanes qui partent. La question « un seul générateur » (§7.5.4)
+  reste ouverte, comme avant.
+
+#### 7.9.4 Ce qui survit / ce qui est refait / ce qui tombe
+
+| Survit tel quel | Refait | Tombe (chacun nommé, oui dev requis) |
+|---|---|---|
+| monde, zones, murs, portes, POI (plan, noyaux, tables), pièces de zone, fleuves imprimés, érosion du continent, percée, cols minces, hydrologie, finalize, rapport | la composition de `ProceduralControls::at` (une texture, l'empreinte, l'addition), `landHeight` (une porteuse ridgée au lieu de deux), le masque `calm`, la table des archétypes (crêtes par étage, poids) | `storyMountain*` + `planStoryScale` (RhythmParams, lanes, panneau) ; `crestAmplitudeByEtage` (repris par les archétypes) ; les branches `plan = false` et `zones = false` avec leurs paramètres (pièces jitterées, grille intime, régime, bande calme, caractères) ; `WorldLayerParams` plateaux et décret de départ ; `ControlSample` trunk / axe ; `valleyStretch` ; la colonne `altitude` de `tiers` si les tests l'acceptent |
+
+#### 7.9.5 Le plan (une brique = un commit = un bump + continent recuit + caches livrés + verdict dev)
+
+| # | Brique | Contenu | Mesure de sortie |
+|---|---|---|---|
+| R0 | L'instrument | `landscape-report` : le relief des contrôles décomposé PAR SOURCE au texel (plancher, roulis, montagnes histoire, chaînes, lits, formes) sur les transects et autour des 16 moyens ; les familles §4 (socle / versant / drame) sur le sol publié ; la part de sol sous une empreinte de forme | la baseline v145 chiffrée par source, (0,0) et (1,0) |
+| R1 | La montagne est un archétype | montagnes histoire à 0 (par la donnée d'abord : A/B gratuit), chaînes de massif repliées dans `hillCrests` des archétypes à fenêtre massif, crêtes scalées par l'étage, table rééquilibrée pour que le pays à crêtes couvre la part que le dev aimait (un tiers du sol au départ histoire) | relief 250 m, murs/km, lacs, rivières, familles §4, visibilité ; verdict dev en jeu |
+| R2 | La texture cède sous les formes | `max` → addition avec empreinte ; `reliefScale` étendu aux noyaux | `crest plan -> ground` : contribution texture → 0 ; les deux amers, sommets, marches ; les quatre chiffres de sol |
+| R3 | Les familles d'érosion depuis la grammaire | `calm` lu sur l'archétype et les empreintes | socle ≥ 40 %, relief médian 20-40 m, pentes > 30° < 15 % |
+| R4 | Le ménage | retrait nommé de 7.9.4 (code, paramètres, lanes, panneau, journal) | suite complète, golden ré-épinglé, pupitre sans leurre |
+
+Leçons à ne pas repayer : Z4b (un changement de distribution de formes
+est un changement de paysage : les quatre chiffres de sol AVANT la
+visibilité) ; le couvert (la part des archétypes est le levier qui a
+coûté relief 97 → 65 m et grand vu 40 → 9 % sur (0,0)) ; les trois
+raboteuses (une bascule par mécanisme, retirée après validation).
+
+#### 7.9.6 Arbitrages demandés au dev
+
+1. Une seule texture, propriété de l'archétype (C), oui / non.
+2. Les montagnes qu'il aime : quels archétypes les portent et à quelle
+   amplitude ? Proposition : prairie / bocage / bassin / marais / côte
+   basse = roulis seul (±40-75 m) ; collines / collines boisées / lande =
+   roulis + crêtes 90 ; pays de crêtes / champ de rochers / haut plateau
+   / falaises côtières = crêtes 150-270 (les montagnes histoire
+   atterrissent ici, aux étages où une montagne a sa place) ; plateau de
+   mesas / badlands = terrasses.
+3. Le squelette des lits : garder, ou mesurer sans lui.
+4. Le retrait de 7.9.4, mécanisme par mécanisme.
+5. Les bascules : les amplitudes à 0 sont l'A/B de R1 (pas de mécanisme
+   de plus) ; R2 et R3 ont chacune une bascule pour une série, retirée
+   après le verdict.
+
 ## 8. Glossaire
 
 | Identifiant | Sens |
