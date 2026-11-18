@@ -3827,6 +3827,30 @@ briques Z0-Z5 dans le fichier de plan.
   d'entaille (chaque site garde son expression flottante, sinon bump),
   un avertissement sur un nom inconnu dans `ZoneArchetype::poi`.
 
+- **2026-11-18 — VERDICT BON, LES DEUX POINTS TRANCHÉS, LA SÉRIE
+  POUSSÉE.** Dev : « le verdict est bon » (série v141-v145 et revue
+  validées en jeu), « tes deux recommandations, lance les deux briques
+  puis pousse ». (1) `b5db57a` le profil d'entaille écrit une fois :
+  `notchTarget(level, inner, lateral, side)` (Hydrology.hpp, à côté de
+  `boundedCut`) pour la percée des lacs, la gorge des tronçons enterrés
+  et la brèche des cols, `kNotchFloorSlope` = 0,15 nommé ; même ordre
+  d'opérations, donc bit-exact sans bump : golden 7690499506424024806
+  inchangé, continent recuit dans un dossier vierge identique octet
+  pour octet à `e345fa844a944a69`, rapport (0,0) identique. (2)
+  `e720f07` la table `poi` d'un archétype parsée en table typée
+  (`parsePoiTable` → `PoiWeight`, le même `pick` que les tables
+  climatiques) et `warnUnknownPoiNames` appelée au chargement des
+  records (TerrainGenTuning) : une faute de frappe dans
+  `landscape.toml` ne sautait plus en silence ; test « archetype tables
+  name catalogue types » ; tirage, sol et clés inchangés. La table
+  typée ne vit pas dans le mémo des zones (PoiPlan lit ZonePlan, jamais
+  l'inverse) : chaque site parse encore sa chaîne, une fois, mémoïsé.
+  Caches du dev purgés (Release 3,3 Go → 288 Mo, Debug 912 Mo → 288
+  Mo : le continent courant, les 113 réseaux de la clé courante, les
+  cartes (0,0) et (1,0) ; les cartes en v68-v141 ne pouvaient plus
+  être lues). Suite complète Release avant le push. Suite : Z4
+  visibilité (écart crête au plan), Z5 chemins, backlog §6.
+
 ### 7.8 La passe EAU/CONTINENT (2026-10-09 →, avant Z4)
 
 Déclencheur dev : « un gros fleuve sur la carte (0,0) alors que
