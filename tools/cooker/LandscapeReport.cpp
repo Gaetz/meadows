@@ -1244,13 +1244,32 @@ bool sees(const Raster& r, f32 ex, f32 ez, f32 ey, f32 tx, f32 tz, f32 ty) {
 }
 
 // A site that stands up: its summit as baked (the highest published
-// point within 30 % of its footprint radius of the centre).
+// point within 30 % of its footprint radius of the centre). A crater
+// is a RIM around a bowl: no single point of it is seen from every
+// side (the near rim hides the far one), so its target is the rim
+// point facing the eye (`rim` = the rim radius, 0 = a point target).
 struct Target {
     render::terraingen::PoiSite site;
     f32 x { 0.0f };
     f32 z { 0.0f };
     f32 h { 0.0f }; // summit height
+    f32 rim { 0.0f };
 };
+
+bool seesTarget(const Raster& r, f32 ex, f32 ez, f32 ey, const Target& t) {
+    if (t.rim <= 0.0f) {
+        return sees(r, ex, ez, ey, t.x, t.z, t.h);
+    }
+    const f32 dx = ex - t.site.x;
+    const f32 dz = ez - t.site.z;
+    const f32 len = std::sqrt(dx * dx + dz * dz);
+    if (len <= t.rim) {
+        return true; // on the rim or in the bowl: the rim is all around
+    }
+    const f32 tx = t.site.x + dx / len * t.rim;
+    const f32 tz = t.site.z + dz / len * t.rim;
+    return sees(r, ex, ez, ey, tx, tz, r.sample(tx, tz));
+}
 
 std::optional<Target> targetOf(const Raster& r,
                                const render::terraingen::PoiSite& s,
@@ -1269,7 +1288,11 @@ std::optional<Target> targetOf(const Raster& r,
     t.x = s.x;
     t.z = s.z;
     t.h = -1.0e9f;
-    const f32 core = glm::min(0.3f * s.radius, 400.0f);
+    // The summit: the highest point of the core — for a crater, of
+    // the whole footprint (its rim stands around a bowl).
+    const f32 core = shape == KernelShape::Crater
+                         ? s.radius
+                         : glm::min(0.3f * s.radius, 400.0f);
     for (f32 z = s.z - core; z <= s.z + core; z += r.step) {
         for (f32 x = s.x - core; x <= s.x + core; x += r.step) {
             if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) > core * core) {
@@ -1285,6 +1308,22 @@ std::optional<Target> targetOf(const Raster& r,
     }
     if (t.h < seaLevel + 1.0f) {
         return std::nullopt;
+    }
+    if (shape == KernelShape::Crater) {
+        // The rim: the ring (8 azimuths) whose mean height is highest.
+        f32 best = -1.0e9f;
+        for (f32 k = 0.2f; k <= 1.0f; k += 0.05f) {
+            f32 mean = 0.0f;
+            for (u32 a = 0; a < 8; ++a) {
+                const f32 ang = static_cast<f32>(a) * 0.7853982f;
+                mean += r.sample(s.x + k * s.radius * std::cos(ang),
+                                 s.z + k * s.radius * std::sin(ang));
+            }
+            if (mean > best) {
+                best = mean;
+                t.rim = k * s.radius;
+            }
+        }
     }
     return t;
 }
@@ -1965,7 +2004,7 @@ void reportPoiVisibility(ReportContext& ctx) {
             f32 dGrand = 1.0e9f;
             for (const vis::Target& t : grands) {
                 dGrand = glm::min(dGrand, std::hypot(t.x - x, t.z - z));
-                grand = grand || vis::sees(r, x, z, eye, t.x, t.z, t.h);
+                grand = grand || vis::seesTarget(r, x, z, eye, t);
             }
             bool moyen = false;
             const vis::Target* nearest = nullptr;
@@ -1977,11 +2016,10 @@ void reportPoiVisibility(ReportContext& ctx) {
                     nearest = &t;
                 }
                 if (d <= kMoyenReach && !moyen) {
-                    moyen = vis::sees(r, x, z, eye, t.x, t.z, t.h);
+                    moyen = vis::seesTarget(r, x, z, eye, t);
                 }
             }
-            if (nearest && vis::sees(r, x, z, eye, nearest->x, nearest->z,
-                                     nearest->h)) {
+            if (nearest && vis::seesTarget(r, x, z, eye, *nearest)) {
                 ++nearestSeen;
             }
             seeGrand += grand;
@@ -2022,11 +2060,11 @@ void reportPoiVisibility(ReportContext& ctx) {
             if (&t == &s) {
                 continue;
             }
-            seen += vis::sees(r, s.x, s.z, eye, t.x, t.z, t.h);
+            seen += vis::seesTarget(r, s.x, s.z, eye, t);
         }
         bool grand = false;
         for (const vis::Target& t : grands) {
-            grand = grand || vis::sees(r, s.x, s.z, eye, t.x, t.z, t.h);
+            grand = grand || vis::seesTarget(r, s.x, s.z, eye, t);
         }
         seenCounts.push_back(static_cast<f32>(seen));
         summitsGrand += grand;
@@ -2085,7 +2123,7 @@ void reportPoiVisibility(ReportContext& ctx) {
                 z = glm::mix(wz, b.z, (d - l1) / glm::max(l2, 1.0f));
             }
             const bool seen =
-                vis::sees(r, x, z, r.sample(x, z) + kEye, tb->x, tb->z, tb->h);
+                vis::seesTarget(r, x, z, r.sample(x, z) + kEye, *tb);
             any = any || seen;
             if (u <= 0.2f) {
                 seenEarly = seenEarly || seen;
