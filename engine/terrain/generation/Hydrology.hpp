@@ -134,6 +134,19 @@ inline f32 boundedCut(f32 needed, f32 bound, f32 lateral, f32 side) {
     return glm::min(needed, glm::max(bound - side * lateral, 0.0f));
 }
 
+// The profile every carve digs across a course — the pierce band, the
+// gorge of a buried run, the notch of a thin neck: a gentle V over the
+// band (`inner` = the distance inside it; a FLAT floor read as a dry
+// riverbed beside the actual ribbon — measured dev), then the flank at
+// `side` past it (`lateral` = the distance past the band, and past the
+// segment's ends for a straight notch). The cell's loss is then bounded
+// by boundedCut with the same `lateral` and `side`, so the flank
+// daylights where the bound does.
+constexpr f32 kNotchFloorSlope = 0.15f;
+inline f32 notchTarget(f32 level, f32 inner, f32 lateral, f32 side) {
+    return level + kNotchFloorSlope * inner + side * lateral;
+}
+
 struct RiverPoint {
     f32 x { 0.0f };
     f32 z { 0.0f };

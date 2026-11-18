@@ -2649,8 +2649,8 @@ void HydroReleveling::cutGorges() {
                 const f32 inner = glm::min(dist, bandHalf);
                 const f32 lateral =
                     glm::max(dist - bandHalf, 0.0f);
-                const f32 target = level0 + 0.15f * inner +
-                                   side * lateral;
+                const f32 target =
+                    notchTarget(level0, inner, lateral, side);
                 const f32 needed = preGround[p] - target;
                 if (needed <= 0.0f) {
                     continue;

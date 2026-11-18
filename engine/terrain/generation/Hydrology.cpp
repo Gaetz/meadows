@@ -611,8 +611,8 @@ NeckCut cutThinNeck(const GridSpec& spec, vector<f32>& ground,
             const f32 lateral = glm::max(q - bandHalf, 0.0f) +
                                 glm::max(glm::max(-t, t - len), 0.0f);
             const f32 bed = glm::mix(bedA, bedB, glm::clamp(t / len, 0.0f, 1.0f));
-            const f32 target = bed + 0.15f * glm::min(q, bandHalf) +
-                               side * lateral;
+            const f32 target =
+                notchTarget(bed, glm::min(q, bandHalf), lateral, side);
             const size_t p = static_cast<size_t>(row) * spec.n +
                              static_cast<size_t>(col);
             const f32 needed = ground[p] - target;
@@ -913,15 +913,11 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                             std::sqrt(static_cast<f32>(dx * dx +
                                                        dz * dz)) *
                             spec.texelSize;
-                        // Gentle V inside the band (a FLAT floor
-                        // read as a dry riverbed beside the actual
-                        // ribbon — measured dev), steep sides past
-                        // it.
                         const f32 inner = glm::min(dist, bandHalf);
                         const f32 lateral =
                             glm::max(dist - bandHalf, 0.0f);
-                        const f32 target = level0 + 0.15f * inner +
-                                           0.7f * lateral;
+                        const f32 target =
+                            notchTarget(level0, inner, lateral, 0.7f);
                         const size_t p =
                             static_cast<size_t>(pz) * spec.n +
                             static_cast<size_t>(px);
