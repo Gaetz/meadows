@@ -121,6 +121,10 @@ constexpr Lane<TileBakeParams, f32> kBakeLanesF32[] = {
     { &TileBakeParams::dimpleFillMax, &Tuning::bakeDimpleFillMax },
     { &TileBakeParams::keepCrestFade, &Tuning::bakeKeepCrestFade },
 };
+constexpr Lane<TileBakeParams, bool> kBakeLanesBool[] = {
+    { &TileBakeParams::designedBudgetByFraction,
+      &Tuning::bakeDesignedBudgetByFraction },
+};
 constexpr Lane<tg::ContinentGroundParams, bool> kContinentLanesBool[] = {
     { &tg::ContinentGroundParams::enabled, &Tuning::bakeContinentGround },
 };
@@ -247,6 +251,7 @@ void applyTerrainGenTuning(const data::TerrainGenTuningForm& form,
     params.macro.tiers[3].reliefWavelength = form.macroReliefWavelengthEtage3;
     params.macro.tiers[2].terrace = form.macroPlateauTerrace;
     reflect::applyLanes(params, form, kBakeLanesF32);
+    reflect::applyLanes(params, form, kBakeLanesBool);
     reflect::applyLanes(params.continent, form, kContinentLanesBool);
     reflect::applyLanes(params.fluvial, form, kFluvialLanesF32);
     reflect::applyLanes(params.fluvial, form, kFluvialLanesI32);
@@ -300,6 +305,7 @@ captureTerrainGenTuning(const TileBakeParams& params) {
     form.macroReliefWavelengthEtage3 = params.macro.tiers[3].reliefWavelength;
     form.macroPlateauTerrace = params.macro.tiers[2].terrace;
     reflect::captureLanes(params, form, kBakeLanesF32);
+    reflect::captureLanes(params, form, kBakeLanesBool);
     reflect::captureLanes(params.continent, form, kContinentLanesBool);
     reflect::captureLanes(params.fluvial, form, kFluvialLanesF32);
     reflect::captureLanes(params.fluvial, form, kFluvialLanesI32);

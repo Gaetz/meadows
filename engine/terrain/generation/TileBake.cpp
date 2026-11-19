@@ -295,16 +295,21 @@ ErosionBounds erosionBounds(const TileBakeParams& params,
     for (size_t i = 0; i < maxCut.size(); ++i) {
         f32 cut = glm::mix(params.roughCut, params.calmCut,
                            glm::smoothstep(0.25f, 0.75f, macro.calm[i]));
-        // A piece is a DESIGNED landmark: its flanks get a light
-        // dissection, never a carve to the plain.
-        cut = glm::mix(cut, 4.0f * params.calmCut,
-                       glm::smoothstep(30.0f, 80.0f, macro.plateau[i]));
+        // A DESIGNED landform (a POI kernel, a zone piece) gets a light
+        // dissection, never a carve to the plain — by its absolute lift
+        // or by the share of its OWN lift: a petit butte of 25 m is a
+        // landmark at its scale, and the absolute floor alone let the
+        // continent erosion erase it (measured: 24 -> 3 m).
+        f32 designed = glm::smoothstep(30.0f, 80.0f, macro.plateau[i]);
+        if (params.designedBudgetByFraction && i < macro.landform.size()) {
+            designed = glm::max(
+                designed, glm::smoothstep(0.3f, 0.8f, macro.landform[i]));
+        }
+        cut = glm::mix(cut, 4.0f * params.calmCut, designed);
         // The zone's own dissection (its archetype's erosionCut): a
         // floor under the rule, off the designed landforms' flanks.
         if (i < macro.cut.size()) {
-            cut = glm::max(cut, macro.cut[i] * (1.0f - glm::smoothstep(
-                                                     30.0f, 80.0f,
-                                                     macro.plateau[i])));
+            cut = glm::max(cut, macro.cut[i] * (1.0f - designed));
         }
         // A plateau's escarpment is a designed wall too: dissected
         // lightly, never carved to the plain (a carve that depended on

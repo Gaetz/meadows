@@ -193,6 +193,7 @@ struct ZoneSample {
     f32 wallSteps { 0.0f };          // storeys across the nearest border
     f32 borderDist { 0.0f };         // meters to the nearest border
     f32 pieceLift { 0.0f };          // the zone's small landform (m)
+    f32 pieceHeight { 0.0f };        // that landform's full lift (m)
     f32 pieceBasin { 0.0f };         // (m)
     f32 pieceClearing { 0.0f };      // [0,1]
     // The border and its gates (BorderStyle / GateKind): `gate` is the

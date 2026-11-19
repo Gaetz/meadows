@@ -170,7 +170,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
 #if defined(_MSC_VER)
-    CHECK(hash == 16902262312828252698ull); // MSVC (Debug == Release), kTileBakeVersion 149 / continent 17, one composition: the zones always, the plan optional
+    CHECK(hash == 268795825228581757ull); // MSVC (Debug == Release), kTileBakeVersion 150 / continent 18, the petit drawn per texel and the designed landforms' budget by the share of their own lift
 #endif
 
     // The lake budget (passe EAU E5): natural lakes per map, counted

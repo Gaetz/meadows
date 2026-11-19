@@ -36,7 +36,7 @@ struct TileBakeParams;
 // or a draw table changes without a param change (the continent key
 // and networkFileKey mix it; a bump re-cooks both). A finalize-only
 // change bumps kTileBakeVersion alone and leaves the continent alone.
-constexpr u32 kContinentFormatVersion = 17; // 17: the plan-free analytic reads the zones (the legacy rhythm is gone)
+constexpr u32 kContinentFormatVersion = 18; // 18: the designed landforms' budget by the share of their own lift
 
 struct ContinentGroundParams {
     // Off = every map erodes alone (the legacy pipeline, the A/B).

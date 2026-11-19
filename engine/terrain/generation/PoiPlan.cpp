@@ -1055,43 +1055,62 @@ u64 hashKey(const PoiPlanParams& p) {
     return h.value;
 }
 
+namespace {
+// The kernels of one tier around (x, z): the tier's 3x3 cells (a
+// grand's cone reaches ~1 km: its own cell and the neighbours). The
+// lift goes to `lift` / `liftHeight` — the landform's own peak (a
+// crater or a cirque peaks on its rim, not at its centre).
+void tierKernelsAt(const WorldLayerParams& world, const PoiPlanParams& plan,
+                   PoiTier tier, f32 x, f32 z, PlanSample& out, f32& lift,
+                   f32& liftHeight) {
+    const f32 size = cellSize(plan, tier);
+    const i32 cx = static_cast<i32>(std::floor(x / size));
+    const i32 cz = static_cast<i32>(std::floor(z / size));
+    for (i32 dz = -1; dz <= 1; ++dz) {
+        for (i32 dx = -1; dx <= 1; ++dx) {
+            const CellSite& c = typedSite(world, plan, tier, cx + dx, cz + dz);
+            if (!c.present) {
+                continue;
+            }
+            const PoiSite& s = c.site;
+            const f32 d = std::hypot(x - s.x, z - s.z);
+            // Footprint reject before any kernel (cones derive their
+            // footprint from the height: bound by the max slope).
+            const f32 reach = glm::max(
+                s.radius * 2.2f,
+                glm::max(s.height, 0.0f) / std::tan(plan.coneSlopeMinDeg *
+                                                    0.017453292f));
+            if (d > reach) {
+                continue;
+            }
+            const KernelOut k = kernelAt(world, plan, s, x, z);
+            if (k.lift > lift) {
+                lift = k.lift;
+                liftHeight = glm::max(kernelAt(world, plan, s, s.x, s.z).lift,
+                                      s.height);
+            }
+            out.basin = glm::max(out.basin, k.basin);
+            out.mesaTop = glm::max(out.mesaTop, k.mesaTop);
+            out.flank = glm::max(out.flank, k.flank);
+            out.padFlat = glm::max(out.padFlat, k.padFlat);
+        }
+    }
+}
+} // namespace
+
 PlanSample planSampleAt(const WorldLayerParams& world,
                         const PoiPlanParams& plan, f32 x, f32 z,
                         const ZoneParams* zones) {
     PlanSample out;
     memoReady(world, plan, zones);
-    // Sites: the 3x3 moyen and petit cells, the grand cells within reach
-    // (a grand's cone reaches ~1 km: its own cell and the neighbours).
-    for (const PoiTier tier : { PoiTier::Grand, PoiTier::Moyen, PoiTier::Petit }) {
-        const f32 size = cellSize(plan, tier);
-        const i32 cx = static_cast<i32>(std::floor(x / size));
-        const i32 cz = static_cast<i32>(std::floor(z / size));
-        for (i32 dz = -1; dz <= 1; ++dz) {
-            for (i32 dx = -1; dx <= 1; ++dx) {
-                const CellSite& c = typedSite(world, plan, tier, cx + dx, cz + dz);
-                if (!c.present) {
-                    continue;
-                }
-                const PoiSite& s = c.site;
-                const f32 d = std::hypot(x - s.x, z - s.z);
-                // Footprint reject before any kernel (cones derive their
-                // footprint from the height: bound by the max slope).
-                const f32 reach = glm::max(
-                    s.radius * 2.2f,
-                    glm::max(s.height, 0.0f) / std::tan(plan.coneSlopeMinDeg *
-                                                        0.017453292f));
-                if (d > reach) {
-                    continue;
-                }
-                const KernelOut k = kernelAt(world, plan, s, x, z);
-                out.lift = glm::max(out.lift, k.lift);
-                out.basin = glm::max(out.basin, k.basin);
-                out.mesaTop = glm::max(out.mesaTop, k.mesaTop);
-                out.flank = glm::max(out.flank, k.flank);
-                out.padFlat = glm::max(out.padFlat, k.padFlat);
-            }
-        }
-    }
+    tierKernelsAt(world, plan, PoiTier::Grand, x, z, out, out.lift,
+                  out.liftHeight);
+    tierKernelsAt(world, plan, PoiTier::Moyen, x, z, out, out.lift,
+                  out.liftHeight);
+    // The petit tier apart: under the macro lattice, re-evaluated per
+    // texel by the synthesis (petitLiftAt).
+    tierKernelsAt(world, plan, PoiTier::Petit, x, z, out, out.petitLift,
+                  out.petitHeight);
     // Walks: corridors and screens of the edges around.
     {
         const f32 size = plan.moyenCell;
@@ -1182,10 +1201,23 @@ PlanSample planSampleAt(const WorldLayerParams& world,
             }
         }
         out.lift = glm::max(out.lift, screenLift);
+        out.liftHeight = glm::max(out.liftHeight, out.lift);
     }
     // The cliffs: the character's terracing and the cones' flanks —
     // never across a walk's corridor or a pad (passability promised).
     return out;
+}
+
+f32 petitLiftAt(const WorldLayerParams& world, const PoiPlanParams& plan,
+                f32 x, f32 z, const ZoneParams* zones, f32* height) {
+    PlanSample out;
+    memoReady(world, plan, zones);
+    tierKernelsAt(world, plan, PoiTier::Petit, x, z, out, out.petitLift,
+                  out.petitHeight);
+    if (height) {
+        *height = out.petitHeight;
+    }
+    return out.petitLift;
 }
 
 vector<PoiSite> poiSitesNear(const WorldLayerParams& world,

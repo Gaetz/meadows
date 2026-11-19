@@ -597,6 +597,7 @@ struct TerrainGenTuningForm : Form {
     f32 bakeRoughCut { 250.0f };
     f32 bakeDimpleFillMax { 20.0f };
     f32 bakeKeepCrestFade { 0.35f };
+    bool bakeDesignedBudgetByFraction { true };
     // Stage 0 bis (ContinentGround.hpp): one erosion per continent,
     // the maps cut from it. Off = every map erodes alone (A/B).
     bool bakeContinentGround { true };
@@ -739,6 +740,7 @@ struct TerrainGenTuningForm : Form {
         REFLECT_FIELD(bakeRoughCut)
         REFLECT_FIELD(bakeDimpleFillMax)
         REFLECT_FIELD(bakeKeepCrestFade)
+        REFLECT_FIELD(bakeDesignedBudgetByFraction)
         REFLECT_FIELD(bakeContinentGround)
         REFLECT_FIELD(bakeFluvialIterations)
         REFLECT_FIELD(bakeFluvialK)

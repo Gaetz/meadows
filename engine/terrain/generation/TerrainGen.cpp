@@ -111,7 +111,7 @@ f32 landHeight(const MacroParams& p, u32 seed, const ControlSample& s,
             : glm::mix(carrier(1.0f), carrier(1.8f), (scale - 1.0f) / 0.8f);
     const f32 relief = carried * t.reliefAmplitude * s.reliefScale;
     const f32 floor = s.hasBase ? p.seaLevel + s.base : t.altitude;
-    f32 h = floor + relief + s.plateau;
+    f32 h = floor + relief + s.plateau + s.petitLift;
     // Designed depressions (basins, canyons): dug into the floor, never
     // below the shore (the sea gate), like the beds — and never under
     // the sea level inland either: a zone basin deeper than its land
@@ -178,7 +178,7 @@ f32 landHeight(const MacroParams& p, u32 seed, const ControlSample& s,
     if (terms) {
         terms->floor = floor;
         terms->relief = relief;
-        terms->lift = s.plateau;
+        terms->lift = s.plateau + s.petitLift;
         terms->terrace = h - beforeSteps;
     }
     return h;
@@ -332,6 +332,22 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
     const f32 clearing =
         clearingPalette * (1.0f - noise::smoothstep01(30.0f, 80.0f, ps.lift));
     const f32 designedLift = glm::max(ps.lift, zs.pieceLift);
+    // The petit tier apart (under the macro lattice: the synthesis
+    // re-evaluates it per texel through petitLiftAt).
+    s.petitLift = ps.petitLift * shoreGate;
+    // The designed lift as a share of its landform's own full lift —
+    // the tallest of the kernel, the zone piece and the petit.
+    f32 formLift = designedLift;
+    f32 formHeight = ps.lift >= zs.pieceLift
+                         ? glm::max(ps.liftHeight, ps.lift)
+                         : glm::max(zs.pieceHeight, zs.pieceLift);
+    if (ps.petitLift > formLift) {
+        formLift = ps.petitLift;
+        formHeight = glm::max(ps.petitHeight, ps.petitLift);
+    }
+    s.landform = formHeight > 0.0f
+                     ? glm::clamp(formLift / formHeight, 0.0f, 1.0f) * shoreGate
+                     : 0.0f;
     // A walk's corridor or a zone gate (a notch, a breach, a col): the
     // same ramp through the wall.
     const f32 corridor = glm::max(ps.corridor, zs.gate);
@@ -365,7 +381,7 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
     // (docs/PAYSAGE.md §7.9) — the story-mode ridges that stood beside
     // it raised every ring and never a summit.
     s.plateau = designedLift * shoreGate;
-    s.designedLift = s.plateau;
+    s.designedLift = s.plateau + s.petitLift;
     // The ridged crests are the archetype's (hillCrests: the zone's
     // grammar, off the beach, scaled by the étage) — the world's massif
     // belt picks the archetypes that carry them (their minMassif
@@ -428,6 +444,17 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
     return s;
 }
 
+f32 ProceduralControls::petitLiftAt(f32 x, f32 z, f32* height) const {
+    if (!p.rhythm.plan) {
+        if (height) {
+            *height = 0.0f;
+        }
+        return 0.0f;
+    }
+    return ::render::terraingen::petitLiftAt(p.world, p.poi, x, z, &p.zones,
+                                             height);
+}
+
 void ProceduralControls::refineFloor(f32 x, f32 z, ControlSample& s) const {
     const WorldSample w = worldSampleAt(p.world, x, z);
     const ZoneSample zs = zoneSampleAt(p.world, p.zones, x, z);
@@ -482,6 +509,7 @@ MacroResult synthesizeMacro(const ControlSource& controls,
     out.cliff.resize(spec.cells());
     out.scarp.resize(spec.cells());
     out.cut.resize(spec.cells());
+    out.landform.resize(spec.cells());
     vector<ControlSample> samples(spec.cells());
     vector<u8> seaMask(spec.cells());
     const auto clockStart = std::chrono::steady_clock::now();
@@ -570,6 +598,10 @@ MacroResult synthesizeMacro(const ControlSource& controls,
         out.cliffStep = lerp(s00.cliffStep, s10.cliffStep, s01.cliffStep,
                              s11.cliffStep);
         out.scarp = lerp(s00.scarp, s10.scarp, s01.scarp, s11.scarp);
+        out.landform =
+            lerp(s00.landform, s10.landform, s01.landform, s11.landform);
+        out.petitLift =
+            lerp(s00.petitLift, s10.petitLift, s01.petitLift, s11.petitLift);
         out.erosionCut = lerp(s00.erosionCut, s10.erosionCut, s01.erosionCut,
                               s11.erosionCut);
         const ControlSample& nearest =
@@ -592,6 +624,20 @@ MacroResult synthesizeMacro(const ControlSource& controls,
                 controls.refineFloor(spec.x(col), spec.z(row), s);
                 s.biome = controls.biomeIdAt(spec.x(col), spec.z(row),
                                              s.corridor);
+                // The petit tier PER TEXEL (a 50 m landform lerped from
+                // the lattice is aliased to nothing), gated off the
+                // shore like the other designed lifts, with its share
+                // for the erosion budget.
+                f32 petitHeight = 0.0f;
+                const f32 shoreGate = noise::smoothstep01(2.0f, 12.0f, s.base);
+                s.petitLift = controls.petitLiftAt(spec.x(col), spec.z(row),
+                                                   &petitHeight) *
+                              shoreGate;
+                if (petitHeight > 0.0f && s.petitLift > s.plateau) {
+                    s.landform = glm::clamp(s.petitLift / petitHeight, 0.0f,
+                                            1.0f) *
+                                 shoreGate;
+                }
             }
             samples[i] = s;
             seaMask[i] = s.sea ? 1 : 0;
@@ -606,6 +652,7 @@ MacroResult synthesizeMacro(const ControlSource& controls,
             out.cliff[i] = s.sea ? 0.0f : s.terrace;
             out.scarp[i] = s.sea ? 0.0f : s.scarp;
             out.cut[i] = s.sea ? 0.0f : s.erosionCut;
+            out.landform[i] = s.sea ? 0.0f : s.landform;
         }
     }
     lapTo(texelSec);

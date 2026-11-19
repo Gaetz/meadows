@@ -304,6 +304,7 @@ void pieceAt(const ZoneParams& zones, const ZoneArchetype& a,
     case 1: // knoll: a smooth dome
     case 5: // grove mound: a low dome
         out.pieceLift = glm::max(out.pieceLift, height * k * k * (3.0f - 2.0f * k));
+        out.pieceHeight = glm::max(out.pieceHeight, height);
         break;
     case 2: // clearing: a relief-suppression bowl, no lift
         out.pieceClearing = glm::max(out.pieceClearing,
@@ -315,6 +316,7 @@ void pieceAt(const ZoneParams& zones, const ZoneArchetype& a,
         break;
     case 4: // rock knob: a steep little cone
         out.pieceLift = glm::max(out.pieceLift, height * k);
+        out.pieceHeight = glm::max(out.pieceHeight, height);
         break;
     default:
         break;

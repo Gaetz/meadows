@@ -140,6 +140,10 @@ struct TileBakeParams {
     //     ~500 m mean), matching the measured profile: erosion belongs
     //     to the mid-slopes, the summits only need light shaping.
     f32 keepCrestFade { 0.35f };
+    //   designedBudgetByFraction: a designed landform's light budget
+    //     also by the share of its OWN lift (30-80 %), not only by its
+    //     absolute lift (30-80 m); off = the absolute floor alone (A/B).
+    bool designedBudgetByFraction { true };
     // Indexed by biome palette id; empty = neutral everywhere. Ids past
     // the table's end fall back to neutral.
     vector<BiomeErosion> biomeErosion {
@@ -182,6 +186,7 @@ struct TileBakeParams {
         REFLECT_FIELD(roughCut)
         REFLECT_FIELD(dimpleFillMax)
         REFLECT_FIELD(keepCrestFade)
+        REFLECT_FIELD(designedBudgetByFraction)
     REFLECT_END()
 };
 
@@ -347,7 +352,7 @@ bool lakeReachesPoint(const vector<Lake>& lakes, f32 x, f32 z);
 // stale caches keep the old landscape. The map cache key also hashes
 // the generation pupitre (game::mapBakeKey): an edited parameter is a
 // new map on its own; a changed C++ DEFAULT still needs this bump.
-constexpr u32 kTileBakeVersion = 149;
+constexpr u32 kTileBakeVersion = 150;
 
 // The production stage-1 apron of a map (game::bakeMap): the ring past
 // the map rect that the erosion simulates and the rim basins resolve

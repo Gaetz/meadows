@@ -108,6 +108,14 @@ struct ControlSample {
     // the base lift owes to the plan; the rest is texture
     // (reliefSourcesAt reads the split, nothing downstream does).
     f32 designedLift { 0.0f };
+    // `designedLift` over its landform's own full lift [0,1]: the
+    // erosion budget protects a landform by its own scale (TileBake's
+    // maxCut) — a petit butte of 25 m as much as a moyen of 250 m.
+    f32 landform { 0.0f };
+    // The petit tier's lift (m), apart from `plateau`: its ~50 m
+    // landforms sit under the 64 m macro lattice, the synthesis
+    // re-evaluates them per texel (ControlSource::petitLiftAt).
+    f32 petitLift { 0.0f };
     // Passability corridors [0,1]: 1 = soften the erosion here (soft
     // rock -> gentle equilibrium slopes, no fine ravines) — mountain
     // passes and walkable gaps between hills, drama kept elsewhere.
@@ -155,6 +163,18 @@ public:
         (void)x;
         (void)z;
         (void)s;
+    }
+    // The petit tier's lift PER TEXEL (ControlSample::petitLift): a
+    // ~50 m landform lerped from the 64 m lattice is aliased to nothing
+    // (measured: 24 m drawn, 3 m on the ground). `height` = that
+    // landform's own full lift. Default: no petits.
+    virtual f32 petitLiftAt(f32 x, f32 z, f32* height) const {
+        (void)x;
+        (void)z;
+        if (height) {
+            *height = 0.0f;
+        }
+        return 0.0f;
     }
 };
 
@@ -232,6 +252,7 @@ public:
     ControlSample at(f32 x, f32 z, WorldSample& outWorld) const;
     u8 biomeIdAt(f32 x, f32 z, f32 corridor) const override; // climate only
     void refineFloor(f32 x, f32 z, ControlSample& s) const override;
+    f32 petitLiftAt(f32 x, f32 z, f32* height) const override;
 
     const ProceduralControlParams& params() const { return p; }
 
@@ -381,6 +402,9 @@ struct MacroResult {
     vector<f32> scarp;
     // ControlSample::erosionCut per texel (m): the zone's dissection.
     vector<f32> cut;
+    // ControlSample::landform per texel [0,1]: the designed lift as a
+    // share of its landform's own lift (the erosion budget by scale).
+    vector<f32> landform;
 };
 
 // Erosion keep from the base lift (TileBake stage 1 and the analytic

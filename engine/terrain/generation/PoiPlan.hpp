@@ -263,6 +263,11 @@ u64 hashKey(const PoiPlanParams& p);
 // (ZoneArchetype), never the plan's.
 struct PlanSample {
     f32 lift { 0.0f };       // meters of base lift (positive kernels)
+    f32 liftHeight { 0.0f }; // the full lift (m) of the kernel giving `lift`
+    // The petit tier apart: its ~50 m landforms sit under the macro
+    // lattice (64 m), the synthesis re-evaluates them per texel.
+    f32 petitLift { 0.0f };
+    f32 petitHeight { 0.0f }; // the full lift (m) of the kernel giving it
     f32 basin { 0.0f };      // meters of depression (basin kernels), >= 0
     f32 mesaTop { 0.0f };    // [0,1] on a flat top (mesa, crater rim)
     f32 flank { 0.0f };      // [0,1] on a cone's flank
@@ -273,6 +278,10 @@ struct PlanSample {
 PlanSample planSampleAt(const WorldLayerParams& world,
                         const PoiPlanParams& plan, f32 x, f32 z,
                         const ZoneParams* zones = nullptr);
+// The petit tier alone (PlanSample::petitLift / petitHeight): the
+// per-texel seam of the macro synthesis.
+f32 petitLiftAt(const WorldLayerParams& world, const PoiPlanParams& plan,
+                f32 x, f32 z, const ZoneParams* zones, f32* height = nullptr);
 // The nearest fine master course (riviere tier) to a point, on the
 // plan-free analytic — what rule F5 types the water POIs against.
 struct PoiCourseHit {

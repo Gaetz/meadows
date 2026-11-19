@@ -9,6 +9,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <set>
 #include <unordered_map>
@@ -1646,10 +1647,11 @@ void reportPlanVsGround(const ReportContext& ctx) {
     enum Level : u32 { kPlan, kLandform, kFloor, kAnalytic, kContinent, kBaked, kLevels };
     const auto sampleAt = [&](u32 level, f32 x, f32 z) -> f32 {
         switch (level) {
-        case kPlan:
-            return render::terraingen::planSampleAt(cp.world, cp.poi, x, z,
-                                                    zonesOf(cp))
-                .lift;
+        case kPlan: {
+            const auto ps = render::terraingen::planSampleAt(
+                cp.world, cp.poi, x, z, zonesOf(cp));
+            return ps.lift + ps.petitLift;
+        }
         case kLandform:
             return ctl.at(x, z).plateau;
         case kFloor:
@@ -2333,10 +2335,47 @@ void reportPoiVisibility(ReportContext& ctx) {
     }
 
     // The petits (principle 6: every zone carries its small one): the
-    // petits inside the map that are lifts, their baked prominence
-    // (summit over the ring at 1.2 radius), the zones with a standing
-    // one.
+    // petits inside the map that are lifts, their prominence (centre
+    // over the ring at 1.2 radius) at four levels — the plan's kernel,
+    // the analytic ground, the continent, the baked ground — per type,
+    // and the zones with a standing one (baked prominence >= 5 m).
     {
+        using render::terraingen::PoiType;
+        const auto& ctl = ctx.controls;
+        const auto& continent = ctx.continent();
+        enum Level : u32 { kPlan, kAnalytic, kContinent, kBaked, kLevels };
+        const auto sampleAt = [&](u32 level, f32 x, f32 z) -> f32 {
+            switch (level) {
+            case kPlan: {
+                const auto ps = render::terraingen::planSampleAt(
+                    cp.world, cp.poi, x, z, zonesOf(cp));
+                return ps.lift + ps.petitLift;
+            }
+            case kAnalytic:
+                return render::terraingen::macroHeightAnalytic(
+                    ctl, ctx.params.macro, x, z);
+            case kContinent: {
+                f32 h = 0.0f;
+                if (continent && continent->heightAt(x, z, h)) {
+                    return h;
+                }
+                return render::terraingen::macroHeightAnalytic(
+                    ctl, ctx.params.macro, x, z);
+            }
+            default:
+                return r.sample(x, z);
+            }
+        };
+        const auto prominenceAt = [&](u32 level, const auto& s) {
+            f32 ring = 0.0f;
+            for (u32 k = 0; k < 8; ++k) {
+                const f32 ang = static_cast<f32>(k) * 0.7853982f;
+                ring += sampleAt(level, s.x + 1.2f * s.radius * std::cos(ang),
+                                 s.z + 1.2f * s.radius * std::sin(ang));
+            }
+            return sampleAt(level, s.x, s.z) - ring / 8.0f;
+        };
+        std::map<PoiType, std::array<vector<f32>, kLevels>> byType;
         vector<f32> prominence;
         u32 petits = 0, standing = 0;
         std::set<u32> zonesWithPetit;
@@ -2346,18 +2385,35 @@ void reportPoiVisibility(ReportContext& ctx) {
                 continue;
             }
             ++petits;
-            f32 ring = 0.0f;
-            for (u32 k = 0; k < 8; ++k) {
-                const f32 ang = static_cast<f32>(k) * 0.7853982f;
-                ring += r.sample(s.x + 1.2f * s.radius * std::cos(ang),
-                                 s.z + 1.2f * s.radius * std::sin(ang));
+            auto& rows = byType[s.type];
+            for (u32 level = 0; level < kLevels; ++level) {
+                rows[level].push_back(prominenceAt(level, s));
             }
-            const f32 p = r.sample(s.x, s.z) - ring / 8.0f;
+            const f32 p = rows[kBaked].back();
             prominence.push_back(p);
             if (p >= 5.0f) {
                 ++standing;
                 zonesWithPetit.insert(zoneOf(s.x, s.z));
             }
+        }
+        for (auto& [type, rows] : byType) {
+            LOG_INFO("    petit {}: {} sites, radius median {:.0f} m, "
+                     "prominence median plan {:.0f} -> analytic {:.0f} -> "
+                     "continent {:.0f} -> baked {:.0f} m (p90 baked {:.0f})",
+                     render::terraingen::poiTypeName(type), rows[kPlan].size(),
+                     [&] {
+                         vector<f32> radii;
+                         for (const auto& s : sites) {
+                             if (s.tier == PoiTier::Petit && s.type == type &&
+                                 view.inside(s.x, s.z) && s.height > 0.0f) {
+                                 radii.push_back(s.radius);
+                             }
+                         }
+                         return median(radii);
+                     }(),
+                     median(rows[kPlan]), median(rows[kAnalytic]),
+                     median(rows[kContinent]), median(rows[kBaked]),
+                     percentile(rows[kBaked], 90));
         }
         std::set<u32> zones;
         for (f32 z = view.minZ + 125.0f; z < view.maxZ; z += 250.0f) {
