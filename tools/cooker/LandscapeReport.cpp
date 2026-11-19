@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <unordered_map>
 
 #include <stb_image_write.h>
@@ -586,6 +587,15 @@ void reportCensus(ReportContext& ctx) {
     const Vec3& spawn = ctx.spawn;
     LOG_INFO("landscape-report: map ({}, {}) seed {} key {:016x} bake {:.0f} s",
              ctx.mapX, ctx.mapZ, ctx.terrainSeed, ctx.key, ctx.bakeSeconds);
+    // The continent file this map reads (continent_<super>_<key>.bin):
+    // the map key does not cover the continent's format version, so
+    // the two are named side by side.
+    LOG_INFO("  continent key {:016x} (format {}), bake version {}",
+             render::terraingen::continentGroundKey(
+                 ctx.params, ctx.params.tileSize *
+                                 static_cast<f32>(game::kMapTilesPerSide)),
+             render::terraingen::kContinentFormatVersion,
+             render::terraingen::kTileBakeVersion);
     LOG_INFO("  spawn ({:.0f}, {:.0f}, {:.0f})", spawn.x, spawn.y, spawn.z);
     LOG_INFO("  around the spawn: slope {:.1f} %, steps > 30 deg {:.1f} %, "
              "> 45 deg {:.1f} %, walls {:.1f}/km (median {:.0f} m, tallest "
@@ -1242,32 +1252,49 @@ bool sees(const Raster& r, f32 ex, f32 ez, f32 ey, f32 tx, f32 tz, f32 ty) {
     return true;
 }
 
-// A site that stands up: its summit as baked (the highest published
-// point within 30 % of its footprint radius of the centre). A crater
-// is a RIM around a bowl: no single point of it is seen from every
-// side (the near rim hides the far one), so its target is the rim
-// point facing the eye (`rim` = the rim radius, 0 = a point target).
+// A site that stands up: its SKYLINE as baked — the summit (the
+// highest published point within 30 % of its footprint radius of the
+// centre) and eight shoulders (the highest point of each azimuth ray
+// between 0.3 and 1 radius). A landform is seen when any of them is:
+// a ridge, a mesa or a butte shows its near rim long before — or
+// instead of — its topmost texel, which its own shoulder hides from
+// the foot. A crater is a RIM around a bowl: its target is also the
+// rim point facing the eye (`rim` = the rim radius, 0 = none).
 struct Target {
     render::terraingen::PoiSite site;
     f32 x { 0.0f };
     f32 z { 0.0f };
     f32 h { 0.0f }; // summit height
     f32 rim { 0.0f };
+    static constexpr u32 kShoulders = 8;
+    f32 sx[kShoulders] {};
+    f32 sz[kShoulders] {};
+    f32 sh[kShoulders] {};
 };
 
 bool seesTarget(const Raster& r, f32 ex, f32 ez, f32 ey, const Target& t) {
-    if (t.rim <= 0.0f) {
-        return sees(r, ex, ez, ey, t.x, t.z, t.h);
+    if (t.rim > 0.0f) {
+        const f32 dx = ex - t.site.x;
+        const f32 dz = ez - t.site.z;
+        const f32 len = std::sqrt(dx * dx + dz * dz);
+        if (len <= t.rim) {
+            return true; // on the rim or in the bowl: the rim is all around
+        }
+        const f32 tx = t.site.x + dx / len * t.rim;
+        const f32 tz = t.site.z + dz / len * t.rim;
+        if (sees(r, ex, ez, ey, tx, tz, r.sample(tx, tz))) {
+            return true;
+        }
     }
-    const f32 dx = ex - t.site.x;
-    const f32 dz = ez - t.site.z;
-    const f32 len = std::sqrt(dx * dx + dz * dz);
-    if (len <= t.rim) {
-        return true; // on the rim or in the bowl: the rim is all around
+    if (sees(r, ex, ez, ey, t.x, t.z, t.h)) {
+        return true;
     }
-    const f32 tx = t.site.x + dx / len * t.rim;
-    const f32 tz = t.site.z + dz / len * t.rim;
-    return sees(r, ex, ez, ey, tx, tz, r.sample(tx, tz));
+    for (u32 k = 0; k < Target::kShoulders; ++k) {
+        if (sees(r, ex, ez, ey, t.sx[k], t.sz[k], t.sh[k])) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::optional<Target> targetOf(const Raster& r,
@@ -1307,6 +1334,20 @@ std::optional<Target> targetOf(const Raster& r,
     }
     if (t.h < seaLevel + 1.0f) {
         return std::nullopt;
+    }
+    for (u32 k = 0; k < Target::kShoulders; ++k) {
+        const f32 ang = static_cast<f32>(k) * 0.7853982f;
+        t.sh[k] = -1.0e9f;
+        for (f32 d = 0.3f * s.radius; d <= s.radius; d += r.step) {
+            const f32 x = s.x + d * std::cos(ang);
+            const f32 z = s.z + d * std::sin(ang);
+            const f32 h = r.sample(x, z);
+            if (h > t.sh[k]) {
+                t.sh[k] = h;
+                t.sx[k] = x;
+                t.sz[k] = z;
+            }
+        }
     }
     if (shape == KernelShape::Crater) {
         // The rim: the ring (8 azimuths) whose mean height is highest.
@@ -2075,7 +2116,12 @@ void reportPoiVisibility(ReportContext& ctx) {
     // The triangle along the walks: from the ground of the walk a -> w
     // -> b (eye 1.7 m), is b's summit seen at the start, lost on the
     // way, seen again before arrival. Both directions of every edge
-    // whose ends both stand up.
+    // whose ends both stand up. Each loss of the goal is laid on what
+    // hides it — the first ground point over the sight line: the
+    // goal's own foot (within 1.5 radius), the walker's foreground
+    // (300 m), a border wall, a third zone's ground, the zone's own
+    // relief — and every gate the walk crosses is read as a triangle:
+    // the goal hidden at the ramp's foot, shown past the gate.
     const auto edges = render::terraingen::poiEdgesNear(
         cp.world, cp.poi, view.minX, view.minZ, view.maxX, view.maxZ,
         zonesOf(cp));
@@ -2087,7 +2133,68 @@ void reportPoiVisibility(ReportContext& ctx) {
         }
         return static_cast<const vis::Target*>(nullptr);
     };
+    enum Occluder : u32 {
+        Body = 0, Apron, Foreground, Wall, Third, Relief, kOccluders
+    };
+    static const char* const kOccluderName[kOccluders] = {
+        "the goal's own body", "the goal's apron", "the foreground",
+        "a border wall", "a third zone", "the zone's relief"
+    };
+    const auto zoneOf = [&](f32 x, f32 z) {
+        return render::terraingen::zoneSiteAt(cp.world, cp.zones, x, z).hash;
+    };
+    // What hides the target from the eye: the first ground point over
+    // the sight line to its summit (the march of vis::sees), classified
+    // — the goal's own body (within its radius), its apron (to 1.5
+    // radius), the walker's foreground, a wall, a third zone, the rest.
+    const auto occluderOf = [&](f32 ex, f32 ez, f32 ey, const vis::Target& t,
+                                u32 eyeZone, u32 goalZone) {
+        f32 tx = t.x, tz = t.z, ty = t.h;
+        if (t.rim > 0.0f) {
+            const f32 dx = ex - t.site.x;
+            const f32 dz = ez - t.site.z;
+            const f32 len = std::sqrt(dx * dx + dz * dz);
+            if (len > t.rim) {
+                tx = t.site.x + dx / len * t.rim;
+                tz = t.site.z + dz / len * t.rim;
+                ty = r.sample(tx, tz);
+            }
+        }
+        const f32 dx = tx - ex;
+        const f32 dz = tz - ez;
+        const f32 len = std::sqrt(dx * dx + dz * dz);
+        f32 ox = ex, oz = ez;
+        for (f32 d = 16.0f; d < len - 16.0f; d += 8.0f) {
+            const f32 u = d / len;
+            ox = ex + dx * u;
+            oz = ez + dz * u;
+            if (r.sample(ox, oz) > glm::mix(ey, ty, u) + 0.5f) {
+                break;
+            }
+        }
+        const f32 toGoal = std::hypot(ox - t.site.x, oz - t.site.z);
+        if (toGoal < t.site.radius) {
+            return Body;
+        }
+        if (toGoal < 1.5f * t.site.radius) {
+            return Apron;
+        }
+        if (std::hypot(ox - ex, oz - ez) < 300.0f) {
+            return Foreground;
+        }
+        if (render::terraingen::zoneSampleAt(cp.world, cp.zones, ox, oz).wall >
+            0.5f) {
+            return Wall;
+        }
+        const u32 zone = zoneOf(ox, oz);
+        return zone != eyeZone && zone != goalZone ? Third : Relief;
+    };
     u32 walks = 0, hideReveal = 0, alwaysSeen = 0, neverSeen = 0, lostAtEnd = 0;
+    u32 lostBy[kOccluders] = {};
+    u32 neverBy[kOccluders] = {};
+    u32 gates = 0, gateTriangle = 0, gateBoth = 0, gateNone = 0, gateLost = 0,
+        gatePads = 0, gatePadSees = 0;
+    vector<str> failed;
     const auto walk = [&](const render::terraingen::PoiSite& a,
                           const render::terraingen::PoiSite& b, f32 wx,
                           f32 wz) {
@@ -2095,7 +2202,8 @@ void reportPoiVisibility(ReportContext& ctx) {
         if (!tb || !view.inside(a.x, a.z) || !view.inside(b.x, b.z)) {
             return;
         }
-        // The polyline a -> w -> b, from a's footprint edge to b's.
+        // The polyline a -> w -> b, from a's footprint edge to b's,
+        // sampled every 25 m (a gate is 80 m wide).
         const f32 l1 = std::hypot(wx - a.x, wz - a.z);
         const f32 l2 = std::hypot(b.x - wx, b.z - wz);
         const f32 total = l1 + l2;
@@ -2104,10 +2212,15 @@ void reportPoiVisibility(ReportContext& ctx) {
         if (to - from < 200.0f) {
             return;
         }
-        constexpr u32 kSamples = 40;
+        const u32 samples =
+            glm::max(8u, static_cast<u32>((to - from) / 25.0f));
+        const u32 goalZone = zoneOf(b.x, b.z);
         bool seenEarly = false, lostMid = false, seenLate = false, any = false;
-        for (u32 i = 0; i <= kSamples; ++i) {
-            const f32 u = static_cast<f32>(i) / kSamples;
+        bool prevSeen = false, lostOnce = false, inGate = false,
+             seenAtFoot = false, hadPad = false, padSees = false;
+        Occluder firstHider = Relief, lastHider = Relief;
+        for (u32 i = 0; i <= samples; ++i) {
+            const f32 u = static_cast<f32>(i) / static_cast<f32>(samples);
             const f32 d = glm::mix(from, to, u);
             f32 x, z;
             if (d <= l1) {
@@ -2117,8 +2230,8 @@ void reportPoiVisibility(ReportContext& ctx) {
                 x = glm::mix(wx, b.x, (d - l1) / glm::max(l2, 1.0f));
                 z = glm::mix(wz, b.z, (d - l1) / glm::max(l2, 1.0f));
             }
-            const bool seen =
-                vis::seesTarget(r, x, z, r.sample(x, z) + kEye, *tb);
+            const f32 ey = r.sample(x, z) + kEye;
+            const bool seen = vis::seesTarget(r, x, z, ey, *tb);
             any = any || seen;
             if (u <= 0.2f) {
                 seenEarly = seenEarly || seen;
@@ -2127,16 +2240,69 @@ void reportPoiVisibility(ReportContext& ctx) {
             } else {
                 seenLate = seenLate || seen;
             }
+            if (!seen && (i == 0 || prevSeen)) {
+                const Occluder h =
+                    occluderOf(x, z, ey, *tb, zoneOf(x, z), goalZone);
+                if (i == 0) {
+                    firstHider = h;
+                }
+                if (prevSeen && !lostOnce) {
+                    lostBy[h] += 1;
+                    lostOnce = true;
+                }
+                lastHider = h;
+            }
+            // The gates: the goal at the foot of the ramp (the sample
+            // before the gate) against the first sample past the gate.
+            const auto zs =
+                render::terraingen::zoneSampleAt(cp.world, cp.zones, x, z);
+            if (zs.gate > 0.5f) {
+                if (!inGate) {
+                    inGate = true;
+                    seenAtFoot = prevSeen;
+                    hadPad = false;
+                    padSees = false;
+                }
+                if (zs.gatePad > 0.5f) {
+                    hadPad = true;
+                    padSees = padSees || seen;
+                }
+            } else if (inGate) {
+                inGate = false;
+                ++gates;
+                if (!seenAtFoot && seen) {
+                    ++gateTriangle;
+                } else if (seenAtFoot && seen) {
+                    ++gateBoth;
+                } else if (!seenAtFoot) {
+                    ++gateNone;
+                } else {
+                    ++gateLost;
+                }
+                gatePads += hadPad;
+                gatePadSees += hadPad && padSees;
+            }
+            prevSeen = seen;
         }
         ++walks;
         if (!any) {
             ++neverSeen;
+            neverBy[firstHider] += 1;
         } else if (seenEarly && lostMid && seenLate) {
             ++hideReveal;
         } else if (!lostMid && seenEarly && seenLate) {
             ++alwaysSeen;
         } else if (!seenLate) {
             ++lostAtEnd;
+        }
+        if (!any || !seenLate) {
+            failed.push_back(fmt::format(
+                "walk {} ({:.0f}, {:.0f}) -> {} ({:.0f}, {:.0f}), {:.1f} km: "
+                "{}, {} hides it",
+                render::terraingen::poiTypeName(a.type), a.x, a.z,
+                render::terraingen::poiTypeName(b.type), b.x, b.z,
+                total / 1000.0f, any ? "hidden on arrival" : "never in view",
+                kOccluderName[any ? lastHider : firstHider]));
         }
     };
     for (const auto& e : edges) {
@@ -2148,6 +2314,70 @@ void reportPoiVisibility(ReportContext& ctx) {
              "hidden on arrival {}",
              walks, hideReveal, 100.0 * hideReveal / glm::max(walks, 1u),
              alwaysSeen, neverSeen, lostAtEnd);
+    LOG_INFO("  poi visibility: what hides the goal — at the first loss: "
+             "{} its own body, {} its apron, {} the foreground, {} a border "
+             "wall, {} a third zone, {} the zone's relief; on the walks never "
+             "in view: {} / {} / {} / {} / {} / {}",
+             lostBy[Body], lostBy[Apron], lostBy[Foreground], lostBy[Wall],
+             lostBy[Third], lostBy[Relief], neverBy[Body], neverBy[Apron],
+             neverBy[Foreground], neverBy[Wall], neverBy[Third],
+             neverBy[Relief]);
+    LOG_INFO("  poi visibility: the gates on the walks — {} crossed, the "
+             "triangle (goal hidden at the foot, shown past the gate) {} "
+             "({:.0f} %), shown at both {}, hidden at both {}, lost past the "
+             "gate {}; gates with a pad {}, the goal seen from the pad {}",
+             gates, gateTriangle, 100.0 * gateTriangle / glm::max(gates, 1u),
+             gateBoth, gateNone, gateLost, gatePads, gatePadSees);
+    for (const str& line : failed) {
+        LOG_INFO("    {}", line);
+    }
+
+    // The petits (principle 6: every zone carries its small one): the
+    // petits inside the map that are lifts, their baked prominence
+    // (summit over the ring at 1.2 radius), the zones with a standing
+    // one.
+    {
+        vector<f32> prominence;
+        u32 petits = 0, standing = 0;
+        std::set<u32> zonesWithPetit;
+        for (const auto& s : sites) {
+            if (s.tier != PoiTier::Petit || !view.inside(s.x, s.z) ||
+                s.height <= 0.0f) {
+                continue;
+            }
+            ++petits;
+            f32 ring = 0.0f;
+            for (u32 k = 0; k < 8; ++k) {
+                const f32 ang = static_cast<f32>(k) * 0.7853982f;
+                ring += r.sample(s.x + 1.2f * s.radius * std::cos(ang),
+                                 s.z + 1.2f * s.radius * std::sin(ang));
+            }
+            const f32 p = r.sample(s.x, s.z) - ring / 8.0f;
+            prominence.push_back(p);
+            if (p >= 5.0f) {
+                ++standing;
+                zonesWithPetit.insert(zoneOf(s.x, s.z));
+            }
+        }
+        std::set<u32> zones;
+        for (f32 z = view.minZ + 125.0f; z < view.maxZ; z += 250.0f) {
+            for (f32 x = view.minX + 125.0f; x < view.maxX; x += 250.0f) {
+                const auto site =
+                    render::terraingen::zoneSiteAt(cp.world, cp.zones, x, z);
+                if (site.valid && !site.sea && !site.startMeadow &&
+                    view.inside(site.x, site.z)) {
+                    zones.insert(site.hash);
+                }
+            }
+        }
+        LOG_INFO("  poi visibility: the petits — {} lifts in the map, standing "
+                 "(prominence >= 5 m) {}, prominence median {:.0f} m / p90 "
+                 "{:.0f}; zones with a standing petit {} / {}",
+                 petits, standing,
+                 prominence.empty() ? 0.0f : median(prominence),
+                 prominence.empty() ? 0.0f : percentile(prominence, 90),
+                 zonesWithPetit.size(), zones.size());
+    }
 
     ctx.census.seeGrand = 100.0 * seeGrand / wk;
     ctx.census.seeMoyen = 100.0 * seeMoyen / wk;
