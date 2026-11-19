@@ -5944,7 +5944,7 @@ raboteuses (une bascule par mécanisme, retirée après validation).
     la colonne `altitude` de `tiers` (sources peintes, tests), le
     porteur fbm hérité de `continentWavelength`.
 
-  | Carte (0,0) | v145 | R1a | R1b | R3 | R4 |
+  | Carte (0,0) | v145 | R1a | R1b | R3 | R4 (cooker périmé, voir 19/11) |
   |---|---|---|---|---|---|
   | relief 250 m (census) | 68 | 108 | 89 | 85 | 83 |
   | lacs (naturels) | 18 (9) | 31 (23) | 20 (10) | 21 (8) | 23 (7) |
@@ -5955,7 +5955,7 @@ raboteuses (une bascule par mécanisme, retirée après validation).
   | les deux | 8,7 % (fond) | 7,1 | 7,5 | 44,8 | 46,4 |
   | sommets ≥ 2 + grand | 7/16 | 7 | 7 | 12 | 13 |
 
-  | Carte (1,0) | v145 | R1a | R1b | R3 | R4 |
+  | Carte (1,0) | v145 | R1a | R1b | R3 | R4 (cooker périmé, voir 19/11) |
   |---|---|---|---|---|---|
   | relief 250 m | 64 | 61 | 63 | 72 | 72 |
   | lacs (naturels) | 31 (12) | 27 (15) | 29 (13) | 28 (12) | 32 (16) |
@@ -5972,6 +5972,95 @@ raboteuses (une bascule par mécanisme, retirée après validation).
   socle : les moyens sont vus de 64 % du sol à moins de 3 km, ce ne
   sont plus les crêtes qui limitent mais les lignes de vue du sol
   marchable (55 % de la terre).
+
+- **2026-11-19 — Verdict dev : « c'est ok pour le sol ». Puis : le
+  cooker du 18 était un build à objets périmés ; les chiffres R4
+  ci-dessus et les caches livrés le 18 n'étaient pas le vrai sol R4,
+  celui que le dev a jugé l'est.** Le dossier Release portait deux
+  continents : le mien (`e923c6a3…`, 9 h 50) et un second cuit par le
+  jeu au lancement du dev (`0e0ea229…`, 10 h 46), avec les cartes
+  recuites en place sous la MÊME clé de carte. Même code, deux clés :
+  la clé de carte ne couvre pas `kContinentFormatVersion`, la clé du
+  continent si — un objet compilé avec l'ancien en-tête (le piège Ninja
+  des dépendances d'en-têtes, mémoire du projet) a cuit mon continent
+  avec une partie du code d'avant R4. Preuve : .obj purgés hors `_deps`,
+  tout reconstruit, le cooker propre calcule `0e0ea229…` et sa
+  recuisson de (0,0) dans un dossier vierge est **identique bit à bit**
+  (continent, aperçu, tuiles) aux caches cuits par l'exe du jeu. Le
+  golden `MapBakerTest` est inchangé sous l'exe de tests propre
+  (16902262312828252698). Caches remis au propre dans les deux dossiers
+  (continent `0e0ea229…`, 39 réseaux, cartes (0,0) et (1,0)), le
+  continent périmé retiré. Le rapport nomme désormais la clé du
+  continent à côté de la clé de carte. Règle : **purger les .obj avant
+  tout build qui sert à mesurer ou à livrer**.
+
+  Le vrai sol R4, cible « sommet » (comparable aux colonnes R4
+  ci-dessus, qui sont celles du cooker périmé) :
+
+  | Carte | relief 250 m | lacs (naturels) | rivières | drame §4 | crête bakée | grand vu | les deux | sommets ≥ 2 + grand | marchable |
+  |---|---|---|---|---|---|---|---|---|---|
+  | (0,0) | 94 | 29 (14) | 200 | 49 % | 212 | 54 % | 42,1 % | 12 / 16 | 44 % |
+  | (1,0) | 78 | 25 (10) | 203 | 56 % | 297 | 32 % | 27,2 % | 9 / 16 | 40 % |
+
+  Les sources de relief y sont les mêmes qu'au 18 à la part près des
+  chaînes ((0,0) : roulis 12 %, dessiné 44 %, chaînes 26 %, lits 18 % ;
+  crête : texture 0, relief −23, continent +60) ; le socle §4 reste à
+  0 %. Les colonnes R1a-R3 du 18 ont été mesurées par des builds du
+  même atelier : à lire comme des tendances, pas comme des chiffres.
+
+- **2026-11-19 — Z4, l'instrument des marches (rapport seul) : ce qui
+  cache le but, le triangle aux portes, le petit par zone — et la cible
+  d'un amer est sa ligne de ciel.** Dev : les marches et le triangle se
+  règlent avant les chemins et les habitations (les portes doivent
+  révéler avant que Z5 les emprunte). Instrument d'abord :
+  - **Ce qui cache le but** : à la première perte, le premier point de
+    sol au-dessus de la ligne de visée est classé (corps du but dans son
+    rayon, piémont jusqu'à 1,5 rayon, premier plan du marcheur à 300 m,
+    mur de frontière, zone tierce, relief de la zone). Avec la cible
+    « sommet » : (0,0) 20 pertes sur 22 et 14 marches jamais en vue sur
+    19 = **le pied du but** ; murs 0, zones tierces 1. Ce n'était pas le
+    sol, c'était la cible : une crête, une mesa, une butte montrent leur
+    rebord proche bien avant leur plus haut texel, que leur propre
+    épaule cache depuis le pied — le défaut du cratère, généralisé.
+  - **La cible est la ligne de ciel** : le sommet et le plus haut point
+    de huit rayons entre 0,3 et 1 rayon ; vu = l'un d'eux est vu (le
+    rebord face à l'œil du cratère reste). Même sol, cible texel →
+    ligne de ciel : (0,0) un moyen à < 3 km 64 → **83 %**, les deux 42 →
+    **55 %**, le plus proche 23 → 52 %, marches cacher-révéler 10 →
+    **48 %**, jamais en vue 6 → 0, sommets 12 → 13 / 16 ; (1,0) moyen 57
+    → **84 %**, les deux 27 → **55 %**, marches 6 → **44 %**, jamais en
+    vue 13 → 1, sommets 9 → 11 / 16. Le grand : (0,0) 54 → 59 %, (1,0)
+    32 → 58 %.
+  - **Les pertes restantes** (ligne de ciel) : (0,0) 4 corps du but,
+    6 piémont, 5 premier plan, 0 mur, 0 zone tierce ; (1,0) 13 corps,
+    2 piémont, 7 premier plan, 2 zones tierces. Les marches qui perdent
+    le but à l'arrivée (4 et 5) le perdent dans son propre corps : la
+    marche finit à 0,5 rayon, sur le flanc. **Ce ne sont ni les murs ni
+    les paliers voisins qui cachent les moyens ; c'est le relief sous
+    les pieds du marcheur et le piémont disséqué du but.**
+  - **Le triangle aux portes** (porte = masque `gate` traversé ; le but
+    à l'échantillon d'avant contre le premier d'après) : (0,0) 34 portes
+    sur 21 marches, triangle 14 (41 %), montré des deux côtés 9, caché
+    des deux 8, perdu après 3 ; replat sur 6 portes, le but vu du replat
+    3. (1,0) 41 portes, triangle 8 (20 %), montré des deux 13, caché des
+    deux 13, perdu après 7 ; replat 10, vu du replat 6. Un mur de 16-19 m
+    (médiane) ne cache un amer de 200 m qu'au pied de la rampe ; la
+    porte ne révèle que si elle regarde le but.
+  - **Les petits** : (0,0) 315 levées dans la carte, **117 debout**
+    (proéminence ≥ 5 m), **proéminence médiane 2 m** (p90 27) pour 10-40
+    m dessinés ; zones portant un petit debout **101 / 253**. (1,0) 327,
+    118, médiane 1 m, 99 / 254. Le petit est effacé par l'érosion
+    (sous les 20 m où le masque calme protège une levée dessinée) :
+    « chaque zone porte son petit » tient à 40 %.
+  - Coût du rapport +0,5 s. Suite, par cause mesurée et une à la fois,
+    sur ce sol validé : (1) le petit qui tient (la protection des levées
+    dessinées descend à l'échelle du petit, ou le petit se dessine plus
+    haut) ; (2) le premier plan et le piémont du but (la texture et la
+    dissection cèdent dans le piémont des moyens — le R2 jugé sans objet
+    sur le sol périmé est à remesurer ici) ; (3) les portes qui
+    regardent leur but (replat et orientation de la porte vers le POI
+    de la zone suivante). Les cibles §G restent : les deux 90 %, marches
+    80 %.
 
 ## 8. Glossaire
 
