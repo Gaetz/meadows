@@ -301,7 +301,7 @@ ErosionBounds erosionBounds(const TileBakeParams& params,
         // landmark at its scale, and the absolute floor alone let the
         // continent erosion erase it (measured: 24 -> 3 m).
         f32 designed = glm::smoothstep(30.0f, 80.0f, macro.plateau[i]);
-        if (params.designedBudgetByFraction && i < macro.landform.size()) {
+        if (i < macro.landform.size()) {
             designed = glm::max(
                 designed, glm::smoothstep(0.3f, 0.8f, macro.landform[i]));
         }

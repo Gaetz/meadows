@@ -196,11 +196,6 @@ struct RhythmParams {
     // the zones alone, no kernel: the A/B reference, and the plan-free
     // analytic the water POIs are typed against (poiNearestCourse).
     bool plan { true };
-    // The erosion's calm family read on the GRAMMAR (docs/PAYSAGE.md
-    // §7.9): the archetype's ridged crests are versant (the budget
-    // dissects them), the rolling country is socle. Off = the massif
-    // belt alone decided (the A/B of one series).
-    bool calmFromGrammar { true };
 
     // Every scalar; the two per-etage arrays are hashed explicitly in
     // hashKey — reflection is flat.
@@ -210,7 +205,6 @@ struct RhythmParams {
         REFLECT_FIELD(colSpacing)
         REFLECT_FIELD(hardnessWavelength)
         REFLECT_FIELD(plan)
-        REFLECT_FIELD(calmFromGrammar)
     REFLECT_END()
 };
 

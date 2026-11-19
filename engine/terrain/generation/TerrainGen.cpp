@@ -413,9 +413,7 @@ ControlSample ProceduralControls::at(f32 x, f32 z,
     // the archetype's ridged crests leave it; the rolling country is
     // socle, kept raw by the budget (the fastscape used to flatten it
     // into floors). Corridors and clearings are members.
-    const f32 crestRough =
-        r.calmFromGrammar ? noise::smoothstep01(30.0f, 90.0f, s.hillRelief)
-                          : 0.0f;
+    const f32 crestRough = noise::smoothstep01(30.0f, 90.0f, s.hillRelief);
     const f32 calm = (1.0f - noise::smoothstep01(20.0f, 70.0f, designedLift)) *
                      (1.0f - noise::smoothstep01(0.35f, 0.7f, w.massif)) *
                      (1.0f - crestRough) * (1.0f - 0.5f * ps.flank);

@@ -520,7 +520,6 @@ struct TerrainGenTuningForm : Form {
     f32 worldCoverAmp { 0.16f };
     // --- Rhythm (TerrainGen.hpp RhythmParams)
     bool rhythmPlan { true };
-    bool rhythmCalmFromGrammar { true };
     f32 rhythmCrestWavelength { 1800.0f };
     f32 rhythmCrestScaleEtage0 { 0.8f };
     f32 rhythmCrestScaleEtage1 { 1.0f };
@@ -597,7 +596,6 @@ struct TerrainGenTuningForm : Form {
     f32 bakeRoughCut { 250.0f };
     f32 bakeDimpleFillMax { 20.0f };
     f32 bakeKeepCrestFade { 0.35f };
-    bool bakeDesignedBudgetByFraction { true };
     // Stage 0 bis (ContinentGround.hpp): one erosion per continent,
     // the maps cut from it. Off = every map erodes alone (A/B).
     bool bakeContinentGround { true };
@@ -667,7 +665,6 @@ struct TerrainGenTuningForm : Form {
         REFLECT_FIELD(worldCoverWavelength)
         REFLECT_FIELD(worldCoverAmp)
         REFLECT_FIELD(rhythmPlan)
-        REFLECT_FIELD(rhythmCalmFromGrammar)
         REFLECT_FIELD(rhythmCrestWavelength)
         REFLECT_FIELD(rhythmCrestScaleEtage0)
         REFLECT_FIELD(rhythmCrestScaleEtage1)
@@ -740,7 +737,6 @@ struct TerrainGenTuningForm : Form {
         REFLECT_FIELD(bakeRoughCut)
         REFLECT_FIELD(bakeDimpleFillMax)
         REFLECT_FIELD(bakeKeepCrestFade)
-        REFLECT_FIELD(bakeDesignedBudgetByFraction)
         REFLECT_FIELD(bakeContinentGround)
         REFLECT_FIELD(bakeFluvialIterations)
         REFLECT_FIELD(bakeFluvialK)

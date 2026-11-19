@@ -140,10 +140,6 @@ struct TileBakeParams {
     //     ~500 m mean), matching the measured profile: erosion belongs
     //     to the mid-slopes, the summits only need light shaping.
     f32 keepCrestFade { 0.35f };
-    //   designedBudgetByFraction: a designed landform's light budget
-    //     also by the share of its OWN lift (30-80 %), not only by its
-    //     absolute lift (30-80 m); off = the absolute floor alone (A/B).
-    bool designedBudgetByFraction { true };
     // Indexed by biome palette id; empty = neutral everywhere. Ids past
     // the table's end fall back to neutral.
     vector<BiomeErosion> biomeErosion {
@@ -186,7 +182,6 @@ struct TileBakeParams {
         REFLECT_FIELD(roughCut)
         REFLECT_FIELD(dimpleFillMax)
         REFLECT_FIELD(keepCrestFade)
-        REFLECT_FIELD(designedBudgetByFraction)
     REFLECT_END()
 };
 
