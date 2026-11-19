@@ -1818,7 +1818,12 @@ le bake d'une carte est passé de 18 s (N1) à 41 s (plateaux) par
 lectures par texel ajoutées (`biomeIdAt`, `refineFloor`) ; et que cinq
 bumps de version du cache en un jour ont fait re-baker la carte au dev à
 chaque lancement. Les principes de réponse sont au **§4 bis** ; les
-briques Z0-Z5 dans le fichier de plan.
+briques Z0-Z5 dans le fichier de plan. **Z4 POI emboîtés et visibilité
+: CLOS le 2026-11-19** (journal §7.9.7) ; **Z5 chemins et sites ouvre
+avec, en tête, la brique reportée de Z4 : les portes regardent leur
+but** (le replat de révélation au bout de la rampe du chemin, orienté
+vers le site suivant ; instrument : les traversées de frontière par
+porte et par corridor du rapport `poi visibility`).
 
 #### Journal
 
@@ -6159,6 +6164,29 @@ raboteuses (une bascule par mécanisme, retirée après validation).
   qui regardent leur but » devient une brique de Z5 (le replat au bout
   de la rampe que le chemin emprunte, orienté vers le site suivant),
   mesurable au même instrument.
+
+- **2026-11-19 — Dev : « ok on est bon, on peut clore Z4, pense à noter
+  le décalage des portes vers Z5 ». Z4 POI emboîtés et visibilité :
+  CLOS.** Les deux bascules de la série retirées, branche ON seule,
+  nommées : `calmFromGrammar` (R3, la famille calme lit la grammaire)
+  et `designedBudgetByFraction` (brique 1, le budget des levées
+  dessinées par la part de leur propre levée) ; sol identique bit à
+  bit (golden 268795825228581757 inchangé, tuiles identiques), clés
+  recalculées par réflexion, caches relivrés dans les deux dossiers.
+  **Ce que Z4 laisse** : le grand est une silhouette ; le moyen est le
+  POI de sa zone, en son centre, vu de 92 % du sol à moins de 3 km ;
+  le petit tient (dessiné au texel) ; l'instrument `poi visibility`
+  mesure la silhouette, les marches jusqu'au pied, la nature de
+  l'obstacle, les traversées de frontière, le petit par zone ; la cible
+  §G « les deux 90 % » reste à 60 % par le grand vu de loin (paliers et
+  murs, principe 3 : arbitrage de cible, pas de brique) et « marches
+  80 % » à 50-60 % avec le but en vue à l'arrivée sur 94-95 %. **Reporté
+  à Z5, en tête de liste : les portes regardent leur but** — aux
+  portes de zone le triangle fait 45 % / 35 % et la rampe du corridor
+  ne cache pas par construction ; la brique est le replat de révélation
+  au bout de la rampe que le CHEMIN emprunte, orienté vers le site
+  suivant, mesurée au même instrument (les traversées par porte et par
+  corridor). Z5 chemins et sites ouvre sur ce socle.
 
 ## 8. Glossaire
 
