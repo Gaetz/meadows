@@ -1253,19 +1253,24 @@ bool sees(const Raster& r, f32 ex, f32 ez, f32 ey, f32 tx, f32 tz, f32 ty) {
     return true;
 }
 
-// A site that stands up: its SKYLINE as baked — the summit (the
-// highest published point within 30 % of its footprint radius of the
-// centre) and eight shoulders (the highest point of each azimuth ray
-// between 0.3 and 1 radius). A landform is seen when any of them is:
-// a ridge, a mesa or a butte shows its near rim long before — or
-// instead of — its topmost texel, which its own shoulder hides from
-// the foot. A crater is a RIM around a bowl: its target is also the
-// rim point facing the eye (`rim` = the rim radius, 0 = none).
+// A site that stands up: its SILHOUETTE as baked. Seen = any of: the
+// summit (the highest published point within 30 % of its footprint
+// radius of the centre); eight shoulders (the highest point of each
+// azimuth ray between 0.3 and 1 radius); a crater's rim point facing
+// the eye (`rim` = the rim radius, 0 = none); or the BODY along the
+// eye's own ray — the nearest point inside the radius that stands at
+// least 30 % of the prominence over the foot (`foot` = the ring at
+// 1.2 radius) with a clear line of sight. A ridge, a mesa, a butte or
+// a cliff-flanked summit shows its near wall long before — or instead
+// of — its topmost texel, which the wall's own lip hides from the foot
+// (measured: at the foot of a 433 m wall the summit target read
+// "hidden").
 struct Target {
     render::terraingen::PoiSite site;
     f32 x { 0.0f };
     f32 z { 0.0f };
     f32 h { 0.0f }; // summit height
+    f32 foot { 0.0f };
     f32 rim { 0.0f };
     static constexpr u32 kShoulders = 8;
     f32 sx[kShoulders] {};
@@ -1294,6 +1299,25 @@ bool seesTarget(const Raster& r, f32 ex, f32 ez, f32 ey, const Target& t) {
         if (sees(r, ex, ez, ey, t.sx[k], t.sz[k], t.sh[k])) {
             return true;
         }
+    }
+    // The body along the eye's own ray, in one march: the horizon
+    // angle runs, a point of the body at or over it is in view.
+    const f32 dx = t.site.x - ex;
+    const f32 dz = t.site.z - ez;
+    const f32 len = std::sqrt(dx * dx + dz * dz);
+    if (len < 16.0f) {
+        return true;
+    }
+    const f32 body = t.foot + 0.3f * (t.h - t.foot);
+    const f32 end = len + t.site.radius;
+    f32 horizon = -1.0e9f;
+    for (f32 d = 16.0f; d <= end; d += 8.0f) {
+        const f32 g = r.sample(ex + dx / len * d, ez + dz / len * d);
+        const f32 tangent = (g - ey) / d;
+        if (d >= len - t.site.radius && g >= body && tangent >= horizon) {
+            return true;
+        }
+        horizon = glm::max(horizon, tangent);
     }
     return false;
 }
@@ -1335,6 +1359,12 @@ std::optional<Target> targetOf(const Raster& r,
     }
     if (t.h < seaLevel + 1.0f) {
         return std::nullopt;
+    }
+    for (u32 k = 0; k < 8; ++k) {
+        const f32 ang = static_cast<f32>(k) * 0.7853982f;
+        t.foot += r.sample(s.x + 1.2f * s.radius * std::cos(ang),
+                           s.z + 1.2f * s.radius * std::sin(ang)) /
+                  8.0f;
     }
     for (u32 k = 0; k < Target::kShoulders; ++k) {
         const f32 ang = static_cast<f32>(k) * 0.7853982f;
@@ -2148,7 +2178,20 @@ void reportPoiVisibility(ReportContext& ctx) {
     // What hides the target from the eye: the first ground point over
     // the sight line to its summit (the march of vis::sees), classified
     // — the goal's own body (within its radius), its apron (to 1.5
-    // radius), the walker's foreground, a wall, a third zone, the rest.
+    // radius), the walker's foreground, a wall, a third zone, the rest
+    // — and what kind of ground it is: a cliff step (slope over 30
+    // degrees, or the controls' terrace field), a bump of texture (under
+    // 8 m over the eye's ground), the flank itself.
+    enum Kind : u32 { Cliff = 0, Bump, Flank, kKinds };
+    static const char* const kKindName[kKinds] = { "a cliff step", "a bump",
+                                                   "the flank" };
+    struct Hider {
+        Occluder who { Relief };
+        Kind kind { Flank };
+        f32 dist { 0.0f };  // eye to the occluder (m)
+        f32 rise { 0.0f };  // the occluder over the eye's ground (m)
+        f32 slope { 0.0f }; // degrees
+    };
     const auto occluderOf = [&](f32 ex, f32 ez, f32 ey, const vis::Target& t,
                                 u32 eyeZone, u32 goalZone) {
         f32 tx = t.x, tz = t.z, ty = t.h;
@@ -2174,28 +2217,49 @@ void reportPoiVisibility(ReportContext& ctx) {
                 break;
             }
         }
+        Hider h;
+        h.dist = std::hypot(ox - ex, oz - ez);
+        h.rise = r.sample(ox, oz) - (ey - kEye);
+        h.slope = std::atan(r.slope(ox, oz)) * 57.29578f;
+        const f32 terrace = ctx.controls.at(ox, oz).terrace;
+        h.kind = (h.slope > 30.0f || terrace > 0.5f) ? Cliff
+                 : h.rise < 8.0f                      ? Bump
+                                                      : Flank;
         const f32 toGoal = std::hypot(ox - t.site.x, oz - t.site.z);
         if (toGoal < t.site.radius) {
-            return Body;
+            h.who = Body;
+        } else if (toGoal < 1.5f * t.site.radius) {
+            h.who = Apron;
+        } else if (h.dist < 300.0f) {
+            h.who = Foreground;
+        } else if (render::terraingen::zoneSampleAt(cp.world, cp.zones, ox, oz)
+                       .wall > 0.5f) {
+            h.who = Wall;
+        } else {
+            const u32 zone = zoneOf(ox, oz);
+            h.who = zone != eyeZone && zone != goalZone ? Third : Relief;
         }
-        if (toGoal < 1.5f * t.site.radius) {
-            return Apron;
-        }
-        if (std::hypot(ox - ex, oz - ez) < 300.0f) {
-            return Foreground;
-        }
-        if (render::terraingen::zoneSampleAt(cp.world, cp.zones, ox, oz).wall >
-            0.5f) {
-            return Wall;
-        }
-        const u32 zone = zoneOf(ox, oz);
-        return zone != eyeZone && zone != goalZone ? Third : Relief;
+        return h;
     };
-    u32 walks = 0, hideReveal = 0, alwaysSeen = 0, neverSeen = 0, lostAtEnd = 0;
+    u32 walks = 0, hideReveal = 0, alwaysSeen = 0, neverSeen = 0, lostAtEnd = 0,
+        lateOnly = 0, seenAtArrival = 0;
     u32 lostBy[kOccluders] = {};
     u32 neverBy[kOccluders] = {};
-    u32 gates = 0, gateTriangle = 0, gateBoth = 0, gateNone = 0, gateLost = 0,
-        gatePads = 0, gatePadSees = 0;
+    u32 startBy[kOccluders] = {};
+    u32 lostKind[kKinds] = {};
+    u32 endKind[kKinds] = {}; // the hider of the walks hidden on arrival
+    vector<f32> lostDist, lostRise;
+    // The border crossings of the walks, by what carries the walk over
+    // the riser: a zone gate, the walk's own corridor ramp, or the raw
+    // wall; each read as a triangle (the goal at the sample before the
+    // riser against the first sample past it).
+    enum Crossing : u32 { ByGate = 0, ByCorridor, ByWall, kCrossings };
+    static const char* const kCrossingName[kCrossings] = { "gate", "corridor",
+                                                           "raw wall" };
+    u32 crossed[kCrossings] = {}, crossTriangle[kCrossings] = {},
+        crossBoth[kCrossings] = {}, crossNone[kCrossings] = {},
+        crossLost[kCrossings] = {};
+    u32 gatePads = 0, gatePadSees = 0;
     vector<str> failed;
     const auto walk = [&](const render::terraingen::PoiSite& a,
                           const render::terraingen::PoiSite& b, f32 wx,
@@ -2204,13 +2268,15 @@ void reportPoiVisibility(ReportContext& ctx) {
         if (!tb || !view.inside(a.x, a.z) || !view.inside(b.x, b.z)) {
             return;
         }
-        // The polyline a -> w -> b, from a's footprint edge to b's,
-        // sampled every 25 m (a gate is 80 m wide).
+        // The polyline a -> w -> b, from a's footprint edge to b's (the
+        // arrival is the FOOT of the goal: past its radius the walker is
+        // on it — on a mesa's top, under a cone's summit — and sees no
+        // skyline of it), sampled every 25 m (a gate is 80 m wide).
         const f32 l1 = std::hypot(wx - a.x, wz - a.z);
         const f32 l2 = std::hypot(b.x - wx, b.z - wz);
         const f32 total = l1 + l2;
         const f32 from = glm::min(a.radius, 0.4f * total);
-        const f32 to = total - glm::min(0.5f * b.radius, 0.4f * total);
+        const f32 to = total - glm::min(b.radius, 0.4f * total);
         if (to - from < 200.0f) {
             return;
         }
@@ -2218,9 +2284,10 @@ void reportPoiVisibility(ReportContext& ctx) {
             glm::max(8u, static_cast<u32>((to - from) / 25.0f));
         const u32 goalZone = zoneOf(b.x, b.z);
         bool seenEarly = false, lostMid = false, seenLate = false, any = false;
-        bool prevSeen = false, lostOnce = false, inGate = false,
-             seenAtFoot = false, hadPad = false, padSees = false;
-        Occluder firstHider = Relief, lastHider = Relief;
+        bool prevSeen = false, lostOnce = false, inRiser = false,
+             seenAtFoot = false, hadPad = false, padSees = false,
+             hadGate = false, hadCorridor = false;
+        Hider firstHider, lastHider;
         for (u32 i = 0; i <= samples; ++i) {
             const f32 u = static_cast<f32>(i) / static_cast<f32>(samples);
             const f32 d = glm::mix(from, to, u);
@@ -2243,43 +2310,54 @@ void reportPoiVisibility(ReportContext& ctx) {
                 seenLate = seenLate || seen;
             }
             if (!seen && (i == 0 || prevSeen)) {
-                const Occluder h =
+                const Hider h =
                     occluderOf(x, z, ey, *tb, zoneOf(x, z), goalZone);
                 if (i == 0) {
                     firstHider = h;
                 }
                 if (prevSeen && !lostOnce) {
-                    lostBy[h] += 1;
+                    lostBy[h.who] += 1;
+                    lostKind[h.kind] += 1;
+                    lostDist.push_back(h.dist);
+                    lostRise.push_back(h.rise);
                     lostOnce = true;
                 }
                 lastHider = h;
             }
-            // The gates: the goal at the foot of the ramp (the sample
-            // before the gate) against the first sample past the gate.
+            // The border crossings: the goal at the foot of the riser
+            // (the sample before it) against the first sample past it.
             const auto zs =
                 render::terraingen::zoneSampleAt(cp.world, cp.zones, x, z);
-            if (zs.gate > 0.5f) {
-                if (!inGate) {
-                    inGate = true;
+            if (zs.gate > 0.5f || zs.wall > 0.5f) {
+                if (!inRiser) {
+                    inRiser = true;
                     seenAtFoot = prevSeen;
                     hadPad = false;
                     padSees = false;
+                    hadGate = false;
+                    hadCorridor = false;
                 }
+                hadGate = hadGate || zs.gate > 0.5f;
+                hadCorridor =
+                    hadCorridor || ctx.controls.at(x, z).corridor > 0.5f;
                 if (zs.gatePad > 0.5f) {
                     hadPad = true;
                     padSees = padSees || seen;
                 }
-            } else if (inGate) {
-                inGate = false;
-                ++gates;
+            } else if (inRiser) {
+                inRiser = false;
+                const Crossing by = hadGate       ? ByGate
+                                    : hadCorridor ? ByCorridor
+                                                  : ByWall;
+                ++crossed[by];
                 if (!seenAtFoot && seen) {
-                    ++gateTriangle;
+                    ++crossTriangle[by];
                 } else if (seenAtFoot && seen) {
-                    ++gateBoth;
+                    ++crossBoth[by];
                 } else if (!seenAtFoot) {
-                    ++gateNone;
+                    ++crossNone[by];
                 } else {
-                    ++gateLost;
+                    ++crossLost[by];
                 }
                 gatePads += hadPad;
                 gatePadSees += hadPad && padSees;
@@ -2287,24 +2365,35 @@ void reportPoiVisibility(ReportContext& ctx) {
             prevSeen = seen;
         }
         ++walks;
+        seenAtArrival += seenLate;
         if (!any) {
             ++neverSeen;
-            neverBy[firstHider] += 1;
+            neverBy[firstHider.who] += 1;
         } else if (seenEarly && lostMid && seenLate) {
             ++hideReveal;
         } else if (!lostMid && seenEarly && seenLate) {
             ++alwaysSeen;
         } else if (!seenLate) {
             ++lostAtEnd;
+            endKind[lastHider.kind] += 1;
+        } else {
+            ++lateOnly; // seen late, never early
+            startBy[firstHider.who] += 1;
         }
-        if (!any || !seenLate) {
+        if (!any || !seenLate || !seenEarly) {
+            const Hider& h = !any || seenLate ? firstHider : lastHider;
             failed.push_back(fmt::format(
                 "walk {} ({:.0f}, {:.0f}) -> {} ({:.0f}, {:.0f}), {:.1f} km: "
-                "{}, {} hides it",
+                "{}, {} hides it — {} at {:.0f} m, {:+.0f} m over the eye's "
+                "ground, {:.0f} deg",
                 render::terraingen::poiTypeName(a.type), a.x, a.z,
                 render::terraingen::poiTypeName(b.type), b.x, b.z,
-                total / 1000.0f, any ? "hidden on arrival" : "never in view",
-                kOccluderName[any ? lastHider : firstHider]));
+                total / 1000.0f,
+                !any         ? "never in view"
+                : !seenLate  ? "hidden on arrival"
+                             : "hidden at the start",
+                kOccluderName[h.who], kKindName[h.kind], h.dist, h.rise,
+                h.slope));
         }
     };
     for (const auto& e : edges) {
@@ -2312,24 +2401,43 @@ void reportPoiVisibility(ReportContext& ctx) {
         walk(e.b, e.a, e.wx, e.wz);
     }
     LOG_INFO("  poi visibility: the walks — {} measured, hide then reveal "
-             "{} ({:.0f} %, target 80), always in view {}, never in view {}, "
-             "hidden on arrival {}",
+             "{} ({:.0f} %, target 80), always in view {}, seen late only {}, "
+             "never in view {}, hidden on arrival {}; the goal in view at the "
+             "arrival {} ({:.0f} %)",
              walks, hideReveal, 100.0 * hideReveal / glm::max(walks, 1u),
-             alwaysSeen, neverSeen, lostAtEnd);
+             alwaysSeen, lateOnly, neverSeen, lostAtEnd, seenAtArrival,
+             100.0 * seenAtArrival / glm::max(walks, 1u));
     LOG_INFO("  poi visibility: what hides the goal — at the first loss: "
              "{} its own body, {} its apron, {} the foreground, {} a border "
              "wall, {} a third zone, {} the zone's relief; on the walks never "
-             "in view: {} / {} / {} / {} / {} / {}",
+             "in view: {} / {} / {} / {} / {} / {}; at the start of the walks "
+             "seen late only: {} / {} / {} / {} / {} / {}",
              lostBy[Body], lostBy[Apron], lostBy[Foreground], lostBy[Wall],
              lostBy[Third], lostBy[Relief], neverBy[Body], neverBy[Apron],
              neverBy[Foreground], neverBy[Wall], neverBy[Third],
-             neverBy[Relief]);
-    LOG_INFO("  poi visibility: the gates on the walks — {} crossed, the "
-             "triangle (goal hidden at the foot, shown past the gate) {} "
-             "({:.0f} %), shown at both {}, hidden at both {}, lost past the "
-             "gate {}; gates with a pad {}, the goal seen from the pad {}",
-             gates, gateTriangle, 100.0 * gateTriangle / glm::max(gates, 1u),
-             gateBoth, gateNone, gateLost, gatePads, gatePadSees);
+             neverBy[Relief], startBy[Body], startBy[Apron],
+             startBy[Foreground], startBy[Wall], startBy[Third],
+             startBy[Relief]);
+    LOG_INFO("  poi visibility: the hider's kind — at the first loss: {} a "
+             "cliff step, {} a bump, {} the flank (eye to hider median {:.0f} "
+             "m, hider over the eye's ground median {:.0f} m); on the walks "
+             "hidden on arrival: {} / {} / {}",
+             lostKind[Cliff], lostKind[Bump], lostKind[Flank],
+             lostDist.empty() ? 0.0f : median(lostDist),
+             lostRise.empty() ? 0.0f : median(lostRise), endKind[Cliff],
+             endKind[Bump], endKind[Flank]);
+    for (u32 by = 0; by < kCrossings; ++by) {
+        LOG_INFO("  poi visibility: the walks' border crossings by {} — {} "
+                 "crossed, the triangle (goal hidden at the foot, shown past "
+                 "the riser) {} ({:.0f} %), shown at both {}, hidden at both "
+                 "{}, lost past the riser {}",
+                 kCrossingName[by], crossed[by], crossTriangle[by],
+                 100.0 * crossTriangle[by] / glm::max(crossed[by], 1u),
+                 crossBoth[by], crossNone[by], crossLost[by]);
+    }
+    LOG_INFO("  poi visibility: crossings with a reveal pad {}, the goal seen "
+             "from the pad {}",
+             gatePads, gatePadSees);
     for (const str& line : failed) {
         LOG_INFO("    {}", line);
     }
