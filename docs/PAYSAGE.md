@@ -6104,6 +6104,62 @@ raboteuses (une bascule par mécanisme, retirée après validation).
   liste : (2) le piémont et le premier plan des moyens, (3) les portes
   qui regardent leur but.
 
+- **2026-11-19 — Dev : « ok fait la suite ». Brique 2, le piémont et le
+  premier plan : SANS OBJET, mesuré — et l'instrument corrigé une
+  troisième fois (rapport seul).** Instrument d'abord, trois pas :
+  1. **L'arrivée est le pied du but** (son rayon), comme le départ est
+     le pied de a : au-delà le marcheur est dessus et n'en voit aucune
+     ligne de ciel. À ce compte le but n'était en vue à l'arrivée que
+     sur 75 % / 62 % des marches, et l'obstacle nommé était « le corps
+     du but » — un ressaut de +433 m à 488 m, 53°. **Le mur est l'amer** :
+     la cible sommet + épaules disait « caché » au pied d'un mur de
+     433 m parce que sa lèvre cache le texel le plus haut.
+  2. **La cible est la silhouette** : sommet, épaules, rebord du cratère
+     face à l'œil, ou le corps le long du rayon de l'œil (une marche,
+     l'angle d'horizon court ; un point du corps à au moins 30 % de la
+     proéminence au-dessus du pied, à cet angle ou au-dessus, est vu).
+  3. **La nature de l'obstacle** (ressaut de falaise, bosse, flanc) et
+     **les traversées de frontière par ce qui porte la marche** (porte
+     de zone, rampe du corridor, mur nu).
+
+  | Mesure (sol v150) | (0,0) ciel → silhouette | (1,0) |
+  |---|---|---|
+  | un moyen à < 3 km | 83 → **92 %** | 84 → **92 %** |
+  | les deux (cible 90) | 55 → 60 % | 55 → 59 % |
+  | le moyen le plus proche | 52 → 73 % | 57 → 80 % |
+  | le grand | 59 → 62 % | 57 → 60 % |
+  | sommets ≥ 2 moyens + le grand | 13 → 14 / 16 | 11 → 13 / 16 |
+  | marches : le but en vue à l'arrivée (pied) | **95 %** | **94 %** |
+  | marches : caché puis révélé (cible 80) | 60 % | 50 % |
+  | toujours en vue / vu tard seulement / caché à l'arrivée | 6 / 1 / 1 | 8 / 6 / 2 |
+  | obstacle à la première perte : ressaut / bosse / flanc | 10 / 4 / 1 (à 40 m, +13 m) | 17 / 2 / 3 (à 88 m, +27 m) |
+  | traversées par porte : n, triangle | 20, 45 % | 26, 35 % |
+  | traversées par corridor : n, triangle | 11, 18 % | 12, 17 % |
+  | traversées par mur nu | 0 | 0 |
+
+  **Lecture.** Ce qui cache le but sur une marche, ce sont les ressauts
+  de la grammaire de zone (13-27 m, à 40-90 m du marcheur), sous le
+  piémont des moyens et au premier plan : c'est le « cacher » du
+  triangle, pas un défaut, et le but revient en vue à l'arrivée sur 94-
+  95 % des marches. **Adoucir le piémont réduirait le cacher sans rien
+  révéler de plus : brique sans objet, comme R2.** Les marches qui ne
+  font pas le triangle sont « toujours en vue » (6 / 8 : des phares) et
+  « vu tard seulement » (1 / 6). Aucune marche ne traverse un mur nu :
+  toute frontière se passe par une porte ou par la rampe du corridor,
+  et **un corridor ne cache pas par construction** (il est creusé vers
+  le but : 18 % de triangle, montré des deux côtés 7 / 5). Aux portes
+  de zone le triangle fait 45 % / 35 % ; un mur de 16 m (médiane) ne
+  cache un amer de 200 m qu'au pied de sa rampe. Le replat de
+  révélation, quand la marche le traverse (3 / 7), montre le but (2 /
+  6). Ce qui reste sous la cible §G est **le grand depuis loin** (62 /
+  60 % ; à moins de 2 km 92 %, à plus de 4 km 45 / 31 %) : ce sont les
+  paliers et les murs des zones qui le cachent, par le principe 3 — un
+  arbitrage de cible, pas une brique. **Z4 visibilité peut se clore sur
+  ce socle après le verdict en jeu de la brique 1** ; (3) « les portes
+  qui regardent leur but » devient une brique de Z5 (le replat au bout
+  de la rampe que le chemin emprunte, orienté vers le site suivant),
+  mesurable au même instrument.
+
 ## 8. Glossaire
 
 | Identifiant | Sens |
