@@ -6062,6 +6062,48 @@ raboteuses (une bascule par mécanisme, retirée après validation).
     de la zone suivante). Les cibles §G restent : les deux 90 %, marches
     80 %.
 
+- **2026-11-19 — Dev : « ok, faisons la suite ». Brique 1, le petit
+  tient (bump v150, continent 18, caches livrés Release + Debug, A/B
+  `designedBudgetByFraction`).** Mesuré d'abord, par type : la butte,
+  seule silhouette des petits (les autres sont des tertres, des champs
+  de blocs, des sources), est dessinée à 24-26 m, tient dans
+  l'analytique et sort du continent à 3-5 m. Deux causes, trouvées dans
+  cet ordre :
+  1. **Le budget** : la dissection légère d'une levée dessinée et le
+     retrait de la coupe d'archétype commençaient à 30-80 m absolus. La
+     levée dessinée est maintenant aussi lue en part de la levée propre
+     de sa forme (`ControlSample::landform`, le noyau gagnant, la pièce
+     de zone ou le petit) : budget léger dès 30-80 % de sa hauteur.
+     Seul, mesuré : butte 24 → 4 m, petits debout 117 → 127. **Pas la
+     cause**, et c'est le second instrument (la proéminence au plan, à
+     l'analytique, au continent, au sol) qui l'a dit.
+  2. **Le treillis** : `synthesizeMacro` échantillonne les contrôles tous
+     les 64 m, sous la promesse « tout champ de contrôle a ≥ 350 m de
+     longueur d'onde » ; le petit (rayon 55 m) la casse, l'interpolation
+     l'effaçait. **Le petit n'a jamais été dans le sol autrement que par
+     hasard d'alignement.** Le niveau petit est tenu à part dans le plan
+     (`petitLift`, `petitLiftAt`) et ré-évalué par texel par la synthèse,
+     comme le biome et le plancher (`ControlSource::petitLiftAt`) ; il
+     s'ajoute à la levée dessinée au lieu d'entrer dans son max.
+
+  | Mesure | (0,0) validé → brique | (1,0) |
+  |---|---|---|
+  | butte, proéminence médiane bakée | 3 → **28 m** (p90 79) | 5 → **35 m** |
+  | tertres (arbre seul, bosquet) | 2 → 12 m | 2 → 12 m |
+  | petits debout (≥ 5 m) | 117 → **193** / 315 | 118 → **188** / 327 |
+  | zones portant un petit debout | 101 → **149** / 253 | 99 → **146** / 254 |
+  | relief 250 m / rivières / lacs (naturels) | 94 → 98 / 200 → 205 / 29 (14) → 35 (13) | 78 → 80 / 203 → 211 / 25 (10) → 24 (13) |
+  | drame §4 / crête moyens | 49 → 50 % / 212 → 214 | 56 → 57 % / 297 → 296 |
+  | les deux / marches | 55 / 48 % (=) | 55 / 47 % (=) |
+
+  Les mares placées du plan existent aussi désormais (0,0 : 15 → 22).
+  Coût : la synthèse par texel du continent 64 → 68 s. « Chaque zone
+  porte son petit » passe de 40 à 59 % ; le reste est le tirage (blocs,
+  sources : pas de silhouette) et les zones sans tirage de petit — une
+  question de table, pas de sol. Golden 268795825228581757. Reste de la
+  liste : (2) le piémont et le premier plan des moyens, (3) les portes
+  qui regardent leur but.
+
 ## 8. Glossaire
 
 | Identifiant | Sens |
