@@ -26,6 +26,7 @@ constexpr f32 kStampRefreshMaxRadius = 20000.0f;
 struct MiniMapPanel::Job {
     render::TerrainParams params; // own copy (patches ride an sptr)
     MapRasterDesc desc {};
+    MapOverlay overlay;
     vector<u8> pixels;
     std::atomic<bool> done { false };
     f32 centerX { 0.0f };
@@ -38,7 +39,8 @@ void MiniMapPanel::draw(rhi::Device& device, core::JobSystem& jobs,
                         const render::TerrainParams& terrain,
                         const Vec3& cameraPos, u64 contentStamp,
                         bool* open,
-                        sptr<const render::HeightField::Snapshot> field) {
+                        sptr<const render::HeightField::Snapshot> field,
+                        const MapOverlay* overlay) {
     // Publish a finished bake (main thread owns the GPU).
     if (pending && pending->done.load(std::memory_order_acquire)) {
         if (hasTexture) {
@@ -96,6 +98,9 @@ void MiniMapPanel::draw(rhi::Device& device, core::JobSystem& jobs,
         job->centerZ = cameraPos.z;
         job->radius = radiusIndex;
         job->stamp = contentStamp;
+        if (overlay) {
+            job->overlay = *overlay;
+        }
         const f32 r = kRadii[radiusIndex];
         job->desc = { .terrain = &job->params,
                       .minX = cameraPos.x - r,
@@ -115,6 +120,7 @@ void MiniMapPanel::draw(rhi::Device& device, core::JobSystem& jobs,
             if (jobsRef->isStopping()) {
                 return; // partial raster: never lands
             }
+            drawMapOverlay(job->pixels, job->desc, job->overlay);
             job->done.store(true, std::memory_order_release);
         });
     }
@@ -135,6 +141,30 @@ void MiniMapPanel::draw(rhi::Device& device, core::JobSystem& jobs,
             0.5f + (cameraPos.z - bakedCenterZ) / bakedSpan, 0.02f,
             0.98f);
         ImDrawList* draw = ImGui::GetWindowDrawList();
+        // Settlements inside the baked extent: a pale square, named
+        // under the cursor.
+        if (overlay) {
+            for (const MapOverlay::Site& site : overlay->sites) {
+                const f32 su = 0.5f + (site.x - bakedCenterX) / bakedSpan;
+                const f32 sv = 0.5f + (site.z - bakedCenterZ) / bakedSpan;
+                if (su < 0.0f || su > 1.0f || sv < 0.0f || sv > 1.0f) {
+                    continue;
+                }
+                const ImVec2 c { corner.x + su * side, corner.y + sv * side };
+                draw->AddRectFilled(ImVec2(c.x - 4.0f, c.y - 4.0f),
+                                    ImVec2(c.x + 4.0f, c.y + 4.0f),
+                                    IM_COL32(240, 237, 228, 255));
+                draw->AddRect(ImVec2(c.x - 4.0f, c.y - 4.0f),
+                              ImVec2(c.x + 4.0f, c.y + 4.0f),
+                              IM_COL32(20, 22, 26, 255));
+                if (ImGui::IsMouseHoveringRect(
+                        ImVec2(c.x - 6.0f, c.y - 6.0f),
+                        ImVec2(c.x + 6.0f, c.y + 6.0f))) {
+                    ImGui::SetTooltip("%s (%.0f, %.0f)", site.name.c_str(),
+                                      site.x, site.z);
+                }
+            }
+        }
         const ImVec2 at { corner.x + u * side, corner.y + v * side };
         draw->AddCircleFilled(at, 4.0f, IM_COL32(255, 255, 255, 255));
         draw->AddCircle(at, 5.0f, IM_COL32(20, 20, 20, 255), 0, 2.0f);

@@ -115,6 +115,32 @@ MapOverlay MapController::gatherOverlay(const MapContext& ctx,
     return overlay;
 }
 
+void MapController::ensureOverlay(const MapContext& ctx,
+                                  const world::WorldspaceForm& space,
+                                  bool activeMap, i32 mapX, i32 mapZ) {
+    if (overlayValid_ && overlayWorldspace_ == space.id &&
+        overlayMapX_ == mapX && overlayMapZ_ == mapZ) {
+        return;
+    }
+    overlay_ = gatherOverlay(ctx, space, activeMap);
+    overlayWorldspace_ = space.id;
+    overlayMapX_ = mapX;
+    overlayMapZ_ = mapZ;
+    overlayValid_ = true;
+}
+
+const MapOverlay* MapController::overlayOf(const MapContext& ctx) {
+    const world::WorldspaceForm* space = exteriorWorldspace(ctx);
+    if (!space) {
+        return nullptr;
+    }
+    const bool activeMap = ctx.sandboxMap && !ctx.interior;
+    ensureOverlay(ctx, *space, activeMap,
+                  activeMap ? ctx.mapX : space->mapX,
+                  activeMap ? ctx.mapZ : space->mapZ);
+    return &overlay_;
+}
+
 void MapController::open(const MapContext& ctx) {
     const world::WorldspaceForm* space = exteriorWorldspace(ctx);
     if (!space) {
@@ -197,14 +223,7 @@ void MapController::open(const MapContext& ctx) {
     extentValid_ = true;
 
     // The overlay of this map: read once per map, like the raster.
-    if (!overlayValid_ || overlayWorldspace_ != space->id ||
-        overlayMapX_ != mapX || overlayMapZ_ != mapZ) {
-        overlay_ = gatherOverlay(ctx, *space, useActiveMap);
-        overlayWorldspace_ = space->id;
-        overlayMapX_ = mapX;
-        overlayMapZ_ = mapZ;
-        overlayValid_ = true;
-    }
+    ensureOverlay(ctx, *space, useActiveMap, mapX, mapZ);
 
     // Kick the raster to a worker when this exterior isn't the one on
     // screen (first open, worldspace changed) and it isn't already

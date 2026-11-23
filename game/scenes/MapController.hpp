@@ -78,6 +78,11 @@ public:
     // dedupes unchanged values).
     void updateOpen(const MapContext& ctx);
 
+    // The overlay of the map `ctx` describes (settlements, paths,
+    // crossings), read once per map — what the dev minimap paints too,
+    // so both maps show one truth. Null without an exterior worldspace.
+    const MapOverlay* overlayOf(const MapContext& ctx);
+
     // The "map" data-model events (back).
     void handleEvent(const MapContext& ctx, const str& event);
 
@@ -97,6 +102,9 @@ private:
     MapOverlay gatherOverlay(const MapContext& ctx,
                              const world::WorldspaceForm& space,
                              bool activeMap) const;
+    void ensureOverlay(const MapContext& ctx,
+                       const world::WorldspaceForm& space, bool activeMap,
+                       i32 mapX, i32 mapZ);
     void pushMarker(const MapContext& ctx);
 
     // The worker's self-owned packet (Phase-5 idiom): its OWN copy of the

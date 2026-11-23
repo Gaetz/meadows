@@ -6571,10 +6571,12 @@ les sites HABITÉS et les moyens restent « légèrement hors chemin »
   `settlements.txt` de la carte cuite active (le bac à sable partage un
   seul record Overworld, ses records ne sont jamais ceux de la carte
   active). L'overlay est lu une fois par carte, peint par le worker du
-  raster. Limites connues : le raster de carte ne montre toujours ni
-  rivières ni lacs (seulement la mer), donc gués et sites de pont
-  flottent sans leur cours ; 20 m par texel, les lacets serrés se
-  fondent. Reste de Z5.5 : l'aspect du chemin au sol.
+  raster, par-dessus les lacs et les rivières publiés qu'il peint
+  déjà. Limite connue : 20 m par texel, les lacets serrés se fondent.
+  La mini-carte de développement (Spectateur / Édition, `MiniMapPanel`)
+  peint le même overlay (`MapController::overlayOf`, une seule vérité
+  pour les deux cartes) et pose les villages en carrés pâles, nom et
+  position au survol. Reste de Z5.5 : l'aspect du chemin au sol.
 
 ## 8. Glossaire
 

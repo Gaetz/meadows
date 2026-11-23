@@ -4774,7 +4774,8 @@ void LandscapeScene::drawUi() {
         miniMap.draw(engine->getDevice(), engine->getJobSystem(),
                      terrainParams, flyCamera.camera.position,
                      terrainParams.contentStamp, &uiMapOpen,
-                     renderer.heightFieldSnapshot());
+                     renderer.heightFieldSnapshot(),
+                     mapController.overlayOf(makeMapContext()));
     }
     if (renderer.consumeSaveTuningRequest()) {
         saveRenderTuning();
