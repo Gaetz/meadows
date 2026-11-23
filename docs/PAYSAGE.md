@@ -6308,6 +6308,49 @@ les sites HABITÉS et les moyens restent « légèrement hors chemin »
   au mieux) — la brique telle que reportée de Z4, dans sa forme
   « orientée ». Décision dev attendue avant tout bake.
 
+- **2026-11-23 — Dev : le triangle reste tel quel, on passe aux sites.
+  Z5.2, premier pas : l'instrument `settlements` (rapport seul, aucun
+  bake).** `reportSettlements` lit le sol publié à 16 m : où un hameau,
+  un village, une ville POURRAIT se poser — un pad sec de sa taille
+  (64 / 144 / 304 m) de pente moyenne < 5°, moins de 5 % de cellules
+  > 15°, pour la raison que son niveau demande au §4 §5 (hameau : un
+  cours ou un lac à moins de 200 m ; village : confluence, tête de pont
+  = franchissement d'une route de Z5.0, rive de lac, rive de rivière ;
+  ville : grande confluence, estuaire, rive de fleuve) — puis tire
+  glouton par score à l'espacement du niveau (0,8 / 2,5 / 8 km, un
+  niveau reste à 0,6 / 1,5 km du niveau supérieur). Deux passes : le
+  sol tel quel, et « avec un pad taillé » (pente moyenne < 10°). Écrit
+  `settlements.png` (sol par classe de pente, eau, routes, sites).
+
+  | | (0,0) | (1,0) |
+  |---|---|---|
+  | terre sèche | 62 km² | 63 km² |
+  | positions constructibles, hameau / village / ville | 1,8 / 0,4 / 0,0 % | 1,4 / 0,3 / 0,0 % |
+  | idem avec pad taillé (< 10°) | 4,0 / 0,9 / 0,0 % | 3,2 / 0,7 / 0,0 % |
+  | hameaux tirés (voisin médian, terre à plus de 1,2 km) | 35 (0,9 km, 7 %) | 36 (1,0 km, 7 %) |
+  | villages tirés (voisin médian, terre à plus de 3,8 km) | 4 (2,9 km, 9 %) | 3 (4,6 km, 19 %) |
+  | villes tirées | 0 | 0 |
+  | avec pad taillé : hameaux / villages / villes | 45 / 4 / 0 | 44 / 5 / 0 |
+
+  **Lectures.** (1) **Le hameau tient sur le sol tel quel** : 35-36 par
+  carte à 0,9-1,0 km du voisin, 7 % seulement de la terre à plus de
+  1,2 km d'un hameau — l'espacement du §4 §5 (0,8-1,2 km) est atteint
+  sans toucher au terrain, presque toujours au bord d'un cours. (2)
+  **Le village est à la limite** : 3-4 par carte (cible 4-10), et ses
+  scores sont bas (0,22-0,46) — le replat de 150 m existe rarement PRÈS
+  de sa raison (confluence, rive) ; tailler à 10° n'en ajoute qu'un ou
+  deux. (3) **La ville n'a aucun site** : pas un seul carré de 300 m
+  sous 5°, ni même sous 10°, sur 125 km² — le sol publié n'a pas de
+  socle à cette échelle (le « socle 0 % » du §4, déjà noté à la clôture
+  de Z4). (4) Les raisons existent : 116-127 confluences par carte
+  (30-33 grandes), 4-8 franchissements de route ; aucun estuaire (ces
+  deux cartes n'ont pas de côte). **Conséquence pour la règle de
+  placement** : le hameau se tire APRÈS le bake sur le sol réel ; la
+  ville — et sans doute le village — doit entrer dans le PLAN, avant
+  l'érosion, avec son pad (le type `CityPad` et le masque `padFlat`
+  existent pour ça), sur le réseau maître (grande confluence, rive de
+  fleuve). Décision dev attendue sur ce partage avant tout bake.
+
 ## 8. Glossaire
 
 | Identifiant | Sens |

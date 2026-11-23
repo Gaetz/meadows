@@ -281,6 +281,9 @@ struct ReportContext {
     f32 longestZ { 0.0f };
     std::optional<Vec2> zoomAt; // --at x z: the local dump
     vector<RoutedPath> paths;   // reportPaths, read by reportPoiVisibility
+    // Where the routes cross a riviere (z = 2) or a fleuve (z = 3):
+    // reportPaths, read by reportSettlements (the bridge heads).
+    vector<Vec3> pathCrossings;
     // The game's cover wiring (the scene's applyTuning): the biome
     // table and the snow/tree lines the scatter and the shader read.
     decltype(render::TerrainParams::biomes) biomes;
@@ -1879,6 +1882,9 @@ void reportPaths(ReportContext& ctx, const vis::Raster& r) {
             ++crossings[inWater];
             const f32 x = field.x(enteredAt % n);
             const f32 z = field.z(enteredAt / n);
+            if (inWater >= paths::River) {
+                ctx.pathCrossings.push_back({ x, z, static_cast<f32>(inWater) });
+            }
             if (inWater == paths::River) {
                 atFord += forded;
                 if (!forded) {
@@ -2062,6 +2068,435 @@ void reportPaths(ReportContext& ctx, const vis::Raster& r) {
                    static_cast<int>(kN), 3, pixels.data(),
                    static_cast<int>(kN) * 3);
     LOG_INFO("landscape-report: paths -> {}", png.string());
+}
+
+// The SETTLEMENT SITES the ground offers (docs/PAYSAGE.md §4 §5): no
+// site exists in the generator yet; this reads the published ground for
+// where a hamlet, a village, a town COULD stand — a dry pad of its size
+// under 5 degrees (60 / 150 / 300 m), for the reason its tier asks
+// (water within reach; a confluence, a bridge head, a lake shore; a
+// great confluence, an estuary, a fleuve bank) — then picks greedily by
+// score at the tier's spacing. The supply (how much land is buildable
+// as it stands, how much more with a pad cut into ground under 10
+// degrees) and the picked network against the §4 §5 spacings: the
+// numbers the placement rule is designed from. Writes settlements.png.
+namespace sites {
+
+enum Tier : u32 { Hamlet = 0, Village, Town, kTiers };
+const char* const kTierName[kTiers] = { "hamlet", "village", "town" };
+constexpr u32 kPadCells[kTiers] = { 4, 9, 19 }; // 64 / 144 / 304 m at 16 m
+constexpr f32 kSpacing[kTiers] = { 800.0f, 2500.0f, 8000.0f };
+constexpr f32 kClearOfHigher[kTiers] = { 600.0f, 1500.0f, 0.0f };
+
+// Summed-area table over an n x n grid.
+struct Sat {
+    u32 n { 0 };
+    vector<f64> s;
+    Sat(u32 size, const vector<f32>& v)
+        : n { size }, s((size + 1) * static_cast<size_t>(size + 1), 0.0) {
+        for (u32 r = 0; r < n; ++r) {
+            f64 row = 0.0;
+            for (u32 c = 0; c < n; ++c) {
+                row += v[static_cast<size_t>(r) * n + c];
+                s[static_cast<size_t>(r + 1) * (n + 1) + c + 1] =
+                    s[static_cast<size_t>(r) * (n + 1) + c + 1] + row;
+            }
+        }
+    }
+    // Sum over rows [r0, r1), columns [c0, c1).
+    f64 sum(u32 r0, u32 c0, u32 r1, u32 c1) const {
+        const auto at = [&](u32 r, u32 c) {
+            return s[static_cast<size_t>(r) * (n + 1) + c];
+        };
+        return at(r1, c1) - at(r0, c1) - at(r1, c0) + at(r0, c0);
+    }
+};
+
+// Meters from every cell to the nearest set cell of `mask` (3-4 chamfer).
+vector<f32> distanceTo(const vector<u8>& mask, u32 n, f32 step) {
+    constexpr u32 kFar = 1u << 28;
+    vector<u32> d(mask.size(), kFar);
+    for (size_t i = 0; i < mask.size(); ++i) {
+        if (mask[i]) {
+            d[i] = 0;
+        }
+    }
+    const auto relax = [&](u32 r, u32 c, i32 dr, i32 dc, u32 w) {
+        const i32 rr = static_cast<i32>(r) + dr, cc = static_cast<i32>(c) + dc;
+        if (rr < 0 || cc < 0 || rr >= static_cast<i32>(n) ||
+            cc >= static_cast<i32>(n)) {
+            return;
+        }
+        u32& here = d[static_cast<size_t>(r) * n + c];
+        here = glm::min(here, d[static_cast<size_t>(rr) * n + cc] + w);
+    };
+    for (u32 r = 0; r < n; ++r) {
+        for (u32 c = 0; c < n; ++c) {
+            relax(r, c, 0, -1, 3);
+            relax(r, c, -1, 0, 3);
+            relax(r, c, -1, -1, 4);
+            relax(r, c, -1, 1, 4);
+        }
+    }
+    for (u32 r = n; r-- > 0;) {
+        for (u32 c = n; c-- > 0;) {
+            relax(r, c, 0, 1, 3);
+            relax(r, c, 1, 0, 3);
+            relax(r, c, 1, 1, 4);
+            relax(r, c, 1, -1, 4);
+        }
+    }
+    vector<f32> out(d.size());
+    for (size_t i = 0; i < d.size(); ++i) {
+        out[i] = d[i] >= kFar ? 1.0e9f : static_cast<f32>(d[i]) / 3.0f * step;
+    }
+    return out;
+}
+
+struct Site {
+    f32 x { 0.0f }, z { 0.0f };
+    f32 score { 0.0f };
+    const char* why { "" };
+};
+
+} // namespace sites
+
+void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
+    using namespace sites;
+    const game::MapView& view = *ctx.view;
+    const paths::Field field = paths::buildField(view, r);
+    const u32 n = r.n;
+    const size_t cells = static_cast<size_t>(n) * n;
+
+    // Per cell: slope (degrees), the water masks.
+    vector<f32> slopeDeg(cells, 0.0f), wetCell(cells, 0.0f), steep(cells, 0.0f);
+    vector<u8> course(cells, 0), riviere(cells, 0), fleuve(cells, 0),
+        lake(cells, 0);
+    u32 land = 0;
+    for (u32 row = 0; row < n; ++row) {
+        for (u32 c = 0; c < n; ++c) {
+            const size_t i = static_cast<size_t>(row) * n + c;
+            slopeDeg[i] = std::atan(r.slope(field.x(c), field.z(row))) * 57.29578f;
+            steep[i] = slopeDeg[i] > 15.0f ? 1.0f : 0.0f;
+            const u8 w = field.water[i];
+            wetCell[i] = w != paths::Dry ? 1.0f : 0.0f;
+            course[i] = w >= paths::Brook && w <= paths::Fleuve;
+            riviere[i] = w == paths::River || w == paths::Fleuve;
+            fleuve[i] = w == paths::Fleuve;
+            lake[i] = w == paths::Still && r.h[i] >= view.seaLevel() + 0.5f;
+            land += w == paths::Dry;
+        }
+    }
+    const Sat slopeSat { n, slopeDeg }, wetSat { n, wetCell }, steepSat { n, steep };
+    const vector<f32> dCourse = distanceTo(course, n, r.step);
+    const vector<f32> dRiviere = distanceTo(riviere, n, r.step);
+    const vector<f32> dFleuve = distanceTo(fleuve, n, r.step);
+    const vector<f32> dLake = distanceTo(lake, n, r.step);
+
+    // The confluences (a course's mouth on another course), the
+    // estuaries (a fleuve's mouth at the sea), the bridge heads (where
+    // a route crosses a riviere or a fleuve), as masks.
+    vector<u8> confluence(cells, 0), grandConfluence(cells, 0), estuary(cells, 0),
+        bridge(cells, 0);
+    u32 confluences = 0, grandConfluences = 0, estuaries = 0;
+    const auto mark = [&](vector<u8>& mask, f32 x, f32 z) {
+        const u32 c = static_cast<u32>(
+            glm::clamp((x - r.minX) / r.step, 0.0f, static_cast<f32>(n - 1)));
+        const u32 row = static_cast<u32>(
+            glm::clamp((z - r.minZ) / r.step, 0.0f, static_cast<f32>(n - 1)));
+        mask[static_cast<size_t>(row) * n + c] = 1;
+    };
+    for (size_t a = 0; a < view.rivers.size(); ++a) {
+        const auto& river = view.rivers[a];
+        if (river.points.size() < 2) {
+            continue;
+        }
+        const auto& mouth = river.points.back();
+        if (!view.inside(mouth.x, mouth.z)) {
+            continue;
+        }
+        u32 receiver = 0;
+        bool joins = false;
+        for (size_t b = 0; b < view.rivers.size() && !joins; ++b) {
+            if (b == a) {
+                continue;
+            }
+            const auto& other = view.rivers[b];
+            for (size_t k = 0; k + 1 < other.points.size(); ++k) {
+                const auto& q = other.points[k];
+                if (std::hypot(q.x - mouth.x, q.z - mouth.z) <
+                    glm::max(60.0f, 1.5f * q.halfWidth)) {
+                    joins = true;
+                    receiver = q.tier;
+                    break;
+                }
+            }
+        }
+        if (joins && (receiver >= 1 || mouth.tier >= 1)) {
+            mark(confluence, mouth.x, mouth.z);
+            ++confluences;
+            if (receiver >= 2 && mouth.tier >= 1) {
+                mark(grandConfluence, mouth.x, mouth.z);
+                ++grandConfluences;
+            }
+        } else if (!joins && mouth.tier >= 2 &&
+                   r.sample(mouth.x, mouth.z) < view.seaLevel() + 3.0f) {
+            mark(estuary, mouth.x, mouth.z);
+            ++estuaries;
+        }
+    }
+    for (const Vec3& crossing : ctx.pathCrossings) {
+        mark(bridge, crossing.x, crossing.y);
+    }
+    const vector<f32> dConfluence = distanceTo(confluence, n, r.step);
+    const vector<f32> dGrand = distanceTo(grandConfluence, n, r.step);
+    const vector<f32> dEstuary = distanceTo(estuary, n, r.step);
+    const vector<f32> dBridge = distanceTo(bridge, n, r.step);
+
+    // The pads, the reasons, the pick — once on the ground as it
+    // stands (mean slope under 5 degrees), once with a pad cut (under 10).
+    const auto near = [](f32 d, f32 reach) {
+        return glm::max(0.0f, 1.0f - d / reach);
+    };
+    struct Result {
+        u64 buildable[kTiers] = {};
+        u64 candidates[kTiers] = {};
+        vector<Site> picked[kTiers];
+    };
+    const auto survey = [&](f32 slopeMax) {
+        Result out;
+        vector<Site> pool[kTiers];
+        for (u32 tier = 0; tier < kTiers; ++tier) {
+            const u32 size = kPadCells[tier];
+            const f64 area = static_cast<f64>(size) * size;
+            for (u32 row = 0; row + size <= n; row += 2) {
+                for (u32 c = 0; c + size <= n; c += 2) {
+                    if (wetSat.sum(row, c, row + size, c + size) > 0.0 ||
+                        steepSat.sum(row, c, row + size, c + size) > 0.05 * area) {
+                        continue;
+                    }
+                    const f32 mean = static_cast<f32>(
+                        slopeSat.sum(row, c, row + size, c + size) / area);
+                    if (mean > slopeMax) {
+                        continue;
+                    }
+                    ++out.buildable[tier];
+                    const size_t i =
+                        static_cast<size_t>(row + size / 2) * n + c + size / 2;
+                    Site s;
+                    s.x = field.x(c + size / 2);
+                    s.z = field.z(row + size / 2);
+                    const auto offer = [&](f32 score, const char* why) {
+                        if (score > s.score) {
+                            s.score = score;
+                            s.why = why;
+                        }
+                    };
+                    if (tier == Hamlet) {
+                        offer(0.6f * near(dCourse[i], 200.0f), "a course within 200 m");
+                        offer(0.6f * near(dLake[i], 200.0f), "a lake within 200 m");
+                    } else if (tier == Village) {
+                        offer(1.0f * near(dConfluence[i], 300.0f), "a confluence");
+                        offer(0.9f * near(dBridge[i], 250.0f), "a bridge head");
+                        offer(0.7f * near(dLake[i], 150.0f), "a lake shore");
+                        offer(0.5f * near(dRiviere[i], 150.0f), "a riviere bank");
+                    } else {
+                        offer(1.0f * near(dGrand[i], 400.0f), "a great confluence");
+                        offer(1.0f * near(dEstuary[i], 600.0f), "an estuary");
+                        offer(0.6f * near(dFleuve[i], 250.0f), "a fleuve bank");
+                    }
+                    if (s.score <= 0.0f) {
+                        continue;
+                    }
+                    s.score += 0.2f * (1.0f - mean / slopeMax);
+                    ++out.candidates[tier];
+                    pool[tier].push_back(s);
+                }
+            }
+        }
+        // Towns first; a lower tier keeps clear of the higher ones.
+        for (u32 t = kTiers; t-- > 0;) {
+            std::stable_sort(pool[t].begin(), pool[t].end(),
+                             [](const Site& a, const Site& b) {
+                                 return a.score > b.score;
+                             });
+            for (const Site& s : pool[t]) {
+                bool free = true;
+                for (u32 o = t; o < kTiers && free; ++o) {
+                    const f32 gap = o == t ? kSpacing[t] : kClearOfHigher[t];
+                    for (const Site& other : out.picked[o]) {
+                        if (std::hypot(other.x - s.x, other.z - s.z) < gap) {
+                            free = false;
+                            break;
+                        }
+                    }
+                }
+                if (free) {
+                    out.picked[t].push_back(s);
+                }
+            }
+        }
+        return out;
+    };
+    const Result natural = survey(5.0f);
+    const Result padded = survey(10.0f);
+
+    const f64 landKm2 = static_cast<f64>(land) * r.step * r.step * 1.0e-6;
+    LOG_INFO("  settlements: {:.0f} km2 of dry land; {} confluences ({} great), "
+             "{} estuaries, {} route crossings of a riviere or a fleuve",
+             landKm2, confluences, grandConfluences, estuaries,
+             ctx.pathCrossings.size());
+    const auto print = [&](const char* what, const Result& res) {
+        for (u32 t = 0; t < kTiers; ++t) {
+            const u32 size = kPadCells[t];
+            const f64 positions =
+                static_cast<f64>((n - size) / 2 + 1) * ((n - size) / 2 + 1);
+            // Nearest neighbour of the same tier, and the land left far
+            // from any site of the tier or above.
+            vector<f32> gaps;
+            for (const Site& s : res.picked[t]) {
+                f32 nearest = 1.0e9f;
+                for (const Site& o : res.picked[t]) {
+                    if (&o != &s) {
+                        nearest = glm::min(nearest,
+                                           std::hypot(o.x - s.x, o.z - s.z));
+                    }
+                }
+                if (nearest < 1.0e8f) {
+                    gaps.push_back(nearest);
+                }
+            }
+            u32 landPoints = 0, farPoints = 0;
+            for (u32 row = 0; row < n; row += 8) {
+                for (u32 c = 0; c < n; c += 8) {
+                    if (field.water[static_cast<size_t>(row) * n + c] !=
+                        paths::Dry) {
+                        continue;
+                    }
+                    ++landPoints;
+                    f32 nearest = 1.0e9f;
+                    for (u32 o = t; o < kTiers; ++o) {
+                        for (const Site& s : res.picked[o]) {
+                            nearest = glm::min(
+                                nearest, std::hypot(s.x - field.x(c),
+                                                    s.z - field.z(row)));
+                        }
+                    }
+                    farPoints += nearest > 1.5f * kSpacing[t];
+                }
+            }
+            std::map<str, u32> whys;
+            for (const Site& s : res.picked[t]) {
+                ++whys[s.why];
+            }
+            str reasons;
+            for (const auto& [why, count] : whys) {
+                reasons += fmt::format("{}{} {}", reasons.empty() ? "" : ", ",
+                                       count, why);
+            }
+            LOG_INFO("  settlements, {}: {} pad ({} m) — buildable {:.1f} % of "
+                     "the positions, with a reason {:.1f} %; picked {} at {:.1f} "
+                     "km apart or more (the land would hold ~{:.0f}), nearest "
+                     "neighbour median {:.1f} km, land beyond {:.1f} km of one "
+                     "{:.0f} %; {}",
+                     what, kTierName[t], size * 16,
+                     100.0 * res.buildable[t] / positions,
+                     100.0 * res.candidates[t] / positions, res.picked[t].size(),
+                     kSpacing[t] * 0.001f,
+                     landKm2 / (kSpacing[t] * kSpacing[t] * 1.0e-6 * 0.866),
+                     median(gaps) * 0.001f, 1.5f * kSpacing[t] * 0.001f,
+                     100.0 * farPoints / glm::max(landPoints, 1u),
+                     reasons.empty() ? "none" : reasons);
+        }
+        for (u32 t = Village; t < kTiers; ++t) {
+            for (const Site& s : res.picked[t]) {
+                LOG_INFO("    {} at ({:.0f}, {:.0f}): {} (score {:.2f})",
+                         kTierName[t], s.x, s.z, s.why, s.score);
+            }
+        }
+    };
+    print("the ground as it stands (pad under 5 deg)", natural);
+    print("with a pad cut (ground under 10 deg)", padded);
+
+    // settlements.png: the ground by slope (under 5 deg green, under 10
+    // pale, under 30 grey, steeper dark), the water, the routes, the
+    // natural pick (town red, village orange, hamlet white) and the
+    // pick with a pad cut (hollow rings).
+    constexpr u32 kN = 1024;
+    const f32 px = view.mapSize / static_cast<f32>(kN);
+    vector<u8> pixels(static_cast<size_t>(kN) * kN * 3);
+    for (u32 row = 0; row < kN; ++row) {
+        for (u32 col = 0; col < kN; ++col) {
+            const f32 x = view.minX + (static_cast<f32>(col) + 0.5f) * px;
+            const f32 z = view.minZ + (static_cast<f32>(row) + 0.5f) * px;
+            const u32 c = glm::min(
+                n - 1, static_cast<u32>((x - r.minX) / r.step + 0.5f));
+            const u32 rr = glm::min(
+                n - 1, static_cast<u32>((z - r.minZ) / r.step + 0.5f));
+            const size_t i = static_cast<size_t>(rr) * n + c;
+            glm::vec3 tint { 0.35f, 0.33f, 0.3f };
+            if (field.water[i] == paths::Still) {
+                tint = { 0.12f, 0.25f, 0.6f };
+            } else if (field.water[i] != paths::Dry) {
+                tint = { 0.3f, 0.55f, 0.9f };
+            } else if (slopeDeg[i] < 5.0f) {
+                tint = { 0.6f, 0.78f, 0.5f };
+            } else if (slopeDeg[i] < 10.0f) {
+                tint = { 0.62f, 0.66f, 0.5f };
+            } else if (slopeDeg[i] < 30.0f) {
+                tint = { 0.5f, 0.48f, 0.42f };
+            }
+            u8* p = &pixels[(static_cast<size_t>(row) * kN + col) * 3];
+            p[0] = static_cast<u8>(255.0f * tint.x);
+            p[1] = static_cast<u8>(255.0f * tint.y);
+            p[2] = static_cast<u8>(255.0f * tint.z);
+        }
+    }
+    const auto disc = [&](f32 x, f32 z, i32 radius, bool hollow, u8 red,
+                          u8 green, u8 blue) {
+        const i32 cc = static_cast<i32>((x - view.minX) / px);
+        const i32 cr = static_cast<i32>((z - view.minZ) / px);
+        for (i32 dr = -radius; dr <= radius; ++dr) {
+            for (i32 dc = -radius; dc <= radius; ++dc) {
+                const i32 d2 = dr * dr + dc * dc;
+                const i32 row = cr + dr, col = cc + dc;
+                if (d2 > radius * radius || row < 0 || col < 0 ||
+                    row >= static_cast<i32>(kN) || col >= static_cast<i32>(kN) ||
+                    (hollow && d2 < (radius - 1) * (radius - 1))) {
+                    continue;
+                }
+                u8* p = &pixels[(static_cast<size_t>(row) * kN + col) * 3];
+                const bool rim = !hollow && d2 > (radius - 1) * (radius - 1);
+                p[0] = rim ? 0 : red;
+                p[1] = rim ? 0 : green;
+                p[2] = rim ? 0 : blue;
+            }
+        }
+    };
+    for (const RoutedPath& path : ctx.paths) {
+        for (const Vec2 p : path.points) {
+            disc(p.x, p.y, 1, false, 255, 150, 0);
+        }
+    }
+    static const i32 kRadius[kTiers] = { 3, 6, 10 };
+    static const u8 kColour[kTiers][3] = { { 255, 255, 255 },
+                                           { 255, 160, 30 },
+                                           { 230, 40, 40 } };
+    for (u32 t = 0; t < kTiers; ++t) {
+        for (const Site& s : padded.picked[t]) {
+            disc(s.x, s.z, kRadius[t] + 2, true, kColour[t][0], kColour[t][1],
+                 kColour[t][2]);
+        }
+        for (const Site& s : natural.picked[t]) {
+            disc(s.x, s.z, kRadius[t], false, kColour[t][0], kColour[t][1],
+                 kColour[t][2]);
+        }
+    }
+    const auto png = view.mapDir / "settlements.png";
+    stbi_write_png(png.string().c_str(), static_cast<int>(kN),
+                   static_cast<int>(kN), 3, pixels.data(),
+                   static_cast<int>(kN) * 3);
+    LOG_INFO("landscape-report: settlements -> {}", png.string());
 }
 
 // Pinnacles: a texel standing above ALL eight of its 8 m neighbours by
@@ -5391,6 +5826,7 @@ int landscapeReport(char** argv, int argc) {
         const vis::Raster ground16 = vis::rasterOf(*ctx.view, 16.0f);
         reportPaths(ctx, ground16);
         reportPoiVisibility(ctx, ground16);
+        reportSettlements(ctx, ground16);
     }
     reportPlanVsGround(ctx);
     reportReliefSources(ctx);
