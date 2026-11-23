@@ -779,6 +779,9 @@ MapHydrology extractMapHydrology(
              stats.valleyShrink,
              stats.valleyShift, stats.valleyWidened, stats.valleyGrow,
              stats.valleyWide, stats.valleyLakeFixed);
+    out.villages = placeVillages(out.window, out.ground, out.hydro,
+                                 params.macro.seaLevel, mapMinX, mapMinZ,
+                                 mapSize, params.finalize, params.worldSeed);
     return out;
 }
 
@@ -952,6 +955,9 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
     // The piercing is terrain: gorges and drained basin floors land
     // in the fine ground BEFORE the carves ride it.
     applyPierceDelta(fine, mapHydro);
+    // The villages' terraces are terrain too, cut before the water
+    // carves and the masks read the ground.
+    stampVillages(fine.fineSpec, fine.height, mapHydro.villages);
     MacroResult macroFields;
     macroFields.spec = sim;
     macroFields.seaDist = self.seaDist;

@@ -670,6 +670,17 @@ bool writeOverview(MapBakeRun& run) {
 // map must be (re)baked.
 bool writeManifest(MapBakeRun& run) {
     const i32 tilesPerSide = run.tilesPerSide;
+    // The villages of the map, for the instruments (one line each:
+    // x z theta radius mound levels level0 level1 level2 hash).
+    {
+        std::ofstream villages { run.mapDir / "villages.txt", std::ios::trunc };
+        for (const auto& v : run.mapHydro.villages) {
+            villages << v.x << " " << v.z << " " << v.theta << " " << v.radius
+                     << " " << (v.mound ? 1 : 0) << " " << v.levels << " "
+                     << v.level[0] << " " << v.level[1] << " " << v.level[2]
+                     << " " << v.hash << "\n";
+        }
+    }
     std::ofstream manifest { run.mapDir / "manifest.txt",
                              std::ios::trunc };
     manifest << "meadows-map " << kMapBakeVersion << "\n"

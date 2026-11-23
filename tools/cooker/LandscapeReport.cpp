@@ -30,6 +30,7 @@
 #include "engine/terrain/generation/MapExport.hpp"
 #include "engine/terrain/generation/MasterNetwork.hpp"
 #include "engine/terrain/generation/PoiPlan.hpp"
+#include "engine/terrain/generation/Settlements.hpp"
 #include "engine/terrain/generation/TerrainGen.hpp"
 #include "engine/terrain/generation/WorldLayer.hpp"
 #include "engine/terrain/generation/ZonePlan.hpp"
@@ -2163,6 +2164,7 @@ struct Site {
 
 void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
     using namespace sites;
+    vector<render::terraingen::Village> ctxVillages; // the bake's, for the png
     const game::MapView& view = *ctx.view;
     const paths::Field field = paths::buildField(view, r);
     const u32 n = r.n;
@@ -2341,6 +2343,158 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
     const Result natural = survey(5.0f);
     const Result padded = survey(10.0f);
 
+    // The villages the bake cut (villages.txt, Settlements.hpp): each
+    // terrace's level and flatness on the published ground at 4 m, the
+    // tallest bank around the footprint (the cut against the natural
+    // ground just past the skirt), the water on the pad and the nearest
+    // published course.
+    {
+        using render::terraingen::Village;
+        vector<Village> villages;
+        std::ifstream file { view.mapDir / "villages.txt" };
+        Village v;
+        int mound = 0;
+        while (file >> v.x >> v.z >> v.theta >> v.radius >> mound >> v.levels >>
+               v.level[0] >> v.level[1] >> v.level[2] >> v.hash) {
+            v.mound = mound != 0;
+            villages.push_back(v);
+        }
+        u32 flatTerraces = 0, terraces = 0;
+        vector<f32> gaps, banks;
+        for (const Village& site : villages) {
+            struct Level {
+                f64 height { 0.0 }, slope { 0.0 };
+                u32 cells { 0 }, wet { 0 };
+            };
+            Level level[3];
+            const f32 reach = 1.2f * site.radius;
+            for (f32 z = site.z - reach; z <= site.z + reach; z += 4.0f) {
+                for (f32 x = site.x - reach; x <= site.x + reach; x += 4.0f) {
+                    // The terrace proper: its index, away from the banks.
+                    const i32 t = render::terraingen::villageTerraceAt(site, x, z);
+                    if (t < 0 ||
+                        render::terraingen::villageTerraceAt(site, x + 8.0f, z) != t ||
+                        render::terraingen::villageTerraceAt(site, x - 8.0f, z) != t ||
+                        render::terraingen::villageTerraceAt(site, x, z + 8.0f) != t ||
+                        render::terraingen::villageTerraceAt(site, x, z - 8.0f) != t) {
+                        continue;
+                    }
+                    const f32 hx = view.height(x + 4.0f, z) - view.height(x - 4.0f, z);
+                    const f32 hz = view.height(x, z + 4.0f) - view.height(x, z - 4.0f);
+                    Level& l = level[t];
+                    l.height += view.height(x, z);
+                    l.slope += std::atan(std::sqrt(hx * hx + hz * hz) / 8.0f) * 57.29578;
+                    ++l.cells;
+                    l.wet += view.wet(x, z);
+                }
+            }
+            // The tallest step between the footprint's edge and the
+            // ground 40 m past it, around the village.
+            f32 bank = 0.0f;
+            for (u32 k = 0; k < 32; ++k) {
+                const f32 a = static_cast<f32>(k) * 0.19634954f;
+                const f32 ux = std::cos(site.theta + a), uz = std::sin(site.theta + a);
+                // Elliptic edge along this bearing.
+                const f32 ca = std::cos(a), sa = std::sin(a);
+                const f32 edge = site.radius /
+                                 std::sqrt(ca * ca + sa * sa / (1.2f * 1.2f));
+                bank = glm::max(
+                    bank, std::abs(view.height(site.x + ux * edge * 0.97f,
+                                               site.z + uz * edge * 0.97f) -
+                                   view.height(site.x + ux * (edge * 1.3f + 8.0f),
+                                               site.z + uz * (edge * 1.3f + 8.0f))));
+            }
+            banks.push_back(bank);
+            f32 course = 1.0e9f;
+            for (const auto& river : view.rivers) {
+                for (const auto& p : river.points) {
+                    if (p.halfWidth >= 0.5f) {
+                        course = glm::min(course,
+                                          std::hypot(p.x - site.x, p.z - site.z) -
+                                              p.halfWidth);
+                    }
+                }
+            }
+            gaps.push_back(course - site.radius);
+            str line;
+            for (u32 t = 0; t < site.levels; ++t) {
+                const Level& l = level[t];
+                const f64 cellsN = glm::max(l.cells, 1u);
+                const f64 slope = l.slope / cellsN;
+                ++terraces;
+                flatTerraces += slope < 3.0;
+                line += fmt::format("{}{:.0f} m at {:.1f} deg{}", t ? " | " : "",
+                                    l.height / cellsN, slope,
+                                    l.wet ? fmt::format(" ({} wet)", l.wet) : str {});
+            }
+            LOG_INFO("    village at ({:.0f}, {:.0f}): {} of {} levels, half-depth "
+                     "{:.0f} m, the tallest bank around it {:.0f} m, the nearest "
+                     "course {:.0f} m from its edge — {}",
+                     site.x, site.z, site.mound ? "a mound" : "a stair",
+                     site.levels, site.radius, bank, course - site.radius, line);
+        }
+        // One close-up per village (village_<i>.png): 2 m per pixel,
+        // shaded, with a contour every 2 m.
+        for (size_t i = 0; i < villages.size(); ++i) {
+            constexpr u32 kN = 256;
+            constexpr f32 kPx = 2.0f;
+            const Village& site = villages[i];
+            vector<u8> pixels(static_cast<size_t>(kN) * kN * 3);
+            for (u32 row = 0; row < kN; ++row) {
+                for (u32 col = 0; col < kN; ++col) {
+                    const f32 x = site.x + (static_cast<f32>(col) - 0.5f * kN) * kPx;
+                    const f32 z = site.z + (static_cast<f32>(row) - 0.5f * kN) * kPx;
+                    const f32 h = view.height(x, z);
+                    const f32 hx = view.height(x + kPx, z) - view.height(x - kPx, z);
+                    const f32 hz = view.height(x, z + kPx) - view.height(x, z - kPx);
+                    const f32 nx = -hx / (2.0f * kPx), nz = -hz / (2.0f * kPx);
+                    const f32 shade =
+                        0.35f + 0.65f * glm::clamp((nx * -0.55f + nz * -0.55f + 0.63f) /
+                                                       std::sqrt(nx * nx + nz * nz + 1.0f),
+                                                   0.0f, 1.0f);
+                    const bool contour =
+                        std::floor(h / 2.0f) !=
+                        std::floor(view.height(x + kPx, z + kPx) / 2.0f);
+                    glm::vec3 tint = view.wet(x, z) ? glm::vec3 { 0.25f, 0.5f, 0.9f }
+                                                    : glm::vec3 { 0.75f, 0.78f, 0.65f };
+                    if (contour) {
+                        tint *= 0.6f;
+                    }
+                    u8* p = &pixels[(static_cast<size_t>(row) * kN + col) * 3];
+                    p[0] = static_cast<u8>(255.0f * tint.x * shade);
+                    p[1] = static_cast<u8>(255.0f * tint.y * shade);
+                    p[2] = static_cast<u8>(255.0f * tint.z * shade);
+                }
+            }
+            const auto png = view.mapDir / fmt::format("village_{}.png", i);
+            stbi_write_png(png.string().c_str(), static_cast<int>(kN),
+                           static_cast<int>(kN), 3, pixels.data(),
+                           static_cast<int>(kN) * 3);
+        }
+        vector<f32> spacing;
+        for (const Village& a : villages) {
+            f32 nearest = 1.0e9f;
+            for (const Village& o : villages) {
+                if (&o != &a) {
+                    nearest = glm::min(nearest, std::hypot(o.x - a.x, o.z - a.z));
+                }
+            }
+            if (nearest < 1.0e8f) {
+                spacing.push_back(nearest);
+            }
+        }
+        LOG_INFO("  settlements, the villages the bake cut: {} on the map "
+                 "(nearest neighbour median {:.1f} km); terraces under 3 deg "
+                 "{} / {}; the tallest bank around a village median {:.0f} m, "
+                 "worst {:.0f} m; the nearest course from the edge median "
+                 "{:.0f} m",
+                 villages.size(), median(spacing) * 0.001f, flatTerraces,
+                 terraces, median(banks),
+                 banks.empty() ? 0.0f : *std::max_element(banks.begin(), banks.end()),
+                 median(gaps));
+        ctxVillages = villages;
+    }
+
     const f64 landKm2 = static_cast<f64>(land) * r.step * r.step * 1.0e-6;
     LOG_INFO("  settlements: {:.0f} km2 of dry land; {} confluences ({} great), "
              "{} estuaries, {} route crossings of a riviere or a fleuve",
@@ -2477,6 +2631,9 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
         for (const Vec2 p : path.points) {
             disc(p.x, p.y, 1, false, 255, 150, 0);
         }
+    }
+    for (const auto& v : ctxVillages) {
+        disc(v.x, v.z, 9, false, 60, 220, 255);
     }
     static const i32 kRadius[kTiers] = { 3, 6, 10 };
     static const u8 kColour[kTiers][3] = { { 255, 255, 255 },

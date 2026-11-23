@@ -81,6 +81,16 @@ struct FinalizeParams {
     // its receiver at the mouth. Off = legacy, the hang gate above
     // deletes what hangs instead.
     bool ribbonSeatOnBed { true };
+    // The villages (Settlements.hpp): chosen on the map's final ground
+    // and water, their terraces cut into the slices. One at most every
+    // villageSpacing meters (0 = none: the ground without them); the
+    // footprint's mean slope under villageSlopeMax degrees, water
+    // within villageWaterReach of its edge, and no point of it moved
+    // by more than villageCutMax meters (a steeper site is no site).
+    f32 villageSpacing { 2500.0f };
+    f32 villageSlopeMax { 10.0f };
+    f32 villageWaterReach { 250.0f };
+    f32 villageCutMax { 15.0f };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -156,6 +166,10 @@ struct FinalizeParams {
         REFLECT_FIELD(ribbonHangFloor)
         REFLECT_FIELD(brookMinHalfWidth)
         REFLECT_FIELD(ribbonSeatOnBed)
+        REFLECT_FIELD(villageSpacing)
+        REFLECT_FIELD(villageSlopeMax)
+        REFLECT_FIELD(villageWaterReach)
+        REFLECT_FIELD(villageCutMax)
         REFLECT_FIELD(seaLevel)
         REFLECT_FIELD(beachBand)
         REFLECT_FIELD(wetnessReach)

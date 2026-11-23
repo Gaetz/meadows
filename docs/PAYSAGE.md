@@ -6400,6 +6400,62 @@ les sites HABITÉS et les moyens restent « légèrement hors chemin »
   et l'ordre du plan d'août (« scoring de sites + pads, brancher
   Authoring »). Proposition au dev, décision attendue.
 
+- **2026-11-23 — Dev : « ok pour cette approche, pas besoin de créer
+  des villages sur les pentes trop raides ». Le village en terrasses,
+  choisi et taillé APRÈS l'érosion : livré (bake v151, continent
+  inchangé — `FinalizeParams` est hors de sa clé —, caches des deux
+  cartes livrés Release + Debug, verdict dev en jeu attendu).**
+  `engine/terrain/generation/Settlements.{hpp,cpp}` :
+  - `placeVillages`, appelé à la fin d'`extractMapHydrology` (donc sur
+    le sol FINAL percé de la fenêtre d'hydrologie et sur les cours et
+    lacs réellement routés) : grille de relevé à 16 m ; candidat = un
+    carré sec de la taille de l'empreinte (demi-profondeur 70-95 m,
+    1,2 × plus large en travers), pente moyenne ≤ `villageSlopeMax`
+    10°, eau à moins de `villageWaterReach` 250 m de son bord (les
+    berges et leurs épaules comptent comme eau : le village reste à
+    ~100 m du cours) ; score = planéité + eau (un ruisseau compte 0,7
+    d'une rivière ou d'un lac) ; tirage glouton à `villageSpacing`
+    2 500 m (0 = aucun village : le sol d'avant).
+  - `fitVillage` : le plan des moindres carrés sous l'empreinte donne
+    l'axe (l'escalier monte la pente : **le village adossé**) ; chaque
+    terrasse au niveau moyen du sol qu'elle couvre (déblai = remblai),
+    les marches tenues entre un minimum tiré par village (8-12 m) et
+    15 m, l'escalier recentré sur le sol moyen ; 3 niveaux quand le
+    tirage le demande et que le sol le permet, 2 sinon ; une butte à 3
+    niveaux quand le plan est sous ~4° ; refus si un point de
+    l'empreinte bouge de plus de `villageCutMax` 15 m (**un site trop
+    pentu n'est pas un site**).
+  - `villageGroundAt` / `stampVillages`, appelé dans `bakeSliceWater`
+    après le delta de percée et avant les carves d'eau et les masques :
+    terrasses, talus de 6 m d'épaisseur entre deux niveaux, une rampe à
+    ~22 % par talus, raccord au sol naturel sur une jupe de 0,3 rayon ;
+    le point est lu à travers une déformation lente (± 14 m, 110 m)
+    pour que le contour et les talus ondulent. Fonction pure du monde :
+    chaque tranche taille les mêmes villages.
+  - `villages.txt` dans le dossier de carte (écrit avec le manifeste) ;
+    l'instrument `settlements` le relit : par village, hauteur et pente
+    de chaque terrasse sur le sol publié à 4 m, plus haut talus autour,
+    distance au cours ; un gros plan `village_<i>.png` (2 m par pixel,
+    courbes tous les 2 m) ; les villages en bleu sur `settlements.png`.
+
+  | | (0,0) | (1,0) |
+  |---|---|---|
+  | villages (voisin médian) | 6 (2,8 km) | 6 (3,6 km) |
+  | niveaux | quatre à 2, deux à 3 | quatre à 2, deux à 3 |
+  | terrasses sous 3° | 14 / 14 (1,6-2,3°) | 14 / 14 (1,3-2,9°) |
+  | marche entre deux terrasses | 8-11 m | 8-12 m |
+  | plus haut talus autour, médian / pire | 17 / 24 m | 15 / 29 m |
+  | cours le plus proche du bord, médian | 127 m | 104 m |
+  | relief 250 m, lacs, rivières, visibilité | inchangés | inchangés |
+
+  À juger en jeu : le talus de remblai du côté aval (15-29 m sur une
+  trentaine de mètres : raide) ; l'eau à 100-130 m plutôt qu'au pied ;
+  aucune butte tirée sur ces deux cartes (le sol retenu n'est jamais
+  sous 4° de plan). Restes : le golden de carte à ré-épingler au push
+  (les villages bougent le sol du banc) ; les quatre réglages sont des
+  défauts C++, pas encore au pupitre ; les villes par île, les hameaux
+  (tirage sans terrassement), l'export des sites en records (Z5.3).
+
 ## 8. Glossaire
 
 | Identifiant | Sens |

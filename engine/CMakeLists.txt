@@ -52,6 +52,7 @@ add_library(meadows STATIC
     terrain/generation/PoiPlan.cpp
     terrain/generation/MapGrid.cpp
     terrain/generation/ZonePlan.cpp
+    terrain/generation/Settlements.cpp
     terrain/generation/MasterNetwork.cpp
     terrain/generation/ContinentGround.cpp
     terrain/generation/TerrainGen.cpp
