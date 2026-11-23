@@ -74,6 +74,18 @@ struct MapOverview {
 std::optional<MapOverview> loadMapOverview(
     const std::filesystem::path& mapDir);
 
+// The map's settlements sidecar, written with the manifest: its
+// villages and the paths between them (Settlements.hpp) as text — what
+// the map export stages as records and the instruments read back.
+// readMapSettlements appends; false = no file or a malformed one.
+inline constexpr const char* kMapSettlementsFile = "settlements.txt";
+bool writeMapSettlements(const std::filesystem::path& mapDir,
+                         const vector<render::terraingen::Village>& villages,
+                         const vector<render::terraingen::MapPath>& paths);
+bool readMapSettlements(const std::filesystem::path& mapDir,
+                        vector<render::terraingen::Village>& villages,
+                        vector<render::terraingen::MapPath>& paths);
+
 // The bake KEY of a map: every DATA input that can differ between two
 // bakes of the same binary — the world seed, the sea level, the recurve
 // knobs, the slice size and layout, the border lattice — plus

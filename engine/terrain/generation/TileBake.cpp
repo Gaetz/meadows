@@ -782,6 +782,9 @@ MapHydrology extractMapHydrology(
     out.villages = placeVillages(out.window, out.ground, out.hydro,
                                  params.macro.seaLevel, mapMinX, mapMinZ,
                                  mapSize, params.finalize, params.worldSeed);
+    out.paths = routeVillagePaths(out.window, out.ground, out.hydro,
+                                  params.macro.seaLevel, out.villages,
+                                  params.finalize);
     return out;
 }
 

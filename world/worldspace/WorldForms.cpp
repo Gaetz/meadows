@@ -20,6 +20,9 @@ void registerWorldFormTypes(data::FormTypeRegistry& registry) {
     registry.registerFormType<WaterBodyForm>();
     registry.registerFormType<RiverForm>();
     registry.registerFormType<RiverPointForm>();
+    registry.registerFormType<SettlementForm>();
+    registry.registerFormType<PathForm>();
+    registry.registerFormType<PathPointForm>();
     registry.registerFormType<BiomeForm>();
     registry.registerFormType<BiomeMapForm>();
     registry.registerFormType<NavGridForm>();

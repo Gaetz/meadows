@@ -6456,6 +6456,52 @@ les sites HABITÉS et les moyens restent « légèrement hors chemin »
   défauts C++, pas encore au pupitre ; les villes par île, les hameaux
   (tirage sans terrassement), l'export des sites en records (Z5.3).
 
+- **2026-11-23 — Verdict dev sur les villages : « déjà très grands, mais
+  ça peut convenir ; au pire on retravaillera les sites plus tard pour
+  les rendre plus naturels ». On passe aux données. Z5.3 livrée : les
+  villages et leurs chemins sont des données (bake v152 — le sol est
+  IDENTIQUE à v151, seul le sidecar change ; caches livrés).**
+  - **Les chemins** : `routeVillagePaths` (Settlements.cpp), appelé
+    après `placeVillages` : les villages reliés à leurs voisins (deux
+    villages à moins de `villagePathReach` 6 000 m sans troisième plus
+    proche des deux), chaque lien routé sur le sol final de la fenêtre
+    à 16 m par le coût du marcheur de l'instrument `paths` (pente du
+    pas, falaise, eau par tier, gués) — le routeur est maintenant dans
+    le moteur ; ligne lissée, un point tous les 16 m, la hauteur lue
+    sur les terrasses aux deux bouts. **Donnée seule : le chemin ne
+    touche pas au sol** (la banquette est Z5.4).
+  - **Le sidecar** `settlements.txt` du dossier de carte, écrit avec le
+    manifeste (`game::writeMapSettlements` / `readMapSettlements`) :
+    villages et chemins en texte ; il remplace `villages.txt`.
+  - **Les records** (`world/worldspace/WorldForms.hpp`) :
+    `SettlementForm` (worldspace, `kind`, position = terrasse basse,
+    `heading`, `radius`, `levels`, `level1`, `level2`, `mound`),
+    `PathForm` (worldspace, `tier`, `from`, `to`, `length`) et ses
+    enfants `PathPointForm` (la convention de `RiverPointForm`).
+    `world::stageMapSettlements` les met en scène sur les identités
+    dérivées du guid de carte (un re-export PATCHE les mêmes records),
+    points de chemin éclaircis à 48 m comme les rivières ; appelé par
+    `bake-map --export-plugin` et par le bouton Accept de l'éditeur.
+    Test `map records: the villages and their paths round-trip…`
+    (4 cas `map records*` verts en Release).
+
+  | | (0,0) | (1,0) |
+  |---|---|---|
+  | chemins, longueur | 6, 42,3 km | 6, 42,3 km |
+  | longueur médiane | 8,1 km | 7,8 km |
+  | chemin / vol d'oiseau, médiane (p90) | × 2,05 (× 3,78) | × 1,87 (× 2,11) |
+  | part du chemin à plus de 20 % | 31 % | 33 % |
+  | export de (0,0) | 6 villages, 6 chemins, 673 points | — |
+
+  **Lectures.** Tous les villages sont reliés. Les chemins sont longs
+  (deux fois le vol d'oiseau) et raides (un tiers au-dessus de 20 %,
+  mesuré à 16 m) : c'est le relief des deux cartes, et c'est la
+  matière de Z5.4 (banquette, gués et ponts aux franchissements).
+  **Pas encore de lecteur en jeu** pour ces records : ils arrivent avec
+  Z5.4 / Z5.5 (rendu du chemin, écran carte) et avec le contenu des
+  villages. Restes inchangés : golden de carte au push, réglages au
+  pupitre, villes par île, hameaux.
+
 ## 8. Glossaire
 
 | Identifiant | Sens |

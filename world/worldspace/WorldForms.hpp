@@ -403,6 +403,73 @@ struct RiverPointForm : data::Form {
     REFLECT_END()
 };
 
+// A settlement site of a map (the generator's villages, Settlements.hpp):
+// where it stands and the terraces cut for it — `position.y` is the
+// lowest terrace, `level1` / `level2` the next ones (unused past
+// `levels`), `heading` the axis its stair rises along (radians), `radius`
+// its half-depth along that axis. `kind` is free vocabulary the systems
+// agree on ("village", later "hamlet", "town").
+struct SettlementForm : data::Form {
+    str displayName;
+    core::Guid worldspace; // owning map; null = the default overworld
+    str kind { "village" };
+    Vec3 position { 0.0f };
+    f32 heading { 0.0f };
+    f32 radius { 80.0f };
+    i32 levels { 2 };
+    f32 level1 { 0.0f };
+    f32 level2 { 0.0f };
+    bool mound { false }; // a stepped mound: the top terrace at the centre
+
+    REFLECT_BEGIN(SettlementForm, data::Form)
+        REFLECT_FIELD(displayName)
+        REFLECT_FIELD(worldspace)
+        REFLECT_FIELD(kind)
+        REFLECT_FIELD(position)
+        REFLECT_FIELD(heading)
+        REFLECT_FIELD(radius)
+        REFLECT_FIELD(levels)
+        REFLECT_FIELD(level1)
+        REFLECT_FIELD(level2)
+        REFLECT_FIELD(mound)
+    REFLECT_END()
+};
+
+// A path between two settlements: identity + its ends; its line is
+// PathPointForm child records (the river's convention). `tier`: 0
+// sentier, 1 chemin, 2 route.
+struct PathForm : data::Form {
+    str displayName;
+    core::Guid worldspace; // owning map
+    i32 tier { 1 };
+    core::Guid from; // SettlementForm
+    core::Guid to;   // SettlementForm
+    f32 length { 0.0f }; // meters
+
+    REFLECT_BEGIN(PathForm, data::Form)
+        REFLECT_FIELD(displayName)
+        REFLECT_FIELD(worldspace)
+        REFLECT_FIELD(tier)
+        REFLECT_FIELD(from)
+        REFLECT_FIELD(to)
+        REFLECT_FIELD(length)
+    REFLECT_END()
+};
+
+// One node of a path, from `from` to `to` by `index`; position.y = the
+// ground.
+struct PathPointForm : data::Form {
+    core::Guid parent; // PathForm
+    i32 index { 0 };
+    Vec3 position { 0.0f };
+
+    REFLECT_BEGIN(PathPointForm, data::Form)
+        REFLECT_FIELD(parent)
+        REFLECT_FIELD(index)
+        REFLECT_FIELD(position)
+    REFLECT_END()
+};
+
 // One biome: the u8 id painted/derived over the terrain resolves to this
 // record's character (render::BiomeParams mirror) — terrain materials,
 // scatter presence, climate, and later gameplay tags.

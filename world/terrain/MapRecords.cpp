@@ -22,6 +22,9 @@ constexpr u64 kLakeBase = 0x1000;
 constexpr u64 kRiverBase = 0x2000;
 constexpr u64 kRiverPointBase = 0x3000; // off the RIVER guid
 constexpr u64 kSliceBase = 0x4000;
+constexpr u64 kSettlementBase = 0x7000;
+constexpr u64 kPathBase = 0x8000;
+constexpr u64 kPathPointBase = 0x9000; // off the PATH guid
 
 } // namespace
 
@@ -162,6 +165,82 @@ MapStageResult stageMapRecords(
     LOG_INFO("Map '{}': staged {} slices, {} lakes, {} rivers "
              "(session drafts; Export ships the mod)",
              mapName, out.slices, out.lakes, out.rivers);
+    return out;
+}
+
+MapSettlementStage stageMapSettlements(
+    data::EditSession& session, const data::FormDatabase& forms,
+    const core::Guid& mapGuid, const str& mapName,
+    const vector<render::terraingen::Village>& villages,
+    const vector<render::terraingen::MapPath>& paths, f32 pathThin) {
+    data::RecordStager st { session, forms };
+    MapSettlementStage out;
+    {
+        const reflect::TypeInfo& type = SettlementForm::staticTypeInfo();
+        for (size_t i = 0; i < villages.size(); ++i) {
+            const render::terraingen::Village& v = villages[i];
+            const core::Guid guid = derived(mapGuid, kSettlementBase + i);
+            char editorId[64];
+            std::snprintf(editorId, sizeof(editorId), "%s_Village%zu",
+                          mapName.c_str(), i);
+            st.ensure(type, guid, editorId);
+            st.set(type, guid, "worldspace", mapGuid);
+            st.set(type, guid, "kind", str { "village" });
+            st.set(type, guid, "position", Vec3 { v.x, v.level[0], v.z });
+            st.set(type, guid, "heading", v.theta);
+            st.set(type, guid, "radius", v.radius);
+            st.set(type, guid, "levels", static_cast<i32>(v.levels));
+            st.set(type, guid, "level1", v.levels > 1 ? v.level[1] : 0.0f);
+            st.set(type, guid, "level2", v.levels > 2 ? v.level[2] : 0.0f);
+            st.set(type, guid, "mound", v.mound);
+        }
+        out.villages = static_cast<u32>(villages.size());
+    }
+    {
+        const reflect::TypeInfo& pathType = PathForm::staticTypeInfo();
+        const reflect::TypeInfo& pointType = PathPointForm::staticTypeInfo();
+        for (size_t r = 0; r < paths.size(); ++r) {
+            const render::terraingen::MapPath& path = paths[r];
+            const core::Guid pathGuid = derived(mapGuid, kPathBase + r);
+            char editorId[64];
+            std::snprintf(editorId, sizeof(editorId), "%s_Path%zu",
+                          mapName.c_str(), r);
+            st.ensure(pathType, pathGuid, editorId);
+            st.set(pathType, pathGuid, "worldspace", mapGuid);
+            st.set(pathType, pathGuid, "tier", static_cast<i32>(path.tier));
+            st.set(pathType, pathGuid, "from",
+                   derived(mapGuid, kSettlementBase + path.from));
+            st.set(pathType, pathGuid, "to",
+                   derived(mapGuid, kSettlementBase + path.to));
+            st.set(pathType, pathGuid, "length", path.length);
+            size_t kept = 0;
+            Vec3 last { 0.0f };
+            for (size_t p = 0; p < path.points.size(); ++p) {
+                const Vec3& pt = path.points[p];
+                if (pathThin > 0.0f && kept > 0 && p + 1 < path.points.size()) {
+                    const f32 dx = pt.x - last.x;
+                    const f32 dz = pt.z - last.z;
+                    if (dx * dx + dz * dz < pathThin * pathThin) {
+                        continue;
+                    }
+                }
+                const core::Guid pointGuid =
+                    derived(pathGuid, kPathPointBase + kept);
+                char ptId[80];
+                std::snprintf(ptId, sizeof(ptId), "%s_Path%zu_P%zu",
+                              mapName.c_str(), r, kept);
+                st.ensure(pointType, pointGuid, ptId);
+                st.set(pointType, pointGuid, "parent", pathGuid);
+                st.set(pointType, pointGuid, "index", static_cast<i32>(kept));
+                st.set(pointType, pointGuid, "position", pt);
+                last = pt;
+                ++kept;
+            }
+        }
+        out.paths = static_cast<u32>(paths.size());
+    }
+    LOG_INFO("Map '{}': staged {} villages, {} paths", mapName, out.villages,
+             out.paths);
     return out;
 }
 

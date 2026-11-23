@@ -2165,6 +2165,7 @@ struct Site {
 void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
     using namespace sites;
     vector<render::terraingen::Village> ctxVillages; // the bake's, for the png
+    vector<render::terraingen::MapPath> ctxPaths;
     const game::MapView& view = *ctx.view;
     const paths::Field field = paths::buildField(view, r);
     const u32 n = r.n;
@@ -2343,7 +2344,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
     const Result natural = survey(5.0f);
     const Result padded = survey(10.0f);
 
-    // The villages the bake cut (villages.txt, Settlements.hpp): each
+    // The villages the bake cut (the map's settlements sidecar): each
     // terrace's level and flatness on the published ground at 4 m, the
     // tallest bank around the footprint (the cut against the natural
     // ground just past the skirt), the water on the pad and the nearest
@@ -2351,14 +2352,8 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
     {
         using render::terraingen::Village;
         vector<Village> villages;
-        std::ifstream file { view.mapDir / "villages.txt" };
-        Village v;
-        int mound = 0;
-        while (file >> v.x >> v.z >> v.theta >> v.radius >> mound >> v.levels >>
-               v.level[0] >> v.level[1] >> v.level[2] >> v.hash) {
-            v.mound = mound != 0;
-            villages.push_back(v);
-        }
+        vector<render::terraingen::MapPath> villagePaths;
+        game::readMapSettlements(view.mapDir, villages, villagePaths);
         u32 flatTerraces = 0, terraces = 0;
         vector<f32> gaps, banks;
         for (const Village& site : villages) {
@@ -2493,6 +2488,35 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                  banks.empty() ? 0.0f : *std::max_element(banks.begin(), banks.end()),
                  median(gaps));
         ctxVillages = villages;
+        ctxPaths = villagePaths;
+        // The paths between the villages (routeVillagePaths), as baked.
+        vector<f32> lengths, detours, steep;
+        f32 totalKm = 0.0f;
+        for (const auto& path : villagePaths) {
+            if (path.points.size() < 2 || path.from >= villages.size() ||
+                path.to >= villages.size()) {
+                continue;
+            }
+            const Village& a = villages[path.from];
+            const Village& b = villages[path.to];
+            f32 over20 = 0.0f, walked = 0.0f;
+            for (size_t k = 1; k < path.points.size(); ++k) {
+                const Vec3 d = path.points[k] - path.points[k - 1];
+                const f32 run = glm::max(std::hypot(d.x, d.z), 0.1f);
+                walked += run;
+                over20 += std::abs(d.y) / run > 0.20f ? run : 0.0f;
+            }
+            lengths.push_back(path.length);
+            detours.push_back(path.length /
+                              glm::max(std::hypot(b.x - a.x, b.z - a.z), 1.0f));
+            steep.push_back(100.0f * over20 / glm::max(walked, 1.0f));
+            totalKm += path.length * 0.001f;
+        }
+        LOG_INFO("  settlements, the paths between the villages: {} paths, "
+                 "{:.1f} km, median {:.1f} km, path / crow line median x{:.2f} "
+                 "(p90 x{:.2f}), share over 20 % median {:.0f} %",
+                 lengths.size(), totalKm, median(lengths) * 0.001f,
+                 median(detours), percentile(detours, 90), median(steep));
     }
 
     const f64 landKm2 = static_cast<f64>(land) * r.step * r.step * 1.0e-6;
@@ -2630,6 +2654,16 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
     for (const RoutedPath& path : ctx.paths) {
         for (const Vec2 p : path.points) {
             disc(p.x, p.y, 1, false, 255, 150, 0);
+        }
+    }
+    for (const auto& path : ctxPaths) {
+        for (size_t k = 1; k < path.points.size(); ++k) {
+            const Vec3 p = path.points[k - 1];
+            const Vec3 q = path.points[k];
+            for (u32 t = 0; t <= 4; ++t) {
+                const Vec3 at = glm::mix(p, q, static_cast<f32>(t) * 0.25f);
+                disc(at.x, at.z, 1, false, 250, 250, 250);
+            }
         }
     }
     for (const auto& v : ctxVillages) {

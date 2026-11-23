@@ -4,6 +4,7 @@
 
 #include "game/TerrainGenTuning.hpp"
 
+#include <iomanip>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -670,16 +671,11 @@ bool writeOverview(MapBakeRun& run) {
 // map must be (re)baked.
 bool writeManifest(MapBakeRun& run) {
     const i32 tilesPerSide = run.tilesPerSide;
-    // The villages of the map, for the instruments (one line each:
-    // x z theta radius mound levels level0 level1 level2 hash).
-    {
-        std::ofstream villages { run.mapDir / "villages.txt", std::ios::trunc };
-        for (const auto& v : run.mapHydro.villages) {
-            villages << v.x << " " << v.z << " " << v.theta << " " << v.radius
-                     << " " << (v.mound ? 1 : 0) << " " << v.levels << " "
-                     << v.level[0] << " " << v.level[1] << " " << v.level[2]
-                     << " " << v.hash << "\n";
-        }
+    if (!writeMapSettlements(run.mapDir, run.mapHydro.villages,
+                             run.mapHydro.paths)) {
+        LOG_ERROR("map bake: cannot write the settlements in {}",
+                  run.mapDir.string());
+        return false;
     }
     std::ofstream manifest { run.mapDir / "manifest.txt",
                              std::ios::trunc };
@@ -711,6 +707,62 @@ bool writeManifest(MapBakeRun& run) {
 }
 
 } // namespace
+
+bool writeMapSettlements(const std::filesystem::path& mapDir,
+                         const vector<render::terraingen::Village>& villages,
+                         const vector<render::terraingen::MapPath>& paths) {
+    std::ofstream file { mapDir / kMapSettlementsFile, std::ios::trunc };
+    file << std::setprecision(9);
+    for (const auto& v : villages) {
+        file << "village " << v.x << " " << v.z << " " << v.theta << " "
+             << v.radius << " " << (v.mound ? 1 : 0) << " " << v.levels << " "
+             << v.level[0] << " " << v.level[1] << " " << v.level[2] << " "
+             << v.hash << "\n";
+    }
+    for (const auto& path : paths) {
+        file << "path " << path.from << " " << path.to << " " << path.tier
+             << " " << path.length << " " << path.points.size() << "\n";
+        for (const Vec3& p : path.points) {
+            file << p.x << " " << p.y << " " << p.z << "\n";
+        }
+    }
+    return static_cast<bool>(file);
+}
+
+bool readMapSettlements(const std::filesystem::path& mapDir,
+                        vector<render::terraingen::Village>& villages,
+                        vector<render::terraingen::MapPath>& paths) {
+    std::ifstream file { mapDir / kMapSettlementsFile };
+    if (!file) {
+        return false;
+    }
+    str kind;
+    while (file >> kind) {
+        if (kind == "village") {
+            render::terraingen::Village v;
+            int mound = 0;
+            file >> v.x >> v.z >> v.theta >> v.radius >> mound >> v.levels >>
+                v.level[0] >> v.level[1] >> v.level[2] >> v.hash;
+            v.mound = mound != 0;
+            villages.push_back(v);
+        } else if (kind == "path") {
+            render::terraingen::MapPath path;
+            size_t count = 0;
+            file >> path.from >> path.to >> path.tier >> path.length >> count;
+            path.points.resize(count);
+            for (Vec3& p : path.points) {
+                file >> p.x >> p.y >> p.z;
+            }
+            paths.push_back(std::move(path));
+        } else {
+            return false;
+        }
+        if (!file) {
+            return false;
+        }
+    }
+    return true;
+}
 
 MapBakeStats bakeMap(const TileBakeParams& params, i32 mapX, i32 mapZ,
                      const std::filesystem::path& cacheDir,

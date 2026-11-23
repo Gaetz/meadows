@@ -660,6 +660,13 @@ bool exportMapPlugin(BakeMapContext& ctx) {
                                static_cast<f32>(tilesPerSide),
                            params.worldSeed, slices, lakes,
                            rivers, 48.0f);
+    {
+        vector<render::terraingen::Village> villages;
+        vector<render::terraingen::MapPath> paths;
+        game::readMapSettlements(mapDir, villages, paths);
+        world::stageMapSettlements(session, stageDb, mapGuid, mapName,
+                                   villages, paths, 48.0f);
+    }
     data::Plugin plugin = session.exportPlugin(
         core::Guid::combine(mapGuid,
                             core::Guid { 1, 0x6d6170706c756731ull }),

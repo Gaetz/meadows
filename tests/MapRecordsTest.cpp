@@ -211,3 +211,90 @@ TEST_CASE("map records: re-stage patches the same records, no duplicates") {
     CHECK(second.worldspace == first.worldspace);
     CHECK(session.dirtyCount() == dirtyAfterFirst);
 }
+
+TEST_CASE("map records: the villages and their paths round-trip as "
+          "settlement and path records") {
+    data::FormTypeRegistry types;
+    data::registerCoreFormTypes(types);
+    registerWorldFormTypes(types);
+    data::FormDatabase db;
+    data::EditSession session { db, types };
+
+    render::terraingen::Village low;
+    low.x = 100.0f;
+    low.z = 200.0f;
+    low.theta = 0.5f;
+    low.radius = 80.0f;
+    low.levels = 3;
+    low.level[0] = 50.0f;
+    low.level[1] = 59.0f;
+    low.level[2] = 70.0f;
+    render::terraingen::Village high = low;
+    high.x = 900.0f;
+    high.levels = 2;
+    high.mound = true;
+    render::terraingen::MapPath path;
+    path.from = 0;
+    path.to = 1;
+    path.length = 800.0f;
+    for (i32 i = 0; i <= 50; ++i) {
+        path.points.push_back(
+            { 100.0f + static_cast<f32>(i) * 16.0f, 50.0f, 200.0f });
+    }
+
+    const MapSettlementStage staged = stageMapSettlements(
+        session, db, kMapGuid, "TestMap", { low, high }, { path }, 48.0f);
+    CHECK(staged.villages == 2);
+    CHECK(staged.paths == 1);
+    const u32 dirty = session.dirtyCount();
+    // A re-stage patches the same records.
+    stageMapSettlements(session, db, kMapGuid, "TestMap", { low, high },
+                        { path }, 48.0f);
+    CHECK(session.dirtyCount() == dirty);
+
+    const data::Plugin plugin = session.exportPlugin(
+        *core::Guid::fromString("aaaa00fd-0000-4000-8000-000000000001"),
+        "settlements-map");
+    data::FormDatabase resolved;
+    data::resolve({ &plugin }, types, resolved);
+
+    vector<const SettlementForm*> sites;
+    data::forEach<SettlementForm>(resolved, [&](const SettlementForm& site) {
+        sites.push_back(&site);
+        CHECK(site.worldspace == kMapGuid);
+        CHECK(site.kind == "village");
+    });
+    REQUIRE(sites.size() == 2);
+    const SettlementForm* first =
+        sites[0]->position.x < sites[1]->position.x ? sites[0] : sites[1];
+    const SettlementForm* second = first == sites[0] ? sites[1] : sites[0];
+    CHECK(first->levels == 3);
+    CHECK(first->position.y == doctest::Approx(50.0f));
+    CHECK(first->level1 == doctest::Approx(59.0f));
+    CHECK(first->level2 == doctest::Approx(70.0f));
+    CHECK(first->heading == doctest::Approx(0.5f));
+    CHECK_FALSE(first->mound);
+    CHECK(second->levels == 2);
+    CHECK(second->mound);
+
+    core::Guid pathGuid;
+    u32 pathCount = 0;
+    data::forEach<PathForm>(resolved, [&](const PathForm& p) {
+        ++pathCount;
+        pathGuid = p.id;
+        CHECK(p.worldspace == kMapGuid);
+        CHECK(p.from == first->id);
+        CHECK(p.to == second->id);
+        CHECK(p.length == doctest::Approx(800.0f));
+    });
+    CHECK(pathCount == 1);
+    // 51 points at 16 m thinned to 48 m: every third, the last kept.
+    vector<f32> xs;
+    data::forEach<PathPointForm>(resolved, [&](const PathPointForm& pt) {
+        CHECK(pt.parent == pathGuid);
+        xs.push_back(pt.position.x);
+    });
+    CHECK(xs.size() == 18);
+    CHECK(std::count(xs.begin(), xs.end(), 100.0f) == 1);
+    CHECK(std::count(xs.begin(), xs.end(), 900.0f) == 1);
+}

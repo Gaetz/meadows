@@ -48,6 +48,27 @@ i32 villageTerraceAt(const Village& village, f32 x, f32 z);
 // there ([0,1]: 1 on the footprint, fading to 0 across the skirt).
 f32 villageGroundAt(const Village& village, f32 x, f32 z, f32& weight);
 
+// A path between two villages: the route a walker takes on the map's
+// final ground (least cost: the grade of each step, the cliffs, the
+// water by its tier, the fords), from one village's heart to the
+// other's. `points` are (x, ground, z), ~16 m apart.
+struct MapPath {
+    u32 from { 0 }; // indices into the map's villages
+    u32 to { 0 };
+    u32 tier { 1 }; // 0 sentier, 1 chemin, 2 route
+    f32 length { 0.0f };
+    vector<Vec3> points;
+};
+
+// The paths of a map: its villages linked to their neighbours (two
+// villages within params.villagePathReach with no third nearer to
+// both), each link routed on the window's ground.
+vector<MapPath> routeVillagePaths(const GridSpec& window,
+                                  const vector<f32>& ground,
+                                  const HydrologyResult& hydro, f32 seaLevel,
+                                  const vector<Village>& villages,
+                                  const FinalizeParams& params);
+
 // Cuts the villages into a fine ground.
 void stampVillages(const GridSpec& fine, vector<f32>& height,
                    const vector<Village>& villages);

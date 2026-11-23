@@ -2,6 +2,7 @@
 
 #include "data/plugins/EditSession.hpp"
 #include "engine/terrain/generation/Hydrology.hpp"
+#include "engine/terrain/generation/Settlements.hpp"
 
 // Chantier CARTES M5 (docs/PAYSAGE.md §1.1): a baked bounded map mapped
 // onto ORDINARY §5 records — the WorldspaceForm IS the map (its guid is
@@ -66,5 +67,19 @@ MapStageResult stageMapRecords(
     const vector<render::terraingen::Lake>& lakes,
     const vector<render::terraingen::River>& rivers,
     f32 riverThin = 0.0f);
+
+// The map's settlements as records, on the same derived identities: one
+// SettlementForm per village, one PathForm + PathPointForm children per
+// path (its ends name the villages' records). `pathThin` > 0 thins the
+// path points like riverThin (ends kept). Returns (villages, paths).
+struct MapSettlementStage {
+    u32 villages { 0 };
+    u32 paths { 0 };
+};
+MapSettlementStage stageMapSettlements(
+    data::EditSession& session, const data::FormDatabase& forms,
+    const core::Guid& mapGuid, const str& mapName,
+    const vector<render::terraingen::Village>& villages,
+    const vector<render::terraingen::MapPath>& paths, f32 pathThin = 0.0f);
 
 } // namespace world

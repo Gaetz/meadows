@@ -283,6 +283,11 @@ void TerrainGenTool::acceptMap(const GenContext& ctx) {
         mz,
         ctx.mapBakeParams.tileSize * static_cast<f32>(kMapTilesPerSide),
         ctx.mapBakeParams.worldSeed, slices, lakes, rivers, 48.0f);
+    vector<render::terraingen::Village> villages;
+    vector<render::terraingen::MapPath> paths;
+    readMapSettlements(mapDir, villages, paths);
+    world::stageMapSettlements(ctx.levelEditor.editSession(), ctx.forms,
+                               mapGuid, mapName, villages, paths, 48.0f);
 }
 
 } // namespace game

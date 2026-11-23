@@ -91,6 +91,10 @@ struct FinalizeParams {
     f32 villageSlopeMax { 10.0f };
     f32 villageWaterReach { 250.0f };
     f32 villageCutMax { 15.0f };
+    // The paths between the villages (routeVillagePaths): two villages
+    // closer than this are linked when no third stands between them
+    // (0 = no path).
+    f32 villagePathReach { 6000.0f };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -170,6 +174,7 @@ struct FinalizeParams {
         REFLECT_FIELD(villageSlopeMax)
         REFLECT_FIELD(villageWaterReach)
         REFLECT_FIELD(villageCutMax)
+        REFLECT_FIELD(villagePathReach)
         REFLECT_FIELD(seaLevel)
         REFLECT_FIELD(beachBand)
         REFLECT_FIELD(wetnessReach)
