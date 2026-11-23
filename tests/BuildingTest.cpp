@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <cstring>
+#include <map>
+#include <tuple>
 
 #include <glm/glm.hpp>
 
@@ -28,6 +30,40 @@ void checkSound(const render::MeshData& mesh) {
         REQUIRE(std::isfinite(v.position.x + v.position.y + v.position.z));
         REQUIRE(glm::length(v.normal) == doctest::Approx(1.0f).epsilon(0.01));
     }
+}
+
+// The edges of a mesh that only one triangle uses, once vertices at the
+// same place are taken as one: the open rims of its surfaces.
+size_t openEdges(const render::MeshData& mesh) {
+    using Key = std::tuple<i64, i64, i64>;
+    std::map<Key, u32> ids;
+    vector<u32> welded(mesh.vertices.size());
+    for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+        const Vec3& p = mesh.vertices[i].position;
+        const Key key { std::llround(p.x * 2000.0f), std::llround(p.y * 2000.0f),
+                        std::llround(p.z * 2000.0f) };
+        welded[i] = ids.try_emplace(key, static_cast<u32>(ids.size()))
+                        .first->second;
+    }
+    std::map<std::pair<u32, u32>, u32> uses;
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        for (u32 k = 0; k < 3; ++k) {
+            u32 a = welded[mesh.indices[i + k]];
+            u32 b = welded[mesh.indices[i + (k + 1) % 3]];
+            if (a == b) {
+                continue; // a collapsed edge
+            }
+            if (a > b) {
+                std::swap(a, b);
+            }
+            ++uses[{ a, b }];
+        }
+    }
+    size_t open = 0;
+    for (const auto& [edge, count] : uses) {
+        open += count == 1 ? 1 : 0;
+    }
+    return open;
 }
 
 } // namespace
@@ -151,4 +187,19 @@ TEST_CASE("building: a house is several rooms of different sizes") {
     CHECK(building::bakeBuilding(params).rooms.size() == 4);
     params.wings = 0;
     CHECK(building::bakeBuilding(params).rooms.size() == 1);
+}
+
+TEST_CASE("building: ageing opens no seam in the masonry") {
+    // A wall's faces, its reveals, its top and its ends are separate
+    // surfaces that share their rims. Square or aged, the same rims must
+    // stay shared: a face that moved without its twin would show a slit.
+    for (const u32 seed : { 3u, 21u, 77u }) {
+        building::BuildingParams params;
+        params.seed = seed;
+        params.age = 0.0f;
+        const size_t square = openEdges(building::bakeBuilding(params).walls);
+        params.age = 1.0f;
+        const size_t old = openEdges(building::bakeBuilding(params).walls);
+        CHECK(old == square);
+    }
 }

@@ -238,3 +238,19 @@ envahit les ruines (lierre, arbres poussés dedans).
   (1,2 m) sous le sol — une maison posée sur une pente montre sa
   fondation au lieu d'un vide. Le socle s'interrompt aux portes, où une
   pierre de seuil déborde vers l'extérieur. Curseurs au panneau.
+- **2026-11-23 — fentes dans la maçonnerie** (retour dev : « il y a des
+  trous entre la surface d'un mur et la surface de son épaisseur »).
+  Deux causes, une même racine — un déplacement qui dépendait de
+  l'APPARTENANCE du sommet et non de sa PLACE : (1) les bandes
+  d'épaisseur (tableaux, dessus, bouts) copiaient les sommets de la
+  face sans leur rôle, donc sans le fruit du pied de mur → elles
+  restaient en place pendant que la face avançait ; elles sont
+  maintenant les JUMELLES des sommets copiés (même rôle, même charge).
+  (2) Le fruit poussait chaque face selon la normale de SON mur → à
+  l'angle, les deux murs (assemblés en onglet) s'écartaient ; le fruit
+  est désormais un champ de la position (direction « loin du milieu du
+  volume »), identique pour deux sommets au même endroit. **Règle du
+  générateur : toute déformation est une fonction de la position ;
+  deux sommets confondus avant vieillissement le restent après.**
+  Test `ageing opens no seam` : les arêtes libres de la maçonnerie
+  (sommets confondus soudés) sont les mêmes à âge 0 et à âge 1.

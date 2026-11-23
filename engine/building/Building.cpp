@@ -289,12 +289,15 @@ void buildWall(Builder& out, const Volume& volume, u32 wallIndex) {
         return grid[static_cast<size_t>(row) * columns + col];
     };
     // A strip through the thickness along one grid edge: its own
-    // vertices, so the edge stays sharp.
+    // vertices, so the edge stays sharp — but each one the TWIN of the
+    // face vertex it copies (same part, same payload), so the ageing
+    // moves both alike and the strip never parts from its face.
     const auto through = [&](u32 colA, u32 rowA, u32 colB, u32 rowB,
                              const Vec3& facing) {
         const auto copy = [&](u32 source) {
             const render::MeshVertex& v = out.mesh.vertices[source];
-            return out.add(v.position, v.color * 0.85f, Part::Masonry);
+            return out.add(v.position, v.color * 0.85f, out.part[source],
+                           out.aux[source]);
         };
         out.quad(copy(index(outer, colA, rowA)), copy(index(outer, colB, rowB)),
                  copy(index(inner, colB, rowB)), copy(index(inner, colA, rowA)),
@@ -563,11 +566,20 @@ Vec3 agedVolume(const Volume& volume, const Vec3& source, Part part,
         p += wall.outward * (volume.wallBelly[w] * age *
                              std::sin(kPi * heightShare) * swell * closeBy);
     }
-    // A wall is thicker at its foot.
+    // A wall is thicker at its foot: its outer face steps out, away from
+    // the volume's middle. The direction comes from the PLACE, not from
+    // the wall — at a corner the two walls' faces share their vertices'
+    // positions and so move as one, and the corner stays shut.
     if (part == Part::WallOuter) {
-        const Wall& wall = volume.walls[static_cast<u32>(payload.x)];
-        p += wall.outward *
-             (0.11f * age * (1.0f - heightShare) * (1.0f - heightShare));
+        const f32 u = source.x / (volume.length * 0.5f + volume.wallThickness * 0.5f);
+        const f32 w = source.z / (volume.depth * 0.5f + volume.wallThickness * 0.5f);
+        const Vec2 away { u * u * u * u * u, w * w * w * w * w };
+        const f32 size = glm::length(away);
+        if (size > 1.0e-5f) {
+            const Vec2 dir = away / size;
+            p += Vec3 { dir.x, 0.0f, dir.y } *
+                 (0.11f * age * (1.0f - heightShare) * (1.0f - heightShare));
+        }
     }
 
     // The roof's slopes hollow between eave and ridge, and the eave line
