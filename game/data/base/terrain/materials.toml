@@ -277,3 +277,24 @@ normal = "../../../../assets-src/terrain/withered_grass/withered_grass_NormalGL.
 ao = "../../../../assets-src/terrain/withered_grass/withered_grass_AmbientOcclusion.png"
 roughness = "../../../../assets-src/terrain/withered_grass/withered_grass_Roughness.png"
 height = "../../../../assets-src/terrain/withered_grass/withered_grass_Displacement.png"
+
+# The trodden path's grounds (layers 25-26, shaders/pathmap.glsl): CC0
+# from Poly Haven (1K PNG, nor_gl), deposited per pixel from the path
+# map. No harmonize: a path reads because its earth is NOT the meadow's
+# colour.
+
+[[material]]
+name = "path-dirt"              # layer 25 — terre battue du chemin
+albedo = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_Color.png"
+normal = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_NormalGL.png"
+ao = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_Roughness.png"
+height = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_Displacement.png"
+
+[[material]]
+name = "path-stones"            # layer 26 — sol caillouteux de la bordure
+albedo = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Color.png"
+normal = "../../../../assets-src/terrain/rocky_trail/rocky_trail_NormalGL.png"
+ao = "../../../../assets-src/terrain/rocky_trail/rocky_trail_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Roughness.png"
+height = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Displacement.png"

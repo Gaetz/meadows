@@ -165,11 +165,13 @@ const WorldRenderer::SystemEntry WorldRenderer::kSystems[] = {
           r.heightField.create(j);
           r.terrainLightMap.create(d, j);
           r.terrainShadeMap.create(d, j);
+          r.terrainPathMap.create(d, j);
           r.fireScorch.create(d);
       },
       [](WorldRenderer& r, rhi::Device& d) {
           r.terrainLightMap.destroy(d);
           r.terrainShadeMap.destroy(d);
+          r.terrainPathMap.destroy(d);
           r.fireScorch.destroy(d);
           r.terrain.destroy(d);
       },
@@ -1438,6 +1440,10 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
         if (fireScorch.bindGroup().id != 0) {
             frame.cmd.setBindGroup(8, fireScorch.bindGroup());
         }
+        if (terrainPathMap.bindGroup().id != 0) {
+            // The trodden paths for pathmap.glsl (unit 13).
+            frame.cmd.setBindGroup(10, terrainPathMap.bindGroup());
+        }
         if (noiseVolume.ready() && noiseVolume.fireBindGroup().id != 0) {
             frame.cmd.setBindGroup(9, noiseVolume.fireBindGroup());
         }
@@ -1628,6 +1634,10 @@ void WorldRenderer::recordReflection(engine::FrameContext& frame, const RenderVi
         }
         if (fireScorch.bindGroup().id != 0) {
             frame.cmd.setBindGroup(8, fireScorch.bindGroup());
+        }
+        if (terrainPathMap.bindGroup().id != 0) {
+            // The trodden paths for pathmap.glsl (unit 13).
+            frame.cmd.setBindGroup(10, terrainPathMap.bindGroup());
         }
         if (noiseVolume.ready() && noiseVolume.fireBindGroup().id != 0) {
             frame.cmd.setBindGroup(9, noiseVolume.fireBindGroup());
@@ -1823,6 +1833,8 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
             // republish).
             terrainShadeMap.update(frame.device, terrain.params,
                                    view.camera.position);
+            terrainPathMap.update(frame.device, terrain.params,
+                                  view.camera.position);
         }
         if (mounted.mist) {
             // Valley data for the ground mist (sun-independent; re-bakes
@@ -2206,6 +2218,7 @@ void WorldRenderer::render(engine::FrameContext& frame,
             groups.emplace_back(6, radianceCascades.applyGroup());
             groups.emplace_back(7, terrainShadeMap.bindGroup());
             groups.emplace_back(8, fireScorch.bindGroup());
+            groups.emplace_back(10, terrainPathMap.bindGroup());
             if (noiseVolume.ready()) {
                 groups.emplace_back(9, noiseVolume.fireBindGroup());
             }
@@ -2409,6 +2422,15 @@ FrameComposerInputs WorldRenderer::composerInputs(
         .fireFlameLook = { fireScorch.look.flameBoost,
                            fireScorch.look.flamePosterize,
                            fireScorch.look.hazeStrength, 0.0f },
+        .pathMapInfo = terrainPathMap.info(),
+        .pathLook = { terrainPathMap.look.halfWidth,
+                      terrainPathMap.look.vergeWidth,
+                      terrainPathMap.look.stones,
+                      terrainPathMap.look.centreGrass },
+        .pathLook2 = { terrainPathMap.look.edgeWobble,
+                       terrainPathMap.look.ruts,
+                       terrainPathMap.look.grassClear,
+                       terrainPathMap.look.variation },
     };
 }
 

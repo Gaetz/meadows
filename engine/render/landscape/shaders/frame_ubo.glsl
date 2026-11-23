@@ -34,6 +34,8 @@ const float kMistTopRange = 512.0;
 const float kFarTreeFar = 5200.0;
 // Sea sheet half-span floor (m): half the inner far ring's span.
 const float kSeaQuadHalfSpan = 9000.0;
+// TerrainPathMap R quantization: metres to a path's centre line.
+const float kPathReach = 16.0;
 
 // Per-frame constants shared by every landscape shader (MEADOWS_FRAME_LANES
 // - render::FrameUniforms, uploaded once per frame). std140: every lane
@@ -328,6 +330,15 @@ layout(std140, binding = 0) uniform FrameUbo {
     // propPresence, prop_encoding.glsl). In BASE:
     // the reflection pass reads the same flags.
     vec4 uVegInfo;
+    // The trodden paths' map (TerrainPathMap::info, pathmap.glsl): xy =
+    // window centre, z = 1/span, w = valid (0 = no path drawn).
+    vec4 uPathMapInfo;
+    // The path's look (PathLook): x = half width of the bare strip (m),
+    // y = verge width (m), z = border stones, w = centre grass ribbon.
+    vec4 uPathLook;
+    // x = border wobble (m), y = wheel ruts, z = grass clearing, w = how
+    // much the path varies along its way (width, earth, regrowth).
+    vec4 uPathLook2;
 };
 
 #endif

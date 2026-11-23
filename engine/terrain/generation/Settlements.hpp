@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/terrain/PathField.hpp"
 #include "engine/core/Defines.hpp"
 #include "engine/terrain/generation/Finalize.hpp"
 #include "engine/terrain/generation/Hydrology.hpp"
@@ -87,6 +88,13 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
 // Cuts the paths' benches into a fine ground: pathHalfWidth of level
 // ground along each line, banked back into the slope, the cut bounded
 // by pathCutMax; nothing where the path is in the water.
+// The stretches of the paths that show on the ground, for the path
+// field the renderer and the scatter read (PathField): a path is cut
+// where it runs on a village's terraces and where it meets a bridge
+// site (a fleuve, a lake — nothing is built, it stops at the water); a
+// ford is walked through, so the stretch carries on across it.
+vector<PathRun> pathRunsOf(const vector<MapPath>& paths);
+
 void carvePaths(const GridSpec& fine, vector<f32>& height,
                 const vector<MapPath>& paths, const FinalizeParams& params);
 

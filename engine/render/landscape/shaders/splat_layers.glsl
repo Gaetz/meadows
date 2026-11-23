@@ -21,3 +21,7 @@ const float kFrostGrassLayer = 21.0;
 const float kHeathLayerA = 22.0;
 const float kHeathLayerB = 23.0;
 const float kSteppeGrassLayer = 24.0;
+// The trodden path's own grounds (pathmap.glsl deposits them): packed
+// earth for the bare strip, a stony trail ground for its border.
+const float kPathDirtLayer = 25.0;
+const float kPathStonesLayer = 26.0;

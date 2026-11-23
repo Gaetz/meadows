@@ -82,6 +82,7 @@
     LevelEditorTest.cpp
     LocTextTest.cpp
     MapRasterTest.cpp
+    PathFieldTest.cpp
     MapRecordsTest.cpp
     MapBakerTest.cpp
     TerrainGenTuningTest.cpp

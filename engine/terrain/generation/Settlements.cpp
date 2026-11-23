@@ -929,6 +929,70 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     return out;
 }
 
+vector<PathRun> pathRunsOf(const vector<MapPath>& paths) {
+    // A wet run with no crossing near it (a pool the route skirted
+    // through) is judged by its length: a ford is a few steps wide.
+    constexpr f32 kCrossingReach = 24.0f;
+    constexpr f32 kFordLength = 24.0f;
+    vector<PathRun> runs;
+    for (const MapPath& path : paths) {
+        const size_t count = path.points.size();
+        vector<u8> blocked(count, 0);
+        for (size_t i = 0; i < count;) {
+            const u8 flag = i < path.wet.size() ? path.wet[i] : 0;
+            if (flag == 0) {
+                ++i;
+                continue;
+            }
+            size_t end = i;
+            f32 length = 0.0f;
+            while (end + 1 < count && end + 1 < path.wet.size() &&
+                   path.wet[end + 1] == flag) {
+                length += glm::distance(path.points[end], path.points[end + 1]);
+                ++end;
+            }
+            bool cut = flag == 2; // a village's terraces
+            if (!cut) {
+                i32 tier = -1;
+                for (const MapPath::Crossing& crossing : path.crossings) {
+                    for (size_t k = i; k <= end; ++k) {
+                        const Vec2 delta { path.points[k].x - crossing.at.x,
+                                           path.points[k].z - crossing.at.z };
+                        if (glm::length(delta) < kCrossingReach) {
+                            tier = glm::max(tier,
+                                            static_cast<i32>(crossing.tier));
+                            break;
+                        }
+                    }
+                }
+                cut = tier >= 2 || (tier < 0 && length > kFordLength);
+            }
+            if (cut) {
+                for (size_t k = i; k <= end; ++k) {
+                    blocked[k] = 1;
+                }
+            }
+            i = end + 1;
+        }
+        PathRun run;
+        const auto flush = [&] {
+            if (run.points.size() >= 3) {
+                runs.push_back(std::move(run));
+            }
+            run = PathRun {};
+        };
+        for (size_t i = 0; i < count; ++i) {
+            if (blocked[i]) {
+                flush();
+            } else {
+                run.points.push_back({ path.points[i].x, path.points[i].z });
+            }
+        }
+        flush();
+    }
+    return runs;
+}
+
 void carvePaths(const GridSpec& fine, vector<f32>& height,
                 const vector<MapPath>& paths, const FinalizeParams& params) {
     if (paths.empty() || params.pathHalfWidth <= 0.0f) {
@@ -938,6 +1002,8 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
     // degrees, so its reach follows the cut.
     constexpr f32 kBankRun = 1.2f;
     constexpr f32 kBankFoot = 2.0f;
+    // The trodden strip inside the bench: the hollow dies out here.
+    constexpr f32 kHollowHalf = 2.6f;
     const f32 half = params.pathHalfWidth;
     const f32 reach = half + kBankFoot + kBankRun * params.pathCutMax;
     // The nearest dry segment of any path per texel, and its level there.
@@ -994,6 +1060,22 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
                                      params.pathCutMax + kBankFoot);
         const f32 outer = half + kBankFoot + kBankRun * std::abs(delta);
         height[i] += delta * (1.0f - ss(half, outer, nearest[i]));
+        // The worn hollow: where many feet pass the ground sinks, never
+        // evenly — long swells along the way, shorter dips inside them.
+        if (params.pathHollow > 0.0f && nearest[i] < kHollowHalf) {
+            const u32 col = static_cast<u32>(i % fine.n);
+            const u32 row = static_cast<u32>(i / fine.n);
+            const f32 x = fine.x(col);
+            const f32 z = fine.z(row);
+            const f32 wear =
+                0.6f * noise::fbm(0x9a7b0110u, x, z, 1.0f / 34.0f, 2, 2.0f,
+                                  0.5f) +
+                0.4f * noise::fbm(0x9a7b0111u, x, z, 1.0f / 9.0f, 1, 2.0f,
+                                  0.5f);
+            height[i] -= params.pathHollow * ss(0.25f, 0.85f, wear) *
+                         (1.0f - ss(kHollowHalf * 0.3f, kHollowHalf,
+                                    nearest[i]));
+        }
     }
 }
 

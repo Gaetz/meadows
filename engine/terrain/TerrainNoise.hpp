@@ -68,6 +68,11 @@ struct TerrainParams {
     // null = sea-only rules (bit-identical legacy).
     sptr<const WaterBodies> water;
 
+    // The map's trodden paths (PathField) for the SCATTER exclusion
+    // rules and the ground's path map: nothing grows on a path. Same
+    // shared-immutable contract; null = no path (bit-identical legacy).
+    sptr<const class PathField> paths;
+
     // Bumped whenever the terrain CONTENT changes without the seed
     // moving (tile publishes, mode switches): consumers with their own
     // baked caches (FarTerrain, pool map) compare it to invalidate.
@@ -244,6 +249,10 @@ f32 rockExposureAt(const TerrainParams& params, f32 x, f32 z);
 inline f32 treeLine(const TerrainParams& params) {
     return params.snowLine * params.treeLineFactor;
 }
+
+// True where a trodden path (params.paths) passes within `clearance`
+// metres of (x, z) — the scatter rules keep their props off it.
+bool onPath(const TerrainParams& params, f32 x, f32 z, f32 clearance);
 
 // True where LOCAL water (params.water: lakes, rivers) covers ground at
 // height `h`; `margin` meters above the waterline still count as wet

@@ -184,6 +184,10 @@ struct FrameComposerInputs {
     Vec4 fireCharInfo { 0.0f, 0.0f, 0.0f, 1.0f };
     Vec4 fireFlameInfo { 0.0f, 0.0f, 30.0f, 1.0f };
     Vec4 fireFlameLook { 1.0f, 0.0f, 0.0f, 0.0f };
+    // The trodden paths (TerrainPathMap::info() and its PathLook).
+    Vec4 pathMapInfo { 0.0f, 0.0f, 0.0f, 0.0f };
+    Vec4 pathLook { 0.0f, 0.0f, 0.0f, 0.0f };
+    Vec4 pathLook2 { 0.0f, 0.0f, 0.0f, 0.0f };
 };
 
 // The volumetric fog's reach (froxel far AND cluster grid far — the two

@@ -373,7 +373,16 @@ using FrameVec4x8 = Vec4[8];
       "far impostors fade IN against it (far_tree.vert), w = real-tree\n" \
       "handoff band (m, dither dissolve; < 0 = the legacy scale shrink -\n" \
       "propPresence, prop_encoding.glsl). In BASE:\n" \
-      "the reflection pass reads the same flags.")
+      "the reflection pass reads the same flags.") \
+    X(Vec4, pathMapInfo, (), vec4, uPathMapInfo, 0, \
+      "The trodden paths' map (TerrainPathMap::info, pathmap.glsl): xy =\n" \
+      "window centre, z = 1/span, w = valid (0 = no path drawn).") \
+    X(Vec4, pathLook, (), vec4, uPathLook, 0, \
+      "The path's look (PathLook): x = half width of the bare strip (m),\n" \
+      "y = verge width (m), z = border stones, w = centre grass ribbon.") \
+    X(Vec4, pathLook2, (), vec4, uPathLook2, 0, \
+      "x = border wobble (m), y = wheel ruts, z = grass clearing, w = how\n" \
+      "much the path varies along its way (width, earth, regrowth).")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration
@@ -405,7 +414,9 @@ using FrameVec4x8 = Vec4[8];
       "Inner far ring's impostor reach (m) - far_tree.vert fades out over\n" \
       "the last 1000 m; the bake stops scattering impostors there.") \
     X(f32, kSeaQuadHalfSpan, render::FarTerrain::Config {}.span * 0.5f, \
-      "Sea sheet half-span floor (m): half the inner far ring's span.")
+      "Sea sheet half-span floor (m): half the inner far ring's span.") \
+    X(f32, kPathReach, render::PathField::kReach, \
+      "TerrainPathMap R quantization: metres to a path's centre line.")
 // clang-format on
 
 // One lane of the generated UBO, as the tests and tools see it.

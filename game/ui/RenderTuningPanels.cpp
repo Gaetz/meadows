@@ -446,6 +446,24 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
     // Every meadow constant, live. The render
     // half rides the FrameUbo; a scatter knob queues a grass-only
     // re-scatter on release (budgeted — the ring rebuilds over frames).
+    if (ImGui::CollapsingHeader("Paths")) {
+        render::PathLook& pl = r.pathLook();
+        ImGui::Checkbox("Paths drawn on the ground (A/B)", &pl.enabled);
+        ImGui::SliderFloat("Bare strip half width (m)", &pl.halfWidth, 0.5f,
+                           3.0f, "%.2f");
+        ImGui::SliderFloat("Worn verge width (m)", &pl.vergeWidth, 0.0f,
+                           4.0f, "%.2f");
+        ImGui::SliderFloat("Border stones", &pl.stones, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Centre grass ribbon", &pl.centreGrass, 0.0f,
+                           1.0f, "%.2f");
+        ImGui::SliderFloat("Border wobble (m)", &pl.edgeWobble, 0.0f, 1.5f,
+                           "%.2f");
+        ImGui::SliderFloat("Wheel ruts", &pl.ruts, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Grass clearing", &pl.grassClear, 0.0f, 1.0f,
+                           "%.2f");
+        ImGui::SliderFloat("Variation along the way", &pl.variation, 0.0f,
+                           1.5f, "%.2f");
+    }
     if (ImGui::CollapsingHeader("Fire")) {
         render::FireLook& fl = r.fireScorchMap().look;
         ImGui::SliderFloat("Coal bed (0 = off)", &fl.bedIntensity, 0.0f,

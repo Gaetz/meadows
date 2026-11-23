@@ -57,4 +57,10 @@ void SceneConsole::draw() const {
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
 }
 
+void SceneConsole::execute(const str& line) {
+    if (console_) {
+        console_->execute(line);
+    }
+}
+
 } // namespace game

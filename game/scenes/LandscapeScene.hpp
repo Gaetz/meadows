@@ -635,6 +635,8 @@ private:
     // world (the main-menu click, scripted), MEADOWS_BOOT_SECONDS = N
     // quits N seconds later — the smoke of the REAL scene, no hand on
     // the mouse (the headless suite never reaches the GPU paths).
+    // MEADOWS_BOOT_CONSOLE = "tp 3000 4000;settime 12" runs those console
+    // lines right as Play starts.
     bool bootPlayPending { false };
     // The main menu's two "Enter the world" picks.
     enum class BootMode : u8 { Story, Sandbox };

@@ -2212,6 +2212,12 @@ WarmupContext LandscapeScene::makeWarmupContext() {
                 if (bootQuitSeconds > 0.0f) {
                     bootQuitClock = bootQuitSeconds;
                 }
+                if (const char* lines = std::getenv("MEADOWS_BOOT_CONSOLE")) {
+                    std::istringstream in { lines };
+                    for (str line; std::getline(in, line, ';');) {
+                        sceneConsole.execute(line);
+                    }
+                }
             }
         },
         [this] { syncScreens(); },
@@ -3708,6 +3714,29 @@ void LandscapeScene::createConsole() {
         char out[64];
         std::snprintf(out, sizeof(out), "teleported to %.0f %.0f", x, z);
         return out;
+    });
+    // The free camera placed and aimed: `look x z up tx tz` stands it
+    // `up` metres over the ground at (x, z), looking at the ground at
+    // (tx, tz). Leaves Play for Spectator.
+    panel.addCommand("look", [this](const str& args) -> str {
+        std::istringstream in { args };
+        f32 x = 0.0f, z = 0.0f, up = 0.0f, tx = 0.0f, tz = 0.0f;
+        if (!(in >> x >> z >> up >> tx >> tz)) {
+            return "usage: look <x> <z> <up> <targetX> <targetZ>";
+        }
+        if (mode != SceneMode::Spectator) {
+            restoreMode(SceneMode::Spectator);
+        }
+        const Vec3 eye { x, render::terrain::height(terrainParams, x, z) + up,
+                         z };
+        const Vec3 target {
+            tx, render::terrain::height(terrainParams, tx, tz) + 1.0f, tz
+        };
+        const Vec3 look = glm::normalize(target - eye);
+        flyCamera.camera.position = eye;
+        flyCamera.camera.yaw = std::atan2(look.x, -look.z);
+        flyCamera.camera.pitch = std::asin(look.y);
+        return "camera placed";
     });
     panel.addCommand("fx", [this](const str& args) -> str {
         // Dev bench: spawns a ParticleForm by editorId 4 m ahead

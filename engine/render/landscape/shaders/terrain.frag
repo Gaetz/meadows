@@ -31,6 +31,7 @@ layout(binding = 9) uniform sampler2DArray uSplatOrm;
 #include "terrain_blend.glsl"
 #include "terrain_zones.glsl"
 #include "firescorch.glsl"
+#include "pathmap.glsl"
 
 layout(location = 0) in vec3 vNormal;
 layout(location = 1) in vec3 vColor;
@@ -486,6 +487,123 @@ void main() {
     albedo /= total;
     nxy /= total;
 
+    // The trodden path (pathmap.glsl): a DEPOSIT over the blended ground,
+    // the frost's recipe — never a weight of the splat rule. From the
+    // centre line out: the grassy ribbon between the two wheel tracks,
+    // the bare packed earth, the stones gathered along its border, then
+    // a verge of worn grass that hands over to the meadow. Near an end
+    // the strip narrows and breaks into patches. Gradients are taken
+    // here: the fetches below sit in non-uniform control flow.
+    vec2 uvDx = dFdx(uv);
+    vec2 uvDy = dFdy(uv);
+    vec2 pathS = pathAt(vWorldPos.xz);
+    float pathTread = 0.0;
+    vec2 pathOrm = vec2(1.0, 0.8);
+    if (pathS.y > 0.001) {
+        float gate = pathEndGate(vWorldPos.xz, pathS.y);
+        float hw = pathHalfWidth(vWorldPos.xz, pathS.y);
+        float d = pathBorderDistance(vWorldPos.xz, pathS.x);
+        float grassShare = b[0] / total;
+        float regrowth = pathRegrowth(vWorldPos.xz) * grassShare;
+        // Detuned from the ground's 4 m tile grid.
+        const float kDirtScale = 1.37;
+        vec3 dirtAt = vec3(uv * kDirtScale + vec2(0.31, 0.57), kPathDirtLayer);
+        vec2 dirtDx = uvDx * kDirtScale;
+        vec2 dirtDy = uvDy * kDirtScale;
+
+        // The verge: worn grass, patchy, only where grass grows.
+        float verge = (1.0 - smoothstep(hw + uPathLook.y * 0.35,
+                                        hw + uPathLook.y, d)) *
+                      gate * grassShare;
+        // Where the grass takes the path back, the worn grass spreads
+        // over the strip itself.
+        verge = max(verge, regrowth * gate *
+                               (1.0 - smoothstep(hw - 0.2, hw + 0.4, d)));
+        if (verge > 0.003) {
+            vec3 wornAt = vec3(uv * 0.91, float(kGrassVariantFirst));
+            float wear = verge * 0.9 *
+                         (0.55 + 0.45 * pathNoise(vWorldPos.xz * 0.6 + 5.0));
+            albedo = mix(albedo,
+                         textureGrad(uSplat, wornAt, uvDx * 0.91,
+                                     uvDy * 0.91).rgb,
+                         wear);
+            nxy = mix(nxy,
+                      textureGrad(uSplatNormal, wornAt, uvDx * 0.91,
+                                  uvDy * 0.91).rg * 2.0 - 1.0,
+                      wear);
+        }
+
+        // The bare strip, height-blended: the ground's own relief holds
+        // out at the border, the earth's low spots give way first.
+        float dirtH = textureGrad(uSplatHeight, dirtAt, dirtDx, dirtDy).r;
+        float tread =
+            1.0 - smoothstep(hw - 0.5, hw + 0.3,
+                             d + (hs[dominant] - 0.5) * 0.5 -
+                                 (dirtH - 0.5) * 0.3);
+        tread *= (1.0 - pathCentreRibbon(vWorldPos.xz, pathS.x) * grassShare) *
+                 gate;
+        // Regrown stretches keep only patches of earth, the low spots
+        // of the tile first.
+        tread *= 1.0 - regrowth * smoothstep(0.35, 0.65,
+                                             dirtH + pathNoise(vWorldPos.xz *
+                                                               0.7 + 131.0) *
+                                                         0.5 - 0.1);
+        vec3 dirtA = textureGrad(uSplat, dirtAt, dirtDx, dirtDy).rgb;
+        vec2 dirtN =
+            textureGrad(uSplatNormal, dirtAt, dirtDx, dirtDy).rg * 2.0 - 1.0;
+        // Anti-repetition: a second tap at a non-harmonic frequency
+        // drifts the tile's luminance along the path.
+        vec3 dirtFar = textureGrad(uSplat,
+                                   vec3(dirtAt.xy * 0.37 + 0.19, kPathDirtLayer),
+                                   dirtDx * 0.37, dirtDy * 0.37).rgb;
+        float lumNear = dot(dirtA, vec3(0.299, 0.587, 0.114));
+        float lumFar = dot(dirtFar, vec3(0.299, 0.587, 0.114));
+        dirtA *= mix(1.0, clamp(lumFar / max(lumNear, 1.0e-3), 0.6, 1.6), 0.5);
+        // The earth itself changes along the way: pale and dusty on
+        // one stretch, dark and damp on the next.
+        float earth = 0.6 * pathVary(vWorldPos.xz, 0.06, 11.0) +
+                      0.4 * pathVary(vWorldPos.xz, 0.31, 47.0);
+        dirtA *= mix(0.74, 1.16, earth);
+        dirtA = mix(dirtA, dirtA * vec3(1.05, 1.0, 0.92),
+                    smoothstep(0.55, 0.9, earth));
+        // The two wheel tracks: darker, more packed.
+        float rutOff = (pathS.x - 0.55 * hw) / (0.2 * hw + 0.05);
+        dirtA *= 1.0 - 0.22 * uPathLook2.y * exp(-rutOff * rutOff);
+
+        // Stones: gathered in clumps along the border, a few on the
+        // strip. Only the stony ground's raised parts show, so they read
+        // as stones lying there, not as a band of gravel.
+        float stoneBand = smoothstep(hw - 0.7, hw - 0.1, d) *
+                          (1.0 - smoothstep(hw + 0.25, hw + 0.9, d));
+        // Stony stretches and bare ones.
+        float stony = pathVary(vWorldPos.xz, 0.05, 89.0);
+        float stoneAmt = (stoneBand + 0.18 * tread) * uPathLook.z * gate *
+                         mix(0.25, 1.75, stony);
+        float stoneCover = 0.0;
+        vec3 stoneA = vec3(0.0);
+        vec2 stoneN = vec2(0.0);
+        if (stoneAmt > 0.003) {
+            vec3 stoneAt =
+                vec3(uv * 1.13 + vec2(0.43, 0.11), kPathStonesLayer);
+            float stoneH = textureGrad(uSplatHeight, stoneAt, uvDx * 1.13,
+                                       uvDy * 1.13).r;
+            float clump = pathNoise(vWorldPos.xz * 0.45 + 23.0);
+            stoneCover = smoothstep(0.60, 0.76,
+                                    stoneH + (clump - 0.5) * 0.45) *
+                         clamp(stoneAmt * 1.4, 0.0, 1.0);
+            stoneA = textureGrad(uSplat, stoneAt, uvDx * 1.13,
+                                 uvDy * 1.13).rgb;
+            stoneN = textureGrad(uSplatNormal, stoneAt, uvDx * 1.13,
+                                 uvDy * 1.13).rg * 2.0 - 1.0;
+        }
+        albedo = mix(mix(albedo, dirtA, tread), stoneA, stoneCover);
+        nxy = mix(mix(nxy, dirtN, tread), stoneN, stoneCover);
+        pathTread = max(tread, stoneCover);
+        if (wantOrm && pathTread > 0.003) {
+            pathOrm = textureGrad(uSplatOrm, dirtAt, dirtDx, dirtDy).rg;
+        }
+    }
+
     // Near-field detail: the dominant layer's normal re-sampled at a
     // NON-HARMONIC frequency (the regular grid of one frequency alone
     // never disappears), faded out by uSplatDetailInfo.z meters — an
@@ -517,6 +635,9 @@ void main() {
     if (wantOrm) {
         vec2 orm = ormAcc / total;
         aoRough = vec2(mix(1.0, orm.x, uSurfSheenInfo.x), orm.y);
+        aoRough = mix(aoRough,
+                      vec2(mix(1.0, pathOrm.x, uSurfSheenInfo.x), pathOrm.y),
+                      pathTread);
     }
     // The mapped normal drives the DIRECT terms only (sun diffuse, local
     // lights); shadow bias and GI keep the analytic normal — the RC

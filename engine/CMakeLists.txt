@@ -35,6 +35,7 @@ add_library(meadows STATIC
     reflect/ValueText.cpp
     terrain/RiverGeometry.cpp
     terrain/WaterBodies.cpp
+    terrain/PathField.cpp
     terrain/WaterQuery.cpp
     terrain/FireField.cpp
     terrain/WindField.cpp
@@ -136,6 +137,7 @@ add_library(meadows-render STATIC
     render/landscape/SplatTextures.cpp
     render/landscape/TerrainLightMap.cpp
     render/landscape/TerrainShadeMap.cpp
+    render/landscape/TerrainPathMap.cpp
     render/landscape/FireScorchMap.cpp
     render/landscape/TerrainSystem.cpp
     render/landscape/TreeGenerator.cpp

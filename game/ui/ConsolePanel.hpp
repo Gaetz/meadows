@@ -35,8 +35,10 @@ public:
     // captured for mouselook in Play).
     void focusInput() { focusRequested = true; }
 
-private:
+    // Runs one line as if typed: echoed, dispatched, its answer logged.
     void execute(const str& line);
+
+private:
     void print(const str& line) { lines.push_back(line); }
 
     data::EditSession& session;

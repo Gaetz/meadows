@@ -13,6 +13,7 @@
 #include "engine/core/Math.hpp"
 #include "engine/render/landscape/PropEncoding.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
+#include "engine/terrain/PathField.hpp"
 
 namespace render {
 
@@ -665,8 +666,12 @@ VegetationSystem::VariantBuckets scatterProps(const TerrainParams& params,
                 c.slope = 1.0f - c.n.y;
             },
             [&](f32 x, f32 z, f32 h, f32 margin) {
+                // A path is cleared like water is: the rule's water
+                // margin widens the clearance with the prop's footprint.
                 return terrain::underLocalWater(params, chunkWater, x, z, h,
-                                                margin);
+                                                margin) ||
+                       terrain::onPath(params, x, z,
+                                       kPathClearance + margin);
             },
             [&](const VegetationSystem::Instance& instance, u32 variant) {
                 buckets[variant].push_back(instance);

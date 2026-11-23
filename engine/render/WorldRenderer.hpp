@@ -30,6 +30,7 @@
 #include "engine/render/landscape/NoiseVolume.hpp"
 #include "engine/render/landscape/TerrainLightMap.hpp"
 #include "engine/render/landscape/FireScorchMap.hpp"
+#include "engine/render/landscape/TerrainPathMap.hpp"
 #include "engine/render/landscape/TerrainShadeMap.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/render/landscape/VegetationSystem.hpp"
@@ -260,6 +261,7 @@ public:
     const render::WaterSystem& waterSystem() const { return water; }
     // The fire field's render mask (fed by the scene's fire lane).
     render::FireScorchMap& fireScorchMap() { return fireScorch; }
+    render::PathLook& pathLook() { return terrainPathMap.look; }
     render::FxRenderer& fxRenderer() { return fx; }
     // The scattered props near a point (the vegetation's CPU copy).
     void collectProps(const Vec3& center, f32 halfSpan,
@@ -672,6 +674,7 @@ private:
     // Worker-baked terrain sun-shadow + sky-openness map.
     render::TerrainLightMap terrainLightMap;
     render::TerrainShadeMap terrainShadeMap;
+    render::TerrainPathMap terrainPathMap;
     render::FireScorchMap fireScorch;
     // Distant landscape silhouettes beyond the streaming ring (§3.6):
     // two camera-centered rings of the same machinery, the 18 km inner

@@ -1,6 +1,7 @@
 #version 460 core
 #include "common.glsl"
 #include "firescorch.glsl"
+#include "pathmap.glsl"
 
 // The SimonDev Quick_Grass
 // model (github.com/simondevyoutube/Quick_Grass), ported from three.js to
@@ -135,6 +136,24 @@ void main() {
     float fireCharred, fireGlow;
     fireFront(aPosScale.xz, fireCharred, fireGlow);
     height *= 1.0 - 0.8 * fireBurn(fireCharred, fireGlow);
+    // A trodden path (pathmap.glsl): no blade on the bare strip, short
+    // ones on its verge and on the ribbon between the wheel tracks. Each
+    // blade reads the border a little off its place, so the meadow's
+    // edge is ragged, never a mown line.
+    vec2 pathS = pathAt(aPosScale.xz);
+    if (pathS.y > 0.001) {
+        float hw = pathHalfWidth(aPosScale.xz, pathS.y);
+        float d = pathBorderDistance(aPosScale.xz, pathS.x) +
+                  (hash21(aPosScale.xz * 5.71) - 0.5) * 0.6;
+        float bare = 1.0 - smoothstep(hw - 0.2, hw + 0.4, d);
+        float ribbon = pathCentreRibbon(aPosScale.xz, pathS.x);
+        float verge = 1.0 - smoothstep(hw, hw + uPathLook.y, d);
+        float keep = max(max(1.0 - bare, 0.35 * ribbon),
+                         0.5 * pathRegrowth(aPosScale.xz)) *
+                     mix(1.0, 0.5, verge);
+        height *= mix(1.0, keep,
+                      pathEndGate(aPosScale.xz, pathS.y) * uPathLook2.z);
+    }
 
     // Player push: compute from the root before shaping.
     float push = 0.0;

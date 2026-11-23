@@ -54,7 +54,12 @@ constexpr u32 kHeathLayerB = 23;
 // blended biome sandiness rises (temperate -> steppe -> arid) — the
 // arid interior's ground state. Same deposition rules as the heath.
 constexpr u32 kSteppeGrassLayer = 24;
-constexpr u32 kSplatArrayLayers = 25;
+// The trodden path's grounds (shaders/pathmap.glsl): packed earth for
+// the bare strip and a stony trail ground for its border, deposited per
+// pixel from the path map — never a weight of the splat rule.
+constexpr u32 kPathDirtLayer = 25;
+constexpr u32 kPathStonesLayer = 26;
+constexpr u32 kSplatArrayLayers = 27;
 constexpr u32 grassVariantLayer(u32 variant) {
     return variant == 0 ? SplatLayer_Grass : SplatLayer_Count + variant - 1;
 }
@@ -91,7 +96,8 @@ constexpr SplatLayer splatFamilyOf(u32 layer) {
     if (layer <= 12 || layer == 20) {
         return SplatLayer_Snow;
     }
-    if (layer <= kScreeLayer) {
+    if (layer <= kScreeLayer || layer == kPathDirtLayer ||
+        layer == kPathStonesLayer) {
         return SplatLayer_Sand;
     }
     return SplatLayer_Cliff; // 17, 18
@@ -103,6 +109,7 @@ static_assert(splatFamilyOf(sandVariantLayer(3)) == SplatLayer_Sand);
 static_assert(splatFamilyOf(kScreeLayer) == SplatLayer_Sand);
 static_assert(splatFamilyOf(cliffVariantLayer(2)) == SplatLayer_Cliff);
 static_assert(splatFamilyOf(kSteppeGrassLayer) == SplatLayer_Grass);
+static_assert(splatFamilyOf(kPathStonesLayer) == SplatLayer_Sand);
 
 // The grass's ±1% luminance drift alone (mean 1) — the blade root
 // bake multiplies it over the ACTIVE material set's per-variant mean

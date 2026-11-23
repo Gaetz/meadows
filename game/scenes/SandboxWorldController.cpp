@@ -11,6 +11,7 @@
 #include "engine/platform/Paths.hpp"
 #include "engine/render/WorldRenderer.hpp"
 #include "engine/terrain/HeightPatches.hpp"
+#include "engine/terrain/PathField.hpp"
 #include "engine/terrain/SandboxTerrain.hpp"
 #include "engine/terrain/WaterBodies.hpp"
 #include "engine/terrain/generation/ContinentGround.hpp"
@@ -399,6 +400,24 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
                  overview->grid.n, overview->grid.n,
                  overview->grid.texelSize);
     }
+    // The baked map's trodden paths (its settlements sidecar): what the
+    // ground paints and the scatter keeps clear. Same cold-cache rule
+    // as the overview: a map baked this session shows its paths on the
+    // next one.
+    params.paths.reset();
+    {
+        vector<render::terraingen::Village> villages;
+        vector<render::terraingen::MapPath> paths;
+        if (readMapSettlements(mapCacheDir(root, mapCfg.mapX, mapCfg.mapZ),
+                               villages, paths)) {
+            params.paths = render::PathField::build(
+                render::terraingen::pathRunsOf(paths));
+            LOG_INFO("Sandbox terrain: {} path(s) on the ground ({} "
+                     "segments)",
+                     paths.size(),
+                     params.paths ? params.paths->segmentCount() : 0);
+        }
+    }
     loadNeighbourOverviews(ctx, *sandbox, bakeParams);
     loadContinentGrounds(ctx, *sandbox, bakeParams);
     params.sandbox = sandbox;
@@ -515,6 +534,7 @@ void SandboxWorldController::restoreAuthoredWorld(const SandboxContext& ctx) {
     render::TerrainParams& params = ctx.terrainParams;
     spawnValid_ = false;
     params.sandbox = nullptr;
+    params.paths.reset();
     ctx.activeSnowLine = ctx.tuning.snowLine;
     streamer_.reset();
     ctx.renderer.setStreamingHold(false);

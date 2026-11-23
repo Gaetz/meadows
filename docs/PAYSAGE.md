@@ -6577,6 +6577,68 @@ les sites HABITÉS et les moyens restent « légèrement hors chemin »
   peint le même overlay (`MapController::overlayOf`, une seule vérité
   pour les deux cartes) et pose les villages en carrés pâles, nom et
   position au survol. Reste de Z5.5 : l'aspect du chemin au sol.
+- **2026-11-23 — Z5.5 (b) : le chemin se voit au sol** (aucune
+  recuisson de carte ; matériaux recuits, `kSplatArrayLayers` 25 → 27).
+  Réutilisation : la recette du DÉPÔT par pixel du givre et de la lande
+  (jamais un poids de la règle de splat), le patron de la carte fenêtrée
+  du sol brûlé (`FireScorchMap` : une texture lue par le sol ET par
+  l'herbe), la porte « sous l'eau » du scatter. Pièces :
+  - `PathField` (`engine/terrain`, headless) = le champ de distance des
+    chemins de la carte active : distance à l'axe et présence (1 le long
+    d'un tronçon, 0 à ses bouts sur 22 m). Publié par
+    `TerrainParams::paths` (contrat des couches immuables), construit au
+    `applyMap` du bac à sable depuis le sidecar par `pathRunsOf` : un
+    chemin est coupé sur les terrasses d'un village et aux sites de
+    pont, il traverse les gués.
+  - `TerrainPathMap` (2048² RGBA8 sur 4 096 m, 2 m le texel, cuite sur
+    worker autour de la caméra) : r = distance, g = présence ; filtrée
+    bilinéaire, la bordure est plus fine que le texel.
+  - `shaders/pathmap.glsl` (unité 13, slot 10) : les aides communes au
+    sol et à l'herbe, donc la bordure peinte et la bordure dégagée sont
+    la même ligne. `terrain.frag` dépose, de l'axe vers le dehors : le
+    ruban d'herbe entre les ornières, la terre battue (couche 25,
+    mélange par hauteur contre le relief du sol), les pierres ramassées
+    en bordure (couche 26, seules ses parties hautes ressortent),
+    l'accotement d'herbe usée (variante d'herbe 1 existante). La bordure
+    erre de ± `edgeWobble` ; près d'un bout la bande se rétrécit et se
+    défait en plaques. `grass.vert` couche les brins sur la bande, les
+    raccourcit sur l'accotement, chaque brin lisant la bordure un peu
+    décalée (lisière déchirée, jamais une ligne de tonte).
+  - Scatter : `terrain::onPath` dans la porte d'eau de `scatterProps` et
+    des impostors lointains — arbres, rochers et buissons hors du chemin
+    (dégagement 2,4 m + la marge de la règle) ; `paths` nul = bit à bit
+    (le golden du scatter n'a pas de chemin).
+  - Réglages vivants : panneau Rendering → « Paths » (A/B, demi-largeur,
+    accotement, pierres, ruban central, errance, ornières, dégagement de
+    l'herbe) ; `FrameUniforms` + 3 voies (`pathMapInfo`, `pathLook`,
+    `pathLook2`).
+  - Textures neuves CC0 Poly Haven : `rocky_trail_02` (terre battue),
+    `rocky_trail` (bordure caillouteuse), sources dans `assets-src/`.
+  - Outils de contrôle visuel : `MEADOWS_BOOT_CONSOLE` (lignes de
+    console jouées à l'entrée en jeu) et la commande `look x z up tx tz`
+    (caméra libre posée et visée).
+  Limites connues : la passe de reflet ne lit pas la carte des chemins ;
+  au-delà de 2 km de la caméra le chemin n'est pas peint (ni sur le
+  terrain lointain) ; un monde à records (carte exportée) ne publie pas
+  encore ses chemins au rendu — seul le bac à sable le fait ; les
+  réglages « Paths » ne sont pas persistés dans le plugin de rendu.
+- **2026-11-23 — Z5.5 (c) : le chemin varie et se creuse** (retour dev :
+  « plus de variations », « creuser de manière inégale » ; bake v154,
+  continent inchangé, caches livrés). (1) Variation le long du parcours,
+  dans `pathmap.glsl` (`pathVary`, champs lents de 8 à 35 m partagés par
+  le sol et l'herbe, curseur « Variation along the way ») : la largeur
+  enfle et se pince (× 0,62-1,38), la terre passe du clair au sombre,
+  tronçons caillouteux ou nus, ruban central large ou absent, et
+  `pathRegrowth` — l'herbe reprend le chemin par endroits, plafonné à
+  0,6 : un chemin s'efface, il ne disparaît jamais. (2) Le creux
+  d'usure, dans `carvePaths` : `FinalizeParams::pathHollow` 0,4 m au
+  plus profond sur l'axe, nul à 2,6 m, modulé par deux échelles de bruit
+  (34 m et 9 m) — taillé dans le sol, la collision suit. Banquette en
+  travers 0,1 → 0,2 m (médiane), pentes et villages inchangés. Reporté
+  (dev) : semer des détails sur le chemin (touffes, cailloux posés).
+  Piège d'outil : `cooker bake-map ../game` se lance depuis
+  `cmake-build-release-visual-studio/tools` ; lancé depuis la racine du
+  build il écrit un cache neuf dans `game/` et refait le continent.
 
 ## 8. Glossaire
 

@@ -11,6 +11,7 @@
 #include "engine/render/landscape/VegetationSystem.hpp"
 #include "engine/rhi/CommandBuffer.hpp"
 #include "engine/rhi/Device.hpp"
+#include "engine/terrain/PathField.hpp"
 #include "engine/render/PipelinePresets.hpp"
 
 namespace render {
@@ -378,7 +379,8 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
             return terrain::underLocalWater(params, chunkWater, x, z, h,
                                             margin) ||
                    terrain::underLocalWater(params, chunkWater, x, z,
-                                            h - 16.0f, margin);
+                                            h - 16.0f, margin) ||
+                   terrain::onPath(params, x, z, kPathClearance + margin);
         };
         // The impostors ARE the real trees (kFullReplay / kThinnedBy /
         // kThinnedKeep: FarTerrain.hpp).

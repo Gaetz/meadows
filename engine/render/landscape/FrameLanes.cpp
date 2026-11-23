@@ -13,6 +13,7 @@
 #include "engine/render/landscape/MistMap.hpp"
 #include "engine/render/landscape/RadianceCascades.hpp"
 #include "engine/render/landscape/WaterSystem.hpp"
+#include "engine/terrain/PathField.hpp"
 
 namespace render {
 

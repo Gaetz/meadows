@@ -5,6 +5,7 @@
 #include "engine/core/Hash.hpp"
 
 #include "engine/terrain/Noise.hpp"
+#include "engine/terrain/PathField.hpp"
 #include "engine/terrain/SandboxTerrain.hpp"
 
 namespace render {
@@ -78,6 +79,15 @@ namespace terrain {
 
 f32 noise01(u32 seed, f32 x, f32 z) {
     return valueNoise(seed, x, z);
+}
+
+bool onPath(const TerrainParams& params, f32 x, f32 z, f32 clearance) {
+    if (!params.paths) {
+        return false;
+    }
+    const PathField::Sample s = params.paths->sample(x, z);
+    // A run's faded end is hardly a path yet: props may stand there.
+    return s.distance < clearance && s.strength > 0.25f;
 }
 
 bool underLocalWater(const TerrainParams& params, f32 x, f32 z, f32 h,

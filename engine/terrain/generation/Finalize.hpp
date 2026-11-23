@@ -104,6 +104,9 @@ struct FinalizeParams {
     f32 pathGradeMax { 0.15f };
     f32 pathHalfWidth { 3.0f };
     f32 pathCutMax { 6.0f };
+    // The hollow feet wear into the bench (m at its deepest; 0 = a flat
+    // bench): uneven along the way, deepest on the line.
+    f32 pathHollow { 0.4f };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -187,6 +190,7 @@ struct FinalizeParams {
         REFLECT_FIELD(pathGradeMax)
         REFLECT_FIELD(pathHalfWidth)
         REFLECT_FIELD(pathCutMax)
+        REFLECT_FIELD(pathHollow)
         REFLECT_FIELD(seaLevel)
         REFLECT_FIELD(beachBand)
         REFLECT_FIELD(wetnessReach)
