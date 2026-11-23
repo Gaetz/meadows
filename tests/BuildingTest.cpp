@@ -146,6 +146,7 @@ TEST_CASE("building: ageing bends a house, it never takes it apart") {
     params.age = 0.0f;
     params.plinthHeight = 0.0f;
     params.wings = 0;
+    params.dressings = false; // quoins and sills stand proud of the face
     for (const render::MeshVertex& v :
          building::bakeBuilding(params).walls.vertices) {
         frontMin = glm::min(frontMin, v.position.z);
@@ -201,5 +202,26 @@ TEST_CASE("building: ageing opens no seam in the masonry") {
         params.age = 1.0f;
         const size_t old = openEdges(building::bakeBuilding(params).walls);
         CHECK(old == square);
+    }
+}
+
+TEST_CASE("building: a house stays within its polygon budget") {
+    // The fabric is cut where it bends and nowhere else; what triangles
+    // there are go to the dressings.
+    for (const i32 wings : { 0, 2 }) {
+        for (const u32 seed : { 3u, 11u, 58u, 901u }) {
+            building::BuildingParams params;
+            params.seed = seed;
+            params.wings = wings;
+            const building::BuildingBake bake = building::bakeBuilding(params);
+            const size_t triangles = (bake.walls.indices.size() +
+                                      bake.roof.indices.size() +
+                                      bake.timber.indices.size()) / 3;
+            MESSAGE("seed ", seed, ", ", wings, " added: ", triangles,
+                    " triangles (walls ", bake.walls.indices.size() / 3,
+                    ", roof ", bake.roof.indices.size() / 3, ", timber ",
+                    bake.timber.indices.size() / 3, ")");
+            CHECK(triangles < (wings == 0 ? 1200u : 2200u));
+        }
     }
 }

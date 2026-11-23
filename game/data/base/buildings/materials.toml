@@ -1,0 +1,138 @@
+# Building material library — cook manifest.
+#
+#   cooker cook-terrain-materials game/data/base/buildings/materials.toml \
+#          game/data/base/textures/buildings building
+#
+# Material order IS the layer order of the building arrays
+# (render::BuildingLayer, shaders/building_layers.glsl). Sources are CC0
+# from Poly Haven (1K PNG, nor_gl), living outside the repo in
+# assets-src/buildings (gitignored); only the cooked .mtex arrays ship.
+# docs/BATI.md.
+
+[[material]]
+name = "wall-rubble"         # layer 0 — moellons, le mur courant
+albedo = "../../../../assets-src/buildings/castle_wall_slates/castle_wall_slates_Color.png"
+normal = "../../../../assets-src/buildings/castle_wall_slates/castle_wall_slates_NormalGL.png"
+ao = "../../../../assets-src/buildings/castle_wall_slates/castle_wall_slates_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/castle_wall_slates/castle_wall_slates_Roughness.png"
+height = "../../../../assets-src/buildings/castle_wall_slates/castle_wall_slates_Displacement.png"
+
+[[material]]
+name = "wall-rough"          # layer 1 — moellons gris, reprises de maconnerie
+albedo = "../../../../assets-src/buildings/broken_wall/broken_wall_Color.png"
+normal = "../../../../assets-src/buildings/broken_wall/broken_wall_NormalGL.png"
+ao = "../../../../assets-src/buildings/broken_wall/broken_wall_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/broken_wall/broken_wall_Roughness.png"
+height = "../../../../assets-src/buildings/broken_wall/broken_wall_Displacement.png"
+
+[[material]]
+name = "wall-mossy"          # layer 2 — pierre moussue des pieds de mur
+albedo = "../../../../assets-src/buildings/mossy_stone_wall/mossy_stone_wall_Color.png"
+normal = "../../../../assets-src/buildings/mossy_stone_wall/mossy_stone_wall_NormalGL.png"
+ao = "../../../../assets-src/buildings/mossy_stone_wall/mossy_stone_wall_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/mossy_stone_wall/mossy_stone_wall_Roughness.png"
+height = "../../../../assets-src/buildings/mossy_stone_wall/mossy_stone_wall_Displacement.png"
+
+[[material]]
+name = "wall-blocks"         # layer 3 — pierre taillee des socles et des chaines
+albedo = "../../../../assets-src/buildings/medieval_blocks_05/medieval_blocks_05_Color.png"
+normal = "../../../../assets-src/buildings/medieval_blocks_05/medieval_blocks_05_NormalGL.png"
+ao = "../../../../assets-src/buildings/medieval_blocks_05/medieval_blocks_05_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/medieval_blocks_05/medieval_blocks_05_Roughness.png"
+height = "../../../../assets-src/buildings/medieval_blocks_05/medieval_blocks_05_Displacement.png"
+
+[[material]]
+name = "plaster"             # layer 4 — enduit clair
+albedo = "../../../../assets-src/buildings/plastered_wall/plastered_wall_Color.png"
+normal = "../../../../assets-src/buildings/plastered_wall/plastered_wall_NormalGL.png"
+ao = "../../../../assets-src/buildings/plastered_wall/plastered_wall_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/plastered_wall/plastered_wall_Roughness.png"
+height = "../../../../assets-src/buildings/plastered_wall/plastered_wall_Displacement.png"
+
+[[material]]
+name = "plaster-worn"        # layer 5 — enduit sali, tombe par plaques
+albedo = "../../../../assets-src/buildings/rough_plaster_brick_04/rough_plaster_brick_04_Color.png"
+normal = "../../../../assets-src/buildings/rough_plaster_brick_04/rough_plaster_brick_04_NormalGL.png"
+ao = "../../../../assets-src/buildings/rough_plaster_brick_04/rough_plaster_brick_04_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/rough_plaster_brick_04/rough_plaster_brick_04_Roughness.png"
+height = "../../../../assets-src/buildings/rough_plaster_brick_04/rough_plaster_brick_04_Displacement.png"
+
+[[material]]
+name = "roof-tiles"          # layer 6 — tuiles anciennes
+albedo = "../../../../assets-src/buildings/roof_09/roof_09_Color.png"
+normal = "../../../../assets-src/buildings/roof_09/roof_09_NormalGL.png"
+ao = "../../../../assets-src/buildings/roof_09/roof_09_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/roof_09/roof_09_Roughness.png"
+height = "../../../../assets-src/buildings/roof_09/roof_09_Displacement.png"
+
+[[material]]
+name = "roof-tiles-mossy"    # layer 7 — tuiles noircies et moussues
+albedo = "../../../../assets-src/buildings/roof_tiles_14/roof_tiles_14_Color.png"
+normal = "../../../../assets-src/buildings/roof_tiles_14/roof_tiles_14_NormalGL.png"
+ao = "../../../../assets-src/buildings/roof_tiles_14/roof_tiles_14_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/roof_tiles_14/roof_tiles_14_Roughness.png"
+height = "../../../../assets-src/buildings/roof_tiles_14/roof_tiles_14_Displacement.png"
+
+[[material]]
+name = "roof-tiles-new"      # layer 8 — tuiles de reprise, plus neuves
+albedo = "../../../../assets-src/buildings/clay_roof_tiles_02/clay_roof_tiles_02_Color.png"
+normal = "../../../../assets-src/buildings/clay_roof_tiles_02/clay_roof_tiles_02_NormalGL.png"
+ao = "../../../../assets-src/buildings/clay_roof_tiles_02/clay_roof_tiles_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/clay_roof_tiles_02/clay_roof_tiles_02_Roughness.png"
+height = "../../../../assets-src/buildings/clay_roof_tiles_02/clay_roof_tiles_02_Displacement.png"
+
+[[material]]
+name = "roof-slates"         # layer 9 — lauzes
+albedo = "../../../../assets-src/buildings/roof_slates_02/roof_slates_02_Color.png"
+normal = "../../../../assets-src/buildings/roof_slates_02/roof_slates_02_NormalGL.png"
+ao = "../../../../assets-src/buildings/roof_slates_02/roof_slates_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/roof_slates_02/roof_slates_02_Roughness.png"
+height = "../../../../assets-src/buildings/roof_slates_02/roof_slates_02_Displacement.png"
+
+[[material]]
+name = "roof-thatch"         # layer 10 — chaume
+albedo = "../../../../assets-src/buildings/thatch_roof_angled/thatch_roof_angled_Color.png"
+normal = "../../../../assets-src/buildings/thatch_roof_angled/thatch_roof_angled_NormalGL.png"
+ao = "../../../../assets-src/buildings/thatch_roof_angled/thatch_roof_angled_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/thatch_roof_angled/thatch_roof_angled_Roughness.png"
+height = "../../../../assets-src/buildings/thatch_roof_angled/thatch_roof_angled_Displacement.png"
+
+[[material]]
+name = "planks-dark"         # layer 11 — planches sombres
+albedo = "../../../../assets-src/buildings/old_planks_02/old_planks_02_Color.png"
+normal = "../../../../assets-src/buildings/old_planks_02/old_planks_02_NormalGL.png"
+ao = "../../../../assets-src/buildings/old_planks_02/old_planks_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/old_planks_02/old_planks_02_Roughness.png"
+height = "../../../../assets-src/buildings/old_planks_02/old_planks_02_Displacement.png"
+
+[[material]]
+name = "planks"              # layer 12 — planches grisees (portes, bardages)
+albedo = "../../../../assets-src/buildings/weathered_planks/weathered_planks_Color.png"
+normal = "../../../../assets-src/buildings/weathered_planks/weathered_planks_NormalGL.png"
+ao = "../../../../assets-src/buildings/weathered_planks/weathered_planks_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/weathered_planks/weathered_planks_Roughness.png"
+height = "../../../../assets-src/buildings/weathered_planks/weathered_planks_Displacement.png"
+
+[[material]]
+name = "planks-patch"        # layer 13 — planches de reprise, depareillees
+albedo = "../../../../assets-src/buildings/worn_planks/worn_planks_Color.png"
+normal = "../../../../assets-src/buildings/worn_planks/worn_planks_NormalGL.png"
+ao = "../../../../assets-src/buildings/worn_planks/worn_planks_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/worn_planks/worn_planks_Roughness.png"
+height = "../../../../assets-src/buildings/worn_planks/worn_planks_Displacement.png"
+
+[[material]]
+name = "timber"              # layer 14 — bois de charpente
+albedo = "../../../../assets-src/buildings/rough_wood/rough_wood_Color.png"
+normal = "../../../../assets-src/buildings/rough_wood/rough_wood_NormalGL.png"
+ao = "../../../../assets-src/buildings/rough_wood/rough_wood_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/rough_wood/rough_wood_Roughness.png"
+height = "../../../../assets-src/buildings/rough_wood/rough_wood_Displacement.png"
+
+[[material]]
+name = "moss"                # layer 15 — mousse (depot par pixel)
+albedo = "../../../../assets-src/buildings/moss_wood/moss_wood_Color.png"
+normal = "../../../../assets-src/buildings/moss_wood/moss_wood_NormalGL.png"
+ao = "../../../../assets-src/buildings/moss_wood/moss_wood_AmbientOcclusion.png"
+roughness = "../../../../assets-src/buildings/moss_wood/moss_wood_Roughness.png"
+height = "../../../../assets-src/buildings/moss_wood/moss_wood_Displacement.png"

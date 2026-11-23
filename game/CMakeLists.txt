@@ -169,6 +169,38 @@ else()
     add_custom_target(terrain-materials)
 endif()
 
+# The buildings' material arrays (docs/BATI.md): the same cook, a second
+# manifest, under the same opt-out and the same order-only rule.
+set(BUILDING_MATERIALS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/data/base/textures/buildings)
+set(BUILDING_MATERIALS_MANIFEST
+    ${CMAKE_CURRENT_SOURCE_DIR}/data/base/buildings/materials.toml)
+if(MEADOWS_COOK_TERRAIN_MATERIALS
+   AND EXISTS ${PROJECT_SOURCE_DIR}/assets-src/buildings)
+    file(GLOB_RECURSE BUILDING_MATERIAL_SOURCES
+         ${PROJECT_SOURCE_DIR}/assets-src/buildings/*.png)
+    add_custom_command(
+        OUTPUT ${BUILDING_MATERIALS_DIR}/building_albedo.mtex
+               ${BUILDING_MATERIALS_DIR}/building_normal.mtex
+               ${BUILDING_MATERIALS_DIR}/building_orm.mtex
+               ${BUILDING_MATERIALS_DIR}/building_height.mtex
+        COMMAND $<TARGET_FILE:cooker> cook-terrain-materials
+                ${BUILDING_MATERIALS_MANIFEST} ${BUILDING_MATERIALS_DIR}
+                building
+        DEPENDS ${BUILDING_MATERIALS_MANIFEST}
+                ${BUILDING_MATERIAL_SOURCES}
+        COMMENT "Cooking building material arrays (.mtex)"
+        VERBATIM
+    )
+    add_custom_target(building-materials
+        DEPENDS ${BUILDING_MATERIALS_DIR}/building_albedo.mtex
+                ${BUILDING_MATERIALS_DIR}/building_normal.mtex
+                ${BUILDING_MATERIALS_DIR}/building_orm.mtex
+                ${BUILDING_MATERIALS_DIR}/building_height.mtex)
+    add_dependencies(building-materials cooker)
+else()
+    add_custom_target(building-materials)
+endif()
+
 add_custom_target(game-data
     COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
             ${CMAKE_CURRENT_SOURCE_DIR}/data
@@ -179,5 +211,5 @@ add_custom_target(game-data
     COMMENT "Syncing game data + shaders"
     VERBATIM
 )
-add_dependencies(game-data terrain-materials)
+add_dependencies(game-data terrain-materials building-materials)
 add_dependencies(true-adventurer game-data)

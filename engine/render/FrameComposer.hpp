@@ -188,6 +188,9 @@ struct FrameComposerInputs {
     Vec4 pathMapInfo { 0.0f, 0.0f, 0.0f, 0.0f };
     Vec4 pathLook { 0.0f, 0.0f, 0.0f, 0.0f };
     Vec4 pathLook2 { 0.0f, 0.0f, 0.0f, 0.0f };
+    // Generated buildings (BuildingLook).
+    Vec4 buildingLook { 2.4f, 0.0f, 0.0f, 0.0f };
+    Vec4 buildingLook2 { 0.0f, 0.0f, 0.0f, 1.0f };
 };
 
 // The volumetric fog's reach (froxel far AND cluster grid far — the two

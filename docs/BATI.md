@@ -254,3 +254,71 @@ envahit les ruines (lierre, arbres poussés dedans).
   deux sommets confondus avant vieillissement le restent après.**
   Test `ageing opens no seam` : les arêtes libres de la maçonnerie
   (sommets confondus soudés) sont les mêmes à âge 0 et à âge 1.
+- **2026-11-23 — B1 (a) : les matières** (non commité avant le verdict
+  visuel). Recherche demandée par le dev sur le rendu de pierre de
+  Crimson Desert : d'après les analyses de la communauté (aucune source
+  officielle), le moteur BlackSpace fait un **déplacement en espace
+  écran** (l'image rendue sur le modèle droit est déformée le long de la
+  normale par la carte de hauteur), avec repli en parallaxe et un fort
+  auto-ombrage ; défauts connus : scintillement avec les filtres
+  temporels, étirement aux angles vifs, ombres portées qui ignorent le
+  relief. Le moteur a déjà cette famille (`ssdm_*.frag`, l'essai du dev
+  sur les troncs). **Décision dev : la combinaison** — vrai relief dans
+  le maillage généré + parallaxe à auto-ombrage dans le shader + la
+  passe en espace écran en option.
+  Livré dans cette étape :
+  - La bibliothèque : 16 matières CC0 Poly Haven (`assets-src/buildings`,
+    manifeste `game/data/base/buildings/materials.toml`), cuites en
+    quatre tableaux `building_*.mtex` par le cuiseur du sol (troisième
+    argument `prefix`), recuisson automatique au build
+    (`building-materials`). Couches = `building::BuildingLayer`
+    (`engine/building/BuildingLayers.hpp`).
+  - `render::BuildingMaterials` (chargement, groupe de liaison aux
+    unités du sol 0/3/8/9, `BuildingLook`) et le chemin de rendu :
+    `MeshInstance::building` → `building.vert/.frag`, ombres du soleil
+    reçues (ce que `mesh.frag` n'a pas). Sans tableaux (GL, fichiers
+    absents) : repli sur le shader de maillage ordinaire.
+  - `building.frag` : projection triplanaire depuis le repère du
+    bâtiment, parallaxe à 14 pas sur la face dominante avec
+    auto-ombrage (3 prises vers le soleil), puis les dépôts — plaques
+    de RÉPARATION (seconde matière, bord net, mélange par hauteur),
+    mousse (humide, vers le haut ou le nord, creux d'abord), coulures.
+  - Le générateur écrit dans chaque sommet ses deux couches (uv) et
+    trois canaux cuits (couleur : ombre, où vont les réparations,
+    humidité — pied de mur, sous l'égout, toits). Matières tirées par
+    bâtiment ; un volume ajouté suit le corps 2 fois sur 3.
+  - Réglages vivants : Rendering → « Buildings ».
+- **2026-11-23 — B1 (b) : le budget de polygones, les détails.**
+  Décision dev : **pas de subdivision des murs** — le budget de
+  polygones reste très faible (le jeu doit tourner sur de petites
+  machines) ; le relief de la pierre reste l'affaire du shader. Le
+  « relief dans le maillage » de la combinaison est donc ABANDONNÉ.
+  Les triangles vont aux détails, là où ils se justifient.
+  - Le maillage n'est coupé que là où il plie. `BuildingParams::meshStep`
+    (3 m, était une constante de 0,55 m) : la plus longue arête des
+    murs, des pans et des poutres. Un mur n'est plus une grille : il est
+    coupé en bandes verticales à ses bouts et aux côtés des ouvertures,
+    chaque coupe ne porte que ses hauteurs utiles (pied, égout, ligne de
+    toit, appui et linteau d'une ouverture, ou un point à mi-hauteur
+    pour le ventre) et une bande est le ruban cousu entre ses deux
+    coupes (aucun sommet sur une arête dont il ne fait pas partie, donc
+    rien ne s'ouvre quand le mur plie). Les faces intérieures restent :
+    les ruines en ont besoin. Un pan de toit garde une rangée à
+    mi-pente. Les poutres perdent leurs faces invisibles (`BeamSkip`).
+    Mesuré : corps + 2 volumes 8 400-11 200 triangles → 1 500-1 800 ;
+    maison seule 920-980 (murs, socle et pierres de taille ≈ 600, toit
+    104, bois ≈ 250). Test de budget (`< 1 200` / `< 2 200`).
+  - `BuildingParams::dressings` (A/B dans l'aperçu), ≈ 300-400
+    triangles : chaînes d'angle en pierre taillée à chaque angle libre
+    (en saillie des deux murs, elles suivent le fruit du pied de mur),
+    piédroits de part et d'autre de chaque ouverture, appui de fenêtre
+    en pierre débordant, linteau de pierre une fois sur trois (sinon
+    bois), cheminée avec larmier, couronnement et mitre (deux pots ou
+    deux dalles inclinées).
+  - Toits : la tuile est la règle (78 % : tuiles 58, tuiles moussues
+    22 ; lauzes 11, chaume 9). Les plaques de reprise sont rares sur un
+    toit (seuil du masque relevé) ; les murs gardent les leurs (enduit
+    tombé).
+  - Ce qui pèse encore : la face intérieure des murs et le dessous du
+    toit doublent la coque (gardés pour les ruines), puis les chevrons
+    sous l'égout et les croisillons des fenêtres.

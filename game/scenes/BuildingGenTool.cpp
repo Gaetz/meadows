@@ -54,6 +54,7 @@ void BuildingGenTool::appendInstances(
                     glm::radians(yawDeg), Vec3 { 0.0f, 1.0f, 0.0f });
     for (u32 part = 0; part < 3; ++part) {
         out.push_back({ previewGuid(part), core::Guid {}, transform });
+        out.back().building = true;
     }
 }
 
@@ -101,6 +102,10 @@ void BuildingGenTool::drawPanel(const BuildingGenContext& ctx, bool* open) {
                                   25.0f, 62.0f, "%.0f");
     changed |= ImGui::SliderFloat("Roof overhang (m)", &params.roofOverhang,
                                   0.1f, 1.0f, "%.2f");
+    changed |= ImGui::SliderFloat("Mesh step (m)", &params.meshStep, 1.2f,
+                                  6.0f, "%.2f");
+    changed |= ImGui::Checkbox("Dressings (quoins, jambs, sills)",
+                               &params.dressings);
     if (placed) {
         changed |= ImGui::SliderFloat("Facing (deg)", &yawDeg, -180.0f, 180.0f,
                                       "%.0f");

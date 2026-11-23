@@ -78,6 +78,9 @@ struct RenderSnapshot {
         // at its GI sampling point and made the weapon's color flicker
         // while walking.
         bool giOccluder { true };
+        // A generated building (engine/building): its uv and colour are
+        // material layers and baked channels, drawn by building.frag.
+        bool building { false };
     };
     vector<MeshInstance> meshes;
 

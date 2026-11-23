@@ -464,6 +464,22 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
         ImGui::SliderFloat("Variation along the way", &pl.variation, 0.0f,
                            1.5f, "%.2f");
     }
+    if (ImGui::CollapsingHeader("Buildings")) {
+        render::BuildingLook& bl = r.buildingLook();
+        ImGui::SliderFloat("Metres per texture tile", &bl.tileMeters, 0.8f,
+                           6.0f, "%.2f");
+        ImGui::SliderFloat("Relief depth (0 = off)", &bl.reliefDepth, 0.0f,
+                           0.15f, "%.3f");
+        ImGui::SliderFloat("Relief shadow", &bl.reliefShadow, 0.0f, 1.0f,
+                           "%.2f");
+        ImGui::SliderFloat("Normal strength", &bl.normalStrength, 0.0f, 2.0f,
+                           "%.2f");
+        ImGui::SliderFloat("Repairs", &bl.repairs, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Moss", &bl.moss, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Water stains", &bl.damp, 0.0f, 1.0f, "%.2f");
+        ImGui::Checkbox("Feed the screen-space displacement (A/B)",
+                        &bl.screenRelief);
+    }
     if (ImGui::CollapsingHeader("Fire")) {
         render::FireLook& fl = r.fireScorchMap().look;
         ImGui::SliderFloat("Coal bed (0 = off)", &fl.bedIntensity, 0.0f,

@@ -7,6 +7,9 @@
 // engine/assets/CookedTexture.hpp.
 namespace cooker {
 
-int cookTerrainMaterials(const char* manifestPath, const char* outDir);
+// `prefix` names the four files (<prefix>_albedo.mtex ...): "terrain"
+// for the ground's splat set, "building" for the buildings' set.
+int cookTerrainMaterials(const char* manifestPath, const char* outDir,
+                         const char* prefix = "terrain");
 
 } // namespace cooker

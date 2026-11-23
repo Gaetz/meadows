@@ -30,6 +30,7 @@
 #include "engine/render/landscape/NoiseVolume.hpp"
 #include "engine/render/landscape/TerrainLightMap.hpp"
 #include "engine/render/landscape/FireScorchMap.hpp"
+#include "engine/render/landscape/BuildingMaterials.hpp"
 #include "engine/render/landscape/TerrainPathMap.hpp"
 #include "engine/render/landscape/TerrainShadeMap.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
@@ -86,6 +87,8 @@ struct RendererConfig {
     str terrainNormalPath;
     str terrainOrmPath;
     str terrainHeightPath;
+    // Cooked building material arrays (empty = buildings draw plain).
+    render::BuildingMaterials::Paths buildingMaterialPaths;
 };
 
 // A draw the scene records INSIDE the renderer's backbuffer pass — the
@@ -262,6 +265,7 @@ public:
     // The fire field's render mask (fed by the scene's fire lane).
     render::FireScorchMap& fireScorchMap() { return fireScorch; }
     render::PathLook& pathLook() { return terrainPathMap.look; }
+    render::BuildingLook& buildingLook() { return buildingMaterials.look; }
     render::FxRenderer& fxRenderer() { return fx; }
     // The scattered props near a point (the vegetation's CPU copy).
     void collectProps(const Vec3& center, f32 halfSpan,
@@ -751,9 +755,13 @@ private:
         rhi::TextureHandle boundTexture {}; // NON-owning (residency cache)
         core::Guid material {};
         rhi::UniqueBindGroup casterGroup; // ubo at binding 4
+        rhi::UniqueBindGroup plainGroup;  // the ubo alone (buildings)
     };
     vector<MeshDraw> meshDraws;
     WatchedPipeline meshPipeline;
+    // Generated buildings: their own shader over the material arrays.
+    WatchedPipeline buildingPipeline;
+    render::BuildingMaterials buildingMaterials;
 
     // Per-NPC draw state, keyed by entity id, mark/swept against
     // snapshot.skinned (mark/sweep by entity id).

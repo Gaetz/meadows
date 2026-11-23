@@ -69,7 +69,7 @@ int usage() {
         "     orphan patches, dependency violations, dangling guid refs,\n"
         "     unknown event names (warning) and field conflicts\n"
         "     (informational). Exit 1 on errors\n"
-        "  cooker cook-terrain-materials <manifest.toml> <outDir>\n"
+        "  cooker cook-terrain-materials <manifest.toml> <outDir> [prefix]\n"
         "     PNG material maps -> the four terrain .mtex arrays\n"
         "     (albedo BC7, normal BC5, ORM BC7, height R16), 512^2,\n"
         "     offline mips. Source paths are manifest-relative\n"
@@ -520,8 +520,9 @@ int main(int argc, char** argv) {
     if (command == "terrain-pad" && argc == 10) {
         return terrainPad(argv);
     }
-    if (command == "cook-terrain-materials" && argc == 4) {
-        return cooker::cookTerrainMaterials(argv[2], argv[3]);
+    if (command == "cook-terrain-materials" && (argc == 4 || argc == 5)) {
+        return cooker::cookTerrainMaterials(argv[2], argv[3],
+                                            argc == 5 ? argv[4] : "terrain");
     }
     if (command == "terrain-map" && argc >= 7 && argc <= 11) {
         return cooker::terrainMap(argv, argc);

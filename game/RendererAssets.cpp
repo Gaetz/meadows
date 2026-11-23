@@ -69,6 +69,10 @@ void applyCookedTerrainPaths(render::RendererConfig& config,
     config.terrainNormalPath = pathOf(tuning.terrainNormalArray);
     config.terrainOrmPath = pathOf(tuning.terrainOrmArray);
     config.terrainHeightPath = pathOf(tuning.terrainHeightArray);
+    config.buildingMaterialPaths = { pathOf(tuning.buildingAlbedoArray),
+                                     pathOf(tuning.buildingNormalArray),
+                                     pathOf(tuning.buildingOrmArray),
+                                     pathOf(tuning.buildingHeightArray) };
 }
 
 void loadTreeBark(rhi::Device& device, render::WorldRenderer& renderer,

@@ -339,6 +339,13 @@ layout(std140, binding = 0) uniform FrameUbo {
     // x = border wobble (m), y = wheel ruts, z = grass clearing, w = how
     // much the path varies along its way (width, earth, regrowth).
     vec4 uPathLook2;
+    // Generated buildings' look (BuildingLook, building.frag): x = metres
+    // per texture tile, y = parallax relief depth (tiles), z = repairs,
+    // w = moss.
+    vec4 uBuildingLook;
+    // x = the relief's own shadow, y = water stains, z = feed the
+    // screen-space displacement (0 / 1), w = normal map strength.
+    vec4 uBuildingLook2;
 };
 
 #endif

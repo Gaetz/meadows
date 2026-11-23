@@ -139,6 +139,7 @@ add_library(meadows-render STATIC
     render/landscape/TerrainLightMap.cpp
     render/landscape/TerrainShadeMap.cpp
     render/landscape/TerrainPathMap.cpp
+    render/landscape/BuildingMaterials.cpp
     render/landscape/FireScorchMap.cpp
     render/landscape/TerrainSystem.cpp
     render/landscape/TreeGenerator.cpp

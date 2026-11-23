@@ -166,12 +166,14 @@ const WorldRenderer::SystemEntry WorldRenderer::kSystems[] = {
           r.terrainLightMap.create(d, j);
           r.terrainShadeMap.create(d, j);
           r.terrainPathMap.create(d, j);
+          r.buildingMaterials.create(d, r.cfg.buildingMaterialPaths);
           r.fireScorch.create(d);
       },
       [](WorldRenderer& r, rhi::Device& d) {
           r.terrainLightMap.destroy(d);
           r.terrainShadeMap.destroy(d);
           r.terrainPathMap.destroy(d);
+          r.buildingMaterials.destroy();
           r.fireScorch.destroy(d);
           r.terrain.destroy(d);
       },
@@ -406,6 +408,15 @@ void WorldRenderer::create(rhi::Device& device, core::JobSystem& jobs,
                   { render::kFrameUbo, { "ModelUbo", 1 },
                     render::kLightsUbo },
                   { { "uAlbedo", 0 } });
+    // Generated buildings over their material arrays (building.frag).
+    shaders->load("building",
+                  { render::kFrameUbo, { "ModelUbo", 1 },
+                    render::kLightsUbo },
+                  { { "uMaterial", 0 },
+                    { "uShadowMap", 1 },
+                    { "uMaterialHeight", 3 },
+                    { "uMaterialNormal", 8 },
+                    { "uMaterialOrm", 9 } });
     // The depth-only caster variants (sun cascades).
     shaders->load("shadow_mesh",
                   { render::kShadowUbo, { "CasterModelUbo", 4 } });
@@ -769,11 +780,19 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
     if (meshDraws.size() < snapshot.meshes.size()) {
         meshDraws.resize(snapshot.meshes.size());
     }
+    // Generated buildings take their own shader when its material
+    // arrays are resident; the plain mesh path otherwise.
+    const bool buildingPath = buildingMaterials.ready();
+    bool anyBuilding = false;
     frame.cmd.setPipeline(meshPipeline);
     frame.cmd.setBindGroup(0, frameBindGroup);
     for (u32 i = 0; i < snapshot.meshes.size(); ++i) {
         const render::RenderSnapshot::MeshInstance& instance =
             snapshot.meshes[i];
+        if (instance.building && buildingPath) {
+            anyBuilding = true;
+            continue; // the second loop below
+        }
         const render::MeshCache::Gpu& mesh =
             view.meshCache->resolve(instance.model);
         if (!instanceVisible(cull, instance.transform,
@@ -817,6 +836,54 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
             draw.material = instance.material;
         }
         frame.cmd.setBindGroup(1, draw.group);
+        frame.cmd.setVertexBuffer(0, mesh.vertices);
+        frame.cmd.setIndexBuffer(mesh.indices, rhi::IndexFormat::U32);
+        frame.cmd.drawIndexed(mesh.indexCount);
+    }
+    if (!anyBuilding) {
+        return;
+    }
+    buildingPipeline.ensure(frame.device, *shaders, [&] {
+        return frame.device.createPipeline(
+            { .shader = shaders->get("building"),
+              .vertexBuffers = { render::meshVertexLayout() },
+              .depth = render::kDepthOpaque,
+              .cull = rhi::CullMode::Back });
+    });
+    frame.cmd.setPipeline(buildingPipeline);
+    frame.cmd.setBindGroup(0, frameBindGroup);
+    frame.cmd.setBindGroup(2, shadows.receiverBindGroup());
+    frame.cmd.setBindGroup(11, buildingMaterials.bindGroup());
+    for (u32 i = 0; i < snapshot.meshes.size(); ++i) {
+        const render::RenderSnapshot::MeshInstance& instance =
+            snapshot.meshes[i];
+        if (!instance.building) {
+            continue;
+        }
+        const render::MeshCache::Gpu& mesh =
+            view.meshCache->resolve(instance.model);
+        if (!instanceVisible(cull, instance.transform,
+                             view.meshCache->cpuMesh(instance.model))) {
+            continue;
+        }
+        ModelUniforms uniforms;
+        uniforms.model = instance.transform;
+        uniforms.tint = instance.tint;
+        uniforms.info.x = instance.emissive;
+        MeshDraw& draw = meshDraws[i];
+        if (draw.ubo.id() == 0) {
+            draw.ubo = { frame.device, frame.device.createBuffer(
+                { .usage = rhi::BufferUsage::Uniform,
+                  .size = sizeof(ModelUniforms),
+                  .dynamic = true },
+                nullptr) };
+        }
+        frame.device.updateBuffer(draw.ubo, &uniforms, sizeof(uniforms), 0);
+        if (draw.plainGroup.id() == 0) {
+            draw.plainGroup = { frame.device, frame.device.createBindGroup(
+                { .entries = { { .binding = 1, .buffer = draw.ubo } } }) };
+        }
+        frame.cmd.setBindGroup(1, draw.plainGroup);
         frame.cmd.setVertexBuffer(0, mesh.vertices);
         frame.cmd.setIndexBuffer(mesh.indices, rhi::IndexFormat::U32);
         frame.cmd.drawIndexed(mesh.indexCount);
@@ -2431,6 +2498,14 @@ FrameComposerInputs WorldRenderer::composerInputs(
                        terrainPathMap.look.ruts,
                        terrainPathMap.look.grassClear,
                        terrainPathMap.look.variation },
+        .buildingLook = { buildingMaterials.look.tileMeters,
+                          buildingMaterials.look.reliefDepth,
+                          buildingMaterials.look.repairs,
+                          buildingMaterials.look.moss },
+        .buildingLook2 = { buildingMaterials.look.reliefShadow,
+                           buildingMaterials.look.damp,
+                           buildingMaterials.look.screenRelief ? 1.0f : 0.0f,
+                           buildingMaterials.look.normalStrength },
     };
 }
 

@@ -382,7 +382,14 @@ using FrameVec4x8 = Vec4[8];
       "y = verge width (m), z = border stones, w = centre grass ribbon.") \
     X(Vec4, pathLook2, (), vec4, uPathLook2, 0, \
       "x = border wobble (m), y = wheel ruts, z = grass clearing, w = how\n" \
-      "much the path varies along its way (width, earth, regrowth).")
+      "much the path varies along its way (width, earth, regrowth).") \
+    X(Vec4, buildingLook, (), vec4, uBuildingLook, 0, \
+      "Generated buildings' look (BuildingLook, building.frag): x = metres\n" \
+      "per texture tile, y = parallax relief depth (tiles), z = repairs,\n" \
+      "w = moss.") \
+    X(Vec4, buildingLook2, (), vec4, uBuildingLook2, 0, \
+      "x = the relief's own shadow, y = water stains, z = feed the\n" \
+      "screen-space displacement (0 / 1), w = normal map strength.")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

@@ -116,7 +116,9 @@ static_assert(offsetof(FrameUniforms, vegInfo) == 2208);
 static_assert(offsetof(FrameUniforms, pathMapInfo) == 2224);
 static_assert(offsetof(FrameUniforms, pathLook) == 2240);
 static_assert(offsetof(FrameUniforms, pathLook2) == 2256);
-static_assert(sizeof(FrameUniforms) == 2272,
+static_assert(offsetof(FrameUniforms, buildingLook) == 2272);
+static_assert(offsetof(FrameUniforms, buildingLook2) == 2288);
+static_assert(sizeof(FrameUniforms) == 2304,
               "FrameUniforms changed: regenerate frame_ubo.glsl and rewrite "
               "the offset list above (tests/FrameLanesTest.cpp prints both)");
 

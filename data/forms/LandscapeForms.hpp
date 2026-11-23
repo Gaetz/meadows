@@ -89,6 +89,12 @@ struct LandscapeTuningForm : Form {
     core::Guid terrainNormalArray;
     core::Guid terrainOrmArray;
     core::Guid terrainHeightArray;
+    // Cooked building material arrays (docs/BATI.md): the same .mtex
+    // container, the layers of render::BuildingLayer.
+    core::Guid buildingAlbedoArray;
+    core::Guid buildingNormalArray;
+    core::Guid buildingOrmArray;
+    core::Guid buildingHeightArray;
     // Fog / atmosphere.
     f32 fogDensity { 0.0012f };
     f32 fogHeightFalloff { 0.02f };
@@ -342,6 +348,10 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD(terrainNormalArray)
         REFLECT_FIELD(terrainOrmArray)
         REFLECT_FIELD(terrainHeightArray)
+        REFLECT_FIELD(buildingAlbedoArray)
+        REFLECT_FIELD(buildingNormalArray)
+        REFLECT_FIELD(buildingOrmArray)
+        REFLECT_FIELD(buildingHeightArray)
         REFLECT_FIELD_RANGE(fogDensity, 0.0f, 0.004f, 4, true)
         REFLECT_FIELD_RANGE(fogHeightFalloff, 0.001f, 0.08f, 3, true)
         REFLECT_FIELD_RANGE(fogLowBoost, 0.0f, 5.0f, 1)

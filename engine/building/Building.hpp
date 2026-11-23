@@ -42,6 +42,13 @@ struct BuildingParams {
     // Volumes built onto the main body: 0..3, or -1 to let the seed
     // draw how many and which.
     i32 wings { -1 };
+    // The longest edge of the fabric (walls, roof slopes, beams). The
+    // bends of the ageing layer need a few cuts and no more: the
+    // triangles go to the dressings, not to the flat of a wall.
+    f32 meshStep { 3.0f };
+    // Dressed stone where a mason puts it: quoins at the corners, jambs
+    // and a sill around the openings.
+    bool dressings { true };
 };
 
 // Where things attach, in the building's local frame.

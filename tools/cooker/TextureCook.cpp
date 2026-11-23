@@ -345,7 +345,9 @@ std::optional<Rgba> buildOrm(const MaterialSources& mat) {
 
 } // namespace
 
-int cookTerrainMaterials(const char* manifestPath, const char* outDir) {
+int cookTerrainMaterials(const char* manifestPath, const char* outDir,
+                         const char* prefix) {
+    const str stem { prefix };
     const auto materials = parseManifest(manifestPath);
     if (!materials) {
         return 1;
@@ -560,13 +562,13 @@ int cookTerrainMaterials(const char* manifestPath, const char* outDir) {
     };
 
     if (!assemble(albedoMips, rhi::TextureFormat::BC7_SRGB,
-                  "terrain_albedo.mtex", &albedoAverages) ||
+                  (stem + "_albedo.mtex").c_str(), &albedoAverages) ||
         !assemble(normalMips, rhi::TextureFormat::BC5_UNORM,
-                  "terrain_normal.mtex") ||
+                  (stem + "_normal.mtex").c_str()) ||
         !assemble(ormMips, rhi::TextureFormat::BC7_UNORM,
-                  "terrain_orm.mtex") ||
+                  (stem + "_orm.mtex").c_str()) ||
         !assemble(heightMips, rhi::TextureFormat::R16_UNORM,
-                  "terrain_height.mtex")) {
+                  (stem + "_height.mtex").c_str())) {
         return 1;
     }
     return 0;
