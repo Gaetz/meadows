@@ -95,6 +95,15 @@ struct FinalizeParams {
     // closer than this are linked when no third stands between them
     // (0 = no path).
     f32 villagePathReach { 6000.0f };
+    // A path's grade and bench (routeVillagePaths, carvePaths): the
+    // route pays dearly for any step over pathGradeMax (it takes the
+    // slope in switchbacks instead), its long profile is then held
+    // under that grade, and a bench pathHalfWidth wide is cut along it
+    // — never moving the ground by more than pathCutMax (past it the
+    // stretch stays a steep passage).
+    f32 pathGradeMax { 0.15f };
+    f32 pathHalfWidth { 3.0f };
+    f32 pathCutMax { 6.0f };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -175,6 +184,9 @@ struct FinalizeParams {
         REFLECT_FIELD(villageWaterReach)
         REFLECT_FIELD(villageCutMax)
         REFLECT_FIELD(villagePathReach)
+        REFLECT_FIELD(pathGradeMax)
+        REFLECT_FIELD(pathHalfWidth)
+        REFLECT_FIELD(pathCutMax)
         REFLECT_FIELD(seaLevel)
         REFLECT_FIELD(beachBand)
         REFLECT_FIELD(wetnessReach)

@@ -279,7 +279,8 @@ struct MapHydrology {
     // The villages chosen on this ground and this water (placeVillages);
     // every slice cuts their terraces before its water carves.
     vector<Village> villages;
-    // The paths between them (routeVillagePaths): data, no terrain.
+    // The paths between them (routeVillagePaths); every slice cuts
+    // their benches (carvePaths), and a rivière they cross gets a ford.
     vector<MapPath> paths;
 };
 
@@ -353,7 +354,7 @@ bool lakeReachesPoint(const vector<Lake>& lakes, f32 x, f32 z);
 // stale caches keep the old landscape. The map cache key also hashes
 // the generation pupitre (game::mapBakeKey): an edited parameter is a
 // new map on its own; a changed C++ DEFAULT still needs this bump.
-constexpr u32 kTileBakeVersion = 152;
+constexpr u32 kTileBakeVersion = 153;
 
 // The production stage-1 apron of a map (game::bakeMap): the ring past
 // the map rect that the erosion simulates and the rim basins resolve

@@ -240,6 +240,7 @@ TEST_CASE("map records: the villages and their paths round-trip as "
     for (i32 i = 0; i <= 50; ++i) {
         path.points.push_back(
             { 100.0f + static_cast<f32>(i) * 16.0f, 50.0f, 200.0f });
+        path.wet.push_back(0);
     }
 
     const MapSettlementStage staged = stageMapSettlements(

@@ -49,25 +49,46 @@ i32 villageTerraceAt(const Village& village, f32 x, f32 z);
 f32 villageGroundAt(const Village& village, f32 x, f32 z, f32& weight);
 
 // A path between two villages: the route a walker takes on the map's
-// final ground (least cost: the grade of each step, the cliffs, the
-// water by its tier, the fords), from one village's heart to the
-// other's. `points` are (x, ground, z), ~16 m apart.
+// final ground (least cost: the grade of each step — switchbacks where
+// the slope is over the path's grade —, the cliffs, the water by its
+// tier, the fords), from one village's heart to the other's. `points`
+// are (x, the path's own level, z), ~8 m apart: the level is the long
+// profile held under the grade, the bench carvePaths cuts. `wet` marks
+// the points with no bench: 1 in a rivière, a fleuve or a lake, 2 on a
+// village's terraces; `crossings` are where the path enters the water,
+// one per wet run, by the highest tier met (0 = a brook the bench
+// bridges, 1 = a ford the bake cuts, 2 = a bridge site).
 struct MapPath {
+    struct Crossing {
+        Vec3 at { 0.0f };
+        u32 tier { 0 }; // 0 brook, 1 rivière, 2 fleuve
+    };
     u32 from { 0 }; // indices into the map's villages
     u32 to { 0 };
     u32 tier { 1 }; // 0 sentier, 1 chemin, 2 route
     f32 length { 0.0f };
     vector<Vec3> points;
+    vector<u8> wet;
+    vector<Crossing> crossings;
 };
 
 // The paths of a map: its villages linked to their neighbours (two
 // villages within params.villagePathReach with no third nearer to
 // both), each link routed on the window's ground.
+// The routes stay inside the map rect (minX, minZ, size): the benches
+// are cut in this map's slices only.
 vector<MapPath> routeVillagePaths(const GridSpec& window,
                                   const vector<f32>& ground,
                                   const HydrologyResult& hydro, f32 seaLevel,
+                                  f32 minX, f32 minZ, f32 size,
                                   const vector<Village>& villages,
                                   const FinalizeParams& params);
+
+// Cuts the paths' benches into a fine ground: pathHalfWidth of level
+// ground along each line, banked back into the slope, the cut bounded
+// by pathCutMax; nothing where the path is in the water.
+void carvePaths(const GridSpec& fine, vector<f32>& height,
+                const vector<MapPath>& paths, const FinalizeParams& params);
 
 // Cuts the villages into a fine ground.
 void stampVillages(const GridSpec& fine, vector<f32>& height,

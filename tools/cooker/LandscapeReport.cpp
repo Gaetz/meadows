@@ -2489,34 +2489,75 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                  median(gaps));
         ctxVillages = villages;
         ctxPaths = villagePaths;
-        // The paths between the villages (routeVillagePaths), as baked.
-        vector<f32> lengths, detours, steep;
+        // The paths between the villages (routeVillagePaths, carvePaths)
+        // on the PUBLISHED ground: the grade walked over 16 m of path,
+        // the bench across the line (the ground 2 m to each side
+        // against the axis), and the course crossings by tier.
+        vector<f32> lengths, detours, over15, over20, across, drift;
         f32 totalKm = 0.0f;
+        u32 crossed[3] = {};
+        vector<str> bridgeSites;
         for (const auto& path : villagePaths) {
-            if (path.points.size() < 2 || path.from >= villages.size() ||
+            if (path.points.size() < 4 || path.from >= villages.size() ||
                 path.to >= villages.size()) {
                 continue;
             }
             const Village& a = villages[path.from];
             const Village& b = villages[path.to];
-            f32 over20 = 0.0f, walked = 0.0f;
-            for (size_t k = 1; k < path.points.size(); ++k) {
-                const Vec3 d = path.points[k] - path.points[k - 1];
-                const f32 run = glm::max(std::hypot(d.x, d.z), 0.1f);
-                walked += run;
-                over20 += std::abs(d.y) / run > 0.20f ? run : 0.0f;
+            f32 steep15 = 0.0f, steep20 = 0.0f, dry = 0.0f;
+            for (size_t p = 2; p < path.points.size(); ++p) {
+                if (path.wet[p] || path.wet[p - 2]) {
+                    continue;
+                }
+                const Vec3& from = path.points[p - 2];
+                const Vec3& to = path.points[p];
+                const f32 run = glm::max(std::hypot(to.x - from.x, to.z - from.z), 0.1f);
+                const f32 grade =
+                    std::abs(view.height(to.x, to.z) - view.height(from.x, from.z)) / run;
+                dry += 1.0f;
+                steep15 += grade > 0.165f;
+                steep20 += grade > 0.20f;
+                const Vec3& mid = path.points[p - 1];
+                const f32 nx = -(to.z - from.z) / run, nz = (to.x - from.x) / run;
+                const f32 axis = view.height(mid.x, mid.z);
+                across.push_back(glm::max(
+                    std::abs(view.height(mid.x + nx * 2.0f, mid.z + nz * 2.0f) - axis),
+                    std::abs(view.height(mid.x - nx * 2.0f, mid.z - nz * 2.0f) - axis)));
+                drift.push_back(std::abs(axis - mid.y));
             }
             lengths.push_back(path.length);
             detours.push_back(path.length /
                               glm::max(std::hypot(b.x - a.x, b.z - a.z), 1.0f));
-            steep.push_back(100.0f * over20 / glm::max(walked, 1.0f));
+            over15.push_back(100.0f * steep15 / glm::max(dry, 1.0f));
+            over20.push_back(100.0f * steep20 / glm::max(dry, 1.0f));
             totalKm += path.length * 0.001f;
+            for (const auto& crossing : path.crossings) {
+                ++crossed[glm::min<u32>(crossing.tier, 2)];
+                if (crossing.tier >= 2) {
+                    bridgeSites.push_back(fmt::format("({:.0f}, {:.0f})",
+                                                      crossing.at.x, crossing.at.z));
+                }
+            }
         }
         LOG_INFO("  settlements, the paths between the villages: {} paths, "
                  "{:.1f} km, median {:.1f} km, path / crow line median x{:.2f} "
-                 "(p90 x{:.2f}), share over 20 % median {:.0f} %",
+                 "(p90 x{:.2f}); on the published ground — share of a path over "
+                 "the grade (16.5 %) median {:.0f} %, worst path {:.0f} %; over "
+                 "20 % median {:.0f} %; the bench across the line median {:.1f} "
+                 "m, p90 {:.1f} m; the ground off the path's level median {:.1f} m",
                  lengths.size(), totalKm, median(lengths) * 0.001f,
-                 median(detours), percentile(detours, 90), median(steep));
+                 median(detours), percentile(detours, 90), median(over15),
+                 over15.empty() ? 0.0f : *std::max_element(over15.begin(), over15.end()),
+                 median(over20), median(across), percentile(across, 90),
+                 median(drift));
+        str sites;
+        for (const str& site : bridgeSites) {
+            sites += (sites.empty() ? "" : ", ") + site;
+        }
+        LOG_INFO("  settlements, the paths' crossings: {} brooks, {} rivieres "
+                 "(a ford cut at each), {} fleuves (bridge sites{}{})",
+                 crossed[0], crossed[1], crossed[2], sites.empty() ? "" : ": ",
+                 sites);
     }
 
     const f64 landKm2 = static_cast<f64>(land) * r.step * r.step * 1.0e-6;

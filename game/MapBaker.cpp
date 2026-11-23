@@ -721,9 +721,16 @@ bool writeMapSettlements(const std::filesystem::path& mapDir,
     }
     for (const auto& path : paths) {
         file << "path " << path.from << " " << path.to << " " << path.tier
-             << " " << path.length << " " << path.points.size() << "\n";
-        for (const Vec3& p : path.points) {
-            file << p.x << " " << p.y << " " << p.z << "\n";
+             << " " << path.length << " " << path.points.size() << " "
+             << path.crossings.size() << "\n";
+        for (size_t i = 0; i < path.points.size(); ++i) {
+            const Vec3& p = path.points[i];
+            file << p.x << " " << p.y << " " << p.z << " "
+                 << (i < path.wet.size() && path.wet[i] ? 1 : 0) << "\n";
+        }
+        for (const auto& crossing : path.crossings) {
+            file << crossing.at.x << " " << crossing.at.y << " "
+                 << crossing.at.z << " " << crossing.tier << "\n";
         }
     }
     return static_cast<bool>(file);
@@ -747,11 +754,21 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
             villages.push_back(v);
         } else if (kind == "path") {
             render::terraingen::MapPath path;
-            size_t count = 0;
-            file >> path.from >> path.to >> path.tier >> path.length >> count;
+            size_t count = 0, crossings = 0;
+            file >> path.from >> path.to >> path.tier >> path.length >> count >>
+                crossings;
             path.points.resize(count);
-            for (Vec3& p : path.points) {
-                file >> p.x >> p.y >> p.z;
+            path.wet.resize(count);
+            for (size_t i = 0; i < count; ++i) {
+                int wet = 0;
+                Vec3& p = path.points[i];
+                file >> p.x >> p.y >> p.z >> wet;
+                path.wet[i] = wet != 0;
+            }
+            path.crossings.resize(crossings);
+            for (auto& crossing : path.crossings) {
+                file >> crossing.at.x >> crossing.at.y >> crossing.at.z >>
+                    crossing.tier;
             }
             paths.push_back(std::move(path));
         } else {

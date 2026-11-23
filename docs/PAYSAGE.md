@@ -6502,6 +6502,59 @@ les sites HABITÉS et les moyens restent « légèrement hors chemin »
   villages. Restes inchangés : golden de carte au push, réglages au
   pupitre, villes par île, hameaux.
 
+- **2026-11-23 — Dev : « des lacets quand les chemins sont trop raides,
+  et les creuser dans le terrain final ? » ; pente cible 15 % retenue.
+  Z5.4 livrée : le chemin en lacets, sa banquette, ses gués (bake v153,
+  continent inchangé, caches livrés, verdict dev en jeu attendu).**
+  - **Le routeur** (`routeCells`, Settlements.cpp) : grille de 8 m ;
+    **seize directions** (les huit voisins et les huit sauts de
+    cavalier : des caps à 22,5°, huit caps ne laissaient aucune
+    traversée douce sur la plupart des versants) ; la pente du pas lue
+    sur le sol lissé sur 24 m ; **coût qui explose au-delà de
+    `pathGradeMax` 15 %** (× 2 à la pente cible, × 10 à une fois et
+    demie) ; **un coût de virage** (`kTurnCost` 40 m par radian, l'état
+    de l'A\* porte le cap) ; le lac compte comme un fleuve à l'entrée ;
+    la route reste dans le rect de la carte.
+  - **Le profil en long** (`gradeProfile`) : la moyenne de la plus
+    basse ligne à 15 % au-dessus du sol et de la plus haute au-dessous
+    (déblai = remblai), lissée, tenue à `pathCutMax` 6 m du sol (au-delà
+    le tronçon reste raide) ; un ruisseau est enjambé par le remblai
+    (son lit est taillé dedans ensuite), une rivière, un fleuve, un lac
+    et les terrasses d'un village gardent leur sol.
+  - **La banquette** (`carvePaths`, dans `bakeSliceWater` après les
+    villages) : `pathHalfWidth` 3 m de plat le long de la ligne, talus
+    à ~40° dont la portée suit le déblai.
+  - **Les franchissements** : un par passage d'eau, relevé sur les
+    cellules de la route ; une rivière franchie reçoit un GUÉ (ajouté
+    aux `fords` du cours, que la passe d'eau taille) ; un fleuve ou un
+    lac = un site de pont, donnée seule (`MapPath::crossings`, dans le
+    sidecar).
+
+  | | (0,0) | (1,0) |
+  |---|---|---|
+  | chemins, longueur | 6, 65,5 km | 6, 60,7 km |
+  | chemin / vol d'oiseau, médiane (p90) | × 3,05 (× 5,08) | × 2,61 (× 3,26) |
+  | part d'un chemin au-dessus de 16,5 %, médiane (pire) | 13 % (20 %) | 21 % (30 %) |
+  | part au-dessus de 20 %, médiane (Z5.3 : 31 / 33 %) | 9 % | 16 % |
+  | banquette en travers (± 2 m), médiane / p90 | 0,1 / 0,8 m | 0,1 / 0,9 m |
+  | ruisseaux / gués taillés / sites de pont | 30 / 6 / 10 | 20 / 7 / 6 |
+  | terrasses des villages sous 3° | 14 / 14 | 14 / 14 |
+  | relief, lacs, rivières, visibilité | inchangés | inchangés |
+
+  **Trois pièges mesurés en route.** (1) Sans coût de virage, l'A\*
+  fait des micro-lacets de 15-25 m que le lissage de la ligne aplatit
+  en montée droite : 17-22 % des pas au-dessus de la pente DANS le
+  profil lui-même. (2) Le tracé lissé frôle les bandes d'eau : compté
+  sur ses points, un fleuve était « franchi » quatre fois en 40 m ; et
+  un bassin de lac sur un fleuve offrait un passage sans péage. (3) Un
+  chemin mené au cœur du village entaillait ses terrasses (8 / 14
+  encore plates). Le prix des lacets : les chemins font trois fois le
+  vol d'oiseau. Ce qui reste au-dessus de la pente = les tronçons où
+  tenir 15 % demanderait plus de 6 m de déblai. À juger en jeu : la
+  lisibilité de la banquette (aucun rendu propre encore : Z5.5), les
+  gués, la longueur. La cuisson d'une carte prend ~5 s de plus (le
+  routage à 16 caps).
+
 ## 8. Glossaire
 
 | Identifiant | Sens |
