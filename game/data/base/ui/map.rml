@@ -44,6 +44,20 @@
 			font-size: 12dp;
 			color: #e6e3dc;
 		}
+		/* A settlement: a pale square, so it never reads as a door. */
+		.poi.village .dot {
+			left: -4dp;
+			top: -4dp;
+			width: 8dp;
+			height: 8dp;
+			border-radius: 1dp;
+			background-color: #f0ede4;
+			border: 1dp #14161a;
+		}
+		.poi.village .poiname {
+			left: 8dp;
+			font-effect: outline(1dp #14161a);
+		}
 		#player {
 			position: absolute;
 			width: 0;
@@ -86,7 +100,7 @@
 			     load (never retried). The scene also pre-pushes a
 			     placeholder so that class of failure cannot happen. -->
 			<img src="runtime://map" width="512" height="512"/>
-			<div class="poi" data-for="d : rows" data-style-left="d.c1 + '%'" data-style-top="d.c2 + '%'">
+			<div class="poi" data-for="d : rows" data-class-village="d.tag == 'village'" data-style-left="d.c1 + '%'" data-style-top="d.c2 + '%'">
 				<div class="dot"/>
 				<div class="poiname">{{ d.c0 }}</div>
 			</div>

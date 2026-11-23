@@ -49,4 +49,37 @@ vector<u8> generateMapRaster(
     const MapRasterDesc& desc, const std::atomic<bool>* cancel = nullptr,
     sptr<const render::HeightField::Snapshot> field = nullptr);
 
+// What the map draws OVER its ground: the settlements (placed by the
+// screen as markers, through mapUv) and the paths between them with
+// their crossings (painted into the raster by drawMapOverlay). Plain
+// world positions — the controller fills it from the map's settlement
+// records or from the baked map's sidecar.
+struct MapOverlay {
+    struct Site {
+        str name;
+        f32 x { 0.0f };
+        f32 z { 0.0f };
+    };
+    // A path meeting a course: tier 1 = a ford, 2 and over = a bridge
+    // site (nothing built — the path stops at the water).
+    struct Crossing {
+        f32 x { 0.0f };
+        f32 z { 0.0f };
+        u32 tier { 1 };
+    };
+    vector<Site> sites;
+    vector<vector<Vec2>> paths; // world (x, z) polylines
+    vector<Crossing> crossings;
+
+    bool empty() const {
+        return sites.empty() && paths.empty() && crossings.empty();
+    }
+};
+
+// Paints the overlay's paths (a dark line in a pale casing) and
+// crossings into an RGBA raster generateMapRaster produced for `desc`.
+// Deterministic; sites are not painted (they are screen markers).
+void drawMapOverlay(vector<u8>& pixels, const MapRasterDesc& desc,
+                    const MapOverlay& overlay);
+
 } // namespace game

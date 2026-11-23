@@ -1,5 +1,7 @@
 #include "game/MapRaster.hpp"
 
+#include <cmath>
+
 #include <glm/glm.hpp>
 
 #include "engine/terrain/WaterBodies.hpp"
@@ -233,6 +235,118 @@ vector<u8> generateMapRaster(
         }
     }
     return pixels;
+}
+
+namespace {
+
+// [cpp-tuning] Overlay inks, in raster texels.
+constexpr Vec3 kPathCasing { 0.93f, 0.89f, 0.78f };
+constexpr Vec3 kPathInk { 0.27f, 0.17f, 0.10f };
+constexpr f32 kPathCasingHalf = 1.6f;
+constexpr f32 kPathInkHalf = 0.7f;
+constexpr f32 kPathCasingAlpha = 0.55f;
+constexpr Vec3 kFordInk { 0.80f, 0.93f, 1.0f };
+constexpr Vec3 kBridgeInk { 0.95f, 0.72f, 0.25f };
+constexpr f32 kCrossingRadius = 2.2f;
+
+// Coverage of one capsule from a to b (texel space, texel centres at
+// +0.5), `half` its half width, kept as the MAX into `mask`: overlapping
+// segments of one line never darken their joints.
+void strokeSegment(vector<f32>& mask, u32 size, Vec2 a, Vec2 b, f32 half) {
+    const f32 reach = half + 1.0f;
+    const i32 last = static_cast<i32>(size) - 1;
+    const i32 x0 = static_cast<i32>(std::floor(glm::min(a.x, b.x) - reach));
+    const i32 x1 = static_cast<i32>(std::ceil(glm::max(a.x, b.x) + reach));
+    const i32 z0 = static_cast<i32>(std::floor(glm::min(a.y, b.y) - reach));
+    const i32 z1 = static_cast<i32>(std::ceil(glm::max(a.y, b.y) + reach));
+    const Vec2 ab = b - a;
+    const f32 lengthSq = glm::dot(ab, ab);
+    for (i32 pz = glm::max(z0, 0); pz <= glm::min(z1, last); ++pz) {
+        for (i32 px = glm::max(x0, 0); px <= glm::min(x1, last); ++px) {
+            const Vec2 p { static_cast<f32>(px) + 0.5f,
+                           static_cast<f32>(pz) + 0.5f };
+            const f32 t = lengthSq > 0.0f
+                              ? glm::clamp(glm::dot(p - a, ab) / lengthSq,
+                                           0.0f, 1.0f)
+                              : 0.0f;
+            const f32 distance = glm::length(p - (a + ab * t));
+            f32& cover = mask[static_cast<size_t>(pz) * size + px];
+            cover = glm::max(
+                cover, glm::clamp(half + 0.5f - distance, 0.0f, 1.0f));
+        }
+    }
+}
+
+// Blends `ink` into the raster by the mask, then clears the mask.
+void composite(vector<u8>& pixels, vector<f32>& mask, const Vec3& ink,
+               f32 alpha) {
+    for (size_t i = 0; i < mask.size(); ++i) {
+        const f32 weight = mask[i] * alpha;
+        if (weight > 0.0f) {
+            u8* texel = &pixels[i * 4];
+            for (u32 c = 0; c < 3; ++c) {
+                const f32 mixed = glm::mix(static_cast<f32>(texel[c]),
+                                           ink[c] * 255.0f, weight);
+                texel[c] =
+                    static_cast<u8>(glm::clamp(mixed + 0.5f, 0.0f, 255.0f));
+            }
+        }
+        mask[i] = 0.0f;
+    }
+}
+
+} // namespace
+
+void drawMapOverlay(vector<u8>& pixels, const MapRasterDesc& desc,
+                    const MapOverlay& overlay) {
+    const u32 size = desc.size;
+    if (size == 0 ||
+        pixels.size() != static_cast<size_t>(size) * size * 4) {
+        return;
+    }
+    // Unclamped: a segment leaving the extent keeps its true direction
+    // and is clipped by the stroke.
+    const f32 spanX = desc.maxX - desc.minX;
+    const f32 spanZ = desc.maxZ - desc.minZ;
+    if (spanX <= 0.0f || spanZ <= 0.0f) {
+        return;
+    }
+    const auto texelOf = [&](f32 x, f32 z) {
+        return Vec2 { (x - desc.minX) / spanX * static_cast<f32>(size),
+                      (z - desc.minZ) / spanZ * static_cast<f32>(size) };
+    };
+    vector<f32> mask(static_cast<size_t>(size) * size, 0.0f);
+    // Every casing before any ink: a junction reads as one line.
+    const struct {
+        f32 half;
+        Vec3 ink;
+        f32 alpha;
+    } passes[] = { { kPathCasingHalf, kPathCasing, kPathCasingAlpha },
+                   { kPathInkHalf, kPathInk, 1.0f } };
+    for (const auto& pass : passes) {
+        for (const vector<Vec2>& path : overlay.paths) {
+            for (size_t i = 1; i < path.size(); ++i) {
+                strokeSegment(mask, size,
+                              texelOf(path[i - 1].x, path[i - 1].y),
+                              texelOf(path[i].x, path[i].y), pass.half);
+            }
+        }
+        composite(pixels, mask, pass.ink, pass.alpha);
+    }
+    for (const f32 inset : { 0.0f, 1.0f }) {
+        for (const u32 bridge : { 0u, 1u }) {
+            for (const MapOverlay::Crossing& crossing : overlay.crossings) {
+                if ((crossing.tier >= 2) == (bridge == 1u)) {
+                    const Vec2 c = texelOf(crossing.x, crossing.z);
+                    strokeSegment(mask, size, c, c, kCrossingRadius - inset);
+                }
+            }
+            composite(pixels, mask,
+                      inset == 0.0f ? kPathInk
+                                    : (bridge == 1u ? kBridgeInk : kFordInk),
+                      1.0f);
+        }
+    }
 }
 
 } // namespace game

@@ -1056,6 +1056,15 @@ type = 'LocStringForm'
     text = "Vous êtes à l'intérieur — la carte montre le monde du dehors."
 
 [[records]]
+form = '91b5ce37-dfe8-46d6-82bb-9358bc8ec4ff'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.map.village'
+    text = 'Village'
+
+[[records]]
 form = 'fa53034a-8a44-4859-a3f0-2563133a3db5'
 new = true
 type = 'LocStringForm'

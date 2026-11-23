@@ -112,3 +112,51 @@ TEST_CASE("map raster: mapUv corners and center") {
     CHECK(outside.x == doctest::Approx(1.0f));
     CHECK(outside.y == doctest::Approx(0.0f));
 }
+
+TEST_CASE("map raster: the overlay paints a path and its crossings") {
+    const render::TerrainParams params = flatParams(-10.0f); // all land
+    const game::MapRasterDesc desc = descFor(params, 64); // 4 m a texel
+    const vector<u8> ground = game::generateMapRaster(desc);
+
+    game::MapOverlay overlay;
+    // A dense west-east line through the middle row, as a baked path is.
+    vector<Vec2> line;
+    for (f32 x = -32.0f; x <= 160.0f; x += 2.0f) {
+        line.push_back({ x, 384.0f });
+    }
+    overlay.paths.push_back(line);
+    overlay.crossings.push_back({ 64.0f, 300.0f, 2 });
+
+    vector<u8> painted = ground;
+    game::drawMapOverlay(painted, desc, overlay);
+    REQUIRE(painted.size() == ground.size());
+
+    const auto texel = [&](const vector<u8>& pixels, f32 x, f32 z) {
+        const Vec2 uv = game::mapUv(desc, x, z);
+        const u32 px = static_cast<u32>(uv.x * 64.0f);
+        const u32 pz = static_cast<u32>(uv.y * 64.0f);
+        return &pixels[(static_cast<size_t>(pz) * 64u + px) * 4u];
+    };
+    // On the line: the dark ink, the same along a dense polyline (no
+    // joint darker than its neighbours).
+    const u8* onLine = texel(painted, 30.0f, 384.0f);
+    const u8* further = texel(painted, 110.0f, 384.0f);
+    CHECK(onLine[0] < 120);
+    CHECK(onLine[0] == further[0]);
+    CHECK(onLine[3] == 255);
+    // The crossing is marked; the ground far from both is untouched.
+    CHECK(texel(painted, 64.0f, 300.0f)[0] !=
+          texel(ground, 64.0f, 300.0f)[0]);
+    const u8* farPainted = texel(painted, 150.0f, 480.0f);
+    const u8* farGround = texel(ground, 150.0f, 480.0f);
+    CHECK(farPainted[0] == farGround[0]);
+    CHECK(farPainted[1] == farGround[1]);
+    CHECK(farPainted[2] == farGround[2]);
+
+    // Deterministic, and a line past the extent is clipped, not a crash.
+    vector<u8> again = ground;
+    game::drawMapOverlay(again, desc, overlay);
+    CHECK(again == painted);
+    overlay.paths.push_back({ { -5000.0f, 0.0f }, { 5000.0f, 900.0f } });
+    game::drawMapOverlay(again, desc, overlay);
+}

@@ -1047,6 +1047,15 @@ type = 'LocStringForm'
     text = 'You are inside — the map shows the world above.'
 
 [[records]]
+form = '8b102a16-890a-48ac-b304-aac2a25091de'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.map.village'
+    text = 'Village'
+
+[[records]]
 form = '3d027de9-c5f3-41ac-b5e8-1093ea815f60'
 new = true
 type = 'LocStringForm'

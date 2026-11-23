@@ -42,7 +42,9 @@ loading veil (about two minutes); approaching a col also pre-bakes the
 neighbour map ahead of time.
 
 The in-game map screen (M) shows the full extent of the current
-bounded map. Saves made on any map reload on that map.
+bounded map, its villages as pale square markers and the paths between
+them as dark lines; where a path meets a river a pale dot marks the
+ford, an amber dot a bridge site (nothing is built there yet). Saves made on any map reload on that map.
 
 ## A map is a worldspace (and a mod can add one)
 

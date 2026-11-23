@@ -4,10 +4,12 @@
 #include <cstdio>
 
 #include "data/forms/FormQuery.hpp"
+#include "data/forms/LocForms.hpp"
 #include "engine/core/Clock.hpp"
 #include "engine/core/Jobs.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/ui/UiSystem.hpp"
+#include "game/MapBaker.hpp"
 #include "game/ScreenStack.hpp"
 #include "world/worldspace/WorldForms.hpp"
 
@@ -39,6 +41,78 @@ const world::WorldspaceForm* MapController::exteriorWorldspace(
         return nullptr;
     }
     return ctx.forms.find<world::WorldspaceForm>(form->id);
+}
+
+MapOverlay MapController::gatherOverlay(const MapContext& ctx,
+                                        const world::WorldspaceForm& space,
+                                        bool activeMap) const {
+    MapOverlay overlay;
+    const str fallbackName =
+        ctx.texts ? str { ctx.texts->get("ui.map.village") }
+                  : str { "Village" };
+
+    // The records first: an exported or authored map names its own
+    // settlements and a mod may have moved them. A sandbox map shares
+    // the one Overworld record, so its records are never the active
+    // map's — it reads the sidecar.
+    if (!activeMap) {
+        data::forEach<world::SettlementForm>(
+            ctx.forms, [&](const world::SettlementForm& site) {
+                if (site.worldspace == space.id) {
+                    overlay.sites.push_back(
+                        { site.displayName.empty() ? fallbackName
+                                                   : site.displayName,
+                          site.position.x, site.position.z });
+                }
+            });
+        data::forEach<world::PathForm>(
+            ctx.forms, [&](const world::PathForm& path) {
+                if (path.worldspace != space.id) {
+                    return;
+                }
+                auto points = data::collectChildren<world::PathPointForm>(
+                    ctx.forms, path.id);
+                std::sort(points.begin(), points.end(),
+                          [](const auto* a, const auto* b) {
+                              return a->index < b->index;
+                          });
+                vector<Vec2> line;
+                line.reserve(points.size());
+                for (const world::PathPointForm* point : points) {
+                    line.push_back({ point->position.x, point->position.z });
+                }
+                overlay.paths.push_back(std::move(line));
+            });
+        if (!overlay.empty()) {
+            return overlay;
+        }
+    }
+    if (ctx.mapDir.empty()) {
+        return overlay;
+    }
+    vector<render::terraingen::Village> villages;
+    vector<render::terraingen::MapPath> paths;
+    if (!readMapSettlements(ctx.mapDir, villages, paths)) {
+        return overlay;
+    }
+    for (const render::terraingen::Village& village : villages) {
+        overlay.sites.push_back({ fallbackName, village.x, village.z });
+    }
+    for (const render::terraingen::MapPath& path : paths) {
+        vector<Vec2> line;
+        line.reserve(path.points.size());
+        for (const Vec3& point : path.points) {
+            line.push_back({ point.x, point.z });
+        }
+        overlay.paths.push_back(std::move(line));
+        for (const auto& crossing : path.crossings) {
+            if (crossing.tier >= 1) { // a brook is stepped over
+                overlay.crossings.push_back(
+                    { crossing.at.x, crossing.at.z, crossing.tier });
+            }
+        }
+    }
+    return overlay;
 }
 
 void MapController::open(const MapContext& ctx) {
@@ -122,6 +196,16 @@ void MapController::open(const MapContext& ctx) {
               .size = kMapRasterSize };
     extentValid_ = true;
 
+    // The overlay of this map: read once per map, like the raster.
+    if (!overlayValid_ || overlayWorldspace_ != space->id ||
+        overlayMapX_ != mapX || overlayMapZ_ != mapZ) {
+        overlay_ = gatherOverlay(ctx, *space, useActiveMap);
+        overlayWorldspace_ = space->id;
+        overlayMapX_ = mapX;
+        overlayMapZ_ = mapZ;
+        overlayValid_ = true;
+    }
+
     // Kick the raster to a worker when this exterior isn't the one on
     // screen (first open, worldspace changed) and it isn't already
     // baking. updateOpen() publishes it once done.
@@ -137,6 +221,7 @@ void MapController::open(const MapContext& ctx) {
         job->worldspace = space->id;
         job->mapX = mapX;
         job->mapZ = mapZ;
+        job->overlay = overlay_;
         pending_ = job;
         const str spaceName = space->editorId;
         ctx.jobs.enqueue([job, spaceName, jobsRef = &ctx.jobs] {
@@ -150,6 +235,7 @@ void MapController::open(const MapContext& ctx) {
             if (jobsRef->isStopping()) {
                 return; // partial raster: never lands
             }
+            drawMapOverlay(job->pixels, job->desc, job->overlay);
             LOG_INFO("map raster {}x{} of '{}' ({} x {} m) "
                      "generated in {:.1f} ms",
                      job->desc.size, job->desc.size, spaceName,
@@ -187,6 +273,18 @@ void MapController::open(const MapContext& ctx) {
             row.c2 = pct(uv.y); // CSS top %
             rows.push_back(std::move(row));
         });
+    // The settlements, by the same mapping; the tag picks the marker style.
+    for (size_t i = 0; i < overlay_.sites.size(); ++i) {
+        const MapOverlay::Site& site = overlay_.sites[i];
+        const Vec2 uv = mapUv(desc_, site.x, site.z);
+        ::ui::UiRow row;
+        row.id = "settlement-" + std::to_string(i);
+        row.c0 = site.name;
+        row.c1 = pct(uv.x);
+        row.c2 = pct(uv.y);
+        row.tag = "village";
+        rows.push_back(std::move(row));
+    }
     ctx.ui.setRows("map", std::move(rows));
 
     ctx.ui.setBool("map", "interiorNote", ctx.interior);

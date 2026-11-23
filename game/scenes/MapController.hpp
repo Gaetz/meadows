@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <filesystem>
 
 #include "data/forms/FormDatabase.hpp"
 #include "engine/core/Defines.hpp"
@@ -8,6 +9,9 @@
 
 namespace core {
 class JobSystem;
+}
+namespace data {
+class TextTable;
 }
 namespace ui {
 class UiSystem;
@@ -27,6 +31,11 @@ class ScreenStack;
 // marker and the door POIs placed through the SAME world->UV mapping
 // (mapUv) — one mapping function, no duplicated math. Indoors, the map
 // shows the overworld and hides the marker.
+//
+// The map's settlements are markers too and the paths between them are
+// painted into the raster (MapOverlay). Their source: the worldspace's
+// SettlementForm / PathForm records when it carries any (an exported or
+// authored map), else the active baked map's sidecar (MapBaker).
 //
 // The raster generates on the JobSystem (measured 261 ms for 512² in
 // Debug — way past a frame): open() computes the extent synchronously
@@ -51,6 +60,10 @@ struct MapContext {
     i32 mapX { 0 };
     i32 mapZ { 0 };
     f32 mapSize { 0.0f };
+    // The active baked map's cache directory (empty = none): where the
+    // settlements sidecar lives when the worldspace has no such records.
+    std::filesystem::path mapDir;
+    const data::TextTable* texts { nullptr }; // marker names
 };
 
 class MapController {
@@ -75,11 +88,15 @@ public:
         pending_.reset();
         hasRaster_ = false;
         extentValid_ = false;
+        overlayValid_ = false;
     }
 
 private:
     const world::WorldspaceForm* exteriorWorldspace(
         const MapContext& ctx) const;
+    MapOverlay gatherOverlay(const MapContext& ctx,
+                             const world::WorldspaceForm& space,
+                             bool activeMap) const;
     void pushMarker(const MapContext& ctx);
 
     // The worker's self-owned packet (Phase-5 idiom): its OWN copy of the
@@ -92,12 +109,18 @@ private:
         core::Guid worldspace;
         i32 mapX { 0 };
         i32 mapZ { 0 };
+        MapOverlay overlay; // painted by the worker over the ground
         vector<u8> pixels;
         std::atomic<bool> done { false };
     };
     sptr<AsyncRaster> pending_;
 
     MapRasterDesc desc_ {};       // extent of the current map (mapUv)
+    MapOverlay overlay_;          // of the map the extent describes
+    core::Guid overlayWorldspace_;
+    i32 overlayMapX_ { 0 };
+    i32 overlayMapZ_ { 0 };
+    bool overlayValid_ { false };
     core::Guid rasterWorldspace_; // which exterior the raster shows
     i32 rasterMapX_ { 0 };        // ... and which bounded map of it
     i32 rasterMapZ_ { 0 };

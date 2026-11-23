@@ -6554,6 +6554,27 @@ les sites HABITÉS et les moyens restent « légèrement hors chemin »
   lisibilité de la banquette (aucun rendu propre encore : Z5.5), les
   gués, la longueur. La cuisson d'une carte prend ~5 s de plus (le
   routage à 16 caps).
+- **2026-11-23 — Z5.5 (a) : l'écran de carte montre les villages et
+  les chemins** (aucune recuisson, aucun bump). Réutilisation : l'écran
+  de carte existant (`MapController`, `MapRaster`, lignes de POI des
+  portes) — pas de second écran ni de second mapping. `MapOverlay`
+  (`game/MapRaster`) = sites, polylignes, franchissements ;
+  `drawMapOverlay` peint les chemins dans le raster (trait sombre dans
+  un liseré clair, couverture cumulée par max : un tracé dense à 8 m ne
+  noircit pas ses joints) et les franchissements (point pâle = gué,
+  ambre = site de pont ; les ruisseaux enjambés ne sont pas marqués) ;
+  les villages sont des lignes de POI (`tag = village`, carré pâle,
+  nom `ui.map.village`) placées par `mapUv`. Deux sources, dans
+  l'ordre : les records `SettlementForm` / `PathForm` /
+  `PathPointForm` du worldspace quand il en porte (carte exportée ou
+  faite main, un mod peut les déplacer), sinon le sidecar
+  `settlements.txt` de la carte cuite active (le bac à sable partage un
+  seul record Overworld, ses records ne sont jamais ceux de la carte
+  active). L'overlay est lu une fois par carte, peint par le worker du
+  raster. Limites connues : le raster de carte ne montre toujours ni
+  rivières ni lacs (seulement la mer), donc gués et sites de pont
+  flottent sans leur cours ; 20 m par texel, les lacets serrés se
+  fondent. Reste de Z5.5 : l'aspect du chemin au sol.
 
 ## 8. Glossaire
 

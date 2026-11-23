@@ -46,6 +46,7 @@
 #include "data/plugins/TomlWriter.hpp" // saveRenderTuning
 #include "game/AllForms.hpp"
 #include "game/Barter.hpp"
+#include "game/MapBaker.hpp"
 #include "world/scene/MapBounds.hpp"
 #include "game/RendererAssets.hpp"
 #include "game/SceneStack.hpp"        // Edit mode pushes overlays (host())
@@ -2822,7 +2823,7 @@ void LandscapeScene::createGameUi(rhi::Device& device) {
                                        "toggleLanguage", "rebind",
                                        "optionsBack" } });
     // The map — marker/POI positions as percentages of the raster
-    // (data-style-left/top), door POIs as rows.
+    // (data-style-left/top), door and settlement POIs as rows.
     uiSystem.createModel({ .name = "map",
                            .numbers = { "playerX", "playerY" },
                            .bools = { "playerVisible", "interiorNote" },
@@ -3493,7 +3494,14 @@ MapContext LandscapeScene::makeMapContext() {
                         sandboxMap,
                         sandboxWorld.mapX(),
                         sandboxWorld.mapZ(),
-                        sandboxMap ? sandbox->grid.mapSize : 0.0f };
+                        sandboxMap ? sandbox->grid.mapSize : 0.0f,
+                        sandboxMap
+                            ? mapCacheDir(SandboxWorldController::cacheRoot(
+                                              tuning.terrainSeed),
+                                          sandboxWorld.mapX(),
+                                          sandboxWorld.mapZ())
+                            : std::filesystem::path {},
+                        &texts };
 }
 
 // The LIVE half of the language switch (the toggle already flipped
