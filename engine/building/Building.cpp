@@ -29,15 +29,15 @@ constexpr Vec3 kPane { 0.015f, 0.018f, 0.025f };
 enum class Part : u8 { WallOuter, WallInner, Masonry, Roof, Timber };
 
 // A mesh under construction: the vertices keep their part and a small
-// payload (a wall's index, a roof point's place on its slope) until the
-// ageing layer has run.
+// payload (a wall's index; a roof point's place on its slope and the
+// slope's side) until the ageing layer has run.
 struct Builder {
     render::MeshData mesh;
     vector<Part> part;
-    vector<Vec2> aux;
+    vector<Vec3> aux;
 
     u32 add(const Vec3& position, const Vec3& color, Part p,
-            Vec2 payload = Vec2 { 0.0f }) {
+            Vec3 payload = Vec3 { 0.0f }) {
         mesh.vertices.push_back({ position, kUp, Vec2 { 0.0f }, color });
         part.push_back(p);
         aux.push_back(payload);
@@ -98,8 +98,11 @@ struct Wall {
     Vec3 tangent; // along the wall
     Vec3 outward;
     f32 axisLength { 0.0f };
-    bool gable { false };
+    bool sloped { false }; // its top follows the roof (a gable, a lean-to's side)
+    bool built { true };   // false = the side a volume is attached by
     vector<Opening> openings;
+    // Spans of the wall another volume stands against: no opening there.
+    vector<Vec2> taken;
 };
 
 // An opening as the ageing layer sees it: a place to twist.
@@ -114,49 +117,103 @@ struct OpeningField {
     f32 sag { 0.0f };
 };
 
-// Everything the generator derives once from the parameters.
-struct Frame {
-    BuildingParams params;
-    f32 halfSpan { 0.0f };  // outer wall face to the ridge line, horizontal
+// What a volume is to the building: its main body or something built
+// onto it since.
+enum class VolumeKind : u8 { Main, Extension, Wing, LeanTo };
+
+// One VOLUME of a building — a room under its own roof — in its own
+// frame: x along the ridge, z across, the door side at -z. Walls 0 / 1
+// are the -z / +z long walls, 2 / 3 the -x / +x ends. A volume built
+// onto another is attached by its +x end, a lean-to by its +z side.
+struct Volume {
+    VolumeKind kind { VolumeKind::Main };
+    u32 seed { 1 };
+    f32 age { 0.0f };
+    f32 length { 0.0f };
+    f32 depth { 0.0f };
+    f32 wallHeight { 0.0f };
+    f32 wallThickness { 0.0f };
+    f32 overhang { 0.0f };       // at the eaves
+    f32 overhangEnds[2] {};      // at the -x and +x ends
+    bool leanTo { false };       // one slope, rising toward +z
+    bool chimney { false };
+    // How far its +x end is carried INTO the volume it is built onto
+    // (hidden there): not part of its room.
+    f32 carried { 0.0f };
+    // Its place in the building: a turn about +y, then a shift.
+    f32 turnCos { 1.0f };
+    f32 turnSin { 0.0f };
+    Vec3 shift { 0.0f };
+
+    f32 halfSpan { 0.0f }; // outer wall face to the ridge line, horizontal
     f32 tanPitch { 0.0f };
     f32 cosPitch { 1.0f };
     f32 sinPitch { 0.0f };
-    f32 ridgeHeight { 0.0f }; // underside of the roof at the ridge
-    vector<Wall> walls;
+    f32 ridgeHeight { 0.0f }; // the roof's underside at its highest
+    Wall walls[4];
     vector<OpeningField> openingFields;
-    // The ageing draws, fixed per building.
+    // The ageing draws, fixed per volume.
     f32 wallBelly[4] {};
     f32 panDepth { 0.0f };
     f32 sagCentre { 0.0f };
-    f32 leanX { 0.0f };
-    f32 leanZ { 0.0f };
 
-    // The roof's underside over a point across the house.
+    // The roof's underside over a point across the volume.
     f32 roofUnderside(f32 z) const {
-        return params.wallHeight + (halfSpan - std::abs(z)) * tanPitch;
+        return leanTo ? wallHeight + (glm::min(z, halfSpan) + halfSpan) * tanPitch
+                      : wallHeight + (halfSpan - std::abs(z)) * tanPitch;
+    }
+    Vec3 toBuilding(const Vec3& p) const {
+        return Vec3 { p.x * turnCos + p.z * turnSin, p.y,
+                      -p.x * turnSin + p.z * turnCos } +
+               shift;
+    }
+    Vec3 turned(const Vec3& d) const {
+        return Vec3 { d.x * turnCos + d.z * turnSin, d.y,
+                      -d.x * turnSin + d.z * turnCos };
+    }
+
+    void setPitch(f32 radians) {
+        tanPitch = std::tan(radians);
+        cosPitch = std::cos(radians);
+        sinPitch = std::sin(radians);
+    }
+    // Derives the frame once the sizes and the pitch are set.
+    void frame() {
+        halfSpan = depth * 0.5f + wallThickness * 0.5f;
+        ridgeHeight = roofUnderside(leanTo ? halfSpan : 0.0f);
+        const f32 halfLength = length * 0.5f;
+        const f32 halfDepth = depth * 0.5f;
+        walls[0] = { { 0.0f, 0.0f, -halfDepth }, { 1.0f, 0.0f, 0.0f },
+                     { 0.0f, 0.0f, -1.0f }, length, false, true, {}, {} };
+        walls[1] = { { 0.0f, 0.0f, halfDepth }, { 1.0f, 0.0f, 0.0f },
+                     { 0.0f, 0.0f, 1.0f }, length, false, true, {}, {} };
+        walls[2] = { { -halfLength, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f },
+                     { -1.0f, 0.0f, 0.0f }, depth, true, true, {}, {} };
+        walls[3] = { { halfLength, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f },
+                     { 1.0f, 0.0f, 0.0f }, depth, true, true, {}, {} };
     }
 };
 
-Vec3 stoneColor(const Frame& frame, const Vec3& p) {
+Vec3 stoneColor(const Volume& volume, const Vec3& p) {
     const f32 mottle =
-        noise::fbm3(frame.params.seed ^ 0x51a7e001u, p, 0.9f, 2, 2.0f, 0.5f);
-    // Damp foot, sheltered and darker under the eaves.
+        noise::fbm3(volume.seed ^ 0x51a7e001u, p, 0.9f, 2, 2.0f, 0.5f);
+    // Damp at the foot.
     const f32 foot = 1.0f - 0.22f * (1.0f - glm::smoothstep(0.0f, 0.9f, p.y));
     return kStone * (0.86f + 0.28f * mottle) * foot;
 }
 
-Vec3 woodColor(const Frame& frame, const Vec3& p) {
+Vec3 woodColor(const Volume& volume, const Vec3& p) {
     return kWood *
-           (0.8f + 0.4f * noise::fbm3(frame.params.seed ^ 0x51a7e002u, p, 1.7f,
-                                      2, 2.0f, 0.5f));
+           (0.8f + 0.4f * noise::fbm3(volume.seed ^ 0x51a7e002u, p, 1.7f, 2,
+                                      2.0f, 0.5f));
 }
 
 // A wall as two faces cut on one grid, the openings left out, with the
 // reveals through its thickness and its top.
-void buildWall(Builder& out, const Frame& frame, u32 wallIndex) {
-    const Wall& wall = frame.walls[wallIndex];
-    const f32 thickness = frame.params.wallThickness;
-    const f32 eave = frame.params.wallHeight;
+void buildWall(Builder& out, const Volume& volume, u32 wallIndex) {
+    const Wall& wall = volume.walls[wallIndex];
+    const f32 thickness = volume.wallThickness;
+    const f32 eave = volume.wallHeight;
     const f32 outerHalf = (wall.axisLength + thickness) * 0.5f;
     // The inner face is shorter: the same grid, drawn in.
     const f32 inward = (wall.axisLength - thickness) /
@@ -168,34 +225,34 @@ void buildWall(Builder& out, const Frame& frame, u32 wallIndex) {
         sMarks.insert(sMarks.end(), { o.s0, o.s1 });
         yMarks.insert(yMarks.end(), { o.y0, o.y1 });
     }
-    if (wall.gable) {
+    if (wall.sloped && !volume.leanTo) {
         sMarks.push_back(0.0f); // the peak
     }
     const vector<f32> sLines = gridLines(sMarks, kGridStep);
     const vector<f32> yLines = gridLines(yMarks, kGridStep);
-    const u32 gableRows =
-        wall.gable ? static_cast<u32>(std::ceil(
-                         (frame.ridgeHeight - eave) / kGridStep))
-                   : 0u;
+    const u32 slopedRows =
+        wall.sloped ? glm::max(1u, static_cast<u32>(std::ceil(
+                                       (volume.ridgeHeight - eave) / kGridStep)))
+                    : 0u;
     const u32 columns = static_cast<u32>(sLines.size());
     const u32 squareRows = static_cast<u32>(yLines.size());
-    const u32 rows = squareRows + gableRows;
+    const u32 rows = squareRows + slopedRows;
 
     const auto heightAt = [&](u32 row, f32 s) {
         if (row < squareRows) {
             return yLines[row];
         }
-        // A gable's rows fan up to the roof's underside.
+        // The rows above the eave fan up to the roof's underside.
         const f32 f = static_cast<f32>(row - squareRows + 1) /
-                      static_cast<f32>(gableRows);
-        return eave + f * (frame.roofUnderside(s) - 0.02f - eave);
+                      static_cast<f32>(slopedRows);
+        return eave + f * (volume.roofUnderside(s) - 0.02f - eave);
     };
     const auto place = [&](f32 s, f32 y, bool outer) {
         return wall.origin + wall.tangent * (outer ? s : s * inward) +
                wall.outward * (outer ? thickness * 0.5f : -thickness * 0.5f) +
                kUp * y;
     };
-    const Vec2 payload { static_cast<f32>(wallIndex), 0.0f };
+    const Vec3 payload { static_cast<f32>(wallIndex), 0.0f, 0.0f };
 
     vector<u32> outer(static_cast<size_t>(columns) * rows);
     vector<u32> inner(outer.size());
@@ -206,15 +263,15 @@ void buildWall(Builder& out, const Frame& frame, u32 wallIndex) {
             const Vec3 po = place(s, y, true);
             const Vec3 pi = place(s, y, false);
             const size_t at = static_cast<size_t>(row) * columns + col;
-            outer[at] = out.add(po, stoneColor(frame, po), Part::WallOuter,
+            outer[at] = out.add(po, stoneColor(volume, po), Part::WallOuter,
                                 payload);
-            inner[at] = out.add(pi, stoneColor(frame, pi) * 0.8f,
+            inner[at] = out.add(pi, stoneColor(volume, pi) * 0.8f,
                                 Part::WallInner, payload);
         }
     }
     const auto open = [&](u32 col, u32 row) {
         if (row + 1 >= squareRows) {
-            return false; // gable cells are never pierced
+            return false; // the rows above the eave are never pierced
         }
         const f32 sc = (sLines[col] + sLines[col + 1]) * 0.5f;
         const f32 yc = (yLines[row] + yLines[row + 1]) * 0.5f;
@@ -272,37 +329,37 @@ void buildWall(Builder& out, const Frame& frame, u32 wallIndex) {
     }
 }
 
-// One slope of the roof as a slab: its underside lies on the plane the
-// walls' tops reach, its top a thickness above.
-struct SlopeRidge {
-    vector<u32> top; // the top surface's ridge row, along x
-};
-
-SlopeRidge buildSlope(Builder& out, const Frame& frame, f32 side) {
+// One slope of a roof as a slab, from its eave edge (zBottom) up to
+// zTop: its underside lies on the plane the walls' tops reach, its top a
+// thickness above. Returns the top surface's highest row, along x.
+vector<u32> buildSlope(Builder& out, const Volume& volume, f32 zBottom,
+                       f32 zTop) {
     constexpr f32 kThickness = 0.16f;
-    const BuildingParams& p = frame.params;
-    const f32 halfLength =
-        p.length * 0.5f + p.wallThickness * 0.5f + p.roofOverhang;
-    const f32 reach = frame.halfSpan + p.roofOverhang; // horizontal, eave edge
-    const vector<f32> xLines = gridLines({ -halfLength, halfLength }, kGridStep);
-    const f32 slopeLength = reach / frame.cosPitch;
+    const f32 side = zBottom < zTop ? -1.0f : 1.0f;
+    const f32 xMin = -(volume.length * 0.5f + volume.wallThickness * 0.5f +
+                       volume.overhangEnds[0]);
+    const f32 xMax = volume.length * 0.5f + volume.wallThickness * 0.5f +
+                     volume.overhangEnds[1];
+    const vector<f32> xLines = gridLines({ xMin, xMax }, kGridStep);
+    const f32 slopeLength = std::abs(zTop - zBottom) / volume.cosPitch;
     const u32 vCount =
         static_cast<u32>(std::ceil(slopeLength / kGridStep)) + 1;
-    const Vec3 normal { 0.0f, frame.cosPitch, side * frame.sinPitch };
+    const Vec3 normal { 0.0f, volume.cosPitch, side * volume.sinPitch };
     const u32 columns = static_cast<u32>(xLines.size());
+    const f32 halfWidth = glm::max(-xMin, xMax);
 
     vector<u32> top(static_cast<size_t>(columns) * vCount);
     vector<u32> bottom(top.size());
     for (u32 row = 0; row < vCount; ++row) {
         const f32 v = static_cast<f32>(row) / static_cast<f32>(vCount - 1);
-        const f32 z = side * reach * (1.0f - v);
-        const f32 y = frame.roofUnderside(z);
+        const f32 z = glm::mix(zBottom, zTop, v);
+        const f32 y = volume.roofUnderside(z);
         for (u32 col = 0; col < columns; ++col) {
             const Vec3 under { xLines[col], y, z };
-            const Vec2 payload { xLines[col] / halfLength, v };
+            const Vec3 payload { xLines[col] / halfWidth, v, side };
             const f32 shade =
-                0.82f + 0.36f * noise::fbm3(p.seed ^ 0x51a7e003u, under, 1.1f, 2,
-                                            2.0f, 0.5f);
+                0.82f + 0.36f * noise::fbm3(volume.seed ^ 0x51a7e003u, under,
+                                            1.1f, 2, 2.0f, 0.5f);
             const size_t at = static_cast<size_t>(row) * columns + col;
             top[at] = out.add(under + normal * kThickness, kRoofTile * shade,
                               Part::Roof, payload);
@@ -336,22 +393,26 @@ SlopeRidge buildSlope(Builder& out, const Frame& frame, f32 side) {
     };
     for (u32 col = 0; col + 1 < columns; ++col) {
         edge(col, 0, col + 1, 0, Vec3 { 0.0f, 0.0f, side });
+        if (volume.leanTo) {
+            edge(col, vCount - 1, col + 1, vCount - 1,
+                 Vec3 { 0.0f, 0.0f, -side });
+        }
     }
     for (u32 row = 0; row + 1 < vCount; ++row) {
         edge(0, row, 0, row + 1, Vec3 { -1.0f, 0.0f, 0.0f });
         edge(columns - 1, row, columns - 1, row + 1, Vec3 { 1.0f, 0.0f, 0.0f });
     }
-    SlopeRidge ridge;
+    vector<u32> ridge;
     for (u32 col = 0; col < columns; ++col) {
-        ridge.top.push_back(index(top, col, vCount - 1));
+        ridge.push_back(index(top, col, vCount - 1));
     }
     return ridge;
 }
 
 // A beam from a to b, cut along its length so it bends with the house.
-void appendBeam(Builder& out, const Frame& frame, const Vec3& a, const Vec3& b,
-                f32 width, f32 height, Part part, const Vec3& tint,
-                bool stone = false) {
+void appendBeam(Builder& out, const Volume& volume, const Vec3& a,
+                const Vec3& b, f32 width, f32 height, Part part,
+                const Vec3& tint, bool stone = false) {
     const Vec3 along = b - a;
     const f32 length = glm::length(along);
     if (length < 1.0e-4f) {
@@ -369,7 +430,7 @@ void appendBeam(Builder& out, const Frame& frame, const Vec3& a, const Vec3& b,
                               -side * (width * 0.5f) + rise * (height * 0.5f) };
     const Vec3 facings[4] = { -rise, side, rise, -side };
     const auto colorAt = [&](const Vec3& p) {
-        return stone ? stoneColor(frame, p) : woodColor(frame, p) * tint;
+        return stone ? stoneColor(volume, p) : woodColor(volume, p) * tint;
     };
     for (u32 face = 0; face < 4; ++face) {
         const Vec3& c0 = corners[face];
@@ -427,20 +488,21 @@ void appendPanel(Builder& out, const Wall& wall, f32 s0, f32 s1, f32 y0,
     }
 }
 
-// The ageing layer: slow position fields, applied to every vertex of
-// every part alike wherever parts touch — so a roof stays on its walls
-// and a lintel in its opening however far the house has settled.
-Vec3 aged(const Frame& frame, const Vec3& source, Part part, Vec2 payload) {
-    const BuildingParams& bp = frame.params;
-    const f32 age = glm::clamp(bp.age, 0.0f, 1.0f);
+// The ageing of one volume, in its own frame: slow position fields,
+// applied to every vertex of every part alike wherever parts touch — so
+// a roof stays on its walls and a lintel in its opening however far the
+// volume has settled.
+Vec3 agedVolume(const Volume& volume, const Vec3& source, Part part,
+                const Vec3& payload) {
+    const f32 age = volume.age;
     if (age <= 0.0f) {
         return source;
     }
     Vec3 p = source;
-    const f32 eave = bp.wallHeight;
+    const f32 eave = volume.wallHeight;
 
     // Openings gone askew, their lintels bowed.
-    for (const OpeningField& o : frame.openingFields) {
+    for (const OpeningField& o : volume.openingFields) {
         const Vec3 rel = p - o.pivot;
         const f32 across = glm::dot(rel, o.outward);
         if (std::abs(across) > 1.2f) {
@@ -469,27 +531,31 @@ Vec3 aged(const Frame& frame, const Vec3& source, Part part, Vec2 payload) {
     // Walls bellying out (or in) at mid-height; anything close to the
     // wall's plane goes with it.
     const f32 heightShare = glm::clamp(source.y / eave, 0.0f, 1.0f);
-    for (u32 w = 0; w < frame.walls.size(); ++w) {
-        const Wall& wall = frame.walls[w];
+    for (u32 w = 0; w < 4; ++w) {
+        const Wall& wall = volume.walls[w];
+        if (!wall.built) {
+            continue;
+        }
         const Vec3 rel = source - wall.origin;
         const f32 s = glm::dot(rel, wall.tangent);
         const f32 across = glm::dot(rel, wall.outward);
-        const f32 half = (wall.axisLength + bp.wallThickness) * 0.5f;
+        const f32 half = (wall.axisLength + volume.wallThickness) * 0.5f;
         if (std::abs(s) > half + 0.8f) {
             continue;
         }
         const f32 closeBy =
-            1.0f - glm::smoothstep(bp.wallThickness * 0.9f,
-                                   bp.wallThickness * 2.4f, std::abs(across));
+            1.0f - glm::smoothstep(volume.wallThickness * 0.9f,
+                                   volume.wallThickness * 2.4f,
+                                   std::abs(across));
         const f32 swell =
-            0.45f + 0.55f * noise::value(bp.seed ^ (0x51a7e010u + w), s * 0.35f,
-                                         7.0f);
-        p += wall.outward * (frame.wallBelly[w] * age *
+            0.45f + 0.55f * noise::value(volume.seed ^ (0x51a7e010u + w),
+                                         s * 0.35f, 7.0f);
+        p += wall.outward * (volume.wallBelly[w] * age *
                              std::sin(kPi * heightShare) * swell * closeBy);
     }
     // A wall is thicker at its foot.
     if (part == Part::WallOuter) {
-        const Wall& wall = frame.walls[static_cast<u32>(payload.x)];
+        const Wall& wall = volume.walls[static_cast<u32>(payload.x)];
         p += wall.outward *
              (0.11f * age * (1.0f - heightShare) * (1.0f - heightShare));
     }
@@ -497,56 +563,368 @@ Vec3 aged(const Frame& frame, const Vec3& source, Part part, Vec2 payload) {
     // The roof's slopes hollow between eave and ridge, and the eave line
     // wanders.
     if (part == Part::Roof) {
-        const f32 side = source.z < 0.0f ? -1.0f : 1.0f;
-        const Vec3 normal { 0.0f, frame.cosPitch, side * frame.sinPitch };
+        const f32 side = payload.z;
+        const Vec3 normal { 0.0f, volume.cosPitch, side * volume.sinPitch };
         const f32 ripple =
-            0.5f + 0.5f * noise::value(bp.seed ^ 0x51a7e020u,
+            0.5f + 0.5f * noise::value(volume.seed ^ 0x51a7e020u,
                                        source.x * 0.45f, side * 3.0f);
-        p -= normal * (frame.panDepth * age * std::sin(kPi * payload.y) * ripple);
+        p -= normal *
+             (volume.panDepth * age * std::sin(kPi * payload.y) * ripple);
         const f32 toEave = (1.0f - payload.y) * (1.0f - payload.y);
         p.y += 0.06f * age * toEave *
-               (noise::value(bp.seed ^ 0x51a7e021u, source.x * 0.7f,
+               (noise::value(volume.seed ^ 0x51a7e021u, source.x * 0.7f,
                              side * 5.0f) *
                     2.0f -
                 1.0f);
     }
 
-    // The ridge sags into a saddle; the walls' tops follow a little.
-    const f32 halfLength = bp.length * 0.5f + bp.wallThickness * 0.5f;
-    const f32 alongRidge = (source.x - frame.sagCentre) / halfLength;
+    // The ridge sags into a saddle; the walls' tops follow a little. A
+    // lean-to hangs from the wall it is built against: it barely sags.
+    const f32 halfLength = volume.length * 0.5f + volume.wallThickness * 0.5f;
+    const f32 alongRidge = (source.x - volume.sagCentre) / halfLength;
     const f32 saddle = glm::max(0.0f, 1.0f - alongRidge * alongRidge);
     const f32 lift = glm::clamp((source.y - 0.4f * eave) /
-                                    (frame.ridgeHeight - 0.4f * eave),
+                                    glm::max(volume.ridgeHeight - 0.4f * eave,
+                                             0.5f),
                                 0.0f, 1.15f);
-    p.y -= 0.05f * bp.length * age * saddle * lift * lift;
-
-    // Nothing is plumb: a slow wander of the whole fabric, held at the
-    // ground, and a lean.
-    const f32 held = 0.25f + 0.75f * heightShare;
-    const Vec3 wander {
-        noise::fbm3(bp.seed ^ 0x51a7e030u, source, 1.0f / 4.2f, 2, 2.0f, 0.5f) -
-            0.5f,
-        (noise::fbm3(bp.seed ^ 0x51a7e031u, source, 1.0f / 4.2f, 2, 2.0f,
-                     0.5f) -
-         0.5f) *
-            0.4f,
-        noise::fbm3(bp.seed ^ 0x51a7e032u, source, 1.0f / 4.2f, 2, 2.0f, 0.5f) -
-            0.5f
-    };
-    p += wander * (0.22f * age * held);
-    p.x += frame.leanX * age * source.y;
-    p.z += frame.leanZ * age * source.y;
+    p.y -= (volume.leanTo ? 0.015f : 0.05f) * volume.length * age * saddle *
+           lift * lift;
     return p;
 }
 
-// Ages a part, then gives it the normals of its bent surfaces (smooth
-// across a face's shared vertices, sharp where vertices were split).
-void finish(Builder& builder, const Frame& frame) {
+// What the whole building shares, in ITS frame: nothing is plumb — a
+// slow wander of the fabric, held at the ground, and a lean. One field
+// for every volume, so what was joined stays joined.
+struct Settling {
+    u32 seed { 1 };
+    f32 age { 0.0f };
+    f32 height { 2.6f }; // the main body's eave
+    f32 leanX { 0.0f };
+    f32 leanZ { 0.0f };
+
+    Vec3 apply(const Vec3& source) const {
+        if (age <= 0.0f) {
+            return source;
+        }
+        const f32 held =
+            0.25f + 0.75f * glm::clamp(source.y / height, 0.0f, 1.0f);
+        const Vec3 wander {
+            noise::fbm3(seed ^ 0x51a7e030u, source, 1.0f / 4.2f, 2, 2.0f, 0.5f) -
+                0.5f,
+            (noise::fbm3(seed ^ 0x51a7e031u, source, 1.0f / 4.2f, 2, 2.0f,
+                         0.5f) -
+             0.5f) *
+                0.4f,
+            noise::fbm3(seed ^ 0x51a7e032u, source, 1.0f / 4.2f, 2, 2.0f, 0.5f) -
+                0.5f
+        };
+        Vec3 p = source + wander * (0.22f * age * held);
+        p.x += leanX * age * source.y;
+        p.z += leanZ * age * source.y;
+        return p;
+    }
+};
+
+// The three meshes a building is merged into.
+struct Meshes {
+    Builder walls;
+    Builder roof;
+    Builder timber;
+};
+
+// A window on a wall, if its span is free: sizes drawn per opening,
+// never a regular rhythm.
+bool addWindow(const Volume& volume, Wall& wall, f32 centre, u32 salt,
+               f32 scale) {
+    const f32 width = (0.62f + 0.22f * hash01(volume.seed, salt)) * scale;
+    const f32 height = (0.72f + 0.25f * hash01(volume.seed, salt + 1)) * scale;
+    const f32 sill = glm::min(0.98f + 0.22f * hash01(volume.seed, salt + 2),
+                              volume.wallHeight - 1.2f);
+    const f32 top = glm::min(sill + height, volume.wallHeight - 0.35f);
+    const f32 s0 = centre - width * 0.5f;
+    const f32 s1 = centre + width * 0.5f;
+    const f32 limit =
+        wall.axisLength * 0.5f - volume.wallThickness * 0.5f - 0.4f;
+    if (top - sill < 0.4f || s0 < -limit || s1 > limit) {
+        return false;
+    }
+    for (const Vec2& taken : wall.taken) {
+        if (s1 > taken.x - 0.35f && s0 < taken.y + 0.35f) {
+            return false;
+        }
+    }
+    for (const Opening& o : wall.openings) {
+        if (s1 > o.s0 - 0.6f && s0 < o.s1 + 0.6f) {
+            return false;
+        }
+    }
+    wall.openings.push_back({ s0, s1, sill, top, false });
+    return true;
+}
+
+bool addDoor(const Volume& volume, Wall& wall, f32 centre, u32 salt) {
+    const f32 width = 0.88f + 0.16f * hash01(volume.seed, salt);
+    const f32 top = glm::min(1.85f + 0.15f * hash01(volume.seed, salt + 1),
+                             volume.wallHeight - 0.3f);
+    const f32 s0 = centre - width * 0.5f;
+    const f32 s1 = centre + width * 0.5f;
+    for (const Vec2& taken : wall.taken) {
+        if (s1 > taken.x - 0.35f && s0 < taken.y + 0.35f) {
+            return false;
+        }
+    }
+    wall.openings.push_back({ s0, s1, 0.0f, top, true });
+    return true;
+}
+
+// Where a volume's door and windows go.
+void layOutOpenings(Volume& volume) {
+    const u32 seed = volume.seed;
+    const f32 clear = volume.wallThickness * 0.5f + 0.45f; // from a corner
+    Wall& front = volume.walls[0];
+    Wall& back = volume.walls[1];
+    const f32 frontHalf = front.axisLength * 0.5f - clear;
+
+    switch (volume.kind) {
+    case VolumeKind::Main: {
+        // The façade: a door off-centre, a window or two where there is
+        // room.
+        const f32 doorCentre =
+            signedHash(seed, 12) * glm::max(frontHalf - 1.2f, 0.0f) * 0.55f;
+        addDoor(volume, front, doorCentre, 11);
+        const Opening door = front.openings.back();
+        const f32 leftRoom = door.s0 + frontHalf;
+        const f32 rightRoom = frontHalf - door.s1;
+        if (leftRoom > 1.5f) {
+            addWindow(volume, front,
+                      -frontHalf + leftRoom * (0.4f + 0.2f * hash01(seed, 21)),
+                      22, 1.0f);
+        }
+        if (rightRoom > 1.5f) {
+            addWindow(volume, front,
+                      frontHalf - rightRoom * (0.4f + 0.2f * hash01(seed, 31)),
+                      32, 1.0f);
+        }
+        // The back: fewer, smaller.
+        const f32 backHalf = back.axisLength * 0.5f - clear;
+        addWindow(volume, back, signedHash(seed, 41) * backHalf * 0.6f, 42,
+                  0.85f);
+        if (back.axisLength > 6.5f && hash01(seed, 45) > 0.4f) {
+            addWindow(volume, back, signedHash(seed, 46) * backHalf * 0.7f, 47,
+                      0.8f);
+        }
+        // The gable away from the chimney.
+        addWindow(volume, volume.walls[2], signedHash(seed, 51) * 0.5f, 52,
+                  0.8f);
+        break;
+    }
+    case VolumeKind::Extension:
+    case VolumeKind::Wing: {
+        // Its free end, and one of its sides; sometimes its own door.
+        addWindow(volume, volume.walls[2], signedHash(seed, 61) * 0.4f, 62,
+                  0.85f);
+        Wall& side = hash01(seed, 63) > 0.5f ? front : back;
+        const f32 along = -frontHalf * 0.2f + signedHash(seed, 64) * 0.4f;
+        if (hash01(seed, 65) > 0.6f) {
+            addDoor(volume, side, along, 66);
+        } else {
+            addWindow(volume, side, along, 67, 0.85f);
+        }
+        break;
+    }
+    case VolumeKind::LeanTo:
+        // A shed: one low door on its outer wall.
+        addDoor(volume, front, signedHash(seed, 71) * frontHalf * 0.4f, 72);
+        break;
+    }
+
+    u32 salt = 100;
+    for (const Wall& wall : volume.walls) {
+        for (const Opening& o : wall.openings) {
+            OpeningField field;
+            field.tangent = wall.tangent;
+            field.outward = wall.outward;
+            field.halfWidth = (o.s1 - o.s0) * 0.5f;
+            // A door turns about its threshold, a window about its middle.
+            const f32 pivotY = o.door ? 0.0f : (o.y0 + o.y1) * 0.5f;
+            field.pivot = wall.origin + wall.tangent * ((o.s0 + o.s1) * 0.5f) +
+                          kUp * pivotY;
+            field.bottom = o.y0 - pivotY;
+            field.top = o.y1 - pivotY;
+            field.angle = signedHash(seed, salt) * (o.door ? 0.035f : 0.075f);
+            field.sag = 0.05f + 0.07f * hash01(seed, salt + 1);
+            volume.openingFields.push_back(field);
+            salt += 7;
+        }
+    }
+}
+
+// Builds one volume into the building's meshes: square in its own
+// frame, aged there, then turned and shifted to its place.
+void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
+    layOutOpenings(volume);
+    // The ageing draws: mostly out and hollow, sometimes the other way.
+    for (u32 w = 0; w < 4; ++w) {
+        const f32 draw = signedHash(volume.seed, 200 + w);
+        volume.wallBelly[w] = (draw > -0.5f ? 1.0f : -0.6f) *
+                              (0.06f + 0.10f * hash01(volume.seed, 210 + w));
+    }
+    volume.panDepth = (hash01(volume.seed, 220) > 0.2f ? 1.0f : -0.5f) *
+                      (0.07f + 0.09f * hash01(volume.seed, 221));
+    volume.sagCentre = signedHash(volume.seed, 230) * volume.length * 0.14f;
+
+    Builder* builders[3] = { &meshes.walls, &meshes.roof, &meshes.timber };
+    size_t first[3];
+    for (u32 k = 0; k < 3; ++k) {
+        first[k] = builders[k]->mesh.vertices.size();
+    }
+    Builder& walls = meshes.walls;
+    Builder& roof = meshes.roof;
+    Builder& timber = meshes.timber;
+    const f32 halfLength = volume.length * 0.5f;
+
+    for (u32 w = 0; w < 4; ++w) {
+        if (volume.walls[w].built) {
+            buildWall(walls, volume, w);
+        }
+    }
+    f32 chimneyX = 0.0f;
+    f32 chimneyZ = 0.0f;
+    if (volume.chimney) {
+        // Inside the far gable, clearing the ridge.
+        chimneyX = halfLength - volume.wallThickness * 0.5f - 0.42f;
+        chimneyZ = signedHash(volume.seed, 250) * volume.depth * 0.16f;
+        const f32 top = volume.ridgeHeight + 0.95f;
+        appendBeam(walls, volume, { chimneyX, 0.0f, chimneyZ },
+                   { chimneyX, top, chimneyZ }, 0.72f, 0.86f, Part::Masonry,
+                   Vec3 { 1.0f }, true);
+        appendBeam(walls, volume, { chimneyX, top, chimneyZ },
+                   { chimneyX, top + 0.14f, chimneyZ }, 0.9f, 1.04f,
+                   Part::Masonry, Vec3 { 1.0f }, true);
+    }
+
+    const f32 reach = volume.halfSpan + volume.overhang;
+    if (volume.leanTo) {
+        buildSlope(roof, volume, -reach, volume.halfSpan);
+    } else {
+        const vector<u32> front = buildSlope(roof, volume, -reach, 0.0f);
+        const vector<u32> back = buildSlope(roof, volume, reach, 0.0f);
+        for (size_t col = 0; col + 1 < front.size(); ++col) {
+            roof.quad(front[col], front[col + 1], back[col + 1], back[col], kUp);
+        }
+    }
+
+    // Timber: a ridge beam, rafter feet under the eaves, a lintel and a
+    // sill per opening, the doors, the windows' dark infill.
+    const f32 xMin = -(halfLength + volume.wallThickness * 0.5f +
+                       volume.overhangEnds[0]);
+    const f32 xMax =
+        halfLength + volume.wallThickness * 0.5f + volume.overhangEnds[1];
+    if (!volume.leanTo) {
+        appendBeam(timber, volume,
+                   { xMin + 0.04f, volume.ridgeHeight - 0.13f, 0.0f },
+                   { xMax - 0.04f, volume.ridgeHeight - 0.13f, 0.0f }, 0.18f,
+                   0.22f, Part::Timber, Vec3 { 1.0f });
+    }
+    const u32 rafters =
+        glm::max(2u, static_cast<u32>(std::round((xMax - xMin) / 0.9f)));
+    for (const f32 side : { -1.0f, 1.0f }) {
+        if (volume.leanTo && side > 0.0f) {
+            continue;
+        }
+        for (u32 k = 0; k <= rafters; ++k) {
+            const f32 x = glm::mix(xMin + 0.08f, xMax - 0.08f,
+                                   static_cast<f32>(k) /
+                                       static_cast<f32>(rafters));
+            const f32 zIn = side * (volume.halfSpan - 0.35f);
+            const f32 zOut = side * (volume.halfSpan + volume.overhang * 0.94f);
+            appendBeam(timber, volume,
+                       { x, volume.roofUnderside(zIn) - 0.08f, zIn },
+                       { x, volume.roofUnderside(zOut) - 0.08f, zOut }, 0.1f,
+                       0.14f, Part::Timber, Vec3 { 0.9f });
+        }
+    }
+    const size_t firstAnchor = anchors.size();
+    for (const Wall& wall : volume.walls) {
+        const f32 facing = std::atan2(volume.turned(wall.outward).x,
+                                      volume.turned(wall.outward).z);
+        for (const Opening& o : wall.openings) {
+            const f32 centre = (o.s0 + o.s1) * 0.5f;
+            const auto on = [&](f32 s, f32 y) {
+                return wall.origin + wall.tangent * s + kUp * y;
+            };
+            appendBeam(timber, volume, on(o.s0 - 0.28f, o.y1 + 0.1f),
+                       on(o.s1 + 0.28f, o.y1 + 0.1f),
+                       volume.wallThickness + 0.1f, 0.22f, Part::Timber,
+                       Vec3 { 1.0f });
+            if (o.door) {
+                appendPanel(timber, wall, o.s0, o.s1, o.y0, o.y1,
+                            volume.wallThickness * 0.5f - 0.2f, kWood * 1.15f,
+                            0.2f);
+                anchors.push_back(
+                    { Anchor::Kind::Door,
+                      on(centre, 0.0f) +
+                          wall.outward * (volume.wallThickness * 0.5f + 0.6f),
+                      facing });
+            } else {
+                appendBeam(timber, volume, on(o.s0 - 0.12f, o.y0 - 0.05f),
+                           on(o.s1 + 0.12f, o.y0 - 0.05f),
+                           volume.wallThickness + 0.14f, 0.1f, Part::Timber,
+                           Vec3 { 0.95f });
+                appendPanel(timber, wall, o.s0, o.s1, o.y0, o.y1, 0.0f, kPane,
+                            kGridStep);
+                // A cross of glazing bars in front of the dark.
+                const f32 middle = (o.y0 + o.y1) * 0.5f;
+                const Vec3 proud = wall.outward * 0.06f;
+                appendBeam(timber, volume, on(centre, o.y0) + proud,
+                           on(centre, o.y1) + proud, 0.06f, 0.06f, Part::Timber,
+                           Vec3 { 0.85f });
+                appendBeam(timber, volume, on(o.s0, middle) + proud,
+                           on(o.s1, middle) + proud, 0.06f, 0.06f, Part::Timber,
+                           Vec3 { 0.85f });
+                anchors.push_back(
+                    { Anchor::Kind::Window,
+                      on(centre, middle) +
+                          wall.outward * (volume.wallThickness * 0.5f),
+                      facing });
+            }
+        }
+    }
+    if (volume.chimney) {
+        anchors.push_back({ Anchor::Kind::Hearth,
+                            { chimneyX - 0.7f, 0.0f, chimneyZ },
+                            std::atan2(volume.turned({ -1.0f, 0.0f, 0.0f }).x,
+                                       volume.turned({ -1.0f, 0.0f, 0.0f }).z) });
+    }
+
+    // Aged in its own frame, then set in its place.
+    for (u32 k = 0; k < 3; ++k) {
+        Builder& builder = *builders[k];
+        for (size_t i = first[k]; i < builder.mesh.vertices.size(); ++i) {
+            Vec3& position = builder.mesh.vertices[i].position;
+            position = volume.toBuilding(
+                agedVolume(volume, position, builder.part[i], builder.aux[i]));
+        }
+    }
+    for (size_t i = firstAnchor; i < anchors.size(); ++i) {
+        const f32 ground = anchors[i].position.y;
+        Vec3 moved =
+            agedVolume(volume, anchors[i].position, Part::Timber, Vec3 { 0.0f });
+        if (anchors[i].kind != Anchor::Kind::Window) {
+            moved.y = ground;
+        }
+        anchors[i].position = volume.toBuilding(moved);
+    }
+}
+
+// Settles a mesh with the rest of the building, then gives it the
+// normals of its bent surfaces (smooth across a face's shared vertices,
+// sharp where vertices were split).
+void finish(Builder& builder, const Settling& settling) {
     render::MeshData& mesh = builder.mesh;
-    for (size_t i = 0; i < mesh.vertices.size(); ++i) {
-        mesh.vertices[i].position = aged(frame, mesh.vertices[i].position,
-                                         builder.part[i], builder.aux[i]);
-        mesh.vertices[i].normal = Vec3 { 0.0f };
+    for (render::MeshVertex& v : mesh.vertices) {
+        v.position = settling.apply(v.position);
+        v.normal = Vec3 { 0.0f };
     }
     for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
         render::MeshVertex& a = mesh.vertices[mesh.indices[i]];
@@ -566,225 +944,211 @@ void finish(Builder& builder, const Frame& frame) {
     }
 }
 
-// Where the door and the windows go: drawn per building, never on a
-// regular rhythm.
-void layOutOpenings(Frame& frame) {
-    const BuildingParams& bp = frame.params;
-    const u32 seed = bp.seed;
-    const f32 clear = bp.wallThickness * 0.5f + 0.45f; // from a corner
-    const auto window = [&](Wall& wall, f32 centre, u32 salt, f32 scale) {
-        const f32 width = (0.62f + 0.22f * hash01(seed, salt)) * scale;
-        const f32 height = (0.72f + 0.25f * hash01(seed, salt + 1)) * scale;
-        const f32 sill = 0.98f + 0.22f * hash01(seed, salt + 2);
-        wall.openings.push_back({ centre - width * 0.5f, centre + width * 0.5f,
-                                  sill, glm::min(sill + height,
-                                                 bp.wallHeight - 0.35f),
-                                  false });
-    };
+Volume makeVolume(VolumeKind kind, u32 seed, f32 age, f32 thickness) {
+    Volume volume;
+    volume.kind = kind;
+    volume.seed = seed;
+    volume.age = age;
+    volume.wallThickness = thickness;
+    return volume;
+}
 
-    // The façade: a door off-centre, a window or two where there is room.
-    Wall& front = frame.walls[0];
-    const f32 frontHalf = front.axisLength * 0.5f - clear;
-    const f32 doorWidth = 0.9f + 0.15f * hash01(seed, 11);
-    const f32 doorCentre = signedHash(seed, 12) * glm::max(frontHalf - 1.2f, 0.0f) *
-                           0.55f;
-    front.openings.push_back({ doorCentre - doorWidth * 0.5f,
-                               doorCentre + doorWidth * 0.5f, 0.0f,
-                               glm::min(1.85f + 0.15f * hash01(seed, 13),
-                                        bp.wallHeight - 0.4f),
-                               true });
-    const f32 leftRoom = (doorCentre - doorWidth * 0.5f) - (-frontHalf);
-    const f32 rightRoom = frontHalf - (doorCentre + doorWidth * 0.5f);
-    if (leftRoom > 1.5f) {
-        window(front, -frontHalf + leftRoom * (0.4f + 0.2f * hash01(seed, 21)),
-               22, 1.0f);
-    }
-    if (rightRoom > 1.5f) {
-        window(front, frontHalf - rightRoom * (0.4f + 0.2f * hash01(seed, 31)),
-               32, 1.0f);
-    }
-    // The back: fewer, smaller.
-    Wall& back = frame.walls[1];
-    const f32 backHalf = back.axisLength * 0.5f - clear;
-    window(back, signedHash(seed, 41) * backHalf * 0.6f, 42, 0.85f);
-    if (back.axisLength > 6.5f && hash01(seed, 45) > 0.4f) {
-        const f32 other = signedHash(seed, 46) * backHalf * 0.7f;
-        if (std::abs(other - (back.openings[0].s0 + back.openings[0].s1) * 0.5f) >
-            1.6f) {
-            window(back, other, 47, 0.8f);
-        }
-    }
-    // The gable away from the chimney.
-    window(frame.walls[2], signedHash(seed, 51) * 0.5f, 52, 0.8f);
-
-    u32 salt = 100;
-    for (const Wall& wall : frame.walls) {
-        for (const Opening& o : wall.openings) {
-            OpeningField field;
-            field.tangent = wall.tangent;
-            field.outward = wall.outward;
-            field.halfWidth = (o.s1 - o.s0) * 0.5f;
-            // A door turns about its threshold, a window about its middle.
-            const f32 pivotY = o.door ? 0.0f : (o.y0 + o.y1) * 0.5f;
-            field.pivot = wall.origin + wall.tangent * ((o.s0 + o.s1) * 0.5f) +
-                          kUp * pivotY;
-            field.bottom = o.y0 - pivotY;
-            field.top = o.y1 - pivotY;
-            field.angle = signedHash(seed, salt) * (o.door ? 0.035f : 0.075f);
-            field.sag = 0.05f + 0.07f * hash01(seed, salt + 1);
-            frame.openingFields.push_back(field);
-            salt += 7;
-        }
-    }
+// Turns a volume by quarter turns and sets its centre.
+void setPlace(Volume& volume, i32 quarterTurns, const Vec3& centre) {
+    const f32 angle = static_cast<f32>(quarterTurns) * kPi * 0.5f;
+    volume.turnCos = std::round(std::cos(angle));
+    volume.turnSin = std::round(std::sin(angle));
+    volume.shift = centre;
 }
 
 } // namespace
 
 BuildingBake bakeBuilding(const BuildingParams& input) {
-    Frame frame;
-    frame.params = input;
-    BuildingParams& bp = frame.params;
+    BuildingParams bp = input;
     bp.length = glm::max(bp.length, 3.0f);
     bp.depth = glm::max(bp.depth, 2.8f);
     bp.wallHeight = glm::max(bp.wallHeight, 2.1f);
     bp.wallThickness = glm::clamp(bp.wallThickness, 0.25f, 0.9f);
+    const f32 age = glm::clamp(bp.age, 0.0f, 1.0f);
     const f32 pitch = glm::radians(glm::clamp(bp.roofPitchDeg, 20.0f, 65.0f));
-    frame.tanPitch = std::tan(pitch);
-    frame.cosPitch = std::cos(pitch);
-    frame.sinPitch = std::sin(pitch);
-    frame.halfSpan = bp.depth * 0.5f + bp.wallThickness * 0.5f;
-    frame.ridgeHeight = frame.roofUnderside(0.0f);
+    const u32 seed = bp.seed;
 
+    // The main body.
+    vector<Volume> volumes;
+    {
+        Volume main = makeVolume(VolumeKind::Main, seed, age, bp.wallThickness);
+        main.length = bp.length;
+        main.depth = bp.depth;
+        main.wallHeight = bp.wallHeight;
+        main.overhang = bp.roofOverhang;
+        main.overhangEnds[0] = main.overhangEnds[1] = bp.roofOverhang;
+        main.chimney = true;
+        main.setPitch(pitch);
+        main.frame();
+        volumes.push_back(main);
+    }
     const f32 halfLength = bp.length * 0.5f;
     const f32 halfDepth = bp.depth * 0.5f;
-    frame.walls = {
-        { { 0.0f, 0.0f, -halfDepth }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -1.0f },
-          bp.length, false, {} }, // façade
-        { { 0.0f, 0.0f, halfDepth }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f },
-          bp.length, false, {} }, // back
-        { { -halfLength, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { -1.0f, 0.0f, 0.0f },
-          bp.depth, true, {} },
-        { { halfLength, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f },
-          bp.depth, true, {} }, // the chimney's gable
-    };
-    layOutOpenings(frame);
+    const f32 mainEave = bp.wallHeight;
+    const f32 mainTan = volumes[0].tanPitch;
+    const f32 mainRidge = volumes[0].ridgeHeight;
 
-    // The ageing draws: mostly out and hollow, sometimes the other way.
-    for (u32 w = 0; w < 4; ++w) {
-        const f32 draw = signedHash(bp.seed, 200 + w);
-        frame.wallBelly[w] = (draw > -0.5f ? 1.0f : -0.6f) *
-                             (0.06f + 0.10f * hash01(bp.seed, 210 + w));
+    // What was built onto it since: a lower extension in line with it,
+    // a wing or a lean-to behind, a lean-to against the chimney's gable.
+    const u32 wanted =
+        bp.wings >= 0 ? static_cast<u32>(glm::min(bp.wings, 3))
+                      : (hash01(seed, 300) < 0.22f
+                             ? 0u
+                             : (hash01(seed, 300) < 0.68f ? 1u : 2u));
+    u32 order[3] = { 0, 1, 2 };
+    for (u32 k = 2; k > 0; --k) { // a seeded shuffle of the three places
+        std::swap(order[k], order[static_cast<u32>(hash01(seed, 301 + k) *
+                                                   static_cast<f32>(k + 1)) %
+                                (k + 1)]);
     }
-    frame.panDepth = (hash01(bp.seed, 220) > 0.2f ? 1.0f : -0.5f) *
-                     (0.07f + 0.09f * hash01(bp.seed, 221));
-    frame.sagCentre = signedHash(bp.seed, 230) * bp.length * 0.14f;
-    frame.leanX = signedHash(bp.seed, 240) * 0.03f;
-    frame.leanZ = signedHash(bp.seed, 241) * 0.04f;
-
-    Builder walls, roof, timber;
-    for (u32 w = 0; w < frame.walls.size(); ++w) {
-        buildWall(walls, frame, w);
-    }
-    // The chimney stands inside the far gable and clears the ridge.
-    const f32 chimneyX = halfLength - bp.wallThickness * 0.5f - 0.42f;
-    const f32 chimneyZ = signedHash(bp.seed, 250) * bp.depth * 0.16f;
-    const f32 chimneyTop = frame.ridgeHeight + 0.95f;
-    appendBeam(walls, frame, { chimneyX, 0.0f, chimneyZ },
-               { chimneyX, chimneyTop, chimneyZ }, 0.72f, 0.86f, Part::Masonry,
-               Vec3 { 1.0f }, true);
-    appendBeam(walls, frame, { chimneyX, chimneyTop, chimneyZ },
-               { chimneyX, chimneyTop + 0.14f, chimneyZ }, 0.9f, 1.04f,
-               Part::Masonry, Vec3 { 1.0f }, true);
-
-    const SlopeRidge front = buildSlope(roof, frame, -1.0f);
-    const SlopeRidge back = buildSlope(roof, frame, 1.0f);
-    for (size_t col = 0; col + 1 < front.top.size(); ++col) {
-        roof.quad(front.top[col], front.top[col + 1], back.top[col + 1],
-                  back.top[col], kUp);
-    }
-
-    // Timber: a ridge beam, rafter feet under the eaves, a lintel and a
-    // sill per opening, the door, the windows' dark infill.
-    const f32 roofHalf = halfLength + bp.wallThickness * 0.5f + bp.roofOverhang;
-    appendBeam(timber, frame,
-               { -roofHalf * 0.97f, frame.ridgeHeight - 0.13f, 0.0f },
-               { roofHalf * 0.97f, frame.ridgeHeight - 0.13f, 0.0f }, 0.18f,
-               0.22f, Part::Timber, Vec3 { 1.0f });
-    const u32 rafters =
-        glm::max(2u, static_cast<u32>(std::round(2.0f * roofHalf / 0.9f)));
-    for (const f32 side : { -1.0f, 1.0f }) {
-        for (u32 k = 0; k <= rafters; ++k) {
-            const f32 x = -roofHalf * 0.96f +
-                          2.0f * roofHalf * 0.96f * static_cast<f32>(k) /
-                              static_cast<f32>(rafters);
-            const f32 zIn = side * (frame.halfSpan - 0.35f);
-            const f32 zOut = side * (frame.halfSpan + bp.roofOverhang * 0.94f);
-            appendBeam(timber, frame,
-                       { x, frame.roofUnderside(zIn) - 0.08f, zIn },
-                       { x, frame.roofUnderside(zOut) - 0.08f, zOut }, 0.1f,
-                       0.14f, Part::Timber, Vec3 { 0.9f });
-        }
-    }
-    BuildingBake bake;
-    for (const Wall& wall : frame.walls) {
-        for (const Opening& o : wall.openings) {
-            const f32 centre = (o.s0 + o.s1) * 0.5f;
-            const auto on = [&](f32 s, f32 y) {
-                return wall.origin + wall.tangent * s + kUp * y;
-            };
-            appendBeam(timber, frame, on(o.s0 - 0.28f, o.y1 + 0.1f),
-                       on(o.s1 + 0.28f, o.y1 + 0.1f), bp.wallThickness + 0.1f,
-                       0.22f, Part::Timber, Vec3 { 1.0f });
-            if (o.door) {
-                appendPanel(timber, wall, o.s0, o.s1, o.y0, o.y1,
-                            bp.wallThickness * 0.5f - 0.2f, kWood * 1.15f, 0.2f);
-                bake.anchors.push_back(
-                    { Anchor::Kind::Door,
-                      on(centre, 0.0f) +
-                          wall.outward * (bp.wallThickness * 0.5f + 0.6f),
-                      std::atan2(wall.outward.x, wall.outward.z) });
-            } else {
-                appendBeam(timber, frame, on(o.s0 - 0.12f, o.y0 - 0.05f),
-                           on(o.s1 + 0.12f, o.y0 - 0.05f),
-                           bp.wallThickness + 0.14f, 0.1f, Part::Timber,
-                           Vec3 { 0.95f });
-                appendPanel(timber, wall, o.s0, o.s1, o.y0, o.y1, 0.0f, kPane,
-                            kGridStep);
-                // A cross of glazing bars in front of the dark.
-                const f32 middle = (o.y0 + o.y1) * 0.5f;
-                const Vec3 proud = wall.outward * 0.06f;
-                appendBeam(timber, frame, on(centre, o.y0) + proud,
-                           on(centre, o.y1) + proud, 0.06f, 0.06f, Part::Timber,
-                           Vec3 { 0.85f });
-                appendBeam(timber, frame, on(o.s0, middle) + proud,
-                           on(o.s1, middle) + proud, 0.06f, 0.06f, Part::Timber,
-                           Vec3 { 0.85f });
-                bake.anchors.push_back(
-                    { Anchor::Kind::Window,
-                      on(centre, middle) + wall.outward * (bp.wallThickness * 0.5f),
-                      std::atan2(wall.outward.x, wall.outward.z) });
+    for (u32 pick = 0; pick < wanted; ++pick) {
+        const u32 place = order[pick];
+        const u32 vseed = core::hashU32(seed ^ (0x8a11f00du + place));
+        if (place == 0) {
+            // In line with the body, off its -x gable: shorter, narrower,
+            // lower, its roof running into the gable.
+            Volume v = makeVolume(VolumeKind::Extension, vseed, age,
+                                  bp.wallThickness * 0.9f);
+            v.length = 2.6f + 2.2f * hash01(vseed, 1);
+            v.depth = bp.depth * (0.6f + 0.25f * hash01(vseed, 2));
+            v.wallHeight = glm::max(mainEave - 0.2f - 0.4f * hash01(vseed, 3),
+                                    2.0f);
+            v.overhang = bp.roofOverhang * 0.85f;
+            v.overhangEnds[0] = bp.roofOverhang * 0.85f;
+            v.overhangEnds[1] = 0.0f;
+            v.setPitch(pitch);
+            v.walls[3].built = false;
+            v.frame();
+            v.walls[3].built = false;
+            v.carried = 0.2f;
+            // Flush with the façade, the back, or between.
+            const f32 slack = halfDepth - v.depth * 0.5f;
+            const f32 across = slack * (hash01(vseed, 4) < 0.4f
+                                            ? -1.0f
+                                            : (hash01(vseed, 4) < 0.7f ? 1.0f
+                                                                       : 0.0f));
+            setPlace(v, 0,
+                     { -halfLength - v.length * 0.5f + v.carried, 0.0f, across });
+            volumes[0].walls[2].taken.push_back(
+                { across - v.depth * 0.5f - 0.3f, across + v.depth * 0.5f + 0.3f });
+            volumes.push_back(v);
+        } else if (place == 1 && hash01(vseed, 9) < 0.6f) {
+            // A wing behind, at right angles: an L or a T. Its ridge
+            // runs into the body's roof, so it is carried in until it
+            // meets the slope.
+            Volume v = makeVolume(VolumeKind::Wing, vseed, age,
+                                  bp.wallThickness * 0.95f);
+            v.depth = glm::min(3.4f + 1.4f * hash01(vseed, 2), bp.length - 1.0f);
+            v.wallHeight = glm::max(mainEave - 0.35f * hash01(vseed, 3), 2.0f);
+            v.setPitch(pitch);
+            v.depth = glm::max(v.depth, 2.8f);
+            const f32 ridge =
+                v.wallHeight + (v.depth + v.wallThickness) * 0.5f * v.tanPitch;
+            // Never higher than the body's own ridge.
+            if (ridge > mainRidge - 0.25f) {
+                v.wallHeight -= ridge - (mainRidge - 0.25f);
             }
+            const f32 wingRidge =
+                v.wallHeight + (v.depth + v.wallThickness) * 0.5f * v.tanPitch;
+            const f32 carried =
+                glm::clamp((wingRidge - mainEave) / mainTan + 0.5f, 0.5f,
+                           halfDepth + 0.3f);
+            const f32 outward = 2.8f + 2.4f * hash01(vseed, 1);
+            v.length = outward + carried;
+            v.carried = carried;
+            v.overhang = bp.roofOverhang * 0.85f;
+            v.overhangEnds[0] = bp.roofOverhang * 0.85f;
+            v.overhangEnds[1] = 0.0f;
+            v.frame();
+            v.walls[3].built = false;
+            const f32 slack =
+                glm::max(halfLength - v.depth * 0.5f - 0.2f, 0.0f);
+            const f32 along = slack * (hash01(vseed, 4) < 0.7f
+                                           ? (hash01(vseed, 5) < 0.5f ? -1.0f
+                                                                      : 1.0f)
+                                           : signedHash(vseed, 6) * 0.4f);
+            // Its +x end points back at the body.
+            setPlace(v, 1,
+                     { along, 0.0f, halfDepth + v.length * 0.5f - carried });
+            volumes[0].walls[1].taken.push_back(
+                { along - v.depth * 0.5f - 0.4f, along + v.depth * 0.5f + 0.4f });
+            volumes.push_back(v);
+        } else {
+            // A lean-to: against the back wall, or against the
+            // chimney's gable.
+            const bool behind = place == 1;
+            Volume v = makeVolume(VolumeKind::LeanTo, vseed, age,
+                                  bp.wallThickness * 0.8f);
+            v.leanTo = true;
+            v.depth = 1.9f + 0.9f * hash01(vseed, 2);
+            const f32 room = (behind ? bp.length : bp.depth) - 0.6f;
+            v.length = glm::clamp(2.6f + 2.6f * hash01(vseed, 1), 2.2f, room);
+            v.wallHeight = 1.75f + 0.2f * hash01(vseed, 3);
+            // Under the body's eave, whatever its depth.
+            const f32 rise = glm::max(mainEave - 0.2f - v.wallHeight, 0.35f);
+            v.setPitch(std::atan(rise / (v.depth + v.wallThickness)));
+            v.overhang = bp.roofOverhang * 0.7f;
+            v.overhangEnds[0] = v.overhangEnds[1] = bp.roofOverhang * 0.5f;
+            v.frame();
+            v.walls[1].built = false;
+            const f32 out = (behind ? halfDepth : halfLength) +
+                            bp.wallThickness * 0.5f + v.halfSpan - 0.04f;
+            const f32 slack =
+                glm::max(((behind ? bp.length : bp.depth) - v.length) * 0.5f -
+                             0.2f,
+                         0.0f);
+            const f32 along = slack * signedHash(vseed, 4);
+            if (behind) {
+                setPlace(v, 2, { along, 0.0f, out });
+                volumes[0].walls[1].taken.push_back(
+                    { along - v.length * 0.5f - 0.4f,
+                      along + v.length * 0.5f + 0.4f });
+            } else {
+                setPlace(v, -1, { out, 0.0f, along });
+            }
+            volumes.push_back(v);
         }
     }
-    bake.anchors.push_back({ Anchor::Kind::Hearth,
-                             { chimneyX - 0.7f, 0.0f, chimneyZ },
-                             std::atan2(-1.0f, 0.0f) });
 
-    finish(walls, frame);
-    finish(roof, frame);
-    finish(timber, frame);
-    // The anchors move with the house.
+    Meshes meshes;
+    BuildingBake bake;
+    for (Volume& volume : volumes) {
+        buildVolume(meshes, volume, bake.anchors);
+        // The room under this roof, inside its walls.
+        const Vec3 half = volume.turned(
+            { (volume.length - volume.carried) * 0.5f -
+                  volume.wallThickness * 0.5f,
+              0.0f, volume.depth * 0.5f - volume.wallThickness * 0.5f });
+        bake.rooms.push_back(
+            { volume.toBuilding({ -volume.carried * 0.5f, 0.0f, 0.0f }),
+              glm::abs(half.x), glm::abs(half.z), volume.wallHeight });
+    }
+
+    Settling settling;
+    settling.seed = seed;
+    settling.age = age;
+    settling.height = mainEave;
+    settling.leanX = signedHash(seed, 240) * 0.03f;
+    settling.leanZ = signedHash(seed, 241) * 0.04f;
+    finish(meshes.walls, settling);
+    finish(meshes.roof, settling);
+    finish(meshes.timber, settling);
     for (Anchor& anchor : bake.anchors) {
         const f32 ground = anchor.position.y;
-        anchor.position = aged(frame, anchor.position, Part::Timber, Vec2 { 0.0f });
+        anchor.position = settling.apply(anchor.position);
         if (anchor.kind != Anchor::Kind::Window) {
             anchor.position.y = ground;
         }
     }
 
-    bake.walls = std::move(walls.mesh);
-    bake.roof = std::move(roof.mesh);
-    bake.timber = std::move(timber.mesh);
+    bake.walls = std::move(meshes.walls.mesh);
+    bake.roof = std::move(meshes.roof.mesh);
+    bake.timber = std::move(meshes.timber.mesh);
     bool any = false;
     for (const render::MeshData* mesh : { &bake.walls, &bake.roof, &bake.timber }) {
         for (const render::MeshVertex& v : mesh->vertices) {

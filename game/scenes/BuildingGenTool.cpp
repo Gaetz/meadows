@@ -83,6 +83,8 @@ void BuildingGenTool::drawPanel(const BuildingGenContext& ctx, bool* open) {
         changed = true;
     }
     changed |= ImGui::SliderFloat("Age", &params.age, 0.0f, 1.0f, "%.2f");
+    changed |= ImGui::SliderInt("Added volumes (-1 = by seed)", &params.wings,
+                                -1, 3);
     changed |= ImGui::SliderFloat("Length (m)", &params.length, 3.5f, 14.0f,
                                   "%.1f");
     changed |= ImGui::SliderFloat("Depth (m)", &params.depth, 3.0f, 8.0f,

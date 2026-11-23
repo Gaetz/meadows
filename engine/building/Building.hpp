@@ -10,14 +10,20 @@
 // deterministic: the same parameters give the same bytes. Headless — it
 // knows meshes as plain CPU data, never a renderer.
 //
-// Local frame: x runs along the ridge, z across the house, y up; the
-// origin sits on the ground at the middle of the footprint and the door
-// opens on the -z façade.
+// A building is one MAIN body and whatever was built onto it since — a
+// lower extension in line with it, a wing at right angles (an L, a T), a
+// lean-to against a wall: several rooms of different sizes, each under
+// its own roof, never a single box.
+//
+// Local frame: x runs along the main body's ridge, z across it, y up;
+// the origin sits on the ground at the middle of the main body and its
+// door opens on the -z façade.
 
 namespace building {
 
 struct BuildingParams {
     u32 seed { 1 };
+    // The main body.
     f32 length { 7.5f };        // m along the ridge, wall axis to wall axis
     f32 depth { 5.2f };         // m across, wall axis to wall axis
     f32 wallHeight { 2.6f };    // m, ground to eave
@@ -27,6 +33,9 @@ struct BuildingParams {
     // 0 = built yesterday and square, 1 = centuries of settling. Scales
     // every deformation of the ageing layer.
     f32 age { 0.6f };
+    // Volumes built onto the main body: 0..3, or -1 to let the seed
+    // draw how many and which.
+    i32 wings { -1 };
 };
 
 // Where things attach, in the building's local frame.
@@ -37,12 +46,21 @@ struct Anchor {
     f32 yaw { 0.0f };       // radians about +y, facing out of the wall
 };
 
+// One room: the floor a volume encloses, inside its walls.
+struct Room {
+    Vec3 centre { 0.0f }; // on the ground
+    f32 halfX { 0.0f };
+    f32 halfZ { 0.0f };
+    f32 height { 0.0f };  // to the eave
+};
+
 // One building, merged by material so it costs a handful of draws.
 struct BuildingBake {
     render::MeshData walls;  // masonry: walls, gables, chimney
     render::MeshData roof;
     render::MeshData timber; // lintels, rafters, door, window frames
     vector<Anchor> anchors;
+    vector<Room> rooms; // the main body first
     Vec3 boundsMin { 0.0f };
     Vec3 boundsMax { 0.0f };
 };

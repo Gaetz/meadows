@@ -204,3 +204,24 @@ envahit les ruines (lierre, arbres poussés dedans).
   sans rien défaire (même topologie, déplacement borné). Couleurs par
   sommet provisoires (les matières sont B1). Vu sur captures : faîtage
   en selle, linteaux fléchis et dévers lisibles à âge 0,7.
+- **2026-11-23 — B0 bis : une maison est plusieurs pièces** (retour dev :
+  « des maisons composées d'une ou plusieurs pièces de tailles
+  différentes, pas juste des rectangles » — avancé depuis B2). Un
+  bâtiment = un corps principal + 0 à 3 **volumes** ajoutés, chacun une
+  pièce sous son propre toit (`Volume`, bâti d'équerre dans son repère,
+  vieilli là, puis tourné par quarts de tour et posé) : la **rallonge**
+  dans l'axe sur le pignon sans cheminée (plus courte, plus étroite,
+  plus basse, alignée sur la façade, le dos ou le milieu), l'**aile** en
+  retour à l'arrière (plan en L ou en T ; son faîtage, jamais plus haut
+  que celui du corps, est porté à l'intérieur jusqu'à rencontrer le
+  versant — pas de CSG, la noue vient de l'intersection), l'**appentis**
+  à un pan sous l'égout (au dos ou contre le pignon de la cheminée).
+  Le côté d'attache n'a pas de mur ; les murs du corps ne percent rien
+  sous un volume adossé (`Wall::taken`). `BuildingParams::wings` (−1 =
+  tiré par la graine : 22 % sans ajout, 46 % un, 32 % deux),
+  `BuildingBake::rooms` (une pièce par volume, hors partie portée dans
+  le corps) pour les intérieurs de B6. Le vieillissement est scindé :
+  `agedVolume` (par volume, dans son repère) puis `Settling` (errance
+  et dévers communs à tout le bâtiment — ce qui était joint le reste).
+  Test : sur 40 graines, plus de la moitié composées, chaque ajout plus
+  petit que le corps, dehors, jamais plus haut.

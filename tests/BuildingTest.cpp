@@ -50,6 +50,7 @@ TEST_CASE("building: a house is sound, stands on the ground, has its door") {
     for (const u32 seed : { 1u, 7u, 99u, 123456u }) {
         building::BuildingParams params;
         params.seed = seed;
+        params.wings = 0;
         const building::BuildingBake bake = building::bakeBuilding(params);
         checkSound(bake.walls);
         checkSound(bake.roof);
@@ -109,4 +110,39 @@ TEST_CASE("building: ageing bends a house, it never takes it apart") {
     }
     CHECK(frontMin == doctest::Approx(-(params.depth + params.wallThickness) *
                                       0.5f));
+}
+
+TEST_CASE("building: a house is several rooms of different sizes") {
+    u32 composed = 0;
+    for (u32 seed = 1; seed <= 40; ++seed) {
+        building::BuildingParams params;
+        params.seed = seed;
+        const building::BuildingBake bake = building::bakeBuilding(params);
+        checkSound(bake.walls);
+        checkSound(bake.roof);
+        checkSound(bake.timber);
+        REQUIRE(!bake.rooms.empty());
+        composed += bake.rooms.size() > 1 ? 1 : 0;
+        // What is built on is smaller than the body and stands outside
+        // it, never on top of it.
+        const building::Room& body = bake.rooms[0];
+        for (size_t i = 1; i < bake.rooms.size(); ++i) {
+            const building::Room& room = bake.rooms[i];
+            CHECK(room.halfX * room.halfZ < body.halfX * body.halfZ);
+            const bool outside =
+                std::abs(room.centre.x - body.centre.x) > body.halfX ||
+                std::abs(room.centre.z - body.centre.z) > body.halfZ;
+            CHECK(outside);
+            CHECK(room.height <= body.height + 1.0e-3f);
+        }
+    }
+    CHECK(composed > 20); // most houses were added to
+
+    // Asked for by number: as many rooms as volumes.
+    building::BuildingParams params;
+    params.seed = 9;
+    params.wings = 3;
+    CHECK(building::bakeBuilding(params).rooms.size() == 4);
+    params.wings = 0;
+    CHECK(building::bakeBuilding(params).rooms.size() == 1);
 }
