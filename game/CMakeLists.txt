@@ -56,6 +56,7 @@ add_executable(true-adventurer
     scenes/InteractionController.cpp
     scenes/LandscapeScene.cpp
     scenes/MapController.cpp
+    scenes/BuildingGenTool.cpp
     scenes/MiniMapPanel.cpp
     scenes/NpcCombatController.cpp
     scenes/NpcDirector.cpp

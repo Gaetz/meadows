@@ -1,0 +1,206 @@
+# BÂTI — bâtiments et ruines générés
+
+> Référence et journal du chantier **BÂTI** (ouvert le 2026-11-23, à la
+> suite de PAYSAGE Z5 qui a posé les villages et leurs chemins). À lire
+> avant de toucher `engine/building/`, `game/scenes/BuildingGenTool`, le
+> shader de bâti ou la disposition des villages.
+
+## 1. Contexte et décisions
+
+
+Z5 a choisi l'emplacement des villages, taillé leurs terrasses et tracé les chemins,
+mais aucun bâtiment n'existe dessus. Le monde visité est ancien, humide et en grande
+partie en ruine : il faut un générateur de bâtiments de plusieurs types (maison de
+pierre, ferme, cahute…) qui aient l'air **marqués par le temps** — par leurs formes
+comme par leurs matières —, dont l'état de ruine fait partie du générateur, puis un
+générateur de village qui les pose sur les terrasses.
+
+Décisions du dev (23/11) :
+- **Géométrie** : maillage généré par notre code (pas l'assemblage du kit médiéval).
+- **Formes** : rien de droit ni de neuf — murs et toits légèrement convexes ou
+  concaves, étages pas tout à fait alignés, matériaux mêlés (bois et pierre).
+- **Textures** : libres de droits (Poly Haven), **mélangées sur un même bâtiment**
+  pour donner des plaques de réparation (toits, parties en bois).
+- **Intérieurs** : séparés dès le départ (porte → intérieur généré) pour les maisons
+  intactes ; les ruines restent des coques ouvertes qu'on visite sans transition.
+- **Présence** : cuits avec la carte ; le bac à sable les affiche, l'export de carte
+  les écrit en enregistrements retouchables. Cela étend aux bâtiments la dérogation
+  du bac à sable à la décision 6 de `docs/MEADOWS-PLAN.md` (« monde fait main ») —
+  à inscrire dans ce document.
+- **Ruine** : majorité de villages abandonnés à des degrés divers, 1 ou 2 villages
+  habités par carte, eux-mêmes avec quelques bâtisses effondrées.
+
+## Formes : un bâtiment qui a vécu
+
+Le générateur construit d'abord un bâtiment « d'équerre », puis une **couche de
+vieillissement** le déforme. Elle s'applique à tous les bâtiments, intacts compris ;
+la ruine (plus bas) en est le prolongement. Un curseur « âge » par type et par village.
+
+- **Toits** : faîtage qui s'affaisse en selle entre les pignons, pans creusés entre
+  les fermes ou au contraire bombés (chaume), rives qui ondulent, débords inégaux.
+- **Murs** : ventre (bombement à mi-hauteur), fruit (plus épais à la base), léger
+  dévers, arêtes et angles jamais d'aplomb, nu du mur qui ondule sur quelques mètres.
+- **Étages** : chaque niveau posé avec un petit décalage et une petite rotation ;
+  encorbellements en bois qui débordent du rez-de-chaussée en pierre ; hauteurs
+  d'étage inégales ; planchers qui penchent.
+- **Ouvertures** : fenêtres et portes de tailles et de hauteurs légèrement
+  différentes, linteaux fléchis, encadrements de travers.
+- **Bois** : poteaux et poutres de sections irrégulières, légèrement tors, contrefiches
+  ajoutées après coup (étais, béquilles contre un mur qui penche).
+- **Volumes ajoutés** : appentis, auvents, cheminées reprises, rehausses — un
+  bâtiment agrandi par à-coups, jamais d'un seul jet.
+- **Matériaux mêlés par construction** : soubassement en pierre et étage en pans de
+  bois, pignon en planches sur mur de moellons, angle repris en pierres plus grosses,
+  travée rebouchée (ancienne porte murée), toit moitié tuiles moitié chaume.
+
+Technique : subdivision suffisante des murs et des pans de toit (maille ~0,5 m) pour
+que les déformations se lisent ; champs de bruit lents par bâtiment (graine du
+bâtiment), appliqués avant le calcul des normales et de l'occlusion.
+
+## Matières : textures mêlées, humidité, réparations
+
+Aujourd'hui les objets posés n'ont qu'une texture plate par appel d'affichage, pas de
+relief, et ne reçoivent pas les ombres du soleil (`mesh.frag`). Les bâtiments ont
+besoin de mieux ; on **étend le système de matières du sol**, qui sait déjà tout
+faire (tableau de textures cuit, mélange par hauteur, relief, dépôts par pixel).
+
+- **Une bibliothèque de matières de bâti** : sources CC0 Poly Haven dans
+  `assets-src/`, manifeste `game/data/base/buildings/materials.toml`, cuites en
+  tableaux `.mtex` par le cuiseur existant (`cooker cook-terrain-materials`, étendu
+  d'un second manifeste). Familles visées, 2 à 3 variantes chacune : moellons, pierre
+  de taille, enduit/torchis, colombage, planches, bardeaux, tuiles, ardoise/lauzes,
+  chaume, bois de charpente, mousse.
+- **Un shader de bâti** (`building.frag`, sur le modèle de `terrain.frag`) : projection
+  triplanaire depuis la position (aucun dépliage d'UV à gérer sur des formes
+  déformées), relief par carte de normales, ombres du soleil reçues, puis les dépôts :
+  - **plaques de réparation** : chaque surface porte une matière principale et une
+    matière de reprise ; un masque de bruit à bord net, mélangé par hauteur (les tuiles
+    hautes tiennent, les creux cèdent), dessine des plaques — tuiles neuves dans un
+    toit ancien, bardeaux sur un trou de chaume, planches claires clouées sur un
+    bardage gris, pierres rejointoyées ;
+  - **humidité et âge** : mousse sur les pans au nord et dans les creux, coulures
+    sombres sous les rives et les appuis de fenêtre, pied de mur assombri et verdi
+    (remontées d'eau), lichen sur la pierre, bois grisé, enduit tombé qui laisse voir
+    la pierre dessous.
+- **Où vivent les choix** : le format de sommet (position, normale, uv, couleur) reste
+  inchangé. Le triplanaire libère l'`uv` : il porte les deux indices de matière
+  (principale, reprise) ; la couleur porte l'occlusion, l'usure et l'humidité, cuites
+  par le générateur (qui connaît le nord, la hauteur, les débords).
+- Réglages vivants au panneau (force des plaques, mousse, coulures, A/B), comme pour
+  les chemins.
+
+## Ce qu'on réutilise (rien de parallèle)
+
+| Besoin | Mécanisme existant |
+|---|---|
+| Générateur pur, déterministe, hors rendu | patron `bakeDungeon` (`engine/dungeon/DungeonBake.hpp`) |
+| Maillage CPU | `render::MeshData` / `MeshVertex` (`engine/assets/MeshData.hpp`), aides de `engine/render/MeshBuilder.hpp` (à déplacer hors de la lib de rendu), `noise::fbm` / `fbm3` (`engine/terrain/Noise.hpp`), `assets::bakeVertexAo` |
+| Matières : tableaux cuits, mélange par hauteur, dépôts par pixel | `cooker cook-terrain-materials` + `.mtex` (`engine/assets/CookedTexture`), `terrain_blend.glsl`, la recette de dépôt de `terrain.frag` / `pathmap.glsl`, le triplanaire de `tree.frag` (écorce) |
+| Maillage sur disque → affichage + collision | `.cmesh` (`engine/assets/CookedMesh.hpp`), `MeshCache`, `StaticForm.collides` cuit par `StreamingController::updateStaticColliders` |
+| Enregistrements à identité dérivée, ré-export qui patche | `RecordStager`, `Guid::combine`, `stageDungeonRecords` (`world/dungeon/DungeonRecords.hpp`), `stageMapSettlements` (`world/terrain/MapRecords.cpp`, bases 0x7000-0x9000) |
+| Intérieur, porte, marqueurs | `WorldspaceForm{interior}`, `CellForm`, `DoorForm.targetMarker`, `MarkerForm` — le patron de `game/data/base/village.toml` et de `DungeonRecords.cpp` |
+| Mobilier, coffres, lumières | `FurnitureForm` + `FurniturePointForm`, `LoadoutEntryForm`, `LightForm` (projecteur de fenêtre `sunLinked`) |
+| Types réglables + bibliothèque + scène d'aperçu | patron `ColonizedTreeTuningForm` / `TreeCreationScene` / `mods/tree-types.toml` |
+| Site du village | `Village`, `villageTerraceAt`, `villageGroundAt`, `MapPath`, `PathField` (`engine/terrain/generation/Settlements.hpp`), sidecar `settlements.txt` (`game/MapBaker`) |
+| Contrôle visuel par moi | `MEADOWS_BOOT_CONSOLE` + commande `look` + capture d'écran (session du 23/11) |
+
+## Architecture
+
+- **`engine/building/`** (lib de base, headless, à côté de `engine/dungeon`) :
+  `bakeBuilding(const BuildingParams&) -> BuildingBake`.
+  - `BuildingParams` : type, emprise (rectangle, L ou T sur une trame), étages,
+    matières par partie, type de toit, **âge 0..1**, **ruine 0..1**, graine.
+  - `BuildingBake` : quelques maillages fusionnés (murs, toit, bois, gravats) — une
+    maison = 3-4 appels d'affichage —, boîtes de collision simples, ancres (porte,
+    fenêtres, foyer, emplacements de mobilier), emprise au sol.
+  - Étapes : plan → volumes d'équerre (murs épais découpés en panneaux autour des
+    ouvertures, sans CSG ; pignons ; toit ; charpente) → **vieillissement** (formes)
+    → **ruine** → normales, occlusion, canaux d'usure et d'humidité.
+  - **Ruine** : un champ d'usure (bruit 3D + direction d'effondrement) abaisse le haut
+    des murs par assises, perce puis retire le toit en laissant des chevrons, enlève
+    porte et volets, entasse des gravats au pied des murs. Paliers lisibles : intact →
+    toit percé → sans toit → murs écrêtés → simple tracé de fondations.
+- **`BuildingTypeForm`** (réfléchi, `data/forms/`) : un type = un enregistrement
+  (maison de pierre, ferme, cahute…) ; bibliothèque moddable, valeurs par défaut en C++.
+- **Rendu** : `building.frag` + tableaux de matières de bâti ; `MaterialForm` gagne de
+  quoi désigner ce chemin de rendu (un champ, pas un nouveau type).
+- **Disposition du village** : `placeBuildings(village, paths, sol)` dans
+  `engine/terrain/generation/` — parcelles sur les terrasses, le long du chemin et
+  autour d'une place, façades tournées vers le chemin, rien sur les rampes, les talus,
+  l'eau ni le chemin ; état du village (habité / abandonné + degré) et âge tirés de
+  son hash. Résultat ajouté au sidecar `settlements.txt` (une ligne par bâtiment).
+- **Cuisson** : la cuisson de carte écrit les `.cmesh` des bâtiments dans le dossier
+  de la carte (bump de version, caches livrés).
+- **Présence en jeu** : au chargement d'une carte du bac à sable, les bâtiments sont
+  mis en scène comme enregistrements vivants (non sauvegardés) dans les cellules de
+  l'Overworld — le streamer de cellules ordinaire les affiche, cuit leur collision et
+  les décharge. À l'export de carte : `stageMapBuildings` (nouvelle base 0xA000).
+- **Intérieurs** : pour chaque maison intacte, un espace intérieur généré du même plan
+  (sol, murs intérieurs, plafond à poutres — mêmes matières et même vieillissement),
+  paire de portes + marqueurs, mobilier aux ancres, coffre, lumières de fenêtre.
+
+## Briques (une à la fois, validation visuelle entre chacune, un commit par brique)
+
+| Brique | Contenu | Recuisson |
+|---|---|---|
+| **B0** socle et formes | `engine/building/`, maison de pierre à un niveau, **couche de vieillissement des formes** (toit en selle, murs ventrus, ouvertures de travers), outil d'aperçu avec curseurs (âge, graine), tests de base | non |
+| **B1** matières | textures Poly Haven, tableaux de bâti cuits, `building.frag` (triplanaire, relief, ombres reçues), **plaques de réparation**, mousse / coulures / pied de mur humide, réglages au panneau | non |
+| **B2** étages et matériaux mêlés | étage en pans de bois sur soubassement de pierre, encorbellement, étages désalignés, plans en L, appentis et rehausses, étais | non |
+| **B3** la ruine | champ d'usure, les cinq paliers, gravats, charpente à nu ; curseur de ruine dans l'aperçu | non |
+| **B4** les types | cahute (bois/chaume), ferme (logis + grange + muret de cour) ; `BuildingTypeForm` + bibliothèque | non |
+| **B5** le village | `placeBuildings`, état habité/abandonné par village, sidecar, instrument du rapport, `.cmesh` cuits, mise en scène dans le bac à sable | oui |
+| **B6** les intérieurs | intérieur généré, portes, mobilier, coffre, lumières pour les maisons intactes | oui |
+| **B7** l'export | `stageMapBuildings`, test d'aller-retour, doc moddeur | non |
+
+Les briques B0 à B4 se jugent dans l'outil d'aperçu, sans toucher aux cartes : le dev
+valide l'allure d'un bâtiment avant qu'on en couvre les villages.
+
+Hors périmètre, notés : habitants et emplois du temps, tables de butin, portes animées
+et serrures, LOD lointain des bâtiments, hameaux/villes/ports, ruines isolées hors
+village (POI), moulin/chapelle/tour, détails semés (gravats, touffes), végétation qui
+envahit les ruines (lierre, arbres poussés dedans).
+
+## Points à vérifier en cours de route (risques connus)
+
+- Le shader de bâti est une brique graphique : A/B au panneau, non commitée avant le
+  verdict visuel du dev.
+- Taille des tableaux de matières (une vingtaine de couches en 1K ≈ le poids des
+  matières du sol) et coût du triplanaire (3 échantillons par matière, 2 matières).
+- Retirer les enregistrements vivants d'une carte quand on en change (le patron
+  donjon ne fait qu'ajouter) — à vérifier en B5.
+- Coût de cuisson de collision (2 maillages par image) : boîtes pour les murs droits,
+  maillage seulement pour les ruines.
+- L'occluseur de GI est la boîte englobante du maillage : acceptable puisque les
+  intérieurs sont séparés ; à revoir pour les ruines ouvertes.
+- La navigation des PNJ dehors suit le terrain : le sol de la terrasse reste le sol
+  de la maison.
+- Chaque bump de cuisson : caches livrés dans les dossiers Debug et Release ;
+  `cooker bake-map` lancé depuis `cmake-build-release-visual-studio/tools`.
+
+
+## Journal
+
+- **2026-11-23 — B0 : le socle et les formes.** `engine/building/`
+  (`bakeBuilding(BuildingParams) -> BuildingBake`, lib de base, headless,
+  pur et déterministe) : une maison de pierre à un niveau — quatre murs
+  épais taillés sur une grille de 0,55 m, les ouvertures laissées vides
+  avec leurs tableaux, pignons montés sous le toit, toit à deux pans en
+  dalle avec débords, cheminée, panne faîtière, pieds de chevrons,
+  linteaux et appuis de bois, porte en planches, fenêtres à croisée sur
+  fond sombre ; trois maillages (maçonnerie, toit, bois) ; ancres porte /
+  fenêtres / foyer. **La couche de vieillissement** (`aged`) : des champs
+  de position lents appliqués à TOUS les sommets par leur position — donc
+  rien ne se détache : ouvertures tournées de quelques degrés et linteaux
+  fléchis, murs ventrus (ou creux) à mi-hauteur avec un fruit au pied,
+  pans de toit creusés entre égout et faîtage, ligne d'égout qui erre,
+  faîtage en selle (les têtes de murs suivent), errance générale de la
+  maçonnerie tenue au sol, dévers. Normales recalculées après
+  déformation (lisses sur une face, vives aux arêtes). L'outil d'aperçu :
+  fenêtre « Buildings » (Spectateur / Édition) et commande de console
+  `building x z [seed] [age] [yawDeg]` — une maison régénérée à chaque
+  curseur, dessinée par le chemin ordinaire des maillages de scène,
+  rien de sauvegardé. Tests `building*` : mêmes octets pour la même
+  graine, maillages sains, la porte dehors, et le vieillissement déplace
+  sans rien défaire (même topologie, déplacement borné). Couleurs par
+  sommet provisoires (les matières sont B1). Vu sur captures : faîtage
+  en selle, linteaux fléchis et dévers lisibles à âge 0,7.

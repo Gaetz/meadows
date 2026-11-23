@@ -1624,6 +1624,7 @@ void LandscapeScene::extractScene() {
         spiritDirector.extract(snapshot, timeSeconds);
         extractMeshes(world, snapshot);
         resolveMeshMaterials(forms, snapshot);
+        buildingGen.appendInstances(snapshot.meshes);
         // Frustum-aware selection (docs/RENDERING.md §5 B1): visible far
         // torches beat near ones behind the camera.
         const platform::Window& window = engine->getWindow();
@@ -3481,6 +3482,12 @@ OptionsContext LandscapeScene::makeOptionsContext() {
 // truth + which worldspace the player is in. The marker follows the Play
 // capsule (the map only opens in Play mode; the Fly camera fallback keeps
 // the context total anyway).
+BuildingGenContext LandscapeScene::makeBuildingGenContext() {
+    return BuildingGenContext { *meshCache, terrainParams,
+                                flyCamera.camera.position,
+                                flyCamera.camera.forward() };
+}
+
 MapContext LandscapeScene::makeMapContext() {
     const Vec3 playerPos =
         (mode == SceneMode::Play) && playerController.body()
@@ -3737,6 +3744,26 @@ void LandscapeScene::createConsole() {
         flyCamera.camera.yaw = std::atan2(look.x, -look.z);
         flyCamera.camera.pitch = std::asin(look.y);
         return "camera placed";
+    });
+    // The building generator's preview stood at (x, z):
+    // `building x z [seed] [age] [yawDeg]` (the Buildings panel's bench).
+    panel.addCommand("building", [this](const str& args) -> str {
+        std::istringstream in { args };
+        f32 x = 0.0f, z = 0.0f, yaw = 0.0f;
+        if (!(in >> x >> z)) {
+            return "usage: building <x> <z> [seed] [age] [yawDeg]";
+        }
+        u32 seed = buildingGen.params.seed;
+        f32 age = buildingGen.params.age;
+        if (in >> seed) {
+            buildingGen.params.seed = seed;
+            if (in >> age) {
+                buildingGen.params.age = age;
+                in >> yaw;
+            }
+        }
+        buildingGen.place(makeBuildingGenContext(), x, z, yaw);
+        return "building placed";
     });
     panel.addCommand("fx", [this](const str& args) -> str {
         // Dev bench: spawns a ParticleForm by editorId 4 m ahead
@@ -4717,12 +4744,14 @@ void LandscapeScene::drawUi() {
         barToggle("Trees", uiTreesOpen);
         barToggle("GPU perf", uiPerfOpen);
         barToggle("Map", uiMapOpen);
+        barToggle("Buildings", uiBuildingsOpen);
     } else { // Edit: editing-related (the SceneEditor windows draw on
              // their own; these are the extras).
         barToggle("Gameplay", uiGameplayOpen);
         barToggle("Terrain", uiTerrainOpen);
         barToggle("Sky & weather", uiSkyOpen);
         barToggle("Map", uiMapOpen);
+        barToggle("Buildings", uiBuildingsOpen);
     }
     ImGui::SameLine();
     if (ImGui::SmallButton(sceneConsole.visible() ? "Console*"
@@ -4799,6 +4828,9 @@ void LandscapeScene::drawUi() {
     rightWindow("GPU perf", uiPerfOpen, [&] {
         RenderTuningPanels::drawPerfPanel(renderer, &frameProbe);
     });
+    if (uiBuildingsOpen) {
+        buildingGen.drawPanel(makeBuildingGenContext(), &uiBuildingsOpen);
+    }
     if (uiMapOpen) {
         miniMap.draw(engine->getDevice(), engine->getJobSystem(),
                      terrainParams, flyCamera.camera.position,

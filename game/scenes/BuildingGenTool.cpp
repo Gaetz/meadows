@@ -1,0 +1,111 @@
+#include "game/scenes/BuildingGenTool.hpp"
+
+#include <imgui.h>
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include "engine/core/Guid.hpp"
+#include "engine/render/MeshCache.hpp"
+#include "engine/render/landscape/TerrainNoise.hpp"
+
+namespace game {
+
+namespace {
+
+// The preview's three runtime meshes (walls, roof, timber): re-injected
+// under the same ids on every regeneration.
+const core::Guid& previewGuid(u32 part) {
+    static const core::Guid guids[3] = {
+        *core::Guid::fromString("b0171d00-0000-4000-8000-0000000b0001"),
+        *core::Guid::fromString("b0171d00-0000-4000-8000-0000000b0002"),
+        *core::Guid::fromString("b0171d00-0000-4000-8000-0000000b0003"),
+    };
+    return guids[part];
+}
+
+} // namespace
+
+void BuildingGenTool::regenerate(const BuildingGenContext& ctx) {
+    building::BuildingBake bake = building::bakeBuilding(params);
+    triangles = static_cast<u32>((bake.walls.indices.size() +
+                                  bake.roof.indices.size() +
+                                  bake.timber.indices.size()) /
+                                 3);
+    ctx.meshCache.injectProcedural(previewGuid(0), std::move(bake.walls));
+    ctx.meshCache.injectProcedural(previewGuid(1), std::move(bake.roof));
+    ctx.meshCache.injectProcedural(previewGuid(2), std::move(bake.timber));
+}
+
+void BuildingGenTool::place(const BuildingGenContext& ctx, f32 x, f32 z,
+                            f32 yaw) {
+    position = { x, render::terrain::height(ctx.terrain, x, z), z };
+    yawDeg = yaw;
+    placed = true;
+    regenerate(ctx);
+}
+
+void BuildingGenTool::appendInstances(
+    vector<render::RenderSnapshot::MeshInstance>& out) const {
+    if (!placed) {
+        return;
+    }
+    const Mat4 transform =
+        glm::rotate(glm::translate(Mat4 { 1.0f }, position),
+                    glm::radians(yawDeg), Vec3 { 0.0f, 1.0f, 0.0f });
+    for (u32 part = 0; part < 3; ++part) {
+        out.push_back({ previewGuid(part), core::Guid {}, transform });
+    }
+}
+
+void BuildingGenTool::drawPanel(const BuildingGenContext& ctx, bool* open) {
+    ImGui::SetNextWindowSize(ImVec2(340.0f, 330.0f), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Buildings", open)) {
+        ImGui::End();
+        return;
+    }
+    if (ImGui::Button("Stand one in front of the camera")) {
+        const Vec3 flat = glm::normalize(
+            Vec3 { ctx.cameraForward.x, 0.0f, ctx.cameraForward.z } +
+            Vec3 { 0.0f, 0.0f, 1.0e-4f });
+        const Vec3 at = ctx.cameraPos + flat * 16.0f;
+        // The façade (-z in the building's frame) turned to the camera.
+        place(ctx, at.x, at.z, glm::degrees(std::atan2(flat.x, flat.z)));
+    }
+    bool changed = false;
+    i32 seed = static_cast<i32>(params.seed);
+    if (ImGui::InputInt("Seed", &seed)) {
+        params.seed = static_cast<u32>(glm::max(seed, 0));
+        changed = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Next")) {
+        ++params.seed;
+        changed = true;
+    }
+    changed |= ImGui::SliderFloat("Age", &params.age, 0.0f, 1.0f, "%.2f");
+    changed |= ImGui::SliderFloat("Length (m)", &params.length, 3.5f, 14.0f,
+                                  "%.1f");
+    changed |= ImGui::SliderFloat("Depth (m)", &params.depth, 3.0f, 8.0f,
+                                  "%.1f");
+    changed |= ImGui::SliderFloat("Wall height (m)", &params.wallHeight, 2.1f,
+                                  3.6f, "%.2f");
+    changed |= ImGui::SliderFloat("Wall thickness (m)", &params.wallThickness,
+                                  0.3f, 0.9f, "%.2f");
+    changed |= ImGui::SliderFloat("Roof pitch (deg)", &params.roofPitchDeg,
+                                  25.0f, 62.0f, "%.0f");
+    changed |= ImGui::SliderFloat("Roof overhang (m)", &params.roofOverhang,
+                                  0.1f, 1.0f, "%.2f");
+    if (placed) {
+        changed |= ImGui::SliderFloat("Facing (deg)", &yawDeg, -180.0f, 180.0f,
+                                      "%.0f");
+        ImGui::TextDisabled("%u triangles, 3 draws", triangles);
+    } else {
+        ImGui::TextDisabled("Nothing placed yet.");
+    }
+    if (changed && placed) {
+        regenerate(ctx);
+    }
+    ImGui::End();
+}
+
+} // namespace game

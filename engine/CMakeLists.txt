@@ -26,6 +26,7 @@ add_library(meadows STATIC
     core/Jobs.cpp
     core/Log.cpp
     dungeon/DensityField.cpp
+    building/Building.cpp
     dungeon/DungeonBake.cpp
     dungeon/MeshExtract.cpp
     dungeon/MissionGraph.cpp

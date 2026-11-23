@@ -571,6 +571,12 @@ touching the corresponding systems.
 >    Grass/Tree de `engine/render/landscape/` ou le panneau « Terrain
 >    generation ».
 >
+> 6. **`docs/BATI.md`** — la référence et le journal du chantier **BÂTI**
+>    (ouvert le 2026-11-23) : générateur de bâtiments et de ruines
+>    (`engine/building/`, couche de vieillissement des formes, matières
+>    mêlées, disposition des villages, intérieurs). À lire avant de
+>    toucher `engine/building/` ou `game/scenes/BuildingGenTool`.
+>
 > Doc utilisateur/moddeur : `userdoc/README.md` (hub) — à maintenir à
 > chaque verticale livrée. Entrée du dépôt : `README.md`.
 

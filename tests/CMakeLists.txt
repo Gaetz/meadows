@@ -81,6 +81,7 @@
     ZonePlanTest.cpp
     LevelEditorTest.cpp
     LocTextTest.cpp
+    BuildingTest.cpp
     MapRasterTest.cpp
     PathFieldTest.cpp
     MapRecordsTest.cpp
