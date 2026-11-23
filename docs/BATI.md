@@ -322,3 +322,67 @@ envahit les ruines (lierre, arbres poussés dedans).
   - Ce qui pèse encore : la face intérieure des murs et le dessous du
     toit doublent la coque (gardés pour les ruines), puis les chevrons
     sous l'égout et les croisillons des fenêtres.
+- **2026-11-23 — B2 : l'étage de bois sur le rez-de-chaussée de pierre.**
+  - `BuildingParams::storeys` (1, 2, ou -1 = tiré par la graine, 35 %
+    de maisons à étage). L'étage est un VOLUME de plus
+    (`VolumeKind::Upper`), posé sur le corps principal : le corps perd
+    son toit (`Volume::roofed`), ses pignons s'arrêtent à l'égout, sa
+    cheminée monte au-dessus du faîtage de l'étage (`chimneyTop`).
+  - L'étage : murs minces (0,22 m) sans fruit, en pans de bois deux
+    fois sur trois (enduit + charpente apparente en volume : sablières
+    basse et haute, poteaux aux angles, de part et d'autre de chaque
+    fenêtre et tous les 2,4 m, décharges dans les travées d'about,
+    poinçon au pignon), sinon bardé de planches. Encorbellement de
+    0,28-0,50 m sur la façade porté par des abouts de solives, parfois
+    0,20 m sur le pignon libre. Plancher entre les deux niveaux.
+  - Désalignement : l'étage est posé avec une petite rotation et un
+    petit décalage, proportionnels à l'âge.
+  - La selle du faîtage est commune aux deux niveaux (`sagShared`,
+    `sagBase/From/To/Half`) : le pied de l'étage suit la tête du mur
+    qui le porte.
+  - Un étai : passé 0,45 d'âge, près d'une maison sur deux reçoit une
+    pièce de bois butée contre son mur arrière.
+  - `Room::storey` ; `BuildingBake::rooms` compte l'étage.
+  - Console : `building x z [seed] [age] [yawDeg] [storeys] [wings]`.
+  - Coût mesuré : maison à étage sans volume ajouté ≈ 1 900-2 000
+    triangles (≈ 1 000 de plus qu'une maison basse : murs de l'étage et
+    ses cinq fenêtres, charpente apparente ≈ 350, plancher et solives).
+    Test de budget `< 2 100`.
+  - Retour dev : un trou entre les deux niveaux. Le plancher ne
+    remplissait que la moitié haute de l'intervalle ; il descend
+    maintenant jusqu'aux murs porteurs et mord dedans (deux niveaux ne
+    plient jamais tout à fait pareil). Au passage : un mur à pans de
+    bois ne fait plus de ventre (le remplissage passait devant les
+    poteaux, pièces droites), et les chaînes d'angle ont une coupe à
+    mi-hauteur pour suivre le ventre du mur de pierre.
+  - Demande dev : pierre visible, étage à la chaux, grenier en bois.
+    `BuildingParams::upperWalls` (0 pans de bois, 1 planches, 2 enduit
+    de chaux nu, -1 = graine : 45 / 25 / 30 %) et `woodenGables`
+    (pignons bardés de bois au-dessus de l'égout ; -1 = graine : 60 %
+    sur un étage, 30 % sur les autres volumes, jamais un appentis).
+    Un mur qui suit le toit porte au-dessus de l'égout ses propres
+    matières (`Volume::gableMain/gableRepair`, une seconde paire de
+    sommets à l'égout dans `buildWall`). Un pignon bardé reçoit un
+    entrait à la ligne d'égout et, sur le pignon libre, une trappe de
+    grenier six fois sur dix.
+  - Précision dev : il pensait à un vrai dernier étage en bois.
+    `storeys` va jusqu'à 3 (graine : 35 % à étage, dont un quart à
+    trois niveaux) ; les étages s'empilent en boucle (`Volume::level`),
+    chacun en encorbellement sur celui qui le porte (le second moins :
+    0,14-0,30 m), posé de travers à sa façon, avec son plancher. Le
+    dernier de trois est en bois (planches 70 %, pans de bois 30 %) ;
+    celui qui en porte un autre est plus souvent enduit à la chaux.
+    `upperWalls` règle le premier étage. Trois niveaux ≈ 2 460-2 580
+    triangles (test `< 3 000`).
+  - Demande dev : pouvoir surélever la partie bois sous le toit, sur
+    son plancher, jusqu'à faire une grange. `BuildingParams::loftHeight`
+    (m ; 0 = aucune, < 0 = graine : une maison sur cinq, 0,6-2,4 m) :
+    un niveau de bois de cette hauteur ajouté au-dessus d'un ou deux
+    niveaux ; avec trois niveaux, le dernier EST cette partie bois et le
+    curseur règle sa hauteur. Toujours en bois jusqu'au faîtage (pignon
+    bardé), pas de fenêtre sous 1,7 m de mur (la trappe du pignon sert).
+    Reste pour B4 (les types) : la grange proprement dite (grande porte,
+    peu de fenêtres).
+  - Non fait dans cette brique, noté : étage sur les volumes ajoutés,
+    rez-de-chaussée lui-même en bois, texture de torchis propre (l'enduit
+    sert de remplissage).

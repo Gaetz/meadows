@@ -42,6 +42,23 @@ struct BuildingParams {
     // Volumes built onto the main body: 0..3, or -1 to let the seed
     // draw how many and which.
     i32 wings { -1 };
+    // Storeys of the main body: 1 to 3, or -1 to let the seed draw. Each
+    // upper storey is lighter than the stone ground floor, jettied over
+    // the façade and never quite in line with what carries it; the top
+    // one of three is of wood.
+    i32 storeys { -1 };
+    // What the first upper storey's walls are: 0 a timber frame with
+    // its infill, 1 boards, 2 a lime render — or -1 to let the seed draw.
+    i32 upperWalls { -1 };
+    // The wooden part under the roof: the height of its walls, m. It
+    // stands on a floor of its own over whatever is below (a loft over
+    // a house, a hayloft over a byre — raise it and the building is a
+    // barn). 0 = none, below 0 = by the seed. With three storeys the
+    // top one IS that wooden part, and this sets its height.
+    f32 loftHeight { -1.0f };
+    // The attic: gables boarded with wood above the eave, whatever the
+    // walls under them are (1), not (0), or by the seed (-1).
+    i32 woodenGables { -1 };
     // The longest edge of the fabric (walls, roof slopes, beams). The
     // bends of the ageing layer need a few cuts and no more: the
     // triangles go to the dressings, not to the flat of a wall.
@@ -61,7 +78,8 @@ struct Anchor {
 
 // One room: the floor a volume encloses, inside its walls.
 struct Room {
-    Vec3 centre { 0.0f }; // on the ground
+    u32 storey { 0 };     // 0 = on the ground
+    Vec3 centre { 0.0f }; // on its floor
     f32 halfX { 0.0f };
     f32 halfZ { 0.0f };
     f32 height { 0.0f };  // to the eave

@@ -171,6 +171,11 @@ TEST_CASE("building: a house is several rooms of different sizes") {
         const building::Room& body = bake.rooms[0];
         for (size_t i = 1; i < bake.rooms.size(); ++i) {
             const building::Room& room = bake.rooms[i];
+            if (room.storey > 0) {
+                // A storey stands on the body, as wide as it or wider.
+                CHECK(room.centre.y > body.height);
+                continue;
+            }
             CHECK(room.halfX * room.halfZ < body.halfX * body.halfZ);
             const bool outside =
                 std::abs(room.centre.x - body.centre.x) > body.halfX ||
@@ -185,6 +190,8 @@ TEST_CASE("building: a house is several rooms of different sizes") {
     building::BuildingParams params;
     params.seed = 9;
     params.wings = 3;
+    params.storeys = 1;
+    params.loftHeight = 0.0f;
     CHECK(building::bakeBuilding(params).rooms.size() == 4);
     params.wings = 0;
     CHECK(building::bakeBuilding(params).rooms.size() == 1);
@@ -213,6 +220,8 @@ TEST_CASE("building: a house stays within its polygon budget") {
             building::BuildingParams params;
             params.seed = seed;
             params.wings = wings;
+            params.storeys = 1;
+            params.loftHeight = 0.0f;
             const building::BuildingBake bake = building::bakeBuilding(params);
             const size_t triangles = (bake.walls.indices.size() +
                                       bake.roof.indices.size() +
@@ -223,5 +232,48 @@ TEST_CASE("building: a house stays within its polygon budget") {
                     bake.timber.indices.size() / 3, ")");
             CHECK(triangles < (wings == 0 ? 1200u : 2200u));
         }
+    }
+    // A storey of wood costs its frame.
+    for (const u32 seed : { 3u, 11u, 58u, 901u }) {
+        building::BuildingParams params;
+        params.seed = seed;
+        params.wings = 0;
+        params.storeys = 2;
+        params.loftHeight = 0.0f;
+        const building::BuildingBake bake = building::bakeBuilding(params);
+        const size_t triangles = (bake.walls.indices.size() +
+                                  bake.roof.indices.size() +
+                                  bake.timber.indices.size()) / 3;
+        MESSAGE("seed ", seed, ", two storeys: ", triangles, " triangles");
+        CHECK(triangles < 2100u);
+        CHECK(bake.rooms.size() == 2);
+        CHECK(bake.boundsMax.y > params.wallHeight + 3.5f);
+
+        // Three: stone, a storey, a top storey of wood.
+        params.storeys = 3;
+        const building::BuildingBake tall = building::bakeBuilding(params);
+        checkSound(tall.walls);
+        checkSound(tall.timber);
+        const size_t tallTriangles = (tall.walls.indices.size() +
+                                      tall.roof.indices.size() +
+                                      tall.timber.indices.size()) / 3;
+        MESSAGE("seed ", seed, ", three storeys: ", tallTriangles, " triangles");
+        CHECK(tallTriangles < 3000u);
+        REQUIRE(tall.rooms.size() == 3);
+        CHECK(tall.rooms[2].storey == 2);
+        CHECK(tall.rooms[2].centre.y > tall.rooms[1].centre.y + 1.8f);
+        CHECK(tall.boundsMax.y > bake.boundsMax.y + 1.5f);
+
+        // A wooden part under the roof, on its own floor: the higher its
+        // walls, the higher the roof — and a low one is one more room.
+        params.storeys = 1;
+        params.loftHeight = 0.8f;
+        const building::BuildingBake low = building::bakeBuilding(params);
+        params.loftHeight = 2.8f;
+        const building::BuildingBake barn = building::bakeBuilding(params);
+        checkSound(low.walls);
+        checkSound(barn.walls);
+        CHECK(low.rooms.size() == 2);
+        CHECK(barn.boundsMax.y > low.boundsMax.y + 1.8f);
     }
 }

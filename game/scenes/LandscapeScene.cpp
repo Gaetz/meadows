@@ -3751,7 +3751,8 @@ void LandscapeScene::createConsole() {
         std::istringstream in { args };
         f32 x = 0.0f, z = 0.0f, yaw = 0.0f;
         if (!(in >> x >> z)) {
-            return "usage: building <x> <z> [seed] [age] [yawDeg]";
+            return "usage: building <x> <z> [seed] [age] [yawDeg] [storeys] "
+                   "[wings]";
         }
         u32 seed = buildingGen.params.seed;
         f32 age = buildingGen.params.age;
@@ -3759,7 +3760,16 @@ void LandscapeScene::createConsole() {
             buildingGen.params.seed = seed;
             if (in >> age) {
                 buildingGen.params.age = age;
-                in >> yaw;
+                i32 storeys = 0, wings = 0;
+                if (in >> yaw >> storeys) {
+                    buildingGen.params.storeys = storeys;
+                    if (in >> wings) {
+                        buildingGen.params.wings = wings;
+                        in >> buildingGen.params.upperWalls >>
+                            buildingGen.params.woodenGables >>
+                            buildingGen.params.loftHeight;
+                    }
+                }
             }
         }
         buildingGen.place(makeBuildingGenContext(), x, z, yaw);
