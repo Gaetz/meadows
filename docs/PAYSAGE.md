@@ -6351,6 +6351,55 @@ les sites HABITÉS et les moyens restent « légèrement hors chemin »
   existent pour ça), sur le réseau maître (grande confluence, rive de
   fleuve). Décision dev attendue sur ce partage avant tout bake.
 
+- **2026-11-23 — Décisions dev sur les sites.** Villages et villes
+  construits **sur plusieurs niveaux** (terrasses reliées par des
+  rampes : variété de level design, et plus besoin d'un grand replat
+  unique) ; **villes : 0, 1 ou 2 par île** (une île = un continent du
+  générateur), **aucune sur la première île** (la ville est une
+  découverte quand on navigue vers une autre île) ; un village
+  s'ajoute au repère naturel de sa zone, il ne le remplace pas ;
+  marches de 8 à 15 m ; forme adossée à une pente ou butte étagée,
+  tirée par village (la butte pour les villes et quelques villages).
+  Conséquence : sur l'île de départ seuls villages et hameaux se
+  voient — le village en terrasses d'abord.
+
+- **2026-11-23 — Le village comme noyau du PLAN : deux essais, deux
+  échecs mesurés, rien de fusionné** (code gardé sur la branche
+  `wip/z5.2-village-plan-kernel`, `3d5e386` ; `develop` reste à v150 /
+  continent 18, caches du dev intacts). L'essai : un niveau de site
+  `PoiTier::Site` sur son treillis (un tiers de carte), un noyau
+  `KernelShape::Terraces` (2-3 terrasses, marche 8-15 m, talus d'un
+  texel, une rampe à ~22 % par marche, escalier ou butte) évalué au
+  texel par la voie des petits, `padFlat` sous l'empreinte. Instrument
+  ajouté au rapport : par village, hauteur et pente moyenne de chaque
+  terrasse sur le sol publié, marche conservée, eau sur le pad, et la
+  pente du pad **étape par étape** (analytique → continent → publié).
+  - *Essai 1, le village sur la berge d'un cours maître* (ce que
+    l'instrument `settlements` désignait : la confluence, la rive) : 2
+    et 3 villages par carte, **0 terrasse sur 12 sous 8°** ; pad dessiné
+    à 12-14°, à 25-48° après le continent, le sol descendu de 200 m
+    sous un des pads. **La berge d'un cours maître est la gorge que
+    l'érosion et la percée creusent** : c'est le pire sol de la carte.
+  - *Essai 2, le village au cœur d'une zone*, à plus de 250 m de tout
+    cours maître (réseau du plan), la pièce de la zone effacée sous
+    lui : 4 et 2 villages, **0 terrasse sur 17 sous 8°** ; pad dessiné
+    à 14-16° (la grammaire de la zone — crêtes, terrasses de falaise —
+    n'est pas éteinte par `padFlat`, qui ne réduit que le roulis), à
+    17-48° après le continent ; 3 pads sur 6 traversés par un cours
+    réel que le réseau du plan ne prédisait pas (le cours routé sur le
+    sol érodé n'est pas le cours du plan).
+  **Leçon.** Une forme de 10 m dessinée AVANT l'érosion ne tient pas :
+  l'érosion du continent déplace le sol de dizaines à centaines de
+  mètres et route ses cours ailleurs que le plan ne le croit ; les
+  grands reliefs y survivent par leur taille (200-600 m), un replat
+  non. Un site se choisit donc sur le sol et l'eau RÉELS, après
+  l'érosion — ce que fait déjà l'instrument `settlements` — et son
+  pad se taille APRÈS, à la cuisson de la carte, ses niveaux ajustés à
+  la pente trouvée (le village adossé) : c'est la primitive
+  `alterElevation` d'`Authoring.hpp`, écrite pour ça et sans appelant,
+  et l'ordre du plan d'août (« scoring de sites + pads, brancher
+  Authoring »). Proposition au dev, décision attendue.
+
 ## 8. Glossaire
 
 | Identifiant | Sens |
