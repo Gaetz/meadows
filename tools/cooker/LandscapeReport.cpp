@@ -11,6 +11,7 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <queue>
 #include <set>
 #include <unordered_map>
 
@@ -241,6 +242,15 @@ render::terraingen::MasterNetworkParams networkParams(
     return net;
 }
 
+// A walk of the POI plan routed on the published ground (reportPaths):
+// the line from a's foot to b's foot, resampled every 25 m.
+struct RoutedPath {
+    render::terraingen::PoiSite a;
+    render::terraingen::PoiSite b;
+    vector<Vec2> points;
+    f32 length { 0.0f };
+};
+
 // What the instruments share: the game's bake params and the analytic
 // built once from them, then the slots the steps fill in order — the
 // baked map after the bake, the census the history line repeats, the
@@ -270,6 +280,7 @@ struct ReportContext {
     f32 longestX { 0.0f };
     f32 longestZ { 0.0f };
     std::optional<Vec2> zoomAt; // --at x z: the local dump
+    vector<RoutedPath> paths;   // reportPaths, read by reportPoiVisibility
     // The game's cover wiring (the scene's applyTuning): the biome
     // table and the snow/tree lines the scatter and the shader read.
     decltype(render::TerrainParams::biomes) biomes;
@@ -1481,6 +1492,578 @@ void writePng(const game::MapView& view, const Raster& r,
 
 } // namespace vis
 
+// The PATHS (docs/PAYSAGE.md §4 §5, §4 bis principle 4): a walk of the
+// POI plan is a straight line of the plan; the path is where a walker
+// goes on the PUBLISHED ground — the least-cost route between the two
+// sites on the 16 m raster. The cost is a walker's: length weighted by
+// the grade along the move, a cliff to bench across, water by its tier
+// (a brook is stepped over, a rivière wants its ford, a fleuve a
+// bridge, a lake or the sea is swum). The zone walls weigh nothing of
+// their own: a gate is a door only if the real ground makes the route
+// take it. Measures the routes against the plan (detour, grade, how
+// much of the route runs in the plan's corridor, the water crossings)
+// and leaves them in the context for the triangle (reportPoiVisibility
+// walks them like the plan's lines). Writes paths.png.
+namespace paths {
+
+enum Water : u8 { Dry = 0, Brook = 1, River = 2, Fleuve = 3, Still = 4 };
+
+// The walker's costs, hand-tuned: meters of flat walk.
+struct Costs {
+    f32 gradeRef { 0.12f };      // a move at this grade costs twice its length
+    f32 cliffSlope { 0.5774f };  // ground over 30 deg: a bench to cut
+    f32 cliffMul { 4.0f };
+    // Walking IN a course, by tier: a brook's bed is a poor path, a
+    // rivière's a wade, a fleuve's a swim.
+    f32 wadeMul[4] { 1.0f, 2.0f, 8.0f, 40.0f };
+    f32 swimMul { 40.0f };       // still water
+    f32 enter[4] { 0.0f, 20.0f, 400.0f, 3000.0f }; // dry, brook, rivière, fleuve
+    f32 fordEnter { 30.0f };
+};
+
+struct Field {
+    const vis::Raster* r { nullptr };
+    vector<u8> water; // Water per cell
+    vector<u8> ford;  // 1 within reach of a ford spot
+    vector<u8> used;  // routes through the cell (the shared trunks)
+
+    u32 n() const { return r->n; }
+    f32 x(u32 c) const { return r->minX + static_cast<f32>(c) * r->step; }
+    f32 z(u32 row) const { return r->minZ + static_cast<f32>(row) * r->step; }
+};
+
+Field buildField(const game::MapView& view, const vis::Raster& r) {
+    Field f;
+    f.r = &r;
+    const u32 n = r.n;
+    f.water.assign(static_cast<size_t>(n) * n, Dry);
+    f.ford.assign(f.water.size(), 0);
+    f.used.assign(f.water.size(), 0);
+    const auto stamp = [&](vector<u8>& grid, f32 x, f32 z, f32 radius, u8 v) {
+        const i32 c0 = static_cast<i32>(std::floor((x - radius - r.minX) / r.step));
+        const i32 c1 = static_cast<i32>(std::ceil((x + radius - r.minX) / r.step));
+        const i32 r0 = static_cast<i32>(std::floor((z - radius - r.minZ) / r.step));
+        const i32 r1 = static_cast<i32>(std::ceil((z + radius - r.minZ) / r.step));
+        for (i32 row = glm::max(r0, 0); row <= glm::min(r1, static_cast<i32>(n) - 1); ++row) {
+            for (i32 c = glm::max(c0, 0); c <= glm::min(c1, static_cast<i32>(n) - 1); ++c) {
+                const f32 dx = f.x(static_cast<u32>(c)) - x;
+                const f32 dz = f.z(static_cast<u32>(row)) - z;
+                if (dx * dx + dz * dz <= radius * radius) {
+                    u8& cell = grid[static_cast<size_t>(row) * n + c];
+                    cell = glm::max(cell, v);
+                }
+            }
+        }
+    };
+    // The courses: a band at least 12 m of half-width (no diagonal move
+    // slips through a brook), by the tier OF THE POINT; a point with no
+    // ribbon (the hang gate) is no water.
+    for (const auto& river : view.rivers) {
+        for (size_t k = 0; k + 1 < river.points.size(); ++k) {
+            const auto& p = river.points[k];
+            const auto& q = river.points[k + 1];
+            if (p.halfWidth < 0.5f || q.halfWidth < 0.5f) {
+                continue;
+            }
+            const f32 len = std::hypot(q.x - p.x, q.z - p.z);
+            if (len > 200.0f) {
+                continue;
+            }
+            const u32 steps = glm::max(1u, static_cast<u32>(len / 8.0f));
+            for (u32 s = 0; s <= steps; ++s) {
+                const f32 t = static_cast<f32>(s) / static_cast<f32>(steps);
+                stamp(f.water, glm::mix(p.x, q.x, t), glm::mix(p.z, q.z, t),
+                      glm::max(glm::mix(p.halfWidth, q.halfWidth, t), 12.0f),
+                      static_cast<u8>(1 + glm::min<u32>(p.tier, 2)));
+            }
+        }
+        for (const Vec2& spot : river.fords) {
+            stamp(f.ford, spot.x, spot.y,
+                  glm::max(2.0f * view.params.finalize.fordRadius, 24.0f), 1);
+        }
+    }
+    // Still water: the sea and the lakes (the bodies without the courses).
+    render::WaterBodies still = view.bodies;
+    still.rivers.clear();
+    for (u32 row = 0; row < n; ++row) {
+        for (u32 c = 0; c < n; ++c) {
+            const f32 h = r.at(row, c);
+            if (h < view.seaLevel() + 0.5f ||
+                render::terrain::waterSurfaceAt(still, f.x(c), f.z(row), h + 1.0f)) {
+                f.water[static_cast<size_t>(row) * n + c] = Still;
+            }
+        }
+    }
+    return f;
+}
+
+// The cost of the move from cell `from` to its neighbour `to` (`run`
+// meters apart).
+f32 moveCost(const Field& f, const Costs& k, u32 from, u32 to, f32 run) {
+    const vis::Raster& r = *f.r;
+    const f32 grade = std::abs(r.h[to] - r.h[from]) / run;
+    f32 mul = 1.0f + (grade / k.gradeRef) * (grade / k.gradeRef);
+    const u32 row = to / r.n;
+    const u32 c = to % r.n;
+    if (row > 0 && c > 0 && row + 1 < r.n && c + 1 < r.n) {
+        const f32 hx = r.at(row, c + 1) - r.at(row, c - 1);
+        const f32 hz = r.at(row + 1, c) - r.at(row - 1, c);
+        if (std::sqrt(hx * hx + hz * hz) / (2.0f * r.step) > k.cliffSlope) {
+            mul *= k.cliffMul;
+        }
+    }
+    const u8 w = f.water[to];
+    f32 cost = 0.0f;
+    if (w == Still) {
+        mul *= k.swimMul;
+    } else if (w != Dry) {
+        mul *= k.wadeMul[w];
+        if (f.water[from] == Dry) {
+            cost += (w == River && f.ford[to]) ? k.fordEnter : k.enter[w];
+        }
+    }
+    return cost + run * mul;
+}
+
+// A* from (ax, az) to the first cell within `goalRadius` of (bx, bz),
+// inside the window of the two ends grown by `margin`. The cells of
+// the route, start first; empty when the goal is out of reach.
+vector<u32> route(const Field& f, const Costs& k, f32 ax, f32 az, f32 bx,
+                  f32 bz, f32 goalRadius, f32 margin) {
+    const vis::Raster& r = *f.r;
+    const i32 n = static_cast<i32>(r.n);
+    const auto cellOf = [&](f32 v, f32 lo) {
+        return glm::clamp(static_cast<i32>(std::lround((v - lo) / r.step)), 0, n - 1);
+    };
+    const i32 c0 = cellOf(glm::min(ax, bx) - margin, r.minX);
+    const i32 c1 = cellOf(glm::max(ax, bx) + margin, r.minX);
+    const i32 r0 = cellOf(glm::min(az, bz) - margin, r.minZ);
+    const i32 r1 = cellOf(glm::max(az, bz) + margin, r.minZ);
+    const i32 w = c1 - c0 + 1;
+    const i32 hgt = r1 - r0 + 1;
+    vector<f32> best(static_cast<size_t>(w) * hgt, 1.0e30f);
+    vector<u32> parent(best.size(), 0xffffffffu);
+    using Entry = std::pair<f32, u32>; // f-score, window index
+    std::priority_queue<Entry, vector<Entry>, std::greater<Entry>> open;
+    const auto heuristic = [&](i32 row, i32 c) {
+        return glm::max(std::hypot(f.x(static_cast<u32>(c)) - bx,
+                                   f.z(static_cast<u32>(row)) - bz) -
+                            goalRadius,
+                        0.0f);
+    };
+    const i32 sc = cellOf(ax, r.minX);
+    const i32 sr = cellOf(az, r.minZ);
+    const u32 start = static_cast<u32>((sr - r0) * w + (sc - c0));
+    best[start] = 0.0f;
+    open.push({ heuristic(sr, sc), start });
+    u32 goal = 0xffffffffu;
+    while (!open.empty()) {
+        const auto [score, at] = open.top();
+        open.pop();
+        const i32 row = r0 + static_cast<i32>(at) / w;
+        const i32 c = c0 + static_cast<i32>(at) % w;
+        const f32 h = heuristic(row, c);
+        if (score > best[at] + h + 1.0e-3f) {
+            continue; // a stale entry
+        }
+        if (h <= 0.0f) {
+            goal = at;
+            break;
+        }
+        const u32 from = static_cast<u32>(row * n + c);
+        for (i32 dr = -1; dr <= 1; ++dr) {
+            for (i32 dc = -1; dc <= 1; ++dc) {
+                const i32 nr = row + dr, nc = c + dc;
+                if ((dr == 0 && dc == 0) || nr < r0 || nr > r1 || nc < c0 ||
+                    nc > c1) {
+                    continue;
+                }
+                const f32 run = r.step * (dr != 0 && dc != 0 ? 1.41421356f : 1.0f);
+                const u32 next = static_cast<u32>((nr - r0) * w + (nc - c0));
+                const f32 g = best[at] +
+                              moveCost(f, k, from, static_cast<u32>(nr * n + nc), run);
+                if (g < best[next]) {
+                    best[next] = g;
+                    parent[next] = at;
+                    open.push({ g + heuristic(nr, nc), next });
+                }
+            }
+        }
+    }
+    vector<u32> cells;
+    for (u32 at = goal; at != 0xffffffffu; at = parent[at]) {
+        cells.push_back(static_cast<u32>((r0 + static_cast<i32>(at) / w) * n +
+                                         (c0 + static_cast<i32>(at) % w)));
+    }
+    std::reverse(cells.begin(), cells.end());
+    return cells;
+}
+
+// Distance from (x, z) to the segment p -> q.
+f32 segmentDistance(f32 x, f32 z, Vec2 p, Vec2 q) {
+    const Vec2 d = q - p;
+    const f32 len2 = glm::dot(d, d);
+    const f32 t = len2 > 0.0f
+                      ? glm::clamp(((x - p.x) * d.x + (z - p.y) * d.y) / len2, 0.0f, 1.0f)
+                      : 0.0f;
+    return std::hypot(x - (p.x + d.x * t), z - (p.y + d.y * t));
+}
+
+} // namespace paths
+
+void reportPaths(ReportContext& ctx, const vis::Raster& r) {
+    using render::terraingen::PoiSite;
+    const game::MapView& view = *ctx.view;
+    const auto& cp = ctx.cp;
+    const auto t0 = std::chrono::steady_clock::now();
+    paths::Field field = paths::buildField(view, r);
+    const paths::Costs costs;
+    const auto edges = render::terraingen::poiEdgesNear(
+        cp.world, cp.poi, view.minX, view.minZ, view.maxX, view.maxZ,
+        zonesOf(cp));
+
+    const u32 n = r.n;
+    vector<f32> detours, crowDetours, lengths, offPlan, inCorridor, steepest,
+        over10, over20, over35, climbs;
+    f64 totalKm = 0.0, swumM = 0.0, wadedM = 0.0, cliffM = 0.0;
+    u32 unreached = 0;
+    u32 crossings[4] = {}, atFord = 0;
+    vector<f32> fordMiss; // a rivière crossed off a ford: meters to the nearest ford
+    vector<str> bridges, perPath;
+    for (const auto& e : edges) {
+        const PoiSite& a = e.a;
+        const PoiSite& b = e.b;
+        if (!view.inside(a.x, a.z) || !view.inside(b.x, b.z)) {
+            continue;
+        }
+        // Foot to foot, like the walk of the plan.
+        const f32 l1 = std::hypot(e.wx - a.x, e.wz - a.z);
+        const f32 l2 = std::hypot(b.x - e.wx, b.z - e.wz);
+        const f32 footA = glm::min(a.radius, 0.4f * (l1 + l2));
+        const f32 footB = glm::min(b.radius, 0.4f * (l1 + l2));
+        const f32 planLen = l1 + l2 - footA - footB;
+        if (planLen < 200.0f) {
+            continue;
+        }
+        const vector<u32> cells =
+            paths::route(field, costs, a.x, a.z, b.x, b.z, footB, 1500.0f);
+        if (cells.size() < 2) {
+            ++unreached;
+            continue;
+        }
+        // The route past a's foot; its cells feed the water and the
+        // grade census, its smoothed line the length and the triangle.
+        size_t first = 0;
+        while (first + 2 < cells.size() &&
+               std::hypot(field.x(cells[first] % n) - a.x,
+                          field.z(cells[first] / n) - a.z) < footA) {
+            ++first;
+        }
+        vector<Vec2> line;
+        for (size_t i = first; i < cells.size(); ++i) {
+            line.push_back({ field.x(cells[i] % n), field.z(cells[i] / n) });
+            field.used[cells[i]] = static_cast<u8>(
+                glm::min<u32>(field.used[cells[i]] + 1u, 255u));
+        }
+        for (u32 pass = 0; pass < 3; ++pass) { // the 8-neighbour staircase
+            vector<Vec2> smooth = line;
+            for (size_t i = 1; i + 1 < line.size(); ++i) {
+                smooth[i] = 0.25f * line[i - 1] + 0.5f * line[i] + 0.25f * line[i + 1];
+            }
+            line.swap(smooth);
+        }
+        f32 length = 0.0f;
+        for (size_t i = 1; i < line.size(); ++i) {
+            length += glm::distance(line[i - 1], line[i]);
+        }
+        if (length < 100.0f) {
+            continue;
+        }
+        // Resampled every 25 m (a gate is 80 m wide).
+        RoutedPath path;
+        path.a = a;
+        path.b = b;
+        path.length = length;
+        {
+            f32 walked = 0.0f, next = 0.0f;
+            path.points.push_back(line.front());
+            for (size_t i = 1; i < line.size(); ++i) {
+                const f32 seg = glm::distance(line[i - 1], line[i]);
+                while (seg > 0.0f && next + 25.0f <= walked + seg) {
+                    next += 25.0f;
+                    path.points.push_back(
+                        glm::mix(line[i - 1], line[i], (next - walked) / seg));
+                }
+                walked += seg;
+            }
+            path.points.push_back(line.back());
+        }
+
+        // Against the plan: detour, distance off the plan's line, share
+        // of the route inside the plan's corridor tube.
+        const Vec2 pa { a.x, a.z }, pw { e.wx, e.wz }, pb { b.x, b.z };
+        f32 off = 0.0f;
+        u32 corridor = 0;
+        for (const Vec2 p : path.points) {
+            off += glm::min(paths::segmentDistance(p.x, p.y, pa, pw),
+                            paths::segmentDistance(p.x, p.y, pw, pb));
+            corridor += ctx.controls.at(p.x, p.y).corridor > 0.5f;
+        }
+        // The grade, on the route's own moves (the smoothed line cuts
+        // the switchbacks straight up the slope): per move, and the
+        // steepest net rise over 100 m of route.
+        f32 climb = 0.0f, worst = 0.0f, moved = 0.0f;
+        f32 m10 = 0.0f, m20 = 0.0f, m35 = 0.0f;
+        Vec2 worstAt { 0.0f };
+        {
+            vector<f32> along { 0.0f };
+            size_t tail = first;
+            for (size_t i = first + 1; i < cells.size(); ++i) {
+                const f32 run = std::hypot(
+                    field.x(cells[i] % n) - field.x(cells[i - 1] % n),
+                    field.z(cells[i] / n) - field.z(cells[i - 1] / n));
+                const f32 rise = r.h[cells[i]] - r.h[cells[i - 1]];
+                const f32 grade = std::abs(rise) / run;
+                moved += run;
+                climb += glm::max(rise, 0.0f);
+                m10 += grade > 0.10f ? run : 0.0f;
+                m20 += grade > 0.20f ? run : 0.0f;
+                m35 += grade > 0.35f ? run : 0.0f;
+                along.push_back(moved);
+                while (moved - along[tail + 1 - first] >= 100.0f) {
+                    ++tail;
+                }
+                const f32 span = moved - along[tail - first];
+                if (span >= 100.0f) {
+                    const f32 net =
+                        std::abs(r.h[cells[i]] - r.h[cells[tail]]) / span;
+                    if (net > worst) {
+                        worst = net;
+                        worstAt = { field.x(cells[i] % n), field.z(cells[i] / n) };
+                    }
+                }
+            }
+        }
+        const f32 g10 = m10, g20 = m20, g35 = m35;
+        const f32 samples = glm::max(moved, 1.0f);
+        const f32 lineSamples = static_cast<f32>(path.points.size());
+        perPath.push_back(fmt::format(
+            "{} ({:.0f}, {:.0f}) -> {} ({:.0f}, {:.0f}): {:.2f} km, x{:.2f} "
+            "the plan line, {:.0f} % in its corridor, steepest 100 m {:.0f} % "
+            "at ({:.0f}, {:.0f}), over 20 % on {:.0f} % of it",
+            render::terraingen::poiTypeName(a.type), a.x, a.z,
+            render::terraingen::poiTypeName(b.type), b.x, b.z, length * 0.001f,
+            length / planLen, 100.0f * static_cast<f32>(corridor) / lineSamples,
+            100.0f * worst, worstAt.x, worstAt.y, 100.0f * m20 / samples));
+        detours.push_back(length / planLen);
+        crowDetours.push_back(
+            length / glm::max(std::hypot(b.x - a.x, b.z - a.z) - footA - footB, 100.0f));
+        lengths.push_back(length);
+        offPlan.push_back(off / lineSamples);
+        inCorridor.push_back(100.0f * static_cast<f32>(corridor) / lineSamples);
+        steepest.push_back(100.0f * worst);
+        over10.push_back(100.0f * g10 / samples);
+        over20.push_back(100.0f * g20 / samples);
+        over35.push_back(100.0f * g35 / samples);
+        climbs.push_back(climb / (length * 0.001f));
+        totalKm += length * 0.001;
+
+        // The water and the cliffs along the cells.
+        u8 inWater = paths::Dry;
+        bool forded = false;
+        u32 enteredAt = 0;
+        const auto closeCrossing = [&]() {
+            if (inWater == paths::Dry || inWater == paths::Still) {
+                return;
+            }
+            ++crossings[inWater];
+            const f32 x = field.x(enteredAt % n);
+            const f32 z = field.z(enteredAt / n);
+            if (inWater == paths::River) {
+                atFord += forded;
+                if (!forded) {
+                    f32 nearest = 1.0e9f;
+                    for (const auto& river : view.rivers) {
+                        for (const Vec2& spot : river.fords) {
+                            nearest = glm::min(nearest,
+                                               std::hypot(spot.x - x, spot.y - z));
+                        }
+                    }
+                    fordMiss.push_back(nearest);
+                }
+            } else if (inWater == paths::Fleuve) {
+                bridges.push_back(fmt::format(
+                    "{} ({:.0f}, {:.0f}) -> {} ({:.0f}, {:.0f}) crosses a fleuve "
+                    "at ({:.0f}, {:.0f})",
+                    render::terraingen::poiTypeName(a.type), a.x, a.z,
+                    render::terraingen::poiTypeName(b.type), b.x, b.z, x, z));
+            }
+        };
+        for (size_t i = first + 1; i < cells.size(); ++i) {
+            const u32 cell = cells[i];
+            const f32 run = std::hypot(
+                field.x(cell % n) - field.x(cells[i - 1] % n),
+                field.z(cell / n) - field.z(cells[i - 1] / n));
+            const u8 w = field.water[cell];
+            if (w == paths::Still) {
+                swumM += run;
+            } else if (w != paths::Dry) {
+                wadedM += run;
+            }
+            if (r.slope(field.x(cell % n), field.z(cell / n)) > costs.cliffSlope) {
+                cliffM += run;
+            }
+            const bool course = w != paths::Dry && w != paths::Still;
+            if (course) {
+                if (inWater == paths::Dry || inWater == paths::Still) {
+                    enteredAt = cell;
+                    forded = false;
+                    inWater = w;
+                }
+                inWater = glm::max(inWater, w);
+                forded = forded || field.ford[cell];
+            } else {
+                closeCrossing();
+                inWater = paths::Dry;
+            }
+        }
+        closeCrossing();
+        ctx.paths.push_back(std::move(path));
+    }
+
+    // The shared trunks: route length on cells two routes or more use.
+    u64 usedCells = 0, sharedCells = 0;
+    for (const u8 u : field.used) {
+        usedCells += u > 0;
+        sharedCells += u > 1;
+    }
+    const f64 seconds = std::chrono::duration<f64>(
+                            std::chrono::steady_clock::now() - t0)
+                            .count();
+    const f64 km = glm::max(totalKm, 1.0e-3);
+    LOG_INFO("  paths: {} routed foot to foot on the published ground at 16 m "
+             "({} out of reach), {:.1f} km, median {:.1f} km ({:.1f} s)",
+             ctx.paths.size(), unreached, totalKm,
+             median(lengths) * 0.001f, seconds);
+    LOG_INFO("  paths: against the plan — route / plan line median x{:.2f}, "
+             "p90 x{:.2f} (route / crow line median x{:.2f}); off the plan line "
+             "median {:.0f} m, p90 {:.0f} m; in the plan's corridor median "
+             "{:.0f} % of the route; cells shared by two routes or more {:.0f} %",
+             median(detours), percentile(detours, 90), median(crowDetours),
+             median(offPlan), percentile(offPlan, 90), median(inCorridor),
+             100.0 * sharedCells / glm::max<u64>(usedCells, 1));
+    LOG_INFO("  paths: the grade — steepest 100 m median {:.0f} %, p90 {:.0f} %; "
+             "share of a route over 10 % median {:.0f} %, over 20 % {:.0f} %, "
+             "over 35 % {:.0f} %; climb median {:.0f} m per km; on ground over "
+             "30 deg {:.0f} m per km",
+             median(steepest), percentile(steepest, 90), median(over10),
+             median(over20), median(over35), median(climbs), cliffM / km);
+    LOG_INFO("  paths: the water — brooks crossed {} ({:.1f} per km), rivieres "
+             "{} of which at a ford {} (off a ford: nearest ford median {:.0f} "
+             "m), fleuves {} (bridge sites); waded {:.0f} m per km, swum {:.0f} "
+             "m per km",
+             crossings[paths::Brook], crossings[paths::Brook] / km,
+             crossings[paths::River], atFord,
+             fordMiss.empty() ? 0.0f : median(fordMiss),
+             crossings[paths::Fleuve], wadedM / km, swumM / km);
+    for (const str& line : bridges) {
+        LOG_INFO("    {}", line);
+    }
+    for (const str& line : perPath) {
+        LOG_INFO("    {}", line);
+    }
+
+    // paths.png: the shaded ground, the water, the walls and their
+    // gates, the plan's lines (grey) under the routes (orange; red
+    // where two share the cell).
+    constexpr u32 kN = 1024;
+    const f32 px = view.mapSize / static_cast<f32>(kN);
+    vector<u8> pixels(static_cast<size_t>(kN) * kN * 3);
+    for (u32 row = 0; row < kN; ++row) {
+        for (u32 col = 0; col < kN; ++col) {
+            const f32 x = view.minX + (static_cast<f32>(col) + 0.5f) * px;
+            const f32 z = view.minZ + (static_cast<f32>(row) + 0.5f) * px;
+            const f32 hx = r.sample(x + r.step, z) - r.sample(x - r.step, z);
+            const f32 hz = r.sample(x, z + r.step) - r.sample(x, z - r.step);
+            const f32 nx = -hx / (2.0f * r.step);
+            const f32 nz = -hz / (2.0f * r.step);
+            const f32 len = std::sqrt(nx * nx + nz * nz + 1.0f);
+            const f32 shade =
+                0.45f + 0.55f * glm::clamp((nx * -0.55f + nz * -0.55f + 0.63f) / len,
+                                           0.0f, 1.0f);
+            const u32 c = glm::min(n - 1, static_cast<u32>((x - r.minX) / r.step + 0.5f));
+            const u32 rr = glm::min(n - 1, static_cast<u32>((z - r.minZ) / r.step + 0.5f));
+            const u8 w = field.water[static_cast<size_t>(rr) * n + c];
+            glm::vec3 tint { 0.62f, 0.66f, 0.55f };
+            if (w == paths::Still) {
+                tint = { 0.12f, 0.25f, 0.6f };
+            } else if (w != paths::Dry) {
+                tint = { 0.3f, 0.55f, 0.9f };
+            } else {
+                const auto zs =
+                    render::terraingen::zoneSampleAt(cp.world, cp.zones, x, z);
+                if (zs.gate > 0.5f) {
+                    tint = { 0.3f, 0.8f, 0.3f };
+                } else if (zs.wall > 0.5f) {
+                    tint = { 0.45f, 0.3f, 0.3f };
+                }
+            }
+            u8* p = &pixels[(static_cast<size_t>(row) * kN + col) * 3];
+            p[0] = static_cast<u8>(255.0f * glm::clamp(tint.x * shade, 0.0f, 1.0f));
+            p[1] = static_cast<u8>(255.0f * glm::clamp(tint.y * shade, 0.0f, 1.0f));
+            p[2] = static_cast<u8>(255.0f * glm::clamp(tint.z * shade, 0.0f, 1.0f));
+        }
+    }
+    const auto dot = [&](f32 x, f32 z, i32 radius, u8 rr, u8 gg, u8 bb) {
+        const i32 cc = static_cast<i32>((x - view.minX) / px);
+        const i32 cr = static_cast<i32>((z - view.minZ) / px);
+        for (i32 dr = -radius; dr <= radius; ++dr) {
+            for (i32 dc = -radius; dc <= radius; ++dc) {
+                const i32 row = cr + dr, col = cc + dc;
+                if (dr * dr + dc * dc > radius * radius || row < 0 || col < 0 ||
+                    row >= static_cast<i32>(kN) || col >= static_cast<i32>(kN)) {
+                    continue;
+                }
+                u8* p = &pixels[(static_cast<size_t>(row) * kN + col) * 3];
+                p[0] = rr;
+                p[1] = gg;
+                p[2] = bb;
+            }
+        }
+    };
+    const auto stroke = [&](Vec2 p, Vec2 q, i32 radius, u8 rr, u8 gg, u8 bb) {
+        const u32 steps = glm::max(1u, static_cast<u32>(glm::distance(p, q) / (0.5f * px)));
+        for (u32 s = 0; s <= steps; ++s) {
+            const Vec2 at = glm::mix(p, q, static_cast<f32>(s) / static_cast<f32>(steps));
+            dot(at.x, at.y, radius, rr, gg, bb);
+        }
+    };
+    for (const auto& e : edges) {
+        if (view.inside(e.a.x, e.a.z) && view.inside(e.b.x, e.b.z)) {
+            stroke({ e.a.x, e.a.z }, { e.wx, e.wz }, 0, 90, 90, 90);
+            stroke({ e.wx, e.wz }, { e.b.x, e.b.z }, 0, 90, 90, 90);
+        }
+    }
+    for (const RoutedPath& path : ctx.paths) {
+        for (size_t i = 1; i < path.points.size(); ++i) {
+            const Vec2 p = path.points[i];
+            const u32 c = glm::min(n - 1, static_cast<u32>((p.x - r.minX) / r.step + 0.5f));
+            const u32 rr = glm::min(n - 1, static_cast<u32>((p.y - r.minZ) / r.step + 0.5f));
+            const bool shared = field.used[static_cast<size_t>(rr) * n + c] > 1;
+            stroke(path.points[i - 1], p, 1, 255, shared ? 40 : 150, shared ? 40 : 0);
+        }
+    }
+    for (const RoutedPath& path : ctx.paths) {
+        dot(path.a.x, path.a.z, 5, 255, 255, 255);
+        dot(path.b.x, path.b.z, 5, 255, 255, 255);
+    }
+    const auto png = view.mapDir / "paths.png";
+    stbi_write_png(png.string().c_str(), static_cast<int>(kN),
+                   static_cast<int>(kN), 3, pixels.data(),
+                   static_cast<int>(kN) * 3);
+    LOG_INFO("landscape-report: paths -> {}", png.string());
+}
+
 // Pinnacles: a texel standing above ALL eight of its 8 m neighbours by
 // kPinnacleDrop or more — a thin spike, not a crest (a crest drops on
 // two sides only, a knob is wider than a texel). Counted map-wide on
@@ -2004,11 +2587,10 @@ void reportReliefSources(const ReportContext& ctx) {
              median(prom[sTerrace]));
 }
 
-void reportPoiVisibility(ReportContext& ctx) {
+void reportPoiVisibility(ReportContext& ctx, const vis::Raster& r) {
     using render::terraingen::PoiTier;
     const game::MapView& view = *ctx.view;
     const auto& cp = ctx.cp;
-    const vis::Raster r = vis::rasterOf(view, 16.0f);
     constexpr f32 kEye = 1.7f;
     constexpr f32 kMoyenReach = 3000.0f; // the goal of the next walk
 
@@ -2241,14 +2823,6 @@ void reportPoiVisibility(ReportContext& ctx) {
         }
         return h;
     };
-    u32 walks = 0, hideReveal = 0, alwaysSeen = 0, neverSeen = 0, lostAtEnd = 0,
-        lateOnly = 0, seenAtArrival = 0;
-    u32 lostBy[kOccluders] = {};
-    u32 neverBy[kOccluders] = {};
-    u32 startBy[kOccluders] = {};
-    u32 lostKind[kKinds] = {};
-    u32 endKind[kKinds] = {}; // the hider of the walks hidden on arrival
-    vector<f32> lostDist, lostRise;
     // The border crossings of the walks, by what carries the walk over
     // the riser: a zone gate, the walk's own corridor ramp, or the raw
     // wall; each read as a triangle (the goal at the sample before the
@@ -2256,32 +2830,39 @@ void reportPoiVisibility(ReportContext& ctx) {
     enum Crossing : u32 { ByGate = 0, ByCorridor, ByWall, kCrossings };
     static const char* const kCrossingName[kCrossings] = { "gate", "corridor",
                                                            "raw wall" };
-    u32 crossed[kCrossings] = {}, crossTriangle[kCrossings] = {},
-        crossBoth[kCrossings] = {}, crossNone[kCrossings] = {},
-        crossLost[kCrossings] = {};
-    u32 gatePads = 0, gatePadSees = 0;
-    vector<str> failed;
+    // One set of counters per family of lines: the plan's walks, then
+    // the same walks routed on the ground (reportPaths).
+    struct WalkStats {
+        u32 walks = 0, hideReveal = 0, alwaysSeen = 0, neverSeen = 0,
+            lostAtEnd = 0, lateOnly = 0, seenAtArrival = 0;
+        u32 lostBy[kOccluders] = {};
+        u32 neverBy[kOccluders] = {};
+        u32 startBy[kOccluders] = {};
+        u32 lostKind[kKinds] = {};
+        u32 endKind[kKinds] = {}; // the hider of the walks hidden on arrival
+        vector<f32> lostDist, lostRise;
+        u32 crossed[kCrossings] = {}, crossTriangle[kCrossings] = {},
+            crossBoth[kCrossings] = {}, crossNone[kCrossings] = {},
+            crossLost[kCrossings] = {};
+        u32 gatePads = 0, gatePadSees = 0;
+        vector<str> failed;
+    };
+    // The walk a -> b along `line` (its samples, a's foot first, b's
+    // foot last; `total` meters): the arrival is the FOOT of the goal —
+    // past its radius the walker is on it (on a mesa's top, under a
+    // cone's summit) and sees no skyline of it.
     const auto walk = [&](const render::terraingen::PoiSite& a,
-                          const render::terraingen::PoiSite& b, f32 wx,
-                          f32 wz) {
+                          const render::terraingen::PoiSite& b,
+                          const vector<Vec2>& line, f32 total, WalkStats& st) {
         const vis::Target* tb = targetFor(b);
-        if (!tb || !view.inside(a.x, a.z) || !view.inside(b.x, b.z)) {
+        if (!tb || line.size() < 2) {
             return;
         }
-        // The polyline a -> w -> b, from a's footprint edge to b's (the
-        // arrival is the FOOT of the goal: past its radius the walker is
-        // on it — on a mesa's top, under a cone's summit — and sees no
-        // skyline of it), sampled every 25 m (a gate is 80 m wide).
-        const f32 l1 = std::hypot(wx - a.x, wz - a.z);
-        const f32 l2 = std::hypot(b.x - wx, b.z - wz);
-        const f32 total = l1 + l2;
-        const f32 from = glm::min(a.radius, 0.4f * total);
-        const f32 to = total - glm::min(b.radius, 0.4f * total);
-        if (to - from < 200.0f) {
-            return;
-        }
-        const u32 samples =
-            glm::max(8u, static_cast<u32>((to - from) / 25.0f));
+        auto& [walks, hideReveal, alwaysSeen, neverSeen, lostAtEnd, lateOnly,
+               seenAtArrival, lostBy, neverBy, startBy, lostKind, endKind,
+               lostDist, lostRise, crossed, crossTriangle, crossBoth, crossNone,
+               crossLost, gatePads, gatePadSees, failed] = st;
+        const u32 samples = static_cast<u32>(line.size()) - 1;
         const u32 goalZone = zoneOf(b.x, b.z);
         bool seenEarly = false, lostMid = false, seenLate = false, any = false;
         bool prevSeen = false, lostOnce = false, inRiser = false,
@@ -2290,15 +2871,8 @@ void reportPoiVisibility(ReportContext& ctx) {
         Hider firstHider, lastHider;
         for (u32 i = 0; i <= samples; ++i) {
             const f32 u = static_cast<f32>(i) / static_cast<f32>(samples);
-            const f32 d = glm::mix(from, to, u);
-            f32 x, z;
-            if (d <= l1) {
-                x = glm::mix(a.x, wx, d / glm::max(l1, 1.0f));
-                z = glm::mix(a.z, wz, d / glm::max(l1, 1.0f));
-            } else {
-                x = glm::mix(wx, b.x, (d - l1) / glm::max(l2, 1.0f));
-                z = glm::mix(wz, b.z, (d - l1) / glm::max(l2, 1.0f));
-            }
+            const f32 x = line[i].x;
+            const f32 z = line[i].y;
             const f32 ey = r.sample(x, z) + kEye;
             const bool seen = vis::seesTarget(r, x, z, ey, *tb);
             any = any || seen;
@@ -2396,15 +2970,61 @@ void reportPoiVisibility(ReportContext& ctx) {
                 h.slope));
         }
     };
+    // The plan's line a -> w -> b, from a's footprint edge to b's,
+    // sampled every 25 m (a gate is 80 m wide).
+    const auto planLine = [&](const render::terraingen::PoiSite& a,
+                              const render::terraingen::PoiSite& b, f32 wx,
+                              f32 wz, f32& total) {
+        vector<Vec2> line;
+        if (!view.inside(a.x, a.z) || !view.inside(b.x, b.z)) {
+            return line;
+        }
+        const f32 l1 = std::hypot(wx - a.x, wz - a.z);
+        const f32 l2 = std::hypot(b.x - wx, b.z - wz);
+        total = l1 + l2;
+        const f32 from = glm::min(a.radius, 0.4f * total);
+        const f32 to = total - glm::min(b.radius, 0.4f * total);
+        if (to - from < 200.0f) {
+            return line;
+        }
+        const u32 samples =
+            glm::max(8u, static_cast<u32>((to - from) / 25.0f));
+        for (u32 i = 0; i <= samples; ++i) {
+            const f32 d = glm::mix(
+                from, to, static_cast<f32>(i) / static_cast<f32>(samples));
+            if (d <= l1) {
+                line.push_back({ glm::mix(a.x, wx, d / glm::max(l1, 1.0f)),
+                                 glm::mix(a.z, wz, d / glm::max(l1, 1.0f)) });
+            } else {
+                line.push_back(
+                    { glm::mix(wx, b.x, (d - l1) / glm::max(l2, 1.0f)),
+                      glm::mix(wz, b.z, (d - l1) / glm::max(l2, 1.0f)) });
+            }
+        }
+        return line;
+    };
+    WalkStats planStats, pathStats;
     for (const auto& e : edges) {
-        walk(e.a, e.b, e.wx, e.wz);
-        walk(e.b, e.a, e.wx, e.wz);
+        f32 total = 0.0f;
+        walk(e.a, e.b, planLine(e.a, e.b, e.wx, e.wz, total), total, planStats);
+        walk(e.b, e.a, planLine(e.b, e.a, e.wx, e.wz, total), total, planStats);
     }
-    LOG_INFO("  poi visibility: the walks — {} measured, hide then reveal "
+    for (const RoutedPath& path : ctx.paths) {
+        walk(path.a, path.b, path.points, path.length, pathStats);
+        const vector<Vec2> back(path.points.rbegin(), path.points.rend());
+        walk(path.b, path.a, back, path.length, pathStats);
+    }
+    const auto printWalks = [&](const char* what, const WalkStats& st) {
+    const auto& [walks, hideReveal, alwaysSeen, neverSeen, lostAtEnd, lateOnly,
+                 seenAtArrival, lostBy, neverBy, startBy, lostKind, endKind,
+                 lostDistC, lostRiseC, crossed, crossTriangle, crossBoth,
+                 crossNone, crossLost, gatePads, gatePadSees, failed] = st;
+    vector<f32> lostDist = lostDistC, lostRise = lostRiseC;
+    LOG_INFO("  poi visibility: {} — {} measured, hide then reveal "
              "{} ({:.0f} %, target 80), always in view {}, seen late only {}, "
              "never in view {}, hidden on arrival {}; the goal in view at the "
              "arrival {} ({:.0f} %)",
-             walks, hideReveal, 100.0 * hideReveal / glm::max(walks, 1u),
+             what, walks, hideReveal, 100.0 * hideReveal / glm::max(walks, 1u),
              alwaysSeen, lateOnly, neverSeen, lostAtEnd, seenAtArrival,
              100.0 * seenAtArrival / glm::max(walks, 1u));
     LOG_INFO("  poi visibility: what hides the goal — at the first loss: "
@@ -2427,11 +3047,11 @@ void reportPoiVisibility(ReportContext& ctx) {
              lostRise.empty() ? 0.0f : median(lostRise), endKind[Cliff],
              endKind[Bump], endKind[Flank]);
     for (u32 by = 0; by < kCrossings; ++by) {
-        LOG_INFO("  poi visibility: the walks' border crossings by {} — {} "
+        LOG_INFO("  poi visibility: {}, border crossings by {} — {} "
                  "crossed, the triangle (goal hidden at the foot, shown past "
                  "the riser) {} ({:.0f} %), shown at both {}, hidden at both "
                  "{}, lost past the riser {}",
-                 kCrossingName[by], crossed[by], crossTriangle[by],
+                 what, kCrossingName[by], crossed[by], crossTriangle[by],
                  100.0 * crossTriangle[by] / glm::max(crossed[by], 1u),
                  crossBoth[by], crossNone[by], crossLost[by]);
     }
@@ -2441,6 +3061,9 @@ void reportPoiVisibility(ReportContext& ctx) {
     for (const str& line : failed) {
         LOG_INFO("    {}", line);
     }
+    };
+    printWalks("the walks of the plan", planStats);
+    printWalks("the paths on the ground", pathStats);
 
     // The petits (principle 6: every zone carries its small one): the
     // petits inside the map that are lifts, their prominence (centre
@@ -4680,7 +5303,11 @@ int landscapeReport(char** argv, int argc) {
     reportContinent(ctx);
     reportLakesVsZones(ctx);
     reportWallsAndGates(ctx);
-    reportPoiVisibility(ctx);
+    {
+        const vis::Raster ground16 = vis::rasterOf(*ctx.view, 16.0f);
+        reportPaths(ctx, ground16);
+        reportPoiVisibility(ctx, ground16);
+    }
     reportPlanVsGround(ctx);
     reportReliefSources(ctx);
     reportPinnacles(ctx);

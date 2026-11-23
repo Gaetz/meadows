@@ -1823,7 +1823,8 @@ briques Z0-Z5 dans le fichier de plan. **Z4 POI emboîtés et visibilité
 avec, en tête, la brique reportée de Z4 : les portes regardent leur
 but** (le replat de révélation au bout de la rampe du chemin, orienté
 vers le site suivant ; instrument : les traversées de frontière par
-porte et par corridor du rapport `poi visibility`).
+porte et par corridor du rapport `poi visibility`). **Z5 : découpage et
+journal au §7.10.**
 
 #### Journal
 
@@ -6187,6 +6188,87 @@ raboteuses (une bascule par mécanisme, retirée après validation).
   au bout de la rampe que le CHEMIN emprunte, orienté vers le site
   suivant, mesurée au même instrument (les traversées par porte et par
   corridor). Z5 chemins et sites ouvre sur ce socle.
+
+### 7.10 Z5 — chemins et sites (ouvert le 2026-11-23)
+
+**Ce qui existe à l'ouverture** : les moyens au centre de leur zone
+(types `CityPad` et `Confluence` au catalogue, masque `padFlat`) ; les
+marches `PoiEdge` = une DROITE du plan a → point de passage → b, avec
+son tube `corridor` ; les portes de `ZonePlan` (`gate`, `gateFloor`,
+`gatePad`) ; les gués carvés (`River::fords`, perdus à l'export).
+**Ce qui manque** : un chemin routé sur le sol, sa persistance, son
+export, son rendu ; tout le peuplement (scoring hameau / village /
+ville, pads — `alterElevation` sans appelant) ; les ponts.
+
+**Découpage approuvé par le dev (2026-11-23)** :
+
+| Brique | Contenu | Recuisson |
+|---|---|---|
+| **Z5.0** instrument `paths` | route de moindre coût sur le sol publié pour chaque marche ; détour, pente, eau, triangle le long du tracé routé | non (rapport) |
+| **Z5.1** les portes regardent leur but | replat de révélation orienté vers le site suivant, mesuré sur Z5.0 | oui |
+| **Z5.2** les sites | scoring hameau / village / ville en extension du plan de POI, espacements du §4 §5 | oui |
+| **Z5.3** le chemin est une donnée | polylignes cuites, tier sentier / chemin / route, export en Forms (modèle `RiverForm` / `RiverPointForm`) | format |
+| **Z5.4** le chemin dans le sol | banquette le long du tracé (extension de `gentle` / `corridor`), gués et sites de pont aux franchissements | oui |
+| **Z5.5** le chemin se voit | rendu (decal ou masque de splat), A/B, validation visuelle, écran carte | non |
+
+Deux points laissés ouverts, à trancher à Z5.2 : les chemins relient
+les sites HABITÉS et les moyens restent « légèrement hors chemin »
+(§4 §5) ; Z5.1 vise le moyen tant que les sites n'existent pas.
+
+#### Journal
+
+- **2026-11-23 — Z5.0 livrée : l'instrument `paths` (rapport seul, aucun
+  bake).** `reportPaths` (`tools/cooker/LandscapeReport.cpp`) : A\* à 8
+  voisins sur le raster 16 m du sol publié, du centre de a jusqu'au pied
+  de b (fenêtre des deux bouts + 1,5 km), tracé gardé de pied à pied
+  comme la marche du plan. Coût d'un marcheur (réglé à la main,
+  `paths::Costs`) : longueur × (1 + (pente du pas / 12 %)²), × 4 sur un
+  sol de plus de 30°, eau par tier — ruisseau + 20 m, rivière + 400 m
+  (30 m à un gué), fleuve + 3 000 m, marcher dans le lit × 2 / × 8 /
+  × 40, lac et mer × 40. **Les murs de zone ne pèsent rien en propre** :
+  une porte n'est une porte que si le sol réel y fait passer la route.
+  Le tracé routé est ensuite marché par l'instrument du triangle de
+  `poi visibility` (le `walk` prend une ligne ; deux jeux de compteurs,
+  « the walks of the plan » et « the paths on the ground »). Écrit
+  `paths.png` (eau, murs, portes, lignes du plan en gris, routes en
+  orange, tronçons partagés en rouge).
+
+  | | (0,0) | (1,0) |
+  |---|---|---|
+  | routes, longueur | 10, 11,3 km | 16, 33,7 km |
+  | route / ligne du plan, médiane / p90 | × 1,14 / × 2,97 | × 1,94 / × 5,43 |
+  | part de la route dans le corridor du plan | 43 % | 57 % |
+  | écart à la ligne du plan, médiane | 308 m | 234 m |
+  | 100 m les plus raides, médiane / p90 | 17 % / 79 % | 38 % / 54 % |
+  | part d'une route à plus de 20 % | 14 % | 25 % |
+  | ruisseaux / rivières / fleuves franchis | 8 / 2 / 2 | 15 / 3 / 5 |
+  | rivières franchies à un gué (gué le plus proche) | 0 (2,1 km) | 0 (1,4 km) |
+  | frontières par porte / corridor / mur nu | 25 / 8 / 2 | 101 / 7 / 24 |
+  | triangle aux portes, route (ligne du plan) | 20 % (45 %) | 16 % (35 %) |
+  | cacher-révéler, route (ligne du plan) | 45 % (60 %) | 56 % (50 %) |
+  | replats de révélation traversés, but vu | 7, 6 | 28, 18 |
+
+  **Lectures.** (1) **La route réelle n'est pas la ligne du plan** : la
+  moitié seulement dans le tube `corridor`, à 230-300 m de la ligne —
+  le corridor adoucit un sol où l'on ne marche qu'une fois sur deux.
+  (2) **Les portes sont de vraies portes** : 126 frontières franchies
+  par une porte contre 26 par le mur nu, sans qu'aucun coût n'y pousse ;
+  mais le triangle y tombe à 16-20 % (35-45 % sur la ligne du plan),
+  avec « caché des deux côtés » en tête sur (1,0) (42) : la route prend
+  la porte la plus commode, pas celle qui regarde le but. **C'est la
+  référence de Z5.1.** (3) **Un chemin est raide** : 100 m à 17-38 % en
+  médiane, 14-25 % du tracé au-dessus de 20 %, quand la cible §4 §5
+  d'une route est 8-10 % — la banquette de Z5.4 a un objet. (4) **Le
+  fleuve est LE détour** (routes à × 3 à × 15 de leur ligne, qui longent
+  la vallée pour chercher où passer) : sites de pont désignés par la
+  mesure, dont (4048, 4496) sur (0,0) partagé par deux routes ; et
+  **aucune rivière n'est franchie à un gué** (5 franchissements, gué le
+  plus proche à 1,4-2,1 km) : les gués sont posés par une grille, pas
+  là où l'on passe — Z5.4 pose le gué au franchissement. (5)
+  L'échantillon est mince (26 routes, courtes de pied à pied : les
+  empreintes des moyens mangent la marche) ; le vrai réseau vient avec
+  les sites de Z5.2. Limites : raster 16 m (un lacet plus fin n'existe
+  pas), coûts réglés à la main, fenêtre de 1,5 km.
 
 ## 8. Glossaire
 
