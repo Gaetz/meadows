@@ -133,6 +133,9 @@ struct Volume {
     f32 depth { 0.0f };
     f32 wallHeight { 0.0f };
     f32 wallThickness { 0.0f };
+    f32 plinthHeight { 0.0f };   // above the ground
+    f32 plinthProud { 0.0f };    // beyond the wall's faces
+    f32 foundationDepth { 0.0f };
     f32 overhang { 0.0f };       // at the eaves
     f32 overhangEnds[2] {};      // at the -x and +x ends
     bool leanTo { false };       // one slope, rising toward +z
@@ -326,6 +329,13 @@ void buildWall(Builder& out, const Volume& volume, u32 wallIndex) {
     }
     for (u32 col = 0; col + 1 < columns; ++col) {
         through(col, rows - 1, col + 1, rows - 1, kUp);
+    }
+    // Its two ends: a wall is a solid of its own, closed all round, so
+    // walls meet by running into one another — no joint to keep shut
+    // when they settle apart.
+    for (u32 row = 0; row + 1 < rows; ++row) {
+        through(0, row, 0, row + 1, -wall.tangent);
+        through(columns - 1, row, columns - 1, row + 1, wall.tangent);
     }
 }
 
@@ -788,6 +798,49 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
             buildWall(walls, volume, w);
         }
     }
+    // The plinth: a wider course of stone under every wall, carried
+    // below the ground, broken only where a door steps through — there a
+    // threshold stone lies instead.
+    for (const Wall& wall : volume.walls) {
+        if (!wall.built || volume.plinthHeight <= 0.0f) {
+            continue;
+        }
+        const f32 reachS = (wall.axisLength + volume.wallThickness) * 0.5f +
+                           volume.plinthProud;
+        vector<Vec2> doors;
+        for (const Opening& o : wall.openings) {
+            if (o.door) {
+                doors.push_back({ o.s0 - 0.03f, o.s1 + 0.03f });
+            }
+        }
+        std::sort(doors.begin(), doors.end(),
+                  [](const Vec2& a, const Vec2& b) { return a.x < b.x; });
+        const f32 middle = (volume.plinthHeight - volume.foundationDepth) * 0.5f;
+        const f32 tall = volume.plinthHeight + volume.foundationDepth;
+        const f32 wide = volume.wallThickness + 2.0f * volume.plinthProud;
+        f32 from = -reachS;
+        const auto course = [&](f32 s0, f32 s1) {
+            if (s1 - s0 > 0.05f) {
+                appendBeam(walls, volume,
+                           wall.origin + wall.tangent * s0 + kUp * middle,
+                           wall.origin + wall.tangent * s1 + kUp * middle, wide,
+                           tall, Part::Masonry, Vec3 { 1.0f }, true);
+            }
+        };
+        for (const Vec2& door : doors) {
+            course(from, door.x);
+            // The threshold: a worn slab, proud of the wall outside.
+            const Vec3 sill = wall.origin + wall.outward * 0.16f +
+                              kUp * (0.04f - volume.foundationDepth * 0.5f);
+            appendBeam(walls, volume, sill + wall.tangent * (door.x - 0.12f),
+                       sill + wall.tangent * (door.y + 0.12f), wide + 0.34f,
+                       volume.foundationDepth + 0.08f, Part::Masonry,
+                       Vec3 { 1.0f }, true);
+            from = door.y;
+        }
+        course(from, reachS);
+    }
+
     f32 chimneyX = 0.0f;
     f32 chimneyZ = 0.0f;
     if (volume.chimney) {
@@ -944,12 +997,21 @@ void finish(Builder& builder, const Settling& settling) {
     }
 }
 
-Volume makeVolume(VolumeKind kind, u32 seed, f32 age, f32 thickness) {
+Volume makeVolume(VolumeKind kind, u32 seed, const BuildingParams& bp,
+                  f32 thicknessShare) {
     Volume volume;
     volume.kind = kind;
     volume.seed = seed;
-    volume.age = age;
-    volume.wallThickness = thickness;
+    volume.age = glm::clamp(bp.age, 0.0f, 1.0f);
+    volume.wallThickness = bp.wallThickness * thicknessShare;
+    // Each volume was founded in its own time: its plinth has its own
+    // height and its own step out.
+    volume.plinthHeight =
+        bp.plinthHeight > 0.0f
+            ? bp.plinthHeight * (0.7f + 0.6f * hash01(seed, 261))
+            : 0.0f;
+    volume.plinthProud = 0.09f + 0.07f * hash01(seed, 262);
+    volume.foundationDepth = glm::max(bp.foundationDepth, 0.0f);
     return volume;
 }
 
@@ -968,7 +1030,7 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
     bp.length = glm::max(bp.length, 3.0f);
     bp.depth = glm::max(bp.depth, 2.8f);
     bp.wallHeight = glm::max(bp.wallHeight, 2.1f);
-    bp.wallThickness = glm::clamp(bp.wallThickness, 0.25f, 0.9f);
+    bp.wallThickness = glm::clamp(bp.wallThickness, 0.3f, 1.2f);
     const f32 age = glm::clamp(bp.age, 0.0f, 1.0f);
     const f32 pitch = glm::radians(glm::clamp(bp.roofPitchDeg, 20.0f, 65.0f));
     const u32 seed = bp.seed;
@@ -976,7 +1038,7 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
     // The main body.
     vector<Volume> volumes;
     {
-        Volume main = makeVolume(VolumeKind::Main, seed, age, bp.wallThickness);
+        Volume main = makeVolume(VolumeKind::Main, seed, bp, 1.0f);
         main.length = bp.length;
         main.depth = bp.depth;
         main.wallHeight = bp.wallHeight;
@@ -1012,8 +1074,7 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
         if (place == 0) {
             // In line with the body, off its -x gable: shorter, narrower,
             // lower, its roof running into the gable.
-            Volume v = makeVolume(VolumeKind::Extension, vseed, age,
-                                  bp.wallThickness * 0.9f);
+            Volume v = makeVolume(VolumeKind::Extension, vseed, bp, 0.9f);
             v.length = 2.6f + 2.2f * hash01(vseed, 1);
             v.depth = bp.depth * (0.6f + 0.25f * hash01(vseed, 2));
             v.wallHeight = glm::max(mainEave - 0.2f - 0.4f * hash01(vseed, 3),
@@ -1041,8 +1102,7 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             // A wing behind, at right angles: an L or a T. Its ridge
             // runs into the body's roof, so it is carried in until it
             // meets the slope.
-            Volume v = makeVolume(VolumeKind::Wing, vseed, age,
-                                  bp.wallThickness * 0.95f);
+            Volume v = makeVolume(VolumeKind::Wing, vseed, bp, 0.95f);
             v.depth = glm::min(3.4f + 1.4f * hash01(vseed, 2), bp.length - 1.0f);
             v.wallHeight = glm::max(mainEave - 0.35f * hash01(vseed, 3), 2.0f);
             v.setPitch(pitch);
@@ -1082,8 +1142,7 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             // A lean-to: against the back wall, or against the
             // chimney's gable.
             const bool behind = place == 1;
-            Volume v = makeVolume(VolumeKind::LeanTo, vseed, age,
-                                  bp.wallThickness * 0.8f);
+            Volume v = makeVolume(VolumeKind::LeanTo, vseed, bp, 0.8f);
             v.leanTo = true;
             v.depth = 1.9f + 0.9f * hash01(vseed, 2);
             const f32 room = (behind ? bp.length : bp.depth) - 0.6f;

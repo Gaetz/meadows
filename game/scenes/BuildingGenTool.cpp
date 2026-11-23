@@ -92,7 +92,11 @@ void BuildingGenTool::drawPanel(const BuildingGenContext& ctx, bool* open) {
     changed |= ImGui::SliderFloat("Wall height (m)", &params.wallHeight, 2.1f,
                                   3.6f, "%.2f");
     changed |= ImGui::SliderFloat("Wall thickness (m)", &params.wallThickness,
-                                  0.3f, 0.9f, "%.2f");
+                                  0.3f, 1.2f, "%.2f");
+    changed |= ImGui::SliderFloat("Plinth height (m, 0 = none)",
+                                  &params.plinthHeight, 0.0f, 1.0f, "%.2f");
+    changed |= ImGui::SliderFloat("Foundation depth (m)",
+                                  &params.foundationDepth, 0.0f, 3.0f, "%.1f");
     changed |= ImGui::SliderFloat("Roof pitch (deg)", &params.roofPitchDeg,
                                   25.0f, 62.0f, "%.0f");
     changed |= ImGui::SliderFloat("Roof overhang (m)", &params.roofOverhang,

@@ -30,6 +30,12 @@ struct BuildingParams {
     f32 wallThickness { 0.55f };
     f32 roofPitchDeg { 47.0f };
     f32 roofOverhang { 0.5f };  // m beyond the walls, eaves and gables
+    // The plinth every volume stands on: a course of stone wider than
+    // the wall, this high above the ground (each volume draws its own
+    // around it), carried `foundationDepth` below it so a house set on a
+    // slope shows its footing instead of a gap.
+    f32 plinthHeight { 0.42f };
+    f32 foundationDepth { 1.2f };
     // 0 = built yesterday and square, 1 = centuries of settling. Scales
     // every deformation of the ageing layer.
     f32 age { 0.6f };

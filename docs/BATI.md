@@ -225,3 +225,16 @@ envahit les ruines (lierre, arbres poussés dedans).
   et dévers communs à tout le bâtiment — ce qui était joint le reste).
   Test : sur 40 graines, plus de la moitié composées, chaque ajout plus
   petit que le corps, dehors, jamais plus haut.
+- **2026-11-23 — B0 ter : des murs pleins, un socle** (retour dev : « il
+  manque une réelle épaisseur des murs, ce qui évitera de devoir faire
+  des jointures, et un socle : il est rare qu'une maison existe sans
+  socle ou fondation »). (1) Chaque mur est un **solide fermé** (ses
+  deux bouts sont refermés) : les murs se rencontrent en se pénétrant,
+  il n'y a plus de joint à tenir quand le vieillissement les écarte ;
+  épaisseur réglable jusqu'à 1,2 m. (2) Le **socle** : sous chaque mur
+  bâti, une assise de pierre plus large que le mur (9 à 16 cm de
+  ressaut), haute de `plinthHeight` × 0,7-1,3 selon le volume (chaque
+  volume a été fondé en son temps), prolongée de `foundationDepth`
+  (1,2 m) sous le sol — une maison posée sur une pente montre sa
+  fondation au lieu d'un vide. Le socle s'interrompt aux portes, où une
+  pierre de seuil déborde vers l'extérieur. Curseurs au panneau.

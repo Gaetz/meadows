@@ -57,7 +57,9 @@ TEST_CASE("building: a house is sound, stands on the ground, has its door") {
         checkSound(bake.timber);
         // On the ground, taller than its walls, wider than its footprint
         // by the roof's overhang.
-        CHECK(std::abs(bake.boundsMin.y) < 0.15f);
+        // Its footing goes down into the ground.
+        CHECK(bake.boundsMin.y < -params.foundationDepth + 0.2f);
+        CHECK(bake.boundsMin.y > -params.foundationDepth - 0.2f);
         CHECK(bake.boundsMax.y > params.wallHeight + 1.5f);
         CHECK(bake.boundsMax.x - bake.boundsMin.x > params.length);
         // One door, outside the walls on the facade side, on the ground.
@@ -105,7 +107,11 @@ TEST_CASE("building: ageing bends a house, it never takes it apart") {
 
     // A square house is square: its facade's outer face is a plane.
     f32 frontMin = 1.0e9f;
-    for (const render::MeshVertex& v : square.walls.vertices) {
+    params.age = 0.0f;
+    params.plinthHeight = 0.0f;
+    params.wings = 0;
+    for (const render::MeshVertex& v :
+         building::bakeBuilding(params).walls.vertices) {
         frontMin = glm::min(frontMin, v.position.z);
     }
     CHECK(frontMin == doctest::Approx(-(params.depth + params.wallThickness) *
