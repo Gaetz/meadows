@@ -6270,6 +6270,44 @@ les sites HABITÉS et les moyens restent « légèrement hors chemin »
   les sites de Z5.2. Limites : raster 16 m (un lacet plus fin n'existe
   pas), coûts réglés à la main, fenêtre de 1,5 km.
 
+- **2026-11-23 — Z5.1 « la porte se place » (choix dev : la porte là où
+  la route franchit le mur) : SANS OBJET MESURÉ, aucun bake touché.**
+  Avant de déplacer une porte, l'instrument du triangle a reçu le détail
+  de chaque ressaut franchi (rapport seul) : le sens (montée, descente,
+  de niveau, à ± 5 m), la distance au but, ce qui cache le but en haut
+  d'une montée, et **« déplaçable »** — un franchissement sans triangle
+  dont le MÊME ressaut, pris jusqu'à 200 m de côté (pied et sommet
+  glissés ensemble, mêmes paliers à ± 15 m), ferait le triangle.
+
+  | les routes sur le sol | (0,0) | (1,0) |
+  |---|---|---|
+  | ressauts franchis | 35 | 132 |
+  | triangle | 6 | 21 |
+  | **sans triangle, déplaçable à 200 m** | **4** | **7** |
+  | montées : triangle / montré des deux côtés / caché des deux / perdu | 3 / 2 / 4 / 2 | 11 / 11 / 27 / 4 |
+  | descentes : idem | 2 / 8 / 1 / 1 | 4 / 27 / 15 / 7 |
+  | de niveau : idem | 1 / 7 / 4 / 0 | 6 / 8 / 12 / 0 |
+  | en haut d'une montée, but caché par : premier plan / tablier du but / autre | 4 / 1 / 1 | 19 / 12 / 0 |
+
+  **Lecture.** La position de la porte LE LONG du mur ne décide presque
+  rien : 11 franchissements sur 167 gagneraient un triangle. En haut
+  d'une rampe le marcheur est sur le palier haut, la vue s'ouvre dans
+  toutes les directions quelle que soit la porte ; ce qui décide est le
+  SENS et ce qu'il y a derrière. **Une descente ne cache pas** (35
+  « montré des deux côtés » sur 65 descentes : le but est en contrebas,
+  vu du rebord) ; **une montée cache bien au pied mais ne révèle pas en
+  haut** (31 « caché des deux côtés » sur 64 montées), et ce qui cache
+  alors est le PREMIER PLAN à moins de 300 m (23) ou le tablier du but
+  (13) — jamais un mur, jamais une troisième zone. Par marche, le
+  cacher-révéler reste à 45 / 56 % avec le but en vue à l'arrivée sur
+  90 / 97 % ; les échecs sont d'abord des amers « toujours en vue »
+  (7 / 7 : un moyen de 200-600 m de proéminence sur une marche de
+  1 km). Le levier que la mesure désigne n'est donc pas la place de la
+  porte mais **le replat en haut des montées** (dégager le premier plan
+  vers le but : 23 franchissements, + 14 points de triangle aux portes
+  au mieux) — la brique telle que reportée de Z4, dans sa forme
+  « orientée ». Décision dev attendue avant tout bake.
+
 ## 8. Glossaire
 
 | Identifiant | Sens |

@@ -2846,6 +2846,18 @@ void reportPoiVisibility(ReportContext& ctx, const vis::Raster& r) {
             crossLost[kCrossings] = {};
         u32 gatePads = 0, gatePadSees = 0;
         vector<str> failed;
+        // Every crossing again, by what the door could do about it: the
+        // way the riser is taken (up, down, level), the distance to the
+        // goal (< 1 km, 1-2 km, beyond), and the crossings that are no
+        // triangle where the SAME riser, taken up to 200 m to one side,
+        // would be one (the goal hidden at that foot, shown at that top).
+        struct Detail {
+            u32 n[3] = {}, triangle[3] = {}, both[3] = {}, none[3] = {},
+                lost[3] = {}, movable[3] = {};
+            u32 nearN[3] = {}, nearTriangle[3] = {}, nearMovable[3] = {};
+            // What hides the goal at the TOP of a riser taken up.
+            u32 topHider[kOccluders] = {};
+        } detail;
     };
     // The walk a -> b along `line` (its samples, a's foot first, b's
     // foot last; `total` meters): the arrival is the FOOT of the goal —
@@ -2861,8 +2873,9 @@ void reportPoiVisibility(ReportContext& ctx, const vis::Raster& r) {
         auto& [walks, hideReveal, alwaysSeen, neverSeen, lostAtEnd, lateOnly,
                seenAtArrival, lostBy, neverBy, startBy, lostKind, endKind,
                lostDist, lostRise, crossed, crossTriangle, crossBoth, crossNone,
-               crossLost, gatePads, gatePadSees, failed] = st;
+               crossLost, gatePads, gatePadSees, failed, detail] = st;
         const u32 samples = static_cast<u32>(line.size()) - 1;
+        Vec2 foot { line[0] };
         const u32 goalZone = zoneOf(b.x, b.z);
         bool seenEarly = false, lostMid = false, seenLate = false, any = false;
         bool prevSeen = false, lostOnce = false, inRiser = false,
@@ -2906,6 +2919,7 @@ void reportPoiVisibility(ReportContext& ctx, const vis::Raster& r) {
                 if (!inRiser) {
                     inRiser = true;
                     seenAtFoot = prevSeen;
+                    foot = line[i > 0 ? i - 1 : 0];
                     hadPad = false;
                     padSees = false;
                     hadGate = false;
@@ -2935,6 +2949,52 @@ void reportPoiVisibility(ReportContext& ctx, const vis::Raster& r) {
                 }
                 gatePads += hadPad;
                 gatePadSees += hadPad && padSees;
+                const f32 footGround = r.sample(foot.x, foot.y);
+                const f32 topGround = r.sample(x, z);
+                const u32 way = topGround > footGround + 5.0f   ? 0u
+                                : topGround < footGround - 5.0f ? 1u
+                                                                : 2u;
+                const f32 toGoal = std::hypot(b.x - x, b.z - z);
+                const u32 band = toGoal < 1000.0f ? 0u : toGoal < 2000.0f ? 1u : 2u;
+                const bool triangle = !seenAtFoot && seen;
+                ++detail.n[way];
+                ++detail.nearN[band];
+                detail.triangle[way] += triangle;
+                detail.nearTriangle[band] += triangle;
+                detail.both[way] += seenAtFoot && seen;
+                detail.none[way] += !seenAtFoot && !seen;
+                detail.lost[way] += seenAtFoot && !seen;
+                if (way == 0 && !seen) {
+                    ++detail.topHider[
+                        occluderOf(x, z, ey, *tb, zoneOf(x, z), goalZone).who];
+                }
+                if (!triangle) {
+                    const Vec2 top { x, z };
+                    const Vec2 dir = top - foot;
+                    const f32 len = glm::length(dir);
+                    bool movable = false;
+                    for (f32 side = 50.0f; side <= 200.0f && len > 1.0f && !movable;
+                         side += 50.0f) {
+                        for (const f32 sign : { -1.0f, 1.0f }) {
+                            const Vec2 shift =
+                                Vec2 { -dir.y, dir.x } / len * (side * sign);
+                            const Vec2 f2 = foot + shift;
+                            const Vec2 t2 = top + shift;
+                            const f32 fg = r.sample(f2.x, f2.y);
+                            const f32 tg = r.sample(t2.x, t2.y);
+                            if (std::abs(fg - footGround) > 15.0f ||
+                                std::abs(tg - topGround) > 15.0f) {
+                                continue; // no longer the same riser
+                            }
+                            if (!vis::seesTarget(r, f2.x, f2.y, fg + kEye, *tb) &&
+                                vis::seesTarget(r, t2.x, t2.y, tg + kEye, *tb)) {
+                                movable = true;
+                            }
+                        }
+                    }
+                    detail.movable[way] += movable;
+                    detail.nearMovable[band] += movable;
+                }
             }
             prevSeen = seen;
         }
@@ -3018,7 +3078,8 @@ void reportPoiVisibility(ReportContext& ctx, const vis::Raster& r) {
     const auto& [walks, hideReveal, alwaysSeen, neverSeen, lostAtEnd, lateOnly,
                  seenAtArrival, lostBy, neverBy, startBy, lostKind, endKind,
                  lostDistC, lostRiseC, crossed, crossTriangle, crossBoth,
-                 crossNone, crossLost, gatePads, gatePadSees, failed] = st;
+                 crossNone, crossLost, gatePads, gatePadSees, failed,
+                 detail] = st;
     vector<f32> lostDist = lostDistC, lostRise = lostRiseC;
     LOG_INFO("  poi visibility: {} — {} measured, hide then reveal "
              "{} ({:.0f} %, target 80), always in view {}, seen late only {}, "
@@ -3058,6 +3119,29 @@ void reportPoiVisibility(ReportContext& ctx, const vis::Raster& r) {
     LOG_INFO("  poi visibility: crossings with a reveal pad {}, the goal seen "
              "from the pad {}",
              gatePads, gatePadSees);
+    static const char* const kWay[3] = { "up", "down", "level" };
+    for (u32 way = 0; way < 3; ++way) {
+        LOG_INFO("  poi visibility: {}, risers taken {} — {}: the triangle {}, "
+                 "shown at both {}, hidden at both {}, lost past {}; no "
+                 "triangle, but one within 200 m along the riser {}",
+                 what, kWay[way], detail.n[way], detail.triangle[way],
+                 detail.both[way], detail.none[way], detail.lost[way],
+                 detail.movable[way]);
+    }
+    LOG_INFO("  poi visibility: {}, at the top of the risers taken up with the "
+             "goal still hidden, what hides it — {} its own body, {} its "
+             "apron, {} the foreground, {} a border wall, {} a third zone, {} "
+             "the zone's relief",
+             what, detail.topHider[Body], detail.topHider[Apron],
+             detail.topHider[Foreground], detail.topHider[Wall],
+             detail.topHider[Third], detail.topHider[Relief]);
+    LOG_INFO("  poi visibility: {}, risers by distance to the goal — < 1 km: "
+             "{} (triangle {}, movable {}); 1-2 km: {} ({}, {}); beyond: {} "
+             "({}, {})",
+             what, detail.nearN[0], detail.nearTriangle[0],
+             detail.nearMovable[0], detail.nearN[1], detail.nearTriangle[1],
+             detail.nearMovable[1], detail.nearN[2], detail.nearTriangle[2],
+             detail.nearMovable[2]);
     for (const str& line : failed) {
         LOG_INFO("    {}", line);
     }
