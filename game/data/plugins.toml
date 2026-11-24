@@ -7,6 +7,10 @@
 [[plugins]]
 file = "base/landscape.toml"
 
+# Building types (docs/BATI.md): what the building generator draws.
+[[plugins]]
+file = "base/buildings.toml"
+
 [[plugins]]
 file = "base/adventure.toml"
 

@@ -2,6 +2,7 @@
 
 #include "data/forms/AnimForms.hpp"
 #include "data/forms/AudioForms.hpp"
+#include "data/forms/BuildingForms.hpp"
 #include "data/forms/CoreForms.hpp"
 #include "data/forms/LandscapeForms.hpp"
 #include "data/forms/LocForms.hpp"
@@ -31,6 +32,7 @@ void registerAllFormTypes(data::FormTypeRegistry& types) {
     data::registerUiFormTypes(types);
     data::registerLocFormTypes(types);
     data::registerLandscapeFormTypes(types);
+    data::registerBuildingFormTypes(types);
     world::registerWorldFormTypes(types);
     data::registerSpiritFormTypes(types); // chantier ESPRITS
     gameplay::registerGameplayFormTypes(types);

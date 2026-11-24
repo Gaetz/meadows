@@ -443,3 +443,95 @@ envahit les ruines (lierre, arbres poussés dedans).
     pour la pierre, zéro triangle) sur les poteaux, chaînes d'angle,
     piédroits, souche et bois tombés ; des chevrons rompus dont le pied
     tient encore à la sablière, et un ou deux blocs roulés près des tas.
+- **2026-11-24 — B4 : les types.**
+  - Un TYPE est un jeu de fourchettes ; un bâtiment en tire ses valeurs
+    par sa graine (`building::BuildingType`, `paramsFor(type, graine,
+    âge, ruine)`). L'enregistrement réfléchi et moddable est
+    `data::BuildingTypeForm` (`data/forms/BuildingForms.hpp`), la
+    couture données → moteur `world::toBuildingType`
+    (`world/building/BuildingTypes`). Bibliothèque de base :
+    `game/data/base/buildings.toml` (plugin ordinaire, chargé avant
+    `adventure.toml`) — `stone-house`, `hut`, `timber-cottage`, `farm`,
+    `barn`.
+  - Ce que le générateur a gagné pour les porter (tous à des valeurs par
+    défaut qui rendent les mêmes octets qu'avant) : `groundWalls`
+    (maçonnerie, pan de bois, planches — murs de bois minces, sans
+    pierre de taille, sans fruit, sans gravats), `roofCover` (tuiles,
+    ardoises, chaume, planches), `chimney`, `windows` (part des fenêtres
+    prévues qui sont percées), `barnShare` + `cartDoorWidth/Height`,
+    `yardDepth`.
+  - **La ferme est une longère** : logis et grange sous un même toit.
+    `barnShare` est la part de la longueur, côté opposé à la cheminée,
+    qui est grange : pas de fenêtre, une porte charretière en façade ;
+    le logis garde le reste avec sa porte et ses fenêtres. À 1, c'est
+    une grange seule. Une grange à part, plus haute que le logis, n'est
+    pas faite (un volume ajouté est toujours plus bas que le corps).
+  - Le muret de cour : pierre sèche sur trois côtés devant la façade,
+    en tronçons de 2,6 m au plus qui ont chacun leur hauteur et leur
+    propre tirage de ruine, portail entre deux piliers.
+  - Aperçu : liste « Type » du panneau Buildings (la graine retire les
+    valeurs, les curseurs les reprennent ensuite à la main) ; console
+    `buildtype <type> x z [graine âge angle ruine]`.
+  - Coût mesuré sur quatre graines (entier / pire stade de ruine) :
+    cahute 694 / 794 ; chaumière à pans de bois 1 438 / 1 640 ; grange
+    1 100 / 1 434 ; ferme avec cour 2 260 / 2 810 (14 m de long, jusqu'à
+    deux volumes ajoutés, la cour ≈ 130).
+
+- **2026-11-24 — B4, suite : architectures et courbes** (retour dev : « les
+  types ne sont pas assez variés dans leurs architectures et courbes » ;
+  dix-huit références choisies, deux familles retenues : le plan qui n'est
+  plus un rectangle, le toit qui fait la silhouette).
+  - **Le toit est fait de PANS** (`Pane`, `buildPane`) : deux longs pans et,
+    aux bouts, une croupe ou un pignon. Les rangs d'un toit sont des
+    niveaux de sa montée, communs à tous ses pans : deux pans se
+    rejoignent rang pour rang le long d'un arêtier, et une rangée se
+    réduit à un sommet à la pointe. `Volume::roofUnderside(x, z)` est le
+    minimum des plans (longs pans, croupes), passé par un profil.
+    `hipStart` / `hipEnd` : 0 pignon, 1 croupe depuis l'égout, entre les
+    deux une demi-croupe (le pignon monte, puis un petit pan le coiffe).
+  - **Le plan arrondi est un champ de position** (`Volume::rounded`),
+    appliqué à tous les sommets après le vieillissement : dans le carré
+    d'un angle, chaque carré centré sur le centre de l'angle devient le
+    cercle qu'il contient. Rien n'est construit rond : murs, socle, toit
+    et bois sont bâtis d'équerre puis passent par le même champ, donc ce
+    qui était joint le reste. Un toit à croupes sur un plan carré devient
+    un cône, sur un rectangle un toit à bouts ronds. `cornerRadius` : un
+    mètre arrondit les angles, la demi-profondeur donne des bouts en
+    abside, un plan carré une maison ronde. Les murs et les pans
+    reçoivent des coupes dans les angles (`cornerMarks`, `fixedMarks`)
+    que la ruine ne fusionne pas.
+  - `roofBulge` : profil des pans, en part de la montée (bombé en dôme ou
+    creusé). `roofOverhang` négatif : le toit est posé en retrait sur ses
+    murs et laisse leur dessus à nu. Chaume et pierre sont posés épais
+    (0,3 m) ; l'arêtier d'un toit de chaume est rabattu (`hipSoft`).
+    `roofCover` 4 : la pierre, les murs continués par-dessus la pièce.
+    `groundWalls` 3 / 4 : pierre nue, enduit.
+  - `eyebrows` : les fenêtres des longs murs montent jusqu'à l'égout et
+    l'égout se soulève au-dessus de chacune (mur et toit ensemble).
+  - `catslide` : le pan arrière se prolonge sur un bas-côté qui court sur
+    toute la longueur, à la même pente quand elle lui laisse de la place.
+  - `gableRow` : le bâtiment est une rangée de cellules étroites, chacune
+    sous son toit, pignon de planches en façade (`VolumeKind::Cell`).
+  - Sous une croupe : la cheminée se place au bout du faîtage, un
+    appentis remplace l'extension en ligne, une aile ne vient que si le
+    faîtage lui laisse la place. Rien ne s'appuie contre un bout arrondi.
+  - Onze types de plus dans `buildings.toml` : `blackhouse`, `oval-house`,
+    `roundhouse`, `stone-hut`, `reed-house`, `steep-thatch`,
+    `marsh-cottage`, `thatched-cottage`, `great-farm`, `catslide-house`,
+    `turf-row`.
+  - Coût sur quatre graines (entier / pire stade de ruine) : maison noire
+    1 004 / 1 254 ; maison ovale 1 278 / 1 683 ; maison ronde 1 126 /
+    1 450 ; cabane de pierre 650 / 822 ; maison de roseau 1 378 / 1 766 ;
+    chaume raide 1 278 / 1 734 ; chaumière du marais 1 592 / 1 798 ;
+    chaumière à sourcils 2 062 / 2 260 ; grande ferme 1 666 / 2 449 ;
+    pan prolongé 1 454 / 1 716 ; rangée 2 028 / 2 282. Les types d'avant
+    prennent deux triangles (le bout du faîtage fermé à chaque pignon).
+  - **Aperçu hors écran** : le test-banc « building: dump the types »
+    écrit chaque type en `.obj`, `tools/scripts/building_preview.py` les
+    rend (trois vues, faces arrière en rouge). C'est ce qui a montré le
+    sommet faux d'une maison ronde plus profonde que longue et le mur de
+    côté qui perçait le pan prolongé.
+  - Pas fait : la tourbe n'a pas de texture (la rangée est couverte de
+    chaume), pas de porche à la maison ronde, pas de galerie sous le
+    débord de la grande ferme, pas de pans de longueurs inégales hors du
+    bas-côté.

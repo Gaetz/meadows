@@ -20,6 +20,11 @@ constexpr f32 kPi = 3.14159265358979f;
 constexpr Vec3 kUp { 0.0f, 1.0f, 0.0f };
 // How high a wall the ruin has not touched stands: to its full height.
 constexpr f32 kWhole = 1.0e9f;
+// An eyebrow: how high the eave lifts over a window, how far the lift
+// runs out on each side of it, and how far up the slope it dies.
+constexpr f32 kBrowLift = 0.34f;
+constexpr f32 kBrowRamp = 0.6f;
+constexpr f32 kBrowRun = 1.1f;
 
 // Flat colours of the build stage: only their relative shade survives
 // (a vertex's final colour is its baked channels — finish()).
@@ -66,7 +71,24 @@ struct Builder {
     }
 
     // One quad as two triangles, wound so its face looks along `facing`.
+    // A quad with an edge collapsed to one vertex (a roof's apex) is one
+    // triangle.
     void quad(u32 a, u32 b, u32 c, u32 d, const Vec3& facing) {
+        const u32 corners[4] { a, b, c, d };
+        u32 unique[4];
+        u32 count = 0;
+        for (u32 k = 0; k < 4; ++k) {
+            if (corners[k] != corners[(k + 1) % 4]) {
+                unique[count++] = corners[k];
+            }
+        }
+        if (count < 3) {
+            return;
+        }
+        if (count == 3) {
+            triangle(unique[0], unique[1], unique[2], facing);
+            return;
+        }
         const Vec3& pa = mesh.vertices[a].position;
         const Vec3 n = glm::cross(mesh.vertices[b].position - pa,
                                   mesh.vertices[d].position - pa);
@@ -142,6 +164,9 @@ struct Wall {
     // bandTop at its left and right ends. One end always keeps the full
     // height, so bandTop stays the band's highest point.
     vector<f32> bandDip;
+    // Places along the wall that keep a cut whatever the ruin does: the
+    // facets of a rounded corner, the ends of a hip, of an eyebrow.
+    vector<f32> fixedMarks;
 
     f32 dipAt(size_t band, bool rightEnd) const {
         return bandDip.empty() ? 0.0f : bandDip[band * 2 + (rightEnd ? 1 : 0)];
@@ -185,7 +210,8 @@ struct OpeningField {
 // What a volume is to the building: its main body or something built
 // onto it since.
 // Upper = a storey standing on the main body.
-enum class VolumeKind : u8 { Main, Extension, Wing, LeanTo, Upper };
+// Cell = one of a row of narrow volumes, its gable to the front.
+enum class VolumeKind : u8 { Main, Extension, Wing, LeanTo, Upper, Cell };
 
 // One VOLUME of a building — a room under its own roof — in its own
 // frame: x along the ridge, z across, the door side at -z. Walls 0 / 1
@@ -214,6 +240,27 @@ struct Volume {
     f32 jetty { 0.0f };          // how far it overhangs what carries it, at -z
     f32 batter { 0.11f };        // how far a wall's foot steps out, aged
     f32 chimneyTop { 0.0f };     // 0 = just over its own ridge
+    bool wooden { false };       // walls of wood: no rubble at their feet
+    f32 windows { 1.0f };        // the share of its windows that are cut
+    // The main body's barn end and its yard (BuildingParams).
+    f32 barnShare { 0.0f };
+    f32 cartDoorWidth { 2.6f };
+    f32 cartDoorHeight { 2.8f };
+    f32 yardDepth { 0.0f };
+    // The roof's shape. Each end (-x, +x) is a gable (0) or hipped: the
+    // share of the gable's height the hip takes, 1 = from the eave.
+    f32 hipShare[2] {};
+    f32 hipSoft { 0.0f };       // how far a hip's arris is cut back
+    f32 roofBulge { 0.0f };     // the slopes' profile, a share of the rise
+    f32 roofThickness { 0.16f };
+    bool backEave { true };     // false = a lean-to carries the back slope on
+    // The plan's corners, rounded to this radius at the outer face.
+    f32 cornerRadius { 0.0f };
+    bool eyebrows { false };
+    // Where the eave lifts over a window: x, half width, side (-1 / +1).
+    vector<Vec3> brows;
+    bool frontBoarded { false }; // its -x end is of boards, foot to peak
+    bool doored { false };       // a cell that must have the door
     // The saddle of the ridge, shared by the storeys of one stack: where
     // this volume's foot stands, the heights the sag grows between, its
     // middle and half length.
@@ -260,10 +307,104 @@ struct Volume {
     f32 panDepth { 0.0f };
     f32 sagCentre { 0.0f };
 
-    // The roof's underside over a point across the volume.
-    f32 roofUnderside(f32 z) const {
-        return leanTo ? wallHeight + (glm::min(z, halfSpan) + halfSpan) * tanPitch
-                      : wallHeight + (halfSpan - std::abs(z)) * tanPitch;
+    f32 outerHalfLength() const {
+        return length * 0.5f + wallThickness * 0.5f;
+    }
+    // A roof with no overhang to give sits back on its walls.
+    f32 setBack() const { return glm::max(-overhang, 0.0f); }
+    // Where a long slope springs from, measured from the ridge line.
+    f32 spring() const { return halfSpan - setBack(); }
+    // The roof's RISE: height above the eave, before its profile bends
+    // it. At the ridge, at the eave's edge, and where a hip's own eave is.
+    f32 rise() const { return ridgeHeight - wallHeight; }
+    f32 eaveRise() const { return -glm::max(overhang, 0.0f) * tanPitch; }
+    bool hipped(u32 end) const { return hipShare[end] > 0.0f; }
+    f32 hipDrop(u32 end) const { return (1.0f - hipShare[end]) * rise(); }
+    f32 hipFoot(u32 end) const {
+        return hipDrop(end) - glm::max(overhangEnds[end], 0.0f) * tanPitch;
+    }
+    f32 hipRise(u32 end, f32 x) const {
+        return hipDrop(end) +
+               (outerHalfLength() - setBack() - (end == 0 ? -x : x)) * tanPitch;
+    }
+    f32 roofRise(f32 x, f32 z) const {
+        if (leanTo) {
+            return (glm::min(z, halfSpan) + halfSpan) * tanPitch;
+        }
+        f32 r = (spring() - std::abs(z)) * tanPitch;
+        for (u32 end = 0; end < 2; ++end) {
+            if (hipped(end)) {
+                r = glm::min(r, hipRise(end, x));
+            }
+        }
+        return r;
+    }
+    f32 profile(f32 r) const {
+        const f32 full = rise();
+        if (roofBulge == 0.0f || leanTo || full <= 0.0f) {
+            return r;
+        }
+        return r + roofBulge * full *
+                       std::sin(kPi * glm::clamp(r / full, 0.0f, 1.0f));
+    }
+    f32 browLift(f32 x, f32 side) const {
+        f32 lift = 0.0f;
+        for (const Vec3& brow : brows) {
+            if (brow.z == side) {
+                lift = glm::max(
+                    lift, kBrowLift * glm::clamp(1.0f - (std::abs(x - brow.x) -
+                                                         brow.y) /
+                                                            kBrowRamp,
+                                                 0.0f, 1.0f));
+            }
+        }
+        return lift;
+    }
+    // The roof's underside over a point of the volume.
+    f32 roofUnderside(f32 x, f32 z) const {
+        const f32 r = roofRise(x, z);
+        f32 y = wallHeight + profile(r);
+        if (!brows.empty()) {
+            y += browLift(x, z < 0.0f ? -1.0f : 1.0f) *
+                 glm::clamp(1.0f - glm::max(r, 0.0f) / (kBrowRun * tanPitch),
+                            0.0f, 1.0f);
+        }
+        return y;
+    }
+    // The plan with its corners rounded: inside a corner's square, every
+    // square about the corner's centre becomes the circle it holds. A
+    // field of the PLACE, applied to every part alike, so whatever was
+    // joined on the square plan stays joined on the round one.
+    Vec3 rounded(const Vec3& p) const {
+        if (cornerRadius <= 0.0f) {
+            return p;
+        }
+        const f32 cx = outerHalfLength() - cornerRadius;
+        const f32 cz = halfSpan - cornerRadius;
+        const f32 qx = std::abs(p.x) - cx;
+        const f32 qz = std::abs(p.z) - cz;
+        if (qx <= 0.0f || qz <= 0.0f) {
+            return p;
+        }
+        const f32 k = glm::max(qx, qz) / std::hypot(qx, qz);
+        return Vec3 { (p.x < 0.0f ? -1.0f : 1.0f) * (cx + qx * k), p.y,
+                      (p.z < 0.0f ? -1.0f : 1.0f) * (cz + qz * k) };
+    }
+    // Where a side of outer half extent `half` wants a cut so its rounded
+    // corners read as arcs.
+    void cornerMarks(f32 half, vector<f32>& marks) const {
+        if (cornerRadius <= 0.2f) {
+            return;
+        }
+        const u32 facets = static_cast<u32>(glm::clamp(
+            std::ceil(cornerRadius * 0.785f / 1.1f), 1.0f, 3.0f));
+        for (u32 k = 0; k <= facets; ++k) {
+            const f32 at = half - cornerRadius +
+                           cornerRadius * std::tan(kPi * 0.25f *
+                                                   static_cast<f32>(k) /
+                                                   static_cast<f32>(facets));
+            marks.insert(marks.end(), { at, -at });
+        }
     }
     Vec3 toBuilding(const Vec3& p) const {
         return Vec3 { p.x * turnCos + p.z * turnSin, p.y,
@@ -322,17 +463,32 @@ struct Volume {
     // Derives the frame once the sizes and the pitch are set.
     void frame() {
         halfSpan = depth * 0.5f + wallThickness * 0.5f;
-        ridgeHeight = roofUnderside(leanTo ? halfSpan : 0.0f);
+        // Two hips need a ridge between them, or a point at the least.
+        if (!leanTo && (hipShare[0] > 0.0f || hipShare[1] > 0.0f)) {
+            length = glm::max(length, (hipShare[0] + hipShare[1]) * spring() -
+                                          wallThickness + 2.0f * setBack() +
+                                          0.02f);
+        }
+        ridgeHeight = wallHeight +
+                      (leanTo ? 2.0f * halfSpan : spring()) * tanPitch;
         const f32 halfLength = length * 0.5f;
         const f32 halfDepth = depth * 0.5f;
         walls[0] = { { 0.0f, 0.0f, -halfDepth }, { 1.0f, 0.0f, 0.0f },
                      { 0.0f, 0.0f, -1.0f }, length, false, true, {}, {} };
         walls[1] = { { 0.0f, 0.0f, halfDepth }, { 1.0f, 0.0f, 0.0f },
                      { 0.0f, 0.0f, 1.0f }, length, false, true, {}, {} };
+        // An end hipped from the eave has no gable: a wall like the others.
         walls[2] = { { -halfLength, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f },
-                     { -1.0f, 0.0f, 0.0f }, depth, true, true, {}, {} };
+                     { -1.0f, 0.0f, 0.0f }, depth, hipShare[0] < 0.99f, true,
+                     {}, {} };
         walls[3] = { { halfLength, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f },
-                     { 1.0f, 0.0f, 0.0f }, depth, true, true, {}, {} };
+                     { 1.0f, 0.0f, 0.0f }, depth, hipShare[1] < 0.99f, true,
+                     {}, {} };
+        for (u32 end = 0; end < 2; ++end) {
+            if (hipShare[end] >= 0.99f) {
+                overhangEnds[end] = glm::max(overhang, 0.0f);
+            }
+        }
     }
 };
 
@@ -368,6 +524,20 @@ void buildWall(Builder& out, const Volume& volume, u32 wallIndex) {
                        (wall.axisLength + thickness);
     const vector<f32>& sLines = wall.bandEdges;
     const u32 columns = static_cast<u32>(sLines.size());
+    // What it is made of, and what it is above the eave: a gable's own
+    // stuff where the wall follows the roof, more of the same under an
+    // eyebrow.
+    const bool boards = volume.frontBoarded && wallIndex == 2;
+    const BuildingLayer mainLayer = boards ? Layer_Planks : volume.wallMain;
+    const BuildingLayer mainRepair =
+        boards ? Layer_PlanksPatch : volume.wallRepair;
+    const BuildingLayer overLayer =
+        boards ? Layer_PlanksDark
+               : (wall.sloped ? volume.gableMain : volume.wallMain);
+    const BuildingLayer overRepair =
+        boards ? Layer_Planks
+               : (wall.sloped ? volume.gableRepair : volume.wallRepair);
+    const f32 faceX = wall.origin.x + wall.outward.x * thickness * 0.5f;
 
     // A broken opening is no opening any more: a low band of the wall.
     const auto openingAt = [&](f32 s, f32 slack) -> const Opening* {
@@ -391,8 +561,12 @@ void buildWall(Builder& out, const Volume& volume, u32 wallIndex) {
     const auto topAt = [&](u32 band, u32 col) {
         f32 full = eave;
         if (wall.sloped) {
-            const f32 roofLine = volume.roofUnderside(sLines[col]) - 0.02f;
+            const f32 roofLine =
+                volume.roofUnderside(faceX, sLines[col]) - 0.02f;
             full = roofLine > eave + 0.02f ? roofLine : eave;
+        } else if (wallIndex < 2 && !volume.brows.empty()) {
+            full = eave + volume.browLift(sLines[col],
+                                          wallIndex == 0 ? -1.0f : 1.0f);
         }
         const f32 top = glm::min(
             full, wall.bandTop[band] - wall.dipAt(band, col > band));
@@ -419,7 +593,14 @@ void buildWall(Builder& out, const Volume& volume, u32 wallIndex) {
                 continue;
             }
             const Vec3 po = place(s, y, true);
-            const Vec3 pi = place(s, y, false);
+            // A lean-to's side wall climbs with its roof: its inner face,
+            // drawn in toward the low side, stops under the roof there.
+            const f32 yInner =
+                wall.sloped && volume.leanTo && y > eave + 0.01f
+                    ? glm::min(y, volume.roofUnderside(faceX, s * inward) -
+                                      0.02f)
+                    : y;
+            const Vec3 pi = place(s, yInner, false);
             run.y.push_back(y);
             run.outer.push_back(
                 out.add(po, stoneColor(volume, po), Part::WallOuter, payload));
@@ -463,7 +644,7 @@ void buildWall(Builder& out, const Volume& volume, u32 wallIndex) {
         for (u32 k = 0; k < count; ++k) {
             heights.push_back(glm::min(tops[k], eave));
         }
-        out.use(volume.wallMain, volume.wallRepair);
+        out.use(mainLayer, mainRepair);
         fill(cuts[col].wall, heights, s);
         if (rises) {
             vector<f32> over { eave };
@@ -472,7 +653,7 @@ void buildWall(Builder& out, const Volume& volume, u32 wallIndex) {
                     over.push_back(tops[k]);
                 }
             }
-            out.use(volume.gableMain, volume.gableRepair);
+            out.use(overLayer, overRepair);
             fill(cuts[col].gable, over, s);
         }
     }
@@ -604,9 +785,9 @@ void buildWall(Builder& out, const Volume& volume, u32 wallIndex) {
         const f32 room = std::abs(sLines[farCol] - sLines[col]);
         const f32 farTop = topAt(lower, farCol);
         if (above(low)) {
-            out.use(volume.gableMain, volume.gableRepair);
+            out.use(overLayer, overRepair);
         } else {
-            out.use(volume.wallMain, volume.wallRepair);
+            out.use(mainLayer, mainRepair);
         }
         u32 tooth[2][3]; // per face: foot, head, toe
         for (u32 face = 0; face < 2; ++face) {
@@ -640,111 +821,209 @@ void buildWall(Builder& out, const Volume& volume, u32 wallIndex) {
     }
 }
 
-// One slope of a roof, with its ridge row and which of the quads along
-// the ridge still hold their cover.
-struct Slope {
-    vector<u32> ridge;
-    vector<u8> kept;
-    // Its columns along the ridge, and which have lost some of their
-    // cover from eave to ridge.
-    vector<f32> xLines;
-    vector<u8> open;
+// One PANE of a roof — a long slope or a hip — as a slab: its underside
+// lies on the surface the walls' tops reach, its top a thickness above.
+// Its rows are levels of the roof's rise, shared by every pane of one
+// roof, so two panes meet row for row along a hip; its columns run from
+// one end of each row to the other, drawing in where a hip cuts the
+// slope, down to a single vertex at an apex.
+struct Pane {
+    u32 columns { 0 };
+    u32 rows { 0 };
+    vector<u32> top;
+    vector<u32> bottom;
+    vector<u8> kept;    // per quad, row-major: its cover still holds
+    vector<f32> xLines; // its columns along its eave
 
+    bool built() const { return columns > 1 && rows > 1; }
+    u32 topAt(u32 col, u32 row) const {
+        return top[static_cast<size_t>(row) * columns + col];
+    }
+    u32 bottomAt(u32 col, u32 row) const {
+        return bottom[static_cast<size_t>(row) * columns + col];
+    }
+    bool holds(i32 col, i32 row) const {
+        return built() && col >= 0 && row >= 0 &&
+               col + 1 < static_cast<i32>(columns) &&
+               row + 1 < static_cast<i32>(rows) &&
+               kept[static_cast<size_t>(row) * (columns - 1) + col] != 0;
+    }
+    // Has the column over a place along the eave lost some of its cover?
     bool openAt(f32 x) const {
-        for (size_t col = 0; col < open.size(); ++col) {
-            if (x <= xLines[col + 1]) {
-                return open[col] != 0;
+        if (!built()) {
+            return true;
+        }
+        u32 col = 0;
+        while (col + 2 < columns && x > xLines[col + 1]) {
+            ++col;
+        }
+        for (u32 row = 0; row + 1 < rows; ++row) {
+            if (!holds(static_cast<i32>(col), static_cast<i32>(row))) {
+                return true;
             }
         }
-        return open.empty() || open.back() != 0;
+        return false;
     }
 };
 
-// One slope of a roof as a slab, from its eave edge (zBottom) up to
-// zTop: its underside lies on the plane the walls' tops reach, its top a
-// thickness above. A ruin takes its cover quad by quad, the weakest
-// places first.
-Slope buildSlope(Builder& out, const Volume& volume, f32 zBottom, f32 zTop) {
-    constexpr f32 kThickness = 0.16f;
-    const f32 side = zBottom < zTop ? -1.0f : 1.0f;
+// Builds one pane. `side`: -1 / +1 a long slope looking down -z / +z,
+// -2 / +2 a hip looking down -x / +x. `rises` are its rows, bottom to
+// top; `marks` places along its eave that want a column. A ruin takes
+// its cover quad by quad, the weakest places first.
+Pane buildPane(Builder& out, const Volume& volume, i32 side,
+               const vector<f32>& rises, const vector<f32>& marks) {
+    Pane pane;
+    if (rises.size() < 2) {
+        return pane;
+    }
+    const bool hip = side == 2 || side == -2;
+    const f32 sign = side < 0 ? -1.0f : 1.0f;
+    const u32 end = side < 0 ? 0u : 1u;
     const f32 loss = volume.roofLoss();
     const bool holed = loss > 0.0f;
     // A roof that is going is cut finer: its holes are its silhouette.
     const f32 step = holed ? glm::min(volume.step, 1.6f) : volume.step;
-    const f32 xMin = -(volume.length * 0.5f + volume.wallThickness * 0.5f +
-                       volume.overhangEnds[0]);
-    const f32 xMax = volume.length * 0.5f + volume.wallThickness * 0.5f +
-                     volume.overhangEnds[1];
-    const vector<f32> xLines = gridLines({ xMin, xMax }, step);
-    const f32 slopeLength = std::abs(zTop - zBottom) / volume.cosPitch;
-    // One row at mid-slope at least: the pan hollows there.
-    const u32 vCount =
-        glm::max(3u, static_cast<u32>(std::ceil(slopeLength / step)) + 1);
-    const Vec3 normal { 0.0f, volume.cosPitch, side * volume.sinPitch };
-    const u32 columns = static_cast<u32>(xLines.size());
-    const f32 halfWidth = glm::max(-xMin, xMax);
+    const f32 tan = volume.tanPitch;
+    const f32 face = volume.outerHalfLength();
+    const f32 endFace = face - volume.setBack();
+    // From where to where a row runs, along the pane's eave.
+    const auto bounds = [&](f32 rise) {
+        if (hip) {
+            const f32 half = glm::max(
+                volume.spring() - rise / tan - volume.hipSoft, 0.0f);
+            return Vec2 { -half, half };
+        }
+        f32 reach[2];
+        for (u32 e = 0; e < 2; ++e) {
+            reach[e] = face + volume.overhangEnds[e];
+            if (volume.hipped(e)) {
+                reach[e] = endFace +
+                           glm::min(glm::max(volume.overhangEnds[e], 0.0f),
+                                    (volume.hipDrop(e) - rise) / tan -
+                                        volume.hipSoft);
+            }
+        }
+        if (reach[0] + reach[1] < 0.0f) {
+            const f32 middle = (reach[1] - reach[0]) * 0.5f;
+            return Vec2 { middle, middle };
+        }
+        return Vec2 { -reach[0], reach[1] };
+    };
+    const Vec2 base = bounds(rises.front());
+    if (base.y - base.x < 0.05f) {
+        return pane;
+    }
+    vector<f32> lineMarks { base.x, base.y };
+    for (const f32 mark : marks) {
+        if (mark > base.x + 0.05f && mark < base.y - 0.05f) {
+            lineMarks.push_back(mark);
+        }
+    }
+    pane.xLines = gridLines(lineMarks, step);
+    pane.columns = static_cast<u32>(pane.xLines.size());
+    pane.rows = static_cast<u32>(rises.size());
+    const u32 columns = pane.columns;
+    const u32 rowCount = pane.rows;
+    const Vec3 normal =
+        hip ? Vec3 { sign * volume.sinPitch, volume.cosPitch, 0.0f }
+            : Vec3 { 0.0f, volume.cosPitch, sign * volume.sinPitch };
+    const f32 height = rises.back() - rises.front();
 
-    vector<u32> top(static_cast<size_t>(columns) * vCount);
-    vector<u32> bottom(top.size());
-    for (u32 row = 0; row < vCount; ++row) {
-        const f32 v = static_cast<f32>(row) / static_cast<f32>(vCount - 1);
-        const f32 z = glm::mix(zBottom, zTop, v);
-        const f32 y = volume.roofUnderside(z);
+    pane.top.resize(static_cast<size_t>(columns) * rowCount);
+    pane.bottom.resize(pane.top.size());
+    for (u32 row = 0; row < rowCount; ++row) {
+        const f32 rise = rises[row];
+        const Vec2 run = bounds(rise);
+        const bool collapsed = run.y - run.x < 1.0e-3f;
+        const f32 v = (rise - rises.front()) / height;
         for (u32 col = 0; col < columns; ++col) {
-            const Vec3 under { xLines[col], y, z };
-            const Vec3 payload { xLines[col] / halfWidth, v, side };
+            const size_t at = static_cast<size_t>(row) * columns + col;
+            if (collapsed && col > 0) {
+                pane.top[at] = pane.top[at - 1];
+                pane.bottom[at] = pane.bottom[at - 1];
+                continue;
+            }
+            const f32 along = glm::mix(
+                run.x, run.y, (pane.xLines[col] - base.x) / (base.y - base.x));
+            Vec3 under { 0.0f };
+            if (hip) {
+                under.z = along;
+                under.x = sign * (endFace + (volume.hipDrop(end) - rise) / tan);
+            } else {
+                under.x = along;
+                under.z = volume.leanTo
+                              ? -volume.halfSpan + rise / tan
+                              : sign * (volume.spring() - rise / tan);
+            }
+            under.y = volume.roofUnderside(under.x, under.z);
+            const Vec3 payload { under.x, v, static_cast<f32>(side) };
             const f32 shade =
                 0.82f + 0.36f * noise::fbm3(volume.seed ^ 0x51a7e003u, under,
                                             1.1f, 2, 2.0f, 0.5f);
-            const size_t at = static_cast<size_t>(row) * columns + col;
             out.use(volume.roofMain, volume.roofRepair);
-            top[at] = out.add(under + normal * kThickness, kRoofTile * shade,
-                              Part::Roof, payload);
+            pane.top[at] = out.add(under + normal * volume.roofThickness,
+                                   kRoofTile * shade, Part::Roof, payload);
             out.use(Layer_PlanksDark, Layer_Planks);
-            bottom[at] = out.add(under, kWood * 0.7f, Part::Roof, payload);
+            pane.bottom[at] = out.add(under, kWood * 0.7f, Part::Roof, payload);
         }
     }
-    const auto index = [&](const vector<u32>& grid, u32 col, u32 row) {
-        return grid[static_cast<size_t>(row) * columns + col];
-    };
     const u32 quadCols = columns - 1;
-    const u32 quadRows = vCount - 1;
-    vector<u8> kept(static_cast<size_t>(quadCols) * quadRows, 1);
+    const u32 quadRows = rowCount - 1;
+    pane.kept.assign(static_cast<size_t>(quadCols) * quadRows, 1);
     if (holed) {
         for (u32 row = 0; row < quadRows; ++row) {
-            const f32 z = glm::mix(zBottom, zTop,
-                                   (static_cast<f32>(row) + 0.5f) /
-                                       static_cast<f32>(quadRows));
             for (u32 col = 0; col < quadCols; ++col) {
-                const Vec3 centre { (xLines[col] + xLines[col + 1]) * 0.5f,
-                                    volume.roofUnderside(z), z };
+                const Vec3 centre =
+                    (out.mesh.vertices[pane.bottomAt(col, row)].position +
+                     out.mesh.vertices[pane.bottomAt(col + 1, row)].position +
+                     out.mesh.vertices[pane.bottomAt(col, row + 1)].position +
+                     out.mesh.vertices[pane.bottomAt(col + 1, row + 1)]
+                         .position) *
+                    0.25f;
                 const f32 frail =
                     0.7f * volume.weakness(centre) +
                     0.3f * hash01(volume.seed ^ 0x51a7e060u,
                                   (col * 131u + row * 17u) * 2u +
-                                      (side > 0.0f ? 1u : 0u));
-                kept[static_cast<size_t>(row) * quadCols + col] =
+                                      (sign > 0.0f ? 1u : 0u) +
+                                      (hip ? 7919u : 0u));
+                pane.kept[static_cast<size_t>(row) * quadCols + col] =
                     frail < 1.0f - loss ? 1 : 0;
             }
         }
     }
-    const auto holds = [&](i32 col, i32 row) {
-        return col >= 0 && row >= 0 && col < static_cast<i32>(quadCols) &&
-               row < static_cast<i32>(quadRows) &&
-               kept[static_cast<size_t>(row) * quadCols + col] != 0;
+    const auto holds = [&](i32 col, i32 row) { return pane.holds(col, row); };
+    // A side of the pane another pane closes: a hip's two arrises, a
+    // slope's end from where the hip cuts it. Only while the roof is whole.
+    const auto joined = [&](bool high, u32 row) {
+        if (holed) {
+            return false;
+        }
+        if (hip) {
+            return true;
+        }
+        const u32 e = high ? 1u : 0u;
+        return volume.hipped(e) && rises[row] >= volume.hipFoot(e) - 1.0e-3f;
     };
     // The slab's edges, wherever the cover stops: sharp, on their own
     // vertices.
     const auto edge = [&](u32 colA, u32 rowA, u32 colB, u32 rowB,
                           const Vec3& facing) {
+        if (pane.topAt(colA, rowA) == pane.topAt(colB, rowB)) {
+            return;
+        }
         const auto copy = [&](u32 source, f32 shade) {
             return out.twin(source, shade);
         };
-        out.quad(copy(index(top, colA, rowA), 0.7f),
-                 copy(index(top, colB, rowB), 0.7f),
-                 copy(index(bottom, colB, rowB), 0.55f),
-                 copy(index(bottom, colA, rowA), 0.55f), facing);
+        out.quad(copy(pane.topAt(colA, rowA), 0.7f),
+                 copy(pane.topAt(colB, rowB), 0.7f),
+                 copy(pane.bottomAt(colB, rowB), 0.55f),
+                 copy(pane.bottomAt(colA, rowA), 0.55f), facing);
     };
+    // Down the slope, and along the eave toward the low and the high end.
+    const Vec3 down = hip ? Vec3 { sign, 0.0f, 0.0f }
+                          : Vec3 { 0.0f, 0.0f, sign };
+    const Vec3 across = hip ? Vec3 { 0.0f, 0.0f, 1.0f }
+                            : Vec3 { 1.0f, 0.0f, 0.0f };
     for (u32 row = 0; row < quadRows; ++row) {
         for (u32 col = 0; col < quadCols; ++col) {
             const i32 c = static_cast<i32>(col);
@@ -752,46 +1031,29 @@ Slope buildSlope(Builder& out, const Volume& volume, f32 zBottom, f32 zTop) {
             if (!holds(c, r)) {
                 continue;
             }
-            out.quad(index(top, col, row), index(top, col + 1, row),
-                     index(top, col + 1, row + 1), index(top, col, row + 1),
+            out.quad(pane.topAt(col, row), pane.topAt(col + 1, row),
+                     pane.topAt(col + 1, row + 1), pane.topAt(col, row + 1),
                      normal);
-            out.quad(index(bottom, col, row), index(bottom, col + 1, row),
-                     index(bottom, col + 1, row + 1),
-                     index(bottom, col, row + 1), -normal);
+            out.quad(pane.bottomAt(col, row), pane.bottomAt(col + 1, row),
+                     pane.bottomAt(col + 1, row + 1),
+                     pane.bottomAt(col, row + 1), -normal);
             if (!holds(c, r - 1)) {
-                edge(col, row, col + 1, row, Vec3 { 0.0f, 0.0f, side });
+                edge(col, row, col + 1, row, down);
             }
             // Along the ridge the other slope closes a whole roof.
             if (row + 1 == quadRows ? (volume.leanTo || holed)
                                     : !holds(c, r + 1)) {
-                edge(col, row + 1, col + 1, row + 1,
-                     Vec3 { 0.0f, 0.0f, -side });
+                edge(col, row + 1, col + 1, row + 1, -down);
             }
-            if (!holds(c - 1, r)) {
-                edge(col, row, col, row + 1, Vec3 { -1.0f, 0.0f, 0.0f });
+            if (col == 0 ? !joined(false, row) : !holds(c - 1, r)) {
+                edge(col, row, col, row + 1, -across);
             }
-            if (!holds(c + 1, r)) {
-                edge(col + 1, row, col + 1, row + 1, Vec3 { 1.0f, 0.0f, 0.0f });
+            if (col + 1 == quadCols ? !joined(true, row) : !holds(c + 1, r)) {
+                edge(col + 1, row, col + 1, row + 1, across);
             }
         }
     }
-    Slope slope;
-    for (u32 col = 0; col < columns; ++col) {
-        slope.ridge.push_back(index(top, col, vCount - 1));
-    }
-    slope.xLines = xLines;
-    for (u32 col = 0; col < quadCols; ++col) {
-        slope.kept.push_back(holds(static_cast<i32>(col),
-                                   static_cast<i32>(quadRows) - 1)
-                                 ? 1
-                                 : 0);
-        u8 open = 0;
-        for (u32 row = 0; row < quadRows; ++row) {
-            open |= holds(static_cast<i32>(col), static_cast<i32>(row)) ? 0 : 1;
-        }
-        slope.open.push_back(open);
-    }
-    return slope;
+    return pane;
 }
 
 // The faces of a beam nobody can see, left out.
@@ -1047,7 +1309,11 @@ Vec3 agedVolume(const Volume& volume, const Vec3& source, Part part,
     // wanders.
     if (part == Part::Roof) {
         const f32 side = payload.z;
-        const Vec3 normal { 0.0f, volume.cosPitch, side * volume.sinPitch };
+        const Vec3 normal =
+            std::abs(side) > 1.5f
+                ? Vec3 { (side < 0.0f ? -1.0f : 1.0f) * volume.sinPitch,
+                         volume.cosPitch, 0.0f }
+                : Vec3 { 0.0f, volume.cosPitch, side * volume.sinPitch };
         const f32 ripple =
             0.5f + 0.5f * noise::value(volume.seed ^ 0x51a7e020u,
                                        source.x * 0.45f, side * 3.0f);
@@ -1163,55 +1429,94 @@ bool addDoor(const Volume& volume, Wall& wall, f32 centre, u32 salt) {
 // Where a volume's door and windows go.
 void layOutOpenings(Volume& volume) {
     const u32 seed = volume.seed;
-    const f32 clear = volume.wallThickness * 0.5f + 0.45f; // from a corner
+    // From a corner: clear of the other wall, and of the tight of a
+    // rounded corner, where a wall's length is squeezed.
+    const f32 clear = glm::max(volume.wallThickness * 0.5f + 0.45f,
+                               volume.cornerRadius * 0.55f);
     Wall& front = volume.walls[0];
     Wall& back = volume.walls[1];
     const f32 frontHalf = front.axisLength * 0.5f - clear;
+    // A window the plan asks for is cut or not by its own draw.
+    const auto cutWindow = [&](const Volume& v, Wall& wall, f32 centre,
+                               u32 salt, f32 scale) {
+        if (v.windows < 1.0f && hash01(seed, salt + 5) >= v.windows) {
+            return false;
+        }
+        return addWindow(v, wall, centre, salt, scale);
+    };
 
     switch (volume.kind) {
     case VolumeKind::Main: {
+        // The barn end, away from the chimney: a cart door and no window.
+        // The dwelling keeps the rest of the length.
+        const f32 barn = glm::clamp(volume.barnShare, 0.0f, 1.0f);
+        f32 from = -frontHalf;
+        if (barn > 0.0f) {
+            const f32 split = glm::min(
+                -front.axisLength * 0.5f + barn * front.axisLength, frontHalf);
+            const f32 width =
+                glm::min(volume.cartDoorWidth, split + frontHalf - 0.6f);
+            const f32 top = glm::min(volume.cartDoorHeight,
+                                     volume.wallHeight - 0.3f);
+            if (width >= 1.5f) {
+                const f32 centre = (split - frontHalf) * 0.5f;
+                front.openings.push_back({ centre - width * 0.5f,
+                                           centre + width * 0.5f, 0.0f, top,
+                                           true });
+            }
+            from = glm::min(split + 0.4f, frontHalf);
+        }
+        const f32 middle = (from + frontHalf) * 0.5f;
+        const f32 half = (frontHalf - from) * 0.5f;
+        if (barn > 0.0f && half < 1.0f) {
+            // A barn and nothing else: one small light at the back.
+            cutWindow(volume, back, signedHash(seed, 41) * frontHalf * 0.6f, 42,
+                      0.7f);
+            break;
+        }
         // The façade: a door off-centre, a window or two where there is
         // room.
         const f32 doorCentre =
-            signedHash(seed, 12) * glm::max(frontHalf - 1.2f, 0.0f) * 0.55f;
+            middle + signedHash(seed, 12) * glm::max(half - 1.2f, 0.0f) * 0.55f;
         addDoor(volume, front, doorCentre, 11);
         const Opening door = front.openings.back();
-        const f32 leftRoom = door.s0 + frontHalf;
+        const f32 leftRoom = door.s0 - from;
         const f32 rightRoom = frontHalf - door.s1;
         if (leftRoom > 1.5f) {
-            addWindow(volume, front,
-                      -frontHalf + leftRoom * (0.4f + 0.2f * hash01(seed, 21)),
-                      22, 1.0f);
+            cutWindow(volume, front,
+                      from + leftRoom * (0.4f + 0.2f * hash01(seed, 21)), 22,
+                      1.0f);
         }
         if (rightRoom > 1.5f) {
-            addWindow(volume, front,
+            cutWindow(volume, front,
                       frontHalf - rightRoom * (0.4f + 0.2f * hash01(seed, 31)),
                       32, 1.0f);
         }
         // The back: fewer, smaller.
-        const f32 backHalf = back.axisLength * 0.5f - clear;
-        addWindow(volume, back, signedHash(seed, 41) * backHalf * 0.6f, 42,
+        cutWindow(volume, back, middle + signedHash(seed, 41) * half * 0.6f, 42,
                   0.85f);
         if (back.axisLength > 6.5f && hash01(seed, 45) > 0.4f) {
-            addWindow(volume, back, signedHash(seed, 46) * backHalf * 0.7f, 47,
+            cutWindow(volume, back, middle + signedHash(seed, 46) * half * 0.7f,
+                      47, 0.8f);
+        }
+        // The gable away from the chimney, unless it is the barn's.
+        if (barn <= 0.0f) {
+            cutWindow(volume, volume.walls[2], signedHash(seed, 51) * 0.5f, 52,
                       0.8f);
         }
-        // The gable away from the chimney.
-        addWindow(volume, volume.walls[2], signedHash(seed, 51) * 0.5f, 52,
-                  0.8f);
         break;
     }
     case VolumeKind::Extension:
     case VolumeKind::Wing: {
         // Its free end, and one of its sides; sometimes its own door.
-        addWindow(volume, volume.walls[2], signedHash(seed, 61) * 0.4f, 62,
+        cutWindow(volume, volume.walls[2], signedHash(seed, 61) * 0.4f, 62,
                   0.85f);
         Wall& side = hash01(seed, 63) > 0.5f ? front : back;
         const f32 along = -frontHalf * 0.2f + signedHash(seed, 64) * 0.4f;
         if (hash01(seed, 65) > 0.6f) {
             addDoor(volume, side, along, 66);
         } else {
-            addWindow(volume, side, along, 67, 0.85f);
+            cutWindow(volume, side, along, 67, 0.85f);
         }
         break;
     }
@@ -1225,15 +1530,15 @@ void layOutOpenings(Volume& volume) {
         for (u32 k = 0; k < count; ++k) {
             const f32 share = (static_cast<f32>(k) + 0.5f) /
                               static_cast<f32>(count);
-            addWindow(volume, front,
+            cutWindow(volume, front,
                       frontHalf * (share * 1.5f - 0.75f) +
                           signedHash(seed, 110 + k * 10) * 0.25f,
                       111 + k * 10, 0.85f);
         }
         const f32 backHalf = back.axisLength * 0.5f - clear;
-        addWindow(volume, back, signedHash(seed, 141) * backHalf * 0.6f, 142,
+        cutWindow(volume, back, signedHash(seed, 141) * backHalf * 0.6f, 142,
                   0.8f);
-        addWindow(volume, volume.walls[2], signedHash(seed, 151) * 0.4f, 152,
+        cutWindow(volume, volume.walls[2], signedHash(seed, 151) * 0.4f, 152,
                   0.8f);
         break;
     }
@@ -1241,6 +1546,41 @@ void layOutOpenings(Volume& volume) {
         // A shed: one low door on its outer wall.
         addDoor(volume, front, signedHash(seed, 71) * frontHalf * 0.4f, 72);
         break;
+    case VolumeKind::Cell: {
+        // Its gable is its front: the door or a window there, sometimes
+        // a light at the back.
+        Wall& face = volume.walls[2];
+        const f32 half = face.axisLength * 0.5f - clear;
+        if (volume.doored || hash01(seed, 81) < 0.5f) {
+            addDoor(volume, face,
+                    signedHash(seed, 82) * glm::max(half - 0.6f, 0.0f) * 0.5f,
+                    83);
+        } else {
+            cutWindow(volume, face, signedHash(seed, 84) * 0.3f, 85, 0.9f);
+        }
+        if (hash01(seed, 86) < 0.5f) {
+            cutWindow(volume, volume.walls[3], signedHash(seed, 87) * 0.3f, 88,
+                      0.75f);
+        }
+        break;
+    }
+    }
+
+    // Eyebrows: the windows of the long walls stand up to the eave, and
+    // the eave lifts over each of them.
+    if (volume.eyebrows && volume.roofed && !volume.leanTo &&
+        (volume.kind == VolumeKind::Main || volume.kind == VolumeKind::Upper)) {
+        for (u32 w = 0; w < 2; ++w) {
+            for (Opening& o : volume.walls[w].openings) {
+                if (o.door) {
+                    continue;
+                }
+                o.y1 = volume.wallHeight - 0.06f;
+                volume.brows.push_back({ (o.s0 + o.s1) * 0.5f,
+                                         (o.s1 - o.s0) * 0.5f,
+                                         w == 0 ? -1.0f : 1.0f });
+            }
+        }
     }
 
     u32 salt = 100;
@@ -1279,6 +1619,41 @@ void layOutBands(Volume& volume) {
         }
         if (wall.sloped && !volume.leanTo) {
             marks.push_back(0.0f); // the peak
+        }
+        const u32 index = static_cast<u32>(&wall - &volume.walls[0]);
+        wall.fixedMarks.clear();
+        volume.cornerMarks(outerHalf, wall.fixedMarks);
+        if (wall.sloped && !volume.leanTo) {
+            // Where a half-hip cuts the gable flat, and a cut at mid-slope
+            // so the gable follows a roof that swells or hollows.
+            const u32 end = index == 2 ? 0u : 1u;
+            if (volume.hipped(end)) {
+                const f32 flat =
+                    volume.spring() -
+                    volume.hipRise(end, wall.origin.x +
+                                            wall.outward.x *
+                                                volume.wallThickness * 0.5f) /
+                        volume.tanPitch;
+                wall.fixedMarks.insert(wall.fixedMarks.end(), { -flat, flat });
+            }
+            if (volume.roofBulge != 0.0f) {
+                const f32 half = volume.spring() * 0.5f;
+                wall.fixedMarks.insert(wall.fixedMarks.end(), { -half, half });
+            }
+        }
+        if (index < 2) {
+            for (const Vec3& brow : volume.brows) {
+                if (brow.z == (index == 0 ? -1.0f : 1.0f)) {
+                    wall.fixedMarks.insert(wall.fixedMarks.end(),
+                                           { brow.x - brow.y - kBrowRamp,
+                                             brow.x + brow.y + kBrowRamp });
+                }
+            }
+        }
+        for (const f32 mark : wall.fixedMarks) {
+            if (std::abs(mark) < outerHalf - 0.05f) {
+                marks.push_back(mark);
+            }
         }
         // A ruin's broken skyline is where its triangles go.
         wall.bandEdges = gridLines(
@@ -1335,6 +1710,9 @@ void layOutBands(Volume& volume) {
                 needed = needed ||
                          (!o.broken && (std::abs(s - o.s0) < 1.0e-3f ||
                                         std::abs(s - o.s1) < 1.0e-3f));
+            }
+            for (const f32 mark : wall.fixedMarks) {
+                needed = needed || std::abs(s - mark) < 1.0e-3f;
             }
             needed = needed ||
                      (wall.sloped && std::abs(s) < 1.0e-3f &&
@@ -1461,12 +1839,27 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
         walls.use(Layer_WallBlocks, Layer_WallMossy);
         f32 from = -reachS;
         const auto course = [&](f32 s0, f32 s1) {
-            if (s1 - s0 > 0.05f) {
+            if (s1 - s0 <= 0.05f) {
+                return;
+            }
+            // Cut where the wall is, so it turns a rounded corner with it.
+            vector<f32> cuts { s0, s1 };
+            if (volume.cornerRadius > 0.2f) {
+                for (const f32 mark : wall.fixedMarks) {
+                    if (mark > s0 + 0.05f && mark < s1 - 0.05f) {
+                        cuts.push_back(mark);
+                    }
+                }
+                std::sort(cuts.begin(), cuts.end());
+            }
+            for (size_t k = 0; k + 1 < cuts.size(); ++k) {
                 appendBeam(walls, volume,
-                           wall.origin + wall.tangent * s0 + kUp * middle,
-                           wall.origin + wall.tangent * s1 + kUp * middle, wide,
-                           tall, Part::Masonry, Vec3 { 1.0f }, true,
-                           Skip_Under);
+                           wall.origin + wall.tangent * cuts[k] + kUp * middle,
+                           wall.origin + wall.tangent * cuts[k + 1] +
+                               kUp * middle,
+                           wide, tall, Part::Masonry, Vec3 { 1.0f }, true,
+                           Skip_Under | (k > 0 ? Skip_Start : Skip_None) |
+                               (k + 2 < cuts.size() ? Skip_End : Skip_None));
             }
         };
         for (const Vec2& door : doors) {
@@ -1486,7 +1879,7 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
     // Quoins: a pier of dressed stone at every free corner, proud of both
     // walls. It takes the walls' foot spread (Part::WallOuter), so the
     // wall never swallows it.
-    if (volume.dressings && !volume.leanTo) {
+    if (volume.dressings && !volume.leanTo && volume.cornerRadius <= 0.2f) {
         constexpr f32 kProud = 0.07f;
         const f32 size = volume.wallThickness + 0.12f;
         const f32 inset = volume.wallThickness * 0.5f + kProud - size * 0.5f;
@@ -1526,6 +1919,13 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
     if (volume.chimney) {
         // Inside the far gable, clearing the ridge.
         chimneyX = halfLength - volume.wallThickness * 0.5f - 0.42f;
+        // Under a hip it stands where the ridge ends, not out in the slope.
+        if (volume.hipped(1)) {
+            chimneyX = glm::min(chimneyX,
+                                volume.outerHalfLength() - volume.setBack() -
+                                    volume.hipShare[1] * volume.spring() -
+                                    0.45f);
+        }
         chimneyZ = signedHash(volume.seed, 250) * volume.depth * 0.16f;
         const f32 full = volume.chimneyTop > 0.0f ? volume.chimneyTop
                                                   : volume.ridgeHeight + 0.95f;
@@ -1576,29 +1976,169 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
         }
     }
 
-    const f32 reach = volume.halfSpan + volume.overhang;
     const bool bare = volume.roofLoss() > 0.0f; // its cover is going
-    Slope slopes[2]; // the -z slope, the +z one
+    const f32 face = volume.outerHalfLength();
+    Pane panes[4]; // the -z slope, the +z one, the -x hip, the +x one
     if (!volume.roofed || volume.roofLoss() >= 1.0f) {
         // A storey stands on it, or the ruin took it whole.
-    } else if (volume.leanTo) {
-        slopes[0] = buildSlope(roof, volume, -reach, volume.halfSpan);
     } else {
-        slopes[0] = buildSlope(roof, volume, -reach, 0.0f);
-        slopes[1] = buildSlope(roof, volume, reach, 0.0f);
-        const Slope& front = slopes[0];
-        const Slope& back = slopes[1];
-        for (size_t col = 0; col + 1 < front.ridge.size(); ++col) {
-            if (front.kept[col] != 0 && back.kept[col] != 0) {
-                roof.quad(front.ridge[col], front.ridge[col + 1],
-                          back.ridge[col + 1], back.ridge[col], kUp);
+        // The rows every pane shares: from the eave's edge to the ridge,
+        // with a level wherever a pane starts.
+        const f32 crest = volume.leanTo
+                              ? 2.0f * volume.halfSpan * volume.tanPitch
+                              : volume.rise();
+        const f32 foot = volume.eaveRise();
+        vector<f32> levels { foot, crest };
+        if (!volume.backEave || !volume.brows.empty()) {
+            levels.push_back(0.0f);
+        }
+        for (u32 end = 0; end < 2; ++end) {
+            if (volume.hipped(end) && !volume.leanTo) {
+                levels.push_back(volume.hipFoot(end));
+            }
+        }
+        // One row at mid-slope at least: the pan hollows there; more for
+        // a slope with a profile of its own.
+        const f32 rowStep = glm::min(
+            (bare ? glm::min(volume.step, 1.6f) : volume.step) * volume.sinPitch,
+            (crest - foot) / (volume.roofBulge != 0.0f ? 4.0f : 2.0f));
+        const vector<f32> rises = gridLines(levels, rowStep);
+        const auto from = [&](f32 start) {
+            vector<f32> rows;
+            for (const f32 rise : rises) {
+                if (rise >= start - 1.0e-4f) {
+                    rows.push_back(rise);
+                }
+            }
+            return rows;
+        };
+        vector<f32> marks;
+        volume.cornerMarks(face, marks);
+        for (const Vec3& brow : volume.brows) {
+            marks.insert(marks.end(), { brow.x - brow.y, brow.x + brow.y,
+                                        brow.x - brow.y - kBrowRamp,
+                                        brow.x + brow.y + kBrowRamp });
+        }
+        panes[0] = buildPane(roof, volume, -1, rises, marks);
+        if (!volume.leanTo) {
+            panes[1] =
+                buildPane(roof, volume, 1, from(volume.backEave ? foot : 0.0f),
+                          marks);
+            vector<f32> acrossMarks;
+            volume.cornerMarks(volume.halfSpan, acrossMarks);
+            for (u32 end = 0; end < 2; ++end) {
+                if (volume.hipped(end)) {
+                    panes[2 + end] =
+                        buildPane(roof, volume, end == 0 ? -2 : 2,
+                                  from(volume.hipFoot(end)), acrossMarks);
+                }
+            }
+            const Pane& front = panes[0];
+            const Pane& back = panes[1];
+            // The ridge.
+            if (front.built() && back.built() &&
+                front.columns == back.columns) {
+                for (u32 col = 0; col + 1 < front.columns; ++col) {
+                    const i32 c = static_cast<i32>(col);
+                    if (front.holds(c, static_cast<i32>(front.rows) - 2) &&
+                        back.holds(c, static_cast<i32>(back.rows) - 2)) {
+                        roof.quad(front.topAt(col, front.rows - 1),
+                                  front.topAt(col + 1, front.rows - 1),
+                                  back.topAt(col + 1, back.rows - 1),
+                                  back.topAt(col, back.rows - 1), kUp);
+                    }
+                }
+            }
+            // A gable end shows the ridge's thickness.
+            if (front.built() && back.built()) {
+                for (u32 end = 0; end < 2; ++end) {
+                    const u32 col = end == 0 ? 0u : front.columns - 1;
+                    const i32 quadCol =
+                        end == 0 ? 0 : static_cast<i32>(front.columns) - 2;
+                    if (volume.hipped(end) ||
+                        !front.holds(quadCol,
+                                     static_cast<i32>(front.rows) - 2) ||
+                        !back.holds(quadCol, static_cast<i32>(back.rows) - 2)) {
+                        continue;
+                    }
+                    roof.triangle(
+                        roof.twin(front.topAt(col, front.rows - 1), 0.7f),
+                        roof.twin(back.topAt(col, back.rows - 1), 0.7f),
+                        roof.twin(front.bottomAt(col, front.rows - 1), 0.55f),
+                        Vec3 { end == 0 ? -1.0f : 1.0f, 0.0f, 0.0f });
+                }
+            }
+            // The arrises: a hip meets each slope row for row. Cut back
+            // (thatch), the arris is a face of its own, top and bottom.
+            for (u32 end = 0; end < 2; ++end) {
+                const Pane& hip = panes[2 + end];
+                if (!hip.built()) {
+                    continue;
+                }
+                const f32 toEnd = end == 0 ? -1.0f : 1.0f;
+                for (u32 sideIndex = 0; sideIndex < 2; ++sideIndex) {
+                    const Pane& slope = panes[sideIndex];
+                    if (!slope.built() || slope.rows < hip.rows) {
+                        continue;
+                    }
+                    const u32 offset = slope.rows - hip.rows;
+                    const u32 slopeCol = end == 0 ? 0u : slope.columns - 1;
+                    const i32 slopeQuad =
+                        end == 0 ? 0 : static_cast<i32>(slope.columns) - 2;
+                    const u32 hipCol = sideIndex == 0 ? 0u : hip.columns - 1;
+                    const i32 hipQuad =
+                        sideIndex == 0 ? 0 : static_cast<i32>(hip.columns) - 2;
+                    const Vec3 facing { toEnd, 1.0f,
+                                        sideIndex == 0 ? -1.0f : 1.0f };
+                    for (u32 k = 0; k + 1 < hip.rows; ++k) {
+                        if (!slope.holds(slopeQuad,
+                                         static_cast<i32>(k + offset)) ||
+                            !hip.holds(hipQuad, static_cast<i32>(k))) {
+                            continue;
+                        }
+                        roof.quad(slope.topAt(slopeCol, k + offset),
+                                  slope.topAt(slopeCol, k + 1 + offset),
+                                  hip.topAt(hipCol, k + 1), hip.topAt(hipCol, k),
+                                  facing);
+                        if (volume.hipSoft > 0.0f) {
+                            roof.quad(slope.bottomAt(slopeCol, k + offset),
+                                      slope.bottomAt(slopeCol, k + 1 + offset),
+                                      hip.bottomAt(hipCol, k + 1),
+                                      hip.bottomAt(hipCol, k), -facing);
+                        }
+                    }
+                    // The arris shows its thickness at the eave.
+                    if (slope.holds(slopeQuad, static_cast<i32>(offset)) &&
+                        hip.holds(hipQuad, 0)) {
+                        roof.quad(roof.twin(slope.topAt(slopeCol, offset), 0.7f),
+                                  roof.twin(hip.topAt(hipCol, 0), 0.7f),
+                                  roof.twin(hip.bottomAt(hipCol, 0), 0.55f),
+                                  roof.twin(slope.bottomAt(slopeCol, offset),
+                                            0.55f),
+                                  Vec3 { facing.x, 0.0f, facing.z });
+                    }
+                }
+                // Where the ridge ends on the hip.
+                if (front.built() && back.built()) {
+                    const u32 col = end == 0 ? 0u : front.columns - 1;
+                    const i32 quadCol =
+                        end == 0 ? 0 : static_cast<i32>(front.columns) - 2;
+                    if (front.holds(quadCol,
+                                    static_cast<i32>(front.rows) - 2) &&
+                        back.holds(quadCol, static_cast<i32>(back.rows) - 2) &&
+                        hip.holds(0, static_cast<i32>(hip.rows) - 2)) {
+                        roof.triangle(front.topAt(col, front.rows - 1),
+                                      back.topAt(col, back.rows - 1),
+                                      hip.topAt(0, hip.rows - 1), kUp);
+                    }
+                }
             }
         }
     }
 
     // What the walls shed lies at their feet, inside and out; once the
     // roof is down a few of its timbers lie on the floor.
-    if (volume.level == 0 && volume.ruin > 0.4f) {
+    if (volume.level == 0 && volume.ruin > 0.4f && !volume.wooden) {
         walls.use(Layer_WallRubble, Layer_WallMossy);
         for (u32 w = 0; w < 4; ++w) {
             const Wall& wall = volume.walls[w];
@@ -1684,32 +2224,117 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
         }
     }
 
+    // The yard: a low dry-stone wall round three sides in front of the
+    // façade, in lengths that each settled and fell on their own, with a
+    // gateway between two taller piers.
+    if (volume.kind == VolumeKind::Main && volume.yardDepth > 1.5f &&
+        volume.cornerRadius <= 0.2f) {
+        walls.use(Layer_WallRubble, Layer_WallMossy);
+        const f32 hx = halfLength + volume.wallThickness * 0.5f;
+        const f32 zNear = -volume.depth * 0.5f;
+        const f32 zFar = zNear - volume.yardDepth;
+        const f32 gate = 2.0f + 0.8f * hash01(volume.seed, 801);
+        const f32 gateAt =
+            signedHash(volume.seed, 802) * glm::max(hx - gate * 0.5f - 1.2f, 0.0f);
+        u32 piece = 0;
+        const auto run = [&](const Vec3& a, const Vec3& b) {
+            const f32 length = glm::length(b - a);
+            const u32 count =
+                glm::max(1u, static_cast<u32>(std::ceil(length / 2.6f)));
+            for (u32 k = 0; k < count; ++k, ++piece) {
+                const u32 salt = 810 + piece * 5;
+                // How much of this length the ruin has thrown down: by
+                // its own draw, so it only ever gets lower.
+                const f32 loss = glm::clamp(
+                    (volume.ruin - 0.15f) / 0.7f *
+                        (0.3f + 1.4f * hash01(volume.seed, salt)),
+                    0.0f, 1.0f);
+                const f32 tall =
+                    (0.95f + 0.3f * hash01(volume.seed, salt + 1)) *
+                    (1.0f - loss);
+                if (tall < 0.22f) {
+                    continue;
+                }
+                const Vec3 from =
+                    glm::mix(a, b, static_cast<f32>(k) / static_cast<f32>(count));
+                const Vec3 to = glm::mix(
+                    a, b, static_cast<f32>(k + 1) / static_cast<f32>(count));
+                const Vec3 mid = kUp * ((tall - 0.3f) * 0.5f);
+                appendBeam(walls, volume, from + mid, to + mid,
+                           0.42f + 0.1f * hash01(volume.seed, salt + 2),
+                           tall + 0.3f, Part::Masonry, Vec3 { 1.0f }, true,
+                           Skip_Under |
+                               (loss > 0.05f ? Break_Start | Break_End
+                                             : Skip_None));
+            }
+        };
+        run({ -hx, 0.0f, zNear - 0.2f }, { -hx, 0.0f, zFar });
+        run({ -hx, 0.0f, zFar }, { gateAt - gate * 0.5f, 0.0f, zFar });
+        run({ gateAt + gate * 0.5f, 0.0f, zFar }, { hx, 0.0f, zFar });
+        run({ hx, 0.0f, zFar }, { hx, 0.0f, zNear - 0.2f });
+        walls.use(Layer_WallBlocks, Layer_WallMossy);
+        for (const f32 side : { -1.0f, 1.0f }) {
+            const u32 salt = 805 + (side < 0.0f ? 0 : 1);
+            const f32 tall =
+                (1.45f + 0.25f * hash01(volume.seed, salt)) *
+                (1.0f - glm::clamp((volume.ruin - 0.3f) / 0.6f *
+                                       (0.4f + 1.2f * hash01(volume.seed,
+                                                             salt + 2)),
+                                   0.0f, 1.0f));
+            if (tall < 0.3f) {
+                continue;
+            }
+            const Vec3 foot { gateAt + side * (gate * 0.5f + 0.02f), -0.3f, zFar };
+            appendBeam(walls, volume, foot, foot + kUp * (tall + 0.3f), 0.55f,
+                       0.55f, Part::Masonry, Vec3 { 1.0f }, true,
+                       Skip_Start | (volume.ruin > 0.3f ? Break_End : Skip_None));
+        }
+    }
+
     // Timber: a ridge beam, rafter feet under the eaves, a lintel and a
     // sill per opening, the doors, the windows' dark infill.
-    const f32 xMin = -(halfLength + volume.wallThickness * 0.5f +
-                       volume.overhangEnds[0]);
-    const f32 xMax =
-        halfLength + volume.wallThickness * 0.5f + volume.overhangEnds[1];
+    const f32 xMin = -(face + volume.overhangEnds[0]);
+    const f32 xMax = face + volume.overhangEnds[1];
     timber.use(Layer_Timber, Layer_PlanksPatch);
     if (volume.roofed && !volume.leanTo && volume.ruin < 0.5f) {
-        appendBeam(timber, volume,
-                   { xMin + 0.04f, volume.ridgeHeight - 0.13f, 0.0f },
-                   { xMax - 0.04f, volume.ridgeHeight - 0.13f, 0.0f }, 0.18f,
-                   0.22f, Part::Timber, Vec3 { 1.0f });
+        // It stops where a hip takes the ridge.
+        f32 ends[2] { xMin + 0.04f, xMax - 0.04f };
+        for (u32 end = 0; end < 2; ++end) {
+            if (volume.hipped(end)) {
+                const f32 at = face - volume.setBack() -
+                               volume.hipShare[end] * volume.spring() - 0.1f;
+                ends[end] = end == 0 ? -at : at;
+            }
+        }
+        if (ends[1] - ends[0] > 0.4f) {
+            appendBeam(timber, volume,
+                       { ends[0], volume.ridgeHeight - 0.13f, 0.0f },
+                       { ends[1], volume.ridgeHeight - 0.13f, 0.0f }, 0.18f,
+                       0.22f, Part::Timber, Vec3 { 1.0f });
+        }
     }
-    const u32 rafters =
-        glm::max(2u, static_cast<u32>(std::round((xMax - xMin) / 1.6f)));
+    // Under a hip the long eaves' rafters stop at the end wall: the hip
+    // has its own.
+    const f32 rafterMin =
+        volume.hipShare[0] >= 0.99f ? -(face - volume.setBack()) : xMin;
+    const f32 rafterMax =
+        volume.hipShare[1] >= 0.99f ? face - volume.setBack() : xMax;
+    const u32 rafters = glm::max(
+        2u, static_cast<u32>(std::round((rafterMax - rafterMin) / 1.6f)));
     for (const f32 side : { -1.0f, 1.0f }) {
         if (!volume.roofed || (volume.leanTo && side > 0.0f)) {
             continue;
         }
+        const bool eaved = side < 0.0f || volume.backEave;
         for (u32 k = 0; k <= rafters; ++k) {
-            const f32 x = glm::mix(xMin + 0.08f, xMax - 0.08f,
+            const f32 x = glm::mix(rafterMin + 0.08f, rafterMax - 0.08f,
                                    static_cast<f32>(k) /
                                        static_cast<f32>(rafters));
             const f32 zIn = side * (volume.halfSpan - 0.35f);
-            const f32 zOut = side * (volume.halfSpan + volume.overhang * 0.94f);
-            if (bare && slopes[side < 0.0f ? 0 : 1].openAt(x)) {
+            const f32 zOut =
+                side * (volume.halfSpan +
+                        (eaved ? volume.overhang * 0.94f : 0.0f));
+            if (bare && panes[side < 0.0f ? 0 : 1].openAt(x)) {
                 // The frame laid bare where the cover is gone: a whole
                 // rafter, while both walls stand — the weakest go first.
                 const f32 held =
@@ -1719,8 +2344,19 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
                     volume.walls[0].standingAt(x) >= volume.wallHeight &&
                     (volume.leanTo ||
                      volume.walls[1].standingAt(x) >= volume.wallHeight);
+                // Up to the ridge, or to the hip that cuts it short.
+                f32 crest = volume.rise();
+                for (u32 end = 0; end < 2; ++end) {
+                    if (volume.hipped(end)) {
+                        crest = glm::min(crest, volume.hipRise(end, x));
+                    }
+                }
                 const f32 zRidge =
-                    volume.leanTo ? volume.halfSpan - 0.05f : side * 0.06f;
+                    volume.leanTo
+                        ? volume.halfSpan - 0.05f
+                        : side * glm::max(volume.spring() -
+                                              crest / volume.tanPitch,
+                                          0.06f);
                 const f32 need = (volume.ruin - 0.15f) / 0.5f;
                 if (!walled || held < need) {
                     // Snapped: for a while its foot still hangs on the
@@ -1735,8 +2371,9 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
                             glm::mix(zOut, zRidge,
                                      0.3f + 0.35f * hash01(volume.seed, own + 50));
                         appendBeam(timber, volume,
-                                   { x, volume.roofUnderside(zOut) - 0.08f, zOut },
-                                   { x, volume.roofUnderside(zBreak) - 0.08f,
+                                   { x, volume.roofUnderside(x, zOut) - 0.08f,
+                                     zOut },
+                                   { x, volume.roofUnderside(x, zBreak) - 0.08f,
                                      zBreak },
                                    0.1f, 0.14f, Part::Timber, Vec3 { 0.9f },
                                    false, Break_End);
@@ -1744,14 +2381,40 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
                     continue;
                 }
                 appendBeam(timber, volume,
-                           { x, volume.roofUnderside(zOut) - 0.08f, zOut },
-                           { x, volume.roofUnderside(zRidge) - 0.08f, zRidge },
+                           { x, volume.roofUnderside(x, zOut) - 0.08f, zOut },
+                           { x, volume.roofUnderside(x, zRidge) - 0.08f, zRidge },
                            0.1f, 0.14f, Part::Timber, Vec3 { 0.9f });
                 continue;
             }
+            // No feet show under a roof that gives no overhang.
+            if (!eaved || volume.overhang < 0.12f) {
+                continue;
+            }
             appendBeam(timber, volume,
-                       { x, volume.roofUnderside(zIn) - 0.08f, zIn },
-                       { x, volume.roofUnderside(zOut) - 0.08f, zOut }, 0.1f,
+                       { x, volume.roofUnderside(x, zIn) - 0.08f, zIn },
+                       { x, volume.roofUnderside(x, zOut) - 0.08f, zOut }, 0.1f,
+                       0.14f, Part::Timber, Vec3 { 0.9f }, false,
+                       Skip_Start | Skip_Over);
+        }
+    }
+    // The rafter feet under a hip's own eave.
+    for (u32 end = 0; end < 2; ++end) {
+        if (volume.hipShare[end] < 0.99f || !volume.roofed || volume.leanTo ||
+            bare || volume.overhang < 0.12f) {
+            continue;
+        }
+        const f32 toEnd = end == 0 ? -1.0f : 1.0f;
+        const f32 reachZ = volume.spring() - 0.08f;
+        const u32 count = glm::max(
+            2u, static_cast<u32>(std::round(2.0f * reachZ / 1.6f)));
+        for (u32 k = 0; k <= count; ++k) {
+            const f32 z = glm::mix(-reachZ, reachZ,
+                                   static_cast<f32>(k) / static_cast<f32>(count));
+            const f32 xIn = toEnd * (face - 0.35f);
+            const f32 xOut = toEnd * (face + volume.overhang * 0.94f);
+            appendBeam(timber, volume,
+                       { xIn, volume.roofUnderside(xIn, z) - 0.08f, z },
+                       { xOut, volume.roofUnderside(xOut, z) - 0.08f, z }, 0.1f,
                        0.14f, Part::Timber, Vec3 { 0.9f }, false,
                        Skip_Start | Skip_Over);
         }
@@ -1851,7 +2514,9 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
             }
             if (untouched && wall.sloped && !volume.leanTo &&
                 !volume.gableBoarded) {
-                post(0.0f, eave, volume.roofUnderside(0.0f) - 0.1f, Skip_Caps);
+                post(0.0f, eave,
+                     volume.roofUnderside(wall.origin.x, 0.0f) - 0.1f,
+                     Skip_Caps);
             }
         }
     }
@@ -1874,7 +2539,12 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
                            Vec3 { 1.0f }, false, Skip_Caps);
             }
             const f32 hatchTop = glm::min(
-                eave + 1.15f, volume.roofUnderside(0.42f) - 0.2f);
+                eave + 1.15f,
+                volume.roofUnderside(wall.origin.x +
+                                         wall.outward.x *
+                                             volume.wallThickness * 0.5f,
+                                     0.42f) -
+                    0.2f);
             if (w == 2 && hatchTop - eave > 0.75f && volume.ruin < 0.25f &&
                 hash01(volume.seed, 277) < 0.6f) {
                 timber.use(Layer_Planks, Layer_PlanksPatch);
@@ -1937,7 +2607,8 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
     }
     // A prop: a wall that leans gets a timber set against it.
     if (volume.kind == VolumeKind::Main && volume.age > 0.45f &&
-        volume.ruin < 0.4f && hash01(volume.seed, 280) < 0.45f) {
+        volume.ruin < 0.4f && volume.cornerRadius <= 0.2f &&
+        hash01(volume.seed, 280) < 0.45f) {
         const Wall& wall = volume.walls[1];
         const f32 first = hash01(volume.seed, 281) < 0.5f ? -1.0f : 1.0f;
         for (const f32 side : { first, -first }) {
@@ -1954,11 +2625,11 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
                 continue;
             }
             const Vec3 base = wall.origin + wall.tangent * s;
-            const f32 face = volume.wallThickness * 0.5f;
+            const f32 wallFace = volume.wallThickness * 0.5f;
             timber.use(Layer_Timber, Layer_PlanksPatch);
             appendBeam(timber, volume,
-                       base + wall.outward * (face + 1.35f) - kUp * 0.15f,
-                       base + wall.outward * (face + 0.03f) +
+                       base + wall.outward * (wallFace + 1.35f) - kUp * 0.15f,
+                       base + wall.outward * (wallFace + 0.03f) +
                            kUp * (volume.wallHeight * 0.74f),
                        0.15f, 0.15f, Part::Timber, Vec3 { 1.0f });
             break;
@@ -2085,8 +2756,8 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
         Builder& builder = *builders[k];
         for (size_t i = first[k]; i < builder.mesh.vertices.size(); ++i) {
             Vec3& position = builder.mesh.vertices[i].position;
-            position = volume.toBuilding(
-                agedVolume(volume, position, builder.part[i], builder.aux[i]));
+            position = volume.toBuilding(volume.rounded(
+                agedVolume(volume, position, builder.part[i], builder.aux[i])));
         }
     }
     for (size_t i = firstAnchor; i < anchors.size(); ++i) {
@@ -2096,7 +2767,7 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
         if (anchors[i].kind != Anchor::Kind::Window) {
             moved.y = ground;
         }
-        anchors[i].position = volume.toBuilding(moved);
+        anchors[i].position = volume.toBuilding(volume.rounded(moved));
     }
 }
 
@@ -2224,6 +2895,16 @@ Volume makeVolume(VolumeKind kind, u32 seed, const BuildingParams& bp,
         volume.wallMain = Layer_PlasterWorn;
         volume.wallRepair = Layer_WallRough;
     }
+    // Bare stone or a render, when the type says which.
+    if (kind != VolumeKind::Upper && bp.groundWalls == 3) {
+        const bool rubble = hash01(from, 278) < 0.6f;
+        volume.wallMain = rubble ? Layer_WallRubble : Layer_WallRough;
+        volume.wallRepair = rubble ? Layer_WallRough : Layer_WallRubble;
+    } else if (kind != VolumeKind::Upper && bp.groundWalls == 4) {
+        const bool fresh = hash01(from, 278) < 0.55f;
+        volume.wallMain = fresh ? Layer_Plaster : Layer_PlasterWorn;
+        volume.wallRepair = fresh ? Layer_WallRubble : Layer_WallRough;
+    }
     volume.stoneLintels = hash01(from, 275) < 0.35f;
     // The gables: the wall's own stuff, or boards from the eave up.
     volume.gableBoarded =
@@ -2250,6 +2931,65 @@ Volume makeVolume(VolumeKind kind, u32 seed, const BuildingParams& bp,
         volume.roofMain = Layer_RoofThatch;
         volume.roofRepair = Layer_PlanksDark;
     }
+    switch (bp.roofCover) {
+    case 0:
+        volume.roofMain = Layer_RoofTiles;
+        volume.roofRepair = Layer_RoofTilesNew;
+        break;
+    case 1:
+        volume.roofMain = Layer_RoofSlates;
+        volume.roofRepair = Layer_RoofTilesMossy;
+        break;
+    case 2:
+        volume.roofMain = Layer_RoofThatch;
+        volume.roofRepair = Layer_PlanksDark;
+        break;
+    case 3:
+        volume.roofMain = Layer_PlanksDark;
+        volume.roofRepair = Layer_PlanksPatch;
+        break;
+    case 4:
+        volume.roofMain = Layer_WallRubble;
+        volume.roofRepair = Layer_WallRough;
+        break;
+    default:
+        break;
+    }
+    // Thatch and stone are laid thick.
+    if (volume.roofMain == Layer_RoofThatch ||
+        volume.roofMain == Layer_WallRubble) {
+        volume.roofThickness = 0.3f;
+    }
+    volume.windows = glm::clamp(bp.windows, 0.0f, 1.0f);
+    // Walls of wood on the ground: thin, no dressed stone, no stepped
+    // foot.
+    if (kind != VolumeKind::Upper &&
+        (bp.groundWalls == 1 || bp.groundWalls == 2)) {
+        volume.wooden = true;
+        volume.wallThickness = glm::min(volume.wallThickness, 0.3f);
+        volume.dressings = false;
+        volume.stoneLintels = false;
+        volume.batter = 0.0f;
+        if (bp.groundWalls == 1) {
+            volume.framed = true;
+            volume.wallMain = hash01(from, 277) < 0.5f ? Layer_Plaster
+                                                       : Layer_PlasterWorn;
+            volume.wallRepair = volume.wallMain == Layer_Plaster
+                                    ? Layer_PlasterWorn
+                                    : Layer_Plaster;
+        } else {
+            volume.wallMain = Layer_Planks;
+            volume.wallRepair = Layer_PlanksPatch;
+            volume.gableBoarded = kind != VolumeKind::LeanTo;
+        }
+        if (!volume.gableBoarded) {
+            volume.gableMain = volume.wallMain;
+            volume.gableRepair = volume.wallRepair;
+        } else {
+            volume.gableMain = Layer_PlanksDark;
+            volume.gableRepair = Layer_Planks;
+        }
+    }
     return volume;
 }
 
@@ -2267,22 +3007,113 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
     BuildingParams bp = input;
     bp.length = glm::max(bp.length, 3.0f);
     bp.depth = glm::max(bp.depth, 2.8f);
-    bp.wallHeight = glm::max(bp.wallHeight, 2.1f);
-    bp.wallThickness = glm::clamp(bp.wallThickness, 0.3f, 1.2f);
+    bp.wallHeight = glm::max(bp.wallHeight, 1.2f);
+    bp.wallThickness = glm::clamp(bp.wallThickness, 0.16f, 1.2f);
+    bp.roofOverhang = glm::max(bp.roofOverhang, -bp.wallThickness * 0.8f);
     const f32 age = glm::clamp(bp.age, 0.0f, 1.0f);
-    const f32 pitch = glm::radians(glm::clamp(bp.roofPitchDeg, 20.0f, 65.0f));
+    const f32 pitch = glm::radians(glm::clamp(bp.roofPitchDeg, 20.0f, 68.0f));
     const u32 seed = bp.seed;
 
-    // The main body.
+    // The shape of the plan and of the roof. A row of cells is gabled and
+    // square; a rounded house is hipped at both ends; either, like a
+    // catslide, has one storey.
+    const u32 cells =
+        bp.gableRow >= 2 ? static_cast<u32>(glm::min(bp.gableRow, 5)) : 0u;
+    f32 radius = glm::clamp(bp.cornerRadius, 0.0f,
+                            (glm::min(bp.length, bp.depth) + bp.wallThickness) *
+                                0.5f);
+    radius = cells > 0 || radius <= 0.2f ? 0.0f : radius;
+    const bool roundPlan = radius > 0.0f;
+    const auto hipOf = [&](f32 share) {
+        if (cells > 0) {
+            return 0.0f;
+        }
+        return roundPlan || share > 0.9f ? 1.0f : (share < 0.15f ? 0.0f : share);
+    };
+    const f32 hips[2] { hipOf(bp.hipStart), hipOf(bp.hipEnd) };
+    // A house hipped at both ends has its ridge along its longer side.
+    if (hips[0] >= 0.99f && hips[1] >= 0.99f && bp.length < bp.depth) {
+        std::swap(bp.length, bp.depth);
+    }
+    const bool catslide = bp.catslide && !roundPlan && cells == 0 &&
+                          hips[0] == 0.0f && hips[1] == 0.0f;
+    if (roundPlan || catslide || cells > 0) {
+        bp.storeys = 1;
+        bp.loftHeight = 0.0f;
+    }
+    if (cells > 0) {
+        bp.wings = 0;
+    }
+    const f32 bulge = glm::clamp(bp.roofBulge, -0.15f, 0.25f);
+    // What is built onto the body keeps an eave of its own.
+    const f32 attachedOverhang = glm::max(bp.roofOverhang, 0.1f);
+
     vector<Volume> volumes;
-    {
+    if (cells > 0) {
+        // A row of cells, each under its own roof with its gable to the
+        // front, their side walls run into one another.
+        f32 widths[5] {};
+        f32 total = 0.0f;
+        for (u32 k = 0; k < cells; ++k) {
+            widths[k] = 0.75f + 0.6f * hash01(seed, 340 + k);
+            total += widths[k];
+        }
+        const f32 joint = bp.wallThickness * 0.4f;
+        f32 row = 0.0f;
+        for (u32 k = 0; k < cells; ++k) {
+            widths[k] = glm::max(bp.length * widths[k] / total, 2.4f);
+            row += widths[k] + (k > 0 ? joint : 0.0f);
+        }
+        const u32 lead = static_cast<u32>(hash01(seed, 339) *
+                                          static_cast<f32>(cells)) %
+                         cells;
+        f32 x = -row * 0.5f;
+        for (u32 k = 0; k < cells; ++k) {
+            const u32 cseed = core::hashU32(seed ^ (0xce11f00du + k));
+            Volume v = makeVolume(VolumeKind::Cell, cseed, bp, 1.0f);
+            v.depth = widths[k];
+            v.length = bp.depth * (0.8f + 0.35f * hash01(cseed, 1));
+            v.wallHeight = glm::max(
+                bp.wallHeight * (0.85f + 0.25f * hash01(cseed, 2)), 1.2f);
+            v.overhang = v.overhangEnds[0] = v.overhangEnds[1] =
+                glm::max(bp.roofOverhang, 0.05f);
+            v.setPitch(pitch + glm::radians(signedHash(cseed, 3) * 4.0f));
+            v.roofBulge = bulge;
+            v.frontBoarded = true;
+            v.doored = k == lead;
+            v.chimney = bp.chimney && k == lead;
+            v.frame();
+            // The fronts stand on one line, give or take.
+            const f32 front =
+                -bp.depth * 0.5f + signedHash(cseed, 4) * 0.35f;
+            setPlace(v, -1,
+                     { x + v.depth * 0.5f, 0.0f, front + v.length * 0.5f });
+            x += v.depth + joint;
+            volumes.push_back(v);
+        }
+    } else {
+        // The main body.
         Volume main = makeVolume(VolumeKind::Main, seed, bp, 1.0f);
         main.length = bp.length;
         main.depth = bp.depth;
         main.wallHeight = bp.wallHeight;
         main.overhang = bp.roofOverhang;
-        main.overhangEnds[0] = main.overhangEnds[1] = bp.roofOverhang;
-        main.chimney = true;
+        main.overhangEnds[0] = main.overhangEnds[1] =
+            glm::max(bp.roofOverhang, 0.0f);
+        main.chimney = bp.chimney;
+        main.barnShare = bp.barnShare;
+        main.cartDoorWidth = bp.cartDoorWidth;
+        main.cartDoorHeight = bp.cartDoorHeight;
+        main.yardDepth = bp.yardDepth;
+        main.hipShare[0] = hips[0];
+        main.hipShare[1] = hips[1];
+        main.cornerRadius = radius;
+        main.roofBulge = bulge;
+        main.eyebrows = bp.eyebrows;
+        // Thatch is dressed round a hip, never to a sharp arris; a cone
+        // has none to dress.
+        main.hipSoft =
+            main.roofMain == Layer_RoofThatch && !roundPlan ? 0.28f : 0.0f;
         main.setPitch(pitch);
         main.frame();
         volumes.push_back(main);
@@ -2306,10 +3137,55 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
                                                    static_cast<f32>(k + 1)) %
                                 (k + 1)]);
     }
+    // How far a hip runs in from an end, and what ridge that leaves.
+    const f32 hipRun = glm::max(hips[0], hips[1]) * volumes[0].spring();
+    if (catslide) {
+        // The aisle: a low room along the whole back, under the body's
+        // own slope carried on down — at the same pitch when that leaves
+        // it room, flatter otherwise.
+        const u32 vseed = core::hashU32(seed ^ 0x8a11f0c5u);
+        Volume v = makeVolume(VolumeKind::LeanTo, vseed, bp, 0.8f);
+        v.leanTo = true;
+        v.wallMain = volumes[0].wallMain;
+        v.wallRepair = volumes[0].wallRepair;
+        v.gableMain = volumes[0].gableMain;
+        v.gableRepair = volumes[0].gableRepair;
+        v.gableBoarded = volumes[0].gableBoarded;
+        v.roofMain = volumes[0].roofMain;
+        v.roofRepair = volumes[0].roofRepair;
+        v.roofThickness = volumes[0].roofThickness;
+        v.wallHeight = glm::clamp(mainEave - 1.6f, 1.4f, 1.9f);
+        f32 span = (mainEave - v.wallHeight) / mainTan;
+        f32 aislePitch = pitch;
+        if (span - v.wallThickness < 1.5f) {
+            span = 1.5f + v.wallThickness;
+            aislePitch = std::atan((mainEave - v.wallHeight) / span);
+        }
+        v.depth = span - v.wallThickness;
+        v.length = bp.length + bp.wallThickness - v.wallThickness;
+        v.setPitch(aislePitch);
+        v.overhang = attachedOverhang;
+        v.overhangEnds[0] = volumes[0].overhangEnds[0];
+        v.overhangEnds[1] = volumes[0].overhangEnds[1];
+        v.frame();
+        v.walls[1].built = false;
+        setPlace(v, 2,
+                 { 0.0f, 0.0f,
+                   halfDepth + bp.wallThickness * 0.5f + v.halfSpan - 0.04f });
+        volumes[0].walls[1].taken.push_back(
+            { -halfLength - 1.0f, halfLength + 1.0f });
+        volumes[0].backEave = false;
+        volumes.push_back(v);
+    }
     for (u32 pick = 0; pick < wanted; ++pick) {
         const u32 place = order[pick];
         const u32 vseed = core::hashU32(seed ^ (0x8a11f00du + place));
-        if (place == 0) {
+        // Nothing stands against a rounded end; the aisle has the back.
+        if ((roundPlan && place != 1) || (catslide && place == 1)) {
+            continue;
+        }
+        // Against an end hipped low, only a lean-to fits under the eave.
+        if (place == 0 && hips[0] < 0.6f) {
             // In line with the body, off its -x gable: shorter, narrower,
             // lower, its roof running into the gable.
             Volume v = makeVolume(VolumeKind::Extension, vseed, bp, 0.9f);
@@ -2317,10 +3193,22 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             v.depth = bp.depth * (0.6f + 0.25f * hash01(vseed, 2));
             v.wallHeight = glm::max(mainEave - 0.2f - 0.4f * hash01(vseed, 3),
                                     2.0f);
-            v.overhang = bp.roofOverhang * 0.85f;
-            v.overhangEnds[0] = bp.roofOverhang * 0.85f;
+            v.overhang = attachedOverhang * 0.85f;
+            v.overhangEnds[0] = attachedOverhang * 0.85f;
             v.overhangEnds[1] = 0.0f;
             v.setPitch(pitch);
+            if (hips[0] > 0.0f) {
+                // Its ridge dies into the gable below the half-hip.
+                const f32 cap = mainEave + volumes[0].hipDrop(0) - 0.15f;
+                const f32 ridge = v.wallHeight + (v.depth + v.wallThickness) *
+                                                     0.5f * v.tanPitch;
+                if (ridge > cap) {
+                    v.wallHeight -= ridge - cap;
+                }
+                if (v.wallHeight < 1.8f) {
+                    continue;
+                }
+            }
             v.walls[3].built = false;
             v.frame();
             v.walls[3].built = false;
@@ -2336,7 +3224,9 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             volumes[0].walls[2].taken.push_back(
                 { across - v.depth * 0.5f - 0.3f, across + v.depth * 0.5f + 0.3f });
             volumes.push_back(v);
-        } else if (place == 1 && hash01(vseed, 9) < 0.6f) {
+        } else if (place == 1 && !roundPlan &&
+                   bp.length - 2.0f * hipRun >= 3.4f &&
+                   hash01(vseed, 9) < 0.6f) {
             // A wing behind, at right angles: an L or a T. Its ridge
             // runs into the body's roof, so it is carried in until it
             // meets the slope.
@@ -2359,13 +3249,13 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             const f32 outward = 2.8f + 2.4f * hash01(vseed, 1);
             v.length = outward + carried;
             v.carried = carried;
-            v.overhang = bp.roofOverhang * 0.85f;
-            v.overhangEnds[0] = bp.roofOverhang * 0.85f;
+            v.overhang = attachedOverhang * 0.85f;
+            v.overhangEnds[0] = attachedOverhang * 0.85f;
             v.overhangEnds[1] = 0.0f;
             v.frame();
             v.walls[3].built = false;
             const f32 slack =
-                glm::max(halfLength - v.depth * 0.5f - 0.2f, 0.0f);
+                glm::max(halfLength - v.depth * 0.5f - 0.2f - hipRun, 0.0f);
             const f32 along = slack * (hash01(vseed, 4) < 0.7f
                                            ? (hash01(vseed, 5) < 0.5f ? -1.0f
                                                                       : 1.0f)
@@ -2383,26 +3273,35 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             Volume v = makeVolume(VolumeKind::LeanTo, vseed, bp, 0.8f);
             v.leanTo = true;
             v.depth = 1.9f + 0.9f * hash01(vseed, 2);
-            const f32 room = (behind ? bp.length : bp.depth) - 0.6f;
+            const f32 room =
+                (behind ? bp.length : bp.depth) - 0.6f - 2.0f * radius;
+            if (room < 2.2f) {
+                continue;
+            }
             v.length = glm::clamp(2.6f + 2.6f * hash01(vseed, 1), 2.2f, room);
             v.wallHeight = 1.75f + 0.2f * hash01(vseed, 3);
             // Under the body's eave, whatever its depth.
             const f32 rise = glm::max(mainEave - 0.2f - v.wallHeight, 0.35f);
             v.setPitch(std::atan(rise / (v.depth + v.wallThickness)));
-            v.overhang = bp.roofOverhang * 0.7f;
-            v.overhangEnds[0] = v.overhangEnds[1] = bp.roofOverhang * 0.5f;
+            v.overhang = attachedOverhang * 0.7f;
+            v.overhangEnds[0] = v.overhangEnds[1] = attachedOverhang * 0.5f;
             v.frame();
             v.walls[1].built = false;
             const f32 out = (behind ? halfDepth : halfLength) +
                             bp.wallThickness * 0.5f + v.halfSpan - 0.04f;
             const f32 slack =
                 glm::max(((behind ? bp.length : bp.depth) - v.length) * 0.5f -
-                             0.2f,
+                             0.2f - radius,
                          0.0f);
             const f32 along = slack * signedHash(vseed, 4);
             if (behind) {
                 setPlace(v, 2, { along, 0.0f, out });
                 volumes[0].walls[1].taken.push_back(
+                    { along - v.length * 0.5f - 0.4f,
+                      along + v.length * 0.5f + 0.4f });
+            } else if (place == 0) {
+                setPlace(v, 1, { -out, 0.0f, along });
+                volumes[0].walls[2].taken.push_back(
                     { along - v.length * 0.5f - 0.4f,
                       along + v.length * 0.5f + 0.4f });
             } else {
@@ -2492,7 +3391,14 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
                 up.wallHeight = loft;
             }
             up.overhang = bp.roofOverhang;
-            up.overhangEnds[0] = up.overhangEnds[1] = bp.roofOverhang;
+            up.overhangEnds[0] = up.overhangEnds[1] =
+                glm::max(bp.roofOverhang, 0.0f);
+            up.hipShare[0] = hips[0];
+            up.hipShare[1] = hips[1];
+            up.hipSoft = volumes[0].hipSoft;
+            up.roofBulge = bulge;
+            up.eyebrows = bp.eyebrows;
+            up.roofThickness = volumes[0].roofThickness;
             up.setPitch(pitch);
             up.frame();
             if (style == 1) {
@@ -2612,6 +3518,68 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
         }
     }
     return bake;
+}
+
+BuildingParams paramsFor(const BuildingType& type, u32 seed, f32 age,
+                         f32 ruin) {
+    const u32 draws = core::hashU32(seed ^ 0x7e9e0b17u);
+    const auto draw = [&](u32 salt) { return hash01(draws, salt); };
+    const auto between = [&](f32 low, f32 high, u32 salt) {
+        return glm::mix(low, glm::max(low, high), draw(salt));
+    };
+    BuildingParams bp;
+    bp.seed = seed;
+    bp.age = age;
+    bp.ruin = ruin;
+    bp.length = between(type.lengthMin, type.lengthMax, 1);
+    bp.depth = between(type.depthMin, type.depthMax, 2);
+    bp.wallHeight = between(type.wallHeightMin, type.wallHeightMax, 3);
+    bp.wallThickness = type.wallThickness;
+    bp.roofPitchDeg = between(type.roofPitchMin, type.roofPitchMax, 4);
+    bp.roofOverhang = type.roofOverhang;
+    bp.plinthHeight = type.plinthHeight;
+    bp.storeys = 1;
+    for (i32 level = 1; level < glm::min(type.storeysMax, 3); ++level) {
+        if (draw(10 + static_cast<u32>(level)) >= type.storeyChance) {
+            break;
+        }
+        ++bp.storeys;
+    }
+    bp.wings = static_cast<i32>(draw(5) * (static_cast<f32>(
+                                               glm::clamp(type.wingsMax, 0, 3)) +
+                                           0.999f));
+    bp.groundWalls = type.groundWalls;
+    bp.upperWalls = type.upperWalls;
+    bp.woodenGables = type.woodenGables;
+    bp.roofCover = type.roofCover;
+    bp.chimney = type.chimney;
+    bp.dressings = type.dressings;
+    bp.windows = type.windows;
+    bp.loftHeight = draw(6) < type.loftChance
+                        ? between(type.loftHeightMin, type.loftHeightMax, 7)
+                        : 0.0f;
+    bp.barnShare = between(type.barnShareMin, type.barnShareMax, 8);
+    bp.cartDoorWidth = type.cartDoorWidth;
+    bp.cartDoorHeight = type.cartDoorHeight;
+    bp.yardDepth = draw(9) < type.yardChance
+                       ? between(type.yardDepthMin, type.yardDepthMax, 15)
+                       : 0.0f;
+    bp.hipStart = draw(20) < type.hipChance ? type.hipStart : 0.0f;
+    bp.hipEnd = draw(21) < type.hipChance ? type.hipEnd : 0.0f;
+    bp.cornerRadius = between(type.cornerRadiusMin, type.cornerRadiusMax, 22);
+    bp.roofBulge = between(type.roofBulgeMin, type.roofBulgeMax, 23);
+    bp.eyebrows = type.eyebrows;
+    bp.catslide = draw(24) < type.catslideChance;
+    bp.gableRow =
+        type.gableRowMax >= 2
+            ? glm::max(type.gableRowMin, 2) +
+                  static_cast<i32>(
+                      draw(25) *
+                      (static_cast<f32>(glm::max(
+                           type.gableRowMax - glm::max(type.gableRowMin, 2), 0)) +
+                       0.999f))
+            : 0;
+    return bp;
 }
 
 } // namespace building

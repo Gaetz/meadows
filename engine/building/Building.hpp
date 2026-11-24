@@ -29,7 +29,9 @@ struct BuildingParams {
     f32 wallHeight { 2.6f };    // m, ground to eave
     f32 wallThickness { 0.55f };
     f32 roofPitchDeg { 47.0f };
-    f32 roofOverhang { 0.5f };  // m beyond the walls, eaves and gables
+    // m beyond the walls, eaves and gables. Below 0 the roof sits BACK on
+    // its walls and leaves their tops bare: a ledge all round.
+    f32 roofOverhang { 0.5f };
     // The plinth every volume stands on: a course of stone wider than
     // the wall, this high above the ground (each volume draws its own
     // around it), carried `foundationDepth` below it so a house set on a
@@ -72,7 +74,97 @@ struct BuildingParams {
     // Dressed stone where a mason puts it: quoins at the corners, jambs
     // and a sill around the openings.
     bool dressings { true };
+    // What the ground floor's walls are: 0 masonry (the seed draws
+    // which), 1 a timber frame with its infill, 2 boards, 3 bare stone,
+    // 4 rendered. Wooden walls are thin, carry no dressed stone and shed
+    // no rubble.
+    i32 groundWalls { 0 };
+    // The roof's cover: 0 tiles, 1 slates, 2 thatch, 3 boards — or -1 to
+    // let the seed draw. 4 = stone, the walls carried on over the room.
+    i32 roofCover { -1 };
+    bool chimney { true };
+    // The share of the windows the plan would cut that are cut at all: a
+    // barn has few, a hut one.
+    f32 windows { 1.0f };
+    // The share of the main body's length, from the end away from the
+    // chimney, that is a BARN: no window there, a cart door on the
+    // façade. 0 = a dwelling throughout, 1 = a barn and nothing else;
+    // between the two, a farm with its house and its barn under one roof.
+    f32 barnShare { 0.0f };
+    f32 cartDoorWidth { 2.6f };
+    f32 cartDoorHeight { 2.8f }; // never higher than the wall allows
+    // A yard in front of the façade, enclosed by a low dry-stone wall
+    // with a gateway: how far it reaches, m (0 = none).
+    f32 yardDepth { 0.0f };
+    // The roof's two ends, the -x one then the +x (chimney) one: 0 = a
+    // gable, 1 = hipped from the eave, between the two a half-hip — the
+    // share of the gable's height the hip takes.
+    f32 hipStart { 0.0f };
+    f32 hipEnd { 0.0f };
+    // The plan's corners, rounded to this radius, m (0 = square). As much
+    // as half the depth gives a house with apse ends; on a square plan, a
+    // round house. A rounded house is hipped at both ends and has one
+    // storey.
+    f32 cornerRadius { 0.0f };
+    // The profile of the roof's slopes, as a share of its rise: above 0
+    // they swell into a dome, below 0 they hollow.
+    f32 roofBulge { 0.0f };
+    // The eave lifts in a wave over every window of the long walls, the
+    // windows standing up into it.
+    bool eyebrows { false };
+    // The back slope runs on down over a low aisle, far below the front
+    // eave. One storey, gabled ends.
+    bool catslide { false };
+    // 2 to 5: the building is that many narrow cells side by side, each
+    // under its own roof, its gable to the front. `length` is then the
+    // width of the whole row and `depth` how far back a cell runs.
+    i32 gableRow { 0 };
 };
+
+// A TYPE of building (a stone house, a hut, a farm, a barn): the ranges a
+// seed draws one building's parameters from. Plain data — the reflected,
+// moddable record is data::BuildingTypeForm, mapped onto this by
+// world::toBuildingType.
+struct BuildingType {
+    f32 lengthMin { 6.5f }, lengthMax { 9.0f };
+    f32 depthMin { 4.8f }, depthMax { 5.6f };
+    f32 wallHeightMin { 2.5f }, wallHeightMax { 2.8f };
+    f32 wallThickness { 0.55f };
+    f32 roofPitchMin { 44.0f }, roofPitchMax { 50.0f };
+    f32 roofOverhang { 0.5f };
+    f32 plinthHeight { 0.42f };
+    // Each storey over the first is added with this chance, up to the max.
+    i32 storeysMax { 1 };
+    f32 storeyChance { 0.0f };
+    i32 wingsMax { 2 }; // volumes built on: 0..wingsMax, by the seed
+    i32 groundWalls { 0 };
+    i32 upperWalls { -1 };
+    i32 woodenGables { -1 };
+    i32 roofCover { -1 };
+    bool chimney { true };
+    bool dressings { true };
+    f32 windows { 1.0f };
+    f32 loftChance { 0.0f };
+    f32 loftHeightMin { 0.6f }, loftHeightMax { 2.4f };
+    f32 barnShareMin { 0.0f }, barnShareMax { 0.0f };
+    f32 cartDoorWidth { 2.6f };
+    f32 cartDoorHeight { 2.8f };
+    f32 yardChance { 0.0f };
+    f32 yardDepthMin { 5.0f }, yardDepthMax { 8.0f };
+    // Each end of the roof is hipped by this share with hipChance.
+    f32 hipStart { 0.0f }, hipEnd { 0.0f };
+    f32 hipChance { 1.0f };
+    f32 cornerRadiusMin { 0.0f }, cornerRadiusMax { 0.0f };
+    f32 roofBulgeMin { 0.0f }, roofBulgeMax { 0.0f };
+    bool eyebrows { false };
+    f32 catslideChance { 0.0f };
+    i32 gableRowMin { 0 }, gableRowMax { 0 };
+};
+
+// One building of a type: every draw comes from the seed, so the same
+// type and seed always give the same building.
+BuildingParams paramsFor(const BuildingType& type, u32 seed, f32 age,
+                         f32 ruin);
 
 // Where things attach, in the building's local frame.
 struct Anchor {

@@ -6,6 +6,7 @@ add_library(meadows-data STATIC
     editor/GraphLayout.cpp
     forms/AnimForms.cpp
     forms/AudioForms.cpp
+    forms/BuildingForms.cpp
     forms/CoreForms.cpp
     forms/FormDatabase.cpp
     forms/LandscapeForms.cpp

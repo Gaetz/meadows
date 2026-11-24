@@ -3483,7 +3483,7 @@ OptionsContext LandscapeScene::makeOptionsContext() {
 // capsule (the map only opens in Play mode; the Fly camera fallback keeps
 // the context total anyway).
 BuildingGenContext LandscapeScene::makeBuildingGenContext() {
-    return BuildingGenContext { *meshCache, terrainParams,
+    return BuildingGenContext { *meshCache, terrainParams, forms,
                                 flyCamera.camera.position,
                                 flyCamera.camera.forward() };
 }
@@ -3747,6 +3747,24 @@ void LandscapeScene::createConsole() {
     });
     // The building generator's preview stood at (x, z):
     // `building x z [seed] [age] [yawDeg]` (the Buildings panel's bench).
+    panel.addCommand("buildtype", [this](const str& args) -> str {
+        // buildtype <type> <x> <z> [seed] [age] [yaw] [ruin]: one building
+        // of a BuildingTypeForm, drawn by the seed.
+        std::istringstream in { args };
+        str name;
+        f32 x = 0.0f, z = 0.0f, yaw = 0.0f;
+        if (!(in >> name >> x >> z)) {
+            return "usage: buildtype <type> <x> <z> [seed] [age] [yaw] [ruin]";
+        }
+        in >> buildingGen.params.seed >> buildingGen.params.age >> yaw >>
+            buildingGen.params.ruin;
+        const BuildingGenContext ctx = makeBuildingGenContext();
+        if (!buildingGen.drawFromType(ctx, name)) {
+            return "no building type named " + name;
+        }
+        buildingGen.place(ctx, x, z, yaw);
+        return name + " placed";
+    });
     panel.addCommand("building", [this](const str& args) -> str {
         std::istringstream in { args };
         f32 x = 0.0f, z = 0.0f, yaw = 0.0f;
