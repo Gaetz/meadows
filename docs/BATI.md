@@ -386,3 +386,60 @@ envahit les ruines (lierre, arbres poussés dedans).
   - Non fait dans cette brique, noté : étage sur les volumes ajoutés,
     rez-de-chaussée lui-même en bois, texture de torchis propre (l'enduit
     sert de remplissage).
+- **2026-11-23 — B3 : la ruine.**
+  - `BuildingParams::ruin` (0 = entier, 1 = tracé de fondations), curseur
+    « Ruin » du panneau Buildings, dernier argument de la commande
+    `building`. Les stades, dans l'ordre : toit percé (0,05 → 0,45,
+    chevrons entiers à nu sous les trous), toit disparu (0,45, quelques
+    pièces de charpente au sol), pignons et étages écrêtés (0,4 → 0,65),
+    murs écrêtés (0,65 → 0,9), tracé de fondations (1).
+  - **Un seul champ pour tout le bâtiment** (`Volume::weakness`) : des
+    plaques lentes plus un penchant (le côté par lequel il est tombé),
+    dans le repère du bâtiment. Il ne dépend PAS de `ruin` : seul le
+    seuil avance. C'est ce qui rend la ruine monotone — rien ne
+    revient quand on pousse le curseur.
+  - Murs : `layOutBands` découpe chaque mur en bandes et donne à chacune
+    la hauteur qui reste (`Volume::standing`, arrondie à l'assise de
+    0,3 m) ; les voisines de même hauteur sont refondues en une seule
+    bande. `buildWall` monte chaque bande à SA hauteur : le dessus du
+    mur descend en marches, le flanc de la plus haute est fermé. Une
+    ouverture garde son linteau tant que le mur tient 0,25 m au-dessus
+    d'elle, dessus et de chaque côté ; ensuite c'est une brèche jusqu'à
+    l'appui (ou jusqu'au sol pour une porte).
+  - Tout ce qui s'accroche suit le mur : chaînes d'angle, piédroits,
+    poteaux du pan de bois arrêtés à sa hauteur ; linteaux, sablières
+    hautes, décharges, poinçon retirés quand il ne tient plus. Vantaux
+    et vitrages partent tôt (tirage par ouverture entre 0,10 et 0,32).
+    La souche de cheminée tient 0,25 de plus que les murs, puis tombe
+    avec les derniers.
+  - Étages : le champ donne une hauteur ABSOLUE, les étages partent
+    donc les premiers. Le plancher tient jusqu'à 0,5, puis il reste des
+    solives nues là où les deux murs porteurs sont debout.
+  - Toit : la dalle perd ses carreaux un à un (les plus faibles
+    d'abord), chaque bord de trou est fermé. Maille de 1,6 m tant qu'il
+    est percé.
+  - Gravats : un tas bas (15 triangles) tous les 2,2 m environ au pied
+    d'un mur qui a perdu plus de 0,6 m, dedans ou dehors.
+  - Les sommets que la ruine laisse sans triangle sont retirés
+    (`finish`) : le maillage et sa boîte sont ce qui tient debout. Le
+    maillage du toit peut être VIDE (l'outil d'aperçu le saute).
+  - Coût mesuré : le pire stade est le toit percé (maille plus fine +
+    chevrons), ≈ +15-20 % sur la maison entière (1 600-2 100 triangles
+    à un niveau avec volumes ajoutés, 2 150-3 000 à deux niveaux) ;
+    toit disparu ≈ 1 300-1 400 ; tracé de fondations ≈ 600. Test :
+    `< 3 600`, ruine monotone (hauteur, surface de toit), `ruin = 0`
+    rend les mêmes octets qu'avant.
+  - Non fait, noté : le remplissage d'un pan de bois qui tombe avant sa
+    charpente ; la végétation dans la ruine ; la collision.
+  - **La casse** (retour dev : le démontage était trop rectangulaire).
+    Quatre ajouts, presque sans triangles : le dessus d'une bande
+    écrêtée s'effrite en biais vers sa voisine la plus basse
+    (`Wall::bandDip`, une extrémité garde toujours la pleine hauteur,
+    donc `bandTop` reste le point haut et la ruine reste monotone) ; une
+    pierre brisée en saillie au pied de chaque marche de 0,45 m ou plus
+    (4 triangles, inégale d'un parement à l'autre) ; les bouts cassés
+    (`Break_Start` / `Break_End` de `appendBeam` : les quatre coins d'un
+    about rompus à des longueurs inégales, longs pour le bois, courts
+    pour la pierre, zéro triangle) sur les poteaux, chaînes d'angle,
+    piédroits, souche et bois tombés ; des chevrons rompus dont le pied
+    tient encore à la sablière, et un ou deux blocs roulés près des tas.

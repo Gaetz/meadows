@@ -39,6 +39,12 @@ struct BuildingParams {
     // 0 = built yesterday and square, 1 = centuries of settling. Scales
     // every deformation of the ageing layer.
     f32 age { 0.6f };
+    // 0 = whole, 1 = a trace of footings. In between, in this order: the
+    // roof is holed, then gone to its rafters, the gables crumble, the
+    // walls come down by courses, rubble gathers at their feet. Never
+    // undone by more ruin: what fell at one value is down at every
+    // higher one.
+    f32 ruin { 0.0f };
     // Volumes built onto the main body: 0..3, or -1 to let the seed
     // draw how many and which.
     i32 wings { -1 };
@@ -87,8 +93,8 @@ struct Room {
 
 // One building, merged by material so it costs a handful of draws.
 struct BuildingBake {
-    render::MeshData walls;  // masonry: walls, gables, chimney
-    render::MeshData roof;
+    render::MeshData walls;  // masonry: walls, gables, chimney, rubble
+    render::MeshData roof;   // empty once the ruin has taken it
     render::MeshData timber; // lintels, rafters, door, window frames
     vector<Anchor> anchors;
     vector<Room> rooms; // the main body first

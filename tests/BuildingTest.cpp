@@ -277,3 +277,65 @@ TEST_CASE("building: a house stays within its polygon budget") {
         CHECK(barn.boundsMax.y > low.boundsMax.y + 1.8f);
     }
 }
+
+TEST_CASE("building: more ruin never puts anything back") {
+    // The ruin takes the roof, then the gables, then the walls by
+    // courses: at every step the building is no higher, no wider, and its
+    // roof covers no more than at the step before.
+    const auto triangles = [](const render::MeshData& mesh) {
+        return mesh.indices.size() / 3;
+    };
+    const auto area = [](const render::MeshData& mesh) {
+        f32 sum = 0.0f;
+        for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+            const Vec3& a = mesh.vertices[mesh.indices[i]].position;
+            sum += 0.5f * glm::length(glm::cross(
+                              mesh.vertices[mesh.indices[i + 1]].position - a,
+                              mesh.vertices[mesh.indices[i + 2]].position - a));
+        }
+        return sum;
+    };
+    for (const u32 seed : { 5u, 42u, 311u }) {
+        for (const i32 storeys : { 1, 2 }) {
+            building::BuildingParams params;
+            params.seed = seed;
+            params.storeys = storeys;
+            params.loftHeight = 0.0f;
+            const building::BuildingBake whole = building::bakeBuilding(params);
+            params.ruin = 0.0f;
+            CHECK(sameBytes(whole.walls, building::bakeBuilding(params).walls));
+
+            f32 height = whole.boundsMax.y;
+            f32 cover = area(whole.roof);
+            size_t most = 0;
+            for (u32 step = 1; step <= 20; ++step) {
+                params.ruin = static_cast<f32>(step) / 20.0f;
+                const building::BuildingBake bake = building::bakeBuilding(params);
+                checkSound(bake.walls);
+                if (!bake.roof.indices.empty()) {
+                    checkSound(bake.roof);
+                }
+                // Settling moves a top by centimetres, never by a course.
+                CHECK(bake.boundsMax.y <= height + 0.05f);
+                height = bake.boundsMax.y;
+                // (a holed roof is cut finer than a whole one: its sag
+                // is not quite the same surface)
+                CHECK(area(bake.roof) <= cover * 1.02f);
+                cover = area(bake.roof);
+                const size_t count = triangles(bake.walls) +
+                                     triangles(bake.roof) +
+                                     triangles(bake.timber);
+                most = glm::max(most, count);
+                // Its footing stays where it was.
+                CHECK(bake.boundsMin.y < -params.foundationDepth + 0.2f);
+            }
+            MESSAGE("seed ", seed, ", ", storeys, " storeys: at most ", most,
+                    " triangles in ruin");
+            CHECK(most < 3600u);
+            // At the end: no roof, a trace of footings under a man's height.
+            const building::BuildingBake trace = building::bakeBuilding(params);
+            CHECK(trace.roof.indices.empty());
+            CHECK(trace.boundsMax.y < 1.6f);
+        }
+    }
+}

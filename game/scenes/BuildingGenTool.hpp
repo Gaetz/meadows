@@ -45,6 +45,7 @@ private:
     Vec3 position {};
     f32 yawDeg { 0.0f };
     u32 triangles { 0 };
+    bool present[3] {}; // a ruin may have no roof left to draw
 };
 
 } // namespace game

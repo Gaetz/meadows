@@ -3767,7 +3767,8 @@ void LandscapeScene::createConsole() {
                         buildingGen.params.wings = wings;
                         in >> buildingGen.params.upperWalls >>
                             buildingGen.params.woodenGables >>
-                            buildingGen.params.loftHeight;
+                            buildingGen.params.loftHeight >>
+                            buildingGen.params.ruin;
                     }
                 }
             }

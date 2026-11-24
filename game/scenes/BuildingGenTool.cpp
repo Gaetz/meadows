@@ -31,9 +31,14 @@ void BuildingGenTool::regenerate(const BuildingGenContext& ctx) {
                                   bake.roof.indices.size() +
                                   bake.timber.indices.size()) /
                                  3);
-    ctx.meshCache.injectProcedural(previewGuid(0), std::move(bake.walls));
-    ctx.meshCache.injectProcedural(previewGuid(1), std::move(bake.roof));
-    ctx.meshCache.injectProcedural(previewGuid(2), std::move(bake.timber));
+    render::MeshData* parts[3] = { &bake.walls, &bake.roof, &bake.timber };
+    for (u32 part = 0; part < 3; ++part) {
+        present[part] = !parts[part]->indices.empty();
+        if (present[part]) {
+            ctx.meshCache.injectProcedural(previewGuid(part),
+                                           std::move(*parts[part]));
+        }
+    }
 }
 
 void BuildingGenTool::place(const BuildingGenContext& ctx, f32 x, f32 z,
@@ -53,6 +58,9 @@ void BuildingGenTool::appendInstances(
         glm::rotate(glm::translate(Mat4 { 1.0f }, position),
                     glm::radians(yawDeg), Vec3 { 0.0f, 1.0f, 0.0f });
     for (u32 part = 0; part < 3; ++part) {
+        if (!present[part]) {
+            continue;
+        }
         out.push_back({ previewGuid(part), core::Guid {}, transform });
         out.back().building = true;
     }
@@ -84,6 +92,7 @@ void BuildingGenTool::drawPanel(const BuildingGenContext& ctx, bool* open) {
         changed = true;
     }
     changed |= ImGui::SliderFloat("Age", &params.age, 0.0f, 1.0f, "%.2f");
+    changed |= ImGui::SliderFloat("Ruin", &params.ruin, 0.0f, 1.0f, "%.2f");
     changed |= ImGui::SliderInt("Added volumes (-1 = by seed)", &params.wings,
                                 -1, 3);
     changed |= ImGui::SliderInt("Storeys (-1 = by seed)", &params.storeys, -1,
