@@ -10,10 +10,13 @@ namespace render {
 inline constexpr f32 kPathClearance = 2.4f;
 
 // One painted stretch of a path: its centre line in world (x, z), dense
-// enough to read as a curve. Both ends are real ends — the path fades in
-// over PathField::kEndLength from each.
+// enough to read as a curve. An end is a real end — the path fades in
+// over PathField::kEndLength from it — unless it joins another run
+// (fadeStart / fadeEnd false): a junction is trodden whole.
 struct PathRun {
     vector<Vec2> points;
+    bool fadeStart { true };
+    bool fadeEnd { true };
 };
 
 // The trodden paths of the active map as a distance field: how far a

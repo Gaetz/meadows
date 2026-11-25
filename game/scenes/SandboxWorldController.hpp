@@ -17,6 +17,9 @@ namespace data {
 class FormDatabase;
 struct LandscapeTuningForm;
 }
+namespace world {
+struct VillageBuildingPlan;
+}
 namespace phys {
 class PhysicsWorld;
 }
@@ -160,6 +163,11 @@ public:
 
     TerrainBakeStreamer* streamer() const { return streamer_.get(); }
     i32 mapX() const { return mapX_; }
+    // The buildings of the active map's villages (null: no baked map,
+    // or none with villages).
+    const sptr<const world::VillageBuildingPlan>& villagePlan() const {
+        return villagePlan_;
+    }
     i32 mapZ() const { return mapZ_; }
     const Vec3& spawn() const { return spawn_; }
     bool spawnValid() const { return spawnValid_; }
@@ -202,6 +210,7 @@ private:
     i32 mapZ_ { 0 };
     // The tile streamer of the active map (null in the story world).
     uptr<TerrainBakeStreamer> streamer_;
+    sptr<const world::VillageBuildingPlan> villagePlan_;
     // The resident water the bakes emitted (rendered/queried through
     // the published WaterBodies).
     vector<render::terraingen::Lake> lakes_;

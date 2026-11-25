@@ -28,6 +28,7 @@
 #include "game/scenes/MapController.hpp"
 #include "game/scenes/SpiritDirector.hpp"
 #include "game/scenes/BuildingGenTool.hpp"
+#include "game/scenes/VillageBuildings.hpp"
 #include "game/scenes/MiniMapPanel.hpp"
 #include "game/scenes/OptionsController.hpp"
 #include "game/scenes/SceneEditor.hpp"
@@ -399,6 +400,7 @@ private:
     MapController mapController;
     MiniMapPanel miniMap; // Spectator/Edit dev minimap
     BuildingGenTool buildingGen; // the building generator's preview bench
+    VillageBuildings villageBuildings; // the active map's villages
     BuildingGenContext makeBuildingGenContext();
     MapContext makeMapContext();
     // The language machinery. loadGatedPluginConfig = plugins.toml

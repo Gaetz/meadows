@@ -20,6 +20,7 @@
 #include "game/TerrainCollision.hpp"
 #include "game/VegetationCollision.hpp"
 #include "game/scenes/LandscapeTuning.hpp"
+#include "world/building/VillagePlan.hpp"
 #include "world/terrain/TerrainRegions.hpp"
 #include "world/terrain/WaterBodiesBuilder.hpp"
 
@@ -405,13 +406,30 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
     // as the overview: a map baked this session shows its paths on the
     // next one.
     params.paths.reset();
+    villagePlan_.reset();
     {
         vector<render::terraingen::Village> villages;
         vector<render::terraingen::MapPath> paths;
         if (readMapSettlements(mapCacheDir(root, mapCfg.mapX, mapCfg.mapZ),
                                villages, paths)) {
-            params.paths = render::PathField::build(
-                render::terraingen::pathRunsOf(paths));
+            // The villages' buildings and the streets they face: a pure
+            // function of the sidecar, trodden like the paths.
+            vector<render::PathRun> runs =
+                render::terraingen::pathRunsOf(paths);
+            if (!villages.empty()) {
+                auto plan = std::make_shared<world::VillageBuildingPlan>(
+                    world::planVillageBuildings(
+                        ctx.forms, villages, paths,
+                        bakeParams.finalize.pathHalfWidth));
+                runs.insert(runs.end(), plan->plan.streets.begin(),
+                            plan->plan.streets.end());
+                LOG_INFO("Sandbox terrain: {} building(s) in {} village(s), "
+                         "{} street(s)",
+                         plan->plan.lots.size(), villages.size(),
+                         plan->plan.streets.size());
+                villagePlan_ = std::move(plan);
+            }
+            params.paths = render::PathField::build(runs);
             LOG_INFO("Sandbox terrain: {} path(s) on the ground ({} "
                      "segments)",
                      paths.size(),
@@ -536,6 +554,7 @@ void SandboxWorldController::restoreAuthoredWorld(const SandboxContext& ctx) {
     params.sandbox = nullptr;
     params.paths.reset();
     ctx.activeSnowLine = ctx.tuning.snowLine;
+    villagePlan_.reset();
     streamer_.reset();
     ctx.renderer.setStreamingHold(false);
     lakes_.clear();

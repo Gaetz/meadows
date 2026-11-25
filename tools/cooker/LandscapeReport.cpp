@@ -18,6 +18,8 @@
 #include <stb_image_write.h>
 
 #include "data/forms/LandscapeForms.hpp"
+#include "engine/building/Building.hpp"
+#include "world/building/VillagePlan.hpp"
 #include "data/plugins/PluginConfig.hpp"
 #include "data/plugins/Resolver.hpp"
 #include "engine/assets/AssetDatabase.hpp"
@@ -267,6 +269,7 @@ struct ReportContext {
     i32 mapX;
     i32 mapZ;
     u32 terrainSeed;
+    const data::FormDatabase* forms { nullptr }; // the building types
     std::filesystem::path cacheDir;
     const TileBakeParams& params;
     render::terraingen::ProceduralControlParams cp;
@@ -2558,6 +2561,70 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                  "(a ford cut at each), {} fleuves (bridge sites{}{})",
                  crossed[0], crossed[1], crossed[2], sites.empty() ? "" : ": ",
                  sites);
+    }
+
+    // The villages' buildings (world::planVillageBuildings, the plan the
+    // game shows): how many stand in each village and of which kinds,
+    // what they cost, and how far the published ground under each one
+    // lies from the terrace level it was set on.
+    if (ctx.forms != nullptr && !ctxVillages.empty()) {
+        const world::VillageBuildingPlan plan = world::planVillageBuildings(
+            *ctx.forms, ctxVillages, ctxPaths,
+            ctx.params.finalize.pathHalfWidth);
+        u32 lived = 0, total = 0, totalTriangles = 0, offGround = 0;
+        f32 worstGap = 0.0f;
+        for (size_t i = 0; i < ctxVillages.size(); ++i) {
+            u32 count = 0, triangles = 0, ruins = 0;
+            f32 gap = 0.0f;
+            std::map<str, u32> census;
+            for (const auto& lot : plan.plan.lots) {
+                if (lot.village != i) {
+                    continue;
+                }
+                ++count;
+                ruins += lot.ruin > 0.3f ? 1 : 0;
+                ++census[plan.typeNames[lot.kind]];
+                const building::BuildingBake bake = building::bakeBuilding(
+                    world::lotBuildingParams(plan, lot));
+                triangles += static_cast<u32>((bake.walls.indices.size() +
+                                               bake.roof.indices.size() +
+                                               bake.timber.indices.size()) /
+                                              3);
+                // The lot's four corners and its middle on the ground.
+                const f32 c = std::cos(lot.yaw), sn = std::sin(lot.yaw);
+                for (const f32 lx : { lot.box.minX, 0.0f, lot.box.maxX }) {
+                    for (const f32 lz : { -lot.box.front, 0.0f, lot.box.back }) {
+                        const f32 x = lot.position.x + lx * c + lz * sn;
+                        const f32 z = lot.position.z - lx * sn + lz * c;
+                        const f32 d =
+                            std::abs(view.height(x, z) - lot.position.y);
+                        gap = glm::max(gap, d);
+                        offGround += d > 1.0f ? 1 : 0;
+                    }
+                }
+            }
+            str kinds;
+            for (const auto& [name, number] : census) {
+                kinds += (kinds.empty() ? "" : ", ") + name + " x" +
+                         std::to_string(number);
+            }
+            lived += plan.states[i].inhabited ? 1 : 0;
+            total += count;
+            totalTriangles += triangles;
+            worstGap = glm::max(worstGap, gap);
+            LOG_INFO("  buildings, village {} at ({:.0f}, {:.0f}): {} ({} in "
+                     "ruin), {} triangles, {} (decay {:.2f}), ground within "
+                     "{:.2f} m of the lots — {}",
+                     i, ctxVillages[i].x, ctxVillages[i].z, count, ruins,
+                     triangles,
+                     plan.states[i].inhabited ? "lived in" : "abandoned",
+                     plan.states[i].decay, gap, kinds);
+        }
+        LOG_INFO("  buildings: {} in {} villages ({} lived in), {} triangles "
+                 "in all, {} streets; the ground under a lot at most {:.2f} m "
+                 "from its level, {} lot points over 1 m off",
+                 total, ctxVillages.size(), lived, totalTriangles,
+                 plan.plan.streets.size(), worstGap, offGround);
     }
 
     const f64 landKm2 = static_cast<f64>(land) * r.step * r.step * 1.0e-6;
@@ -6028,6 +6095,7 @@ int landscapeReport(char** argv, int argc) {
     render::terraingen::setMasterNetworkCacheDir(cacheDir);
 
     ReportContext ctx { params, mapX, mapZ, tuning.terrainSeed, cacheDir };
+    ctx.forms = &forms;
     ctx.zoomAt = zoomAt;
     {
         assets::AssetDatabase assetDb;

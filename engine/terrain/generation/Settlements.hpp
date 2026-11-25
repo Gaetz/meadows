@@ -23,10 +23,12 @@ struct Village {
     f32 z { 0.0f };
     f32 theta { 0.0f };  // the stair rises along this axis (uphill)
     f32 radius { 0.0f }; // half-depth along the axis; wider across it
+    static constexpr u32 kMaxLevels = 8;
+    // As many terraces as the slope asks for (a few meters of rise each).
     u32 levels { 2 };
     // The terraces' heights (m, absolute), the lowest first: along the
     // axis for a stair, from the rim inward for a mound.
-    f32 level[3] {};
+    f32 level[kMaxLevels] {};
     bool mound { false };
     u32 hash { 0 };
 };
@@ -44,9 +46,32 @@ vector<Village> placeVillages(const GridSpec& window, const vector<f32>& ground,
 // the footprint.
 i32 villageTerraceAt(const Village& village, f32 x, f32 z);
 
+// (x, z) in the village's own frame, as its terraces and banks read it:
+// meters along its axis and across it, through the slow warp that keeps
+// its outline from being a ruled ellipse.
+Vec2 villageLocalAt(const Village& village, f32 x, f32 z);
+
+// The village's main street, in its own frame (villageLocalAt): the
+// line through its heart along `dir`, `half` meters each way. It climbs
+// from the lowest terrace to the highest at its own grade, slanting
+// across the slope where the slope is steep; the terraces' banks are cut
+// where it passes, so it is the way from one terrace to the next.
+struct VillageSpine {
+    Vec2 dir { 1.0f, 0.0f };
+    f32 half { 0.0f };
+};
+VillageSpine villageSpine(const Village& village);
+
+// Where a terrace's lane runs, as a share of the terrace's depth from
+// its lower edge: along the middle of a deep terrace (houses on both
+// sides), near the lower edge of a shallow one (one row, its back to
+// the bank above). The main street stands at the terrace's level there.
+f32 villageLaneAt(const Village& village);
+
 // The village's ground at (x, z) — terraces, the banks between them,
-// one ramp per bank — and how much of it replaces the natural ground
-// there ([0,1]: 1 on the footprint, fading to 0 across the skirt).
+// the main street cut through them — and how much of it replaces the
+// natural ground there ([0,1]: 1 on the footprint, fading to 0 across
+// the skirt).
 f32 villageGroundAt(const Village& village, f32 x, f32 z, f32& weight);
 
 // A path between two villages: the route a walker takes on the map's

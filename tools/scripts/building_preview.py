@@ -38,6 +38,8 @@ def load(path):
     # The ground: what is below it is buried. A grid, so the squares
     # that pass behind the eye can be dropped.
     n = len(verts)
+    if os.environ.get('NOGROUND'):
+        return np.array(verts), np.array(layers), np.array(faces), n, 0
     xs = [v[0] for v in verts]; zs = [v[2] for v in verts]
     m, g = 5.0, 14
     x0, x1, z0, z1 = min(xs) - m, max(xs) + m, min(zs) - m, max(zs) + m
@@ -49,7 +51,7 @@ def load(path):
         for i in range(g):
             a0 = n + j * (g + 1) + i
             faces += [(a0, a0 + g + 2, a0 + 1), (a0, a0 + g + 1, a0 + g + 2)]
-    return np.array(verts), np.array(layers), np.array(faces), n
+    return np.array(verts), np.array(layers), np.array(faces), n, 2 * g * g
 
 
 def render(verts, layers, faces, count, yaw, pitch, w, h, zoom=float(os.environ.get('ZOOM', '1.45'))):
@@ -119,7 +121,7 @@ def render(verts, layers, faces, count, yaw, pitch, w, h, zoom=float(os.environ.
 def main():
     src, out = sys.argv[1], sys.argv[2]
     names = sys.argv[3:] or sorted(f[:-4] for f in os.listdir(src) if f.endswith('.obj'))
-    w, h = 560, 400
+    w, h = [int(t) for t in os.environ.get('SIZE', '560,400').split(',')]
     views = [(math.radians(35), math.radians(22)), (math.radians(215), math.radians(22)),
              (math.radians(100), math.radians(55))]
     if os.environ.get('VIEWS'):
@@ -131,10 +133,10 @@ def main():
         sheet = Image.new('RGB', (w * len(views), h * len(chunk)))
         dr = ImageDraw.Draw(sheet)
         for r, name in enumerate(chunk):
-            v, l, f, n = load(os.path.join(src, name + '.obj'))
+            v, l, f, n, ground = load(os.path.join(src, name + '.obj'))
             for c, (yaw, pitch) in enumerate(views):
                 sheet.paste(render(v, l, f, n, yaw, pitch, w, h), (c * w, r * h))
-            dr.text((6, r * h + 4), '%s  %d tris' % (name, len(f) - 392), fill=(0, 0, 0))
+            dr.text((6, r * h + 4), '%s  %d tris' % (name, len(f) - ground), fill=(0, 0, 0))
         sheet.save('%s_%d.png' % (out, s // per))
         print('%s_%d.png' % (out, s // per), chunk)
 

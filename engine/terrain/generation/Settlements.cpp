@@ -20,23 +20,31 @@ namespace {
 
 // The village's form, hand-tuned: the footprint is an ellipse wider
 // across its axis; past it the cut fades into the natural ground over
-// the skirt; a bank between two terraces is a wall a few meters thick,
-// its ramp a path at ~22 %.
+// the skirt; a bank between two terraces is a slope as thick as it is
+// high and a half.
 constexpr f32 kAspect = 1.2f;
 constexpr f32 kSkirt = 1.3f;
-constexpr f32 kBank = 6.0f;
-constexpr f32 kRampHalf = 5.0f;
-constexpr f32 kRampGrade = 0.22f;
+constexpr f32 kBankMin = 3.0f;
+constexpr f32 kBankMax = 6.0f;
+constexpr f32 kBankRun = 1.6f; // m of bank per m of rise
 constexpr f32 kWarp = 14.0f;
 constexpr f32 kWarpWavelength = 110.0f;
-constexpr f32 kRadiusMin = 70.0f;
-constexpr f32 kRadiusMax = 95.0f;
-// A stair's rise between two terraces, and the slope under which the
-// ground is level enough to carry a mound instead.
-constexpr f32 kStepMinLow = 8.0f; // the least rise, drawn per village
-constexpr f32 kStepMinHigh = 12.0f;
-constexpr f32 kStepMax = 15.0f;
-constexpr f32 kMoundSlope = 0.07f; // ~4 degrees
+constexpr f32 kRadiusMin = 50.0f;
+constexpr f32 kRadiusMax = 68.0f;
+// A stair follows its slope: one terrace per few meters the ground
+// rises across the footprint (the rise drawn per village), none
+// shallower than a street and its houses.
+constexpr f32 kRiseLow = 2.6f;
+constexpr f32 kRiseHigh = 3.4f;
+constexpr f32 kStepMin = 0.8f;
+constexpr f32 kStepMax = 4.5f;
+constexpr f32 kTerraceDepthMin = 17.0f;
+// The main street: its half-width, and the grade it slants across the
+// slope to keep.
+constexpr f32 kSpineHalf = 2.8f;
+constexpr f32 kSpineGrade = 0.14f;
+constexpr f32 kSpineSlantMin = 0.25f;
+constexpr f32 kSpineSlantMax = 0.8f;
 constexpr f32 kSurveyTexel = 16.0f;
 constexpr u32 kSaltVillage = 0x51be0001u;
 
@@ -70,6 +78,26 @@ Local localOf(const Village& v, f32 x, f32 z) {
     l.v = -st * (wx - v.x) + ct * (wz - v.z);
     l.n = std::hypot(l.u / v.radius, l.v / (kAspect * v.radius));
     return l;
+}
+
+// Where a point of the village's frame lies among its terraces, as a
+// continuous coordinate: k + 0.5 on the middle of terrace k.
+f32 terraceCoord(const Village& v, f32 u, f32 across) {
+    const f32 levels = static_cast<f32>(v.levels);
+    return v.mound ? (1.0f - std::hypot(u / v.radius,
+                                        across / (kAspect * v.radius))) *
+                         levels
+                   : (u + v.radius) / (2.0f * v.radius) * levels;
+}
+
+// The main street's level where it stands at `coord`: each terrace's own
+// level where its lane leaves, an even climb from one to the next.
+f32 spineLevel(const Village& v, f32 coord) {
+    const f32 x = glm::clamp(coord - villageLaneAt(v), 0.0f,
+                             static_cast<f32>(v.levels - 1));
+    const u32 k = glm::min(static_cast<u32>(x), v.levels - 1);
+    const f32 f = glm::clamp((x - static_cast<f32>(k) - 0.1f) / 0.8f, 0.0f, 1.0f);
+    return glm::mix(v.level[k], v.level[glm::min(k + 1, v.levels - 1)], f);
 }
 
 // Summed-area table over an n x n grid.
@@ -139,14 +167,17 @@ vector<f32> distanceTo(const vector<u8>& mask, u32 n, f32 step) {
 
 // Fits a village at (x, z) to the window's ground: the axis up the
 // fitted plane and a stair whose terraces sit at the mean ground they
-// cover (cut = fill), or a mound on level ground. False when the cut
-// would move a point of the footprint by more than `cutMax`. `levels`
-// is the stair's (a mound always has three).
+// cover (cut = fill), as many as the slope asks for; on level ground a
+// single terrace or a low mound. False when the cut would move a point
+// of the footprint by more than `cutMax`.
 bool fitVillage(const GridSpec& window, const vector<f32>& ground, f32 cutMax,
-                u32 levels, Village& v) {
-    v.level[0] = v.level[1] = v.level[2] = 0.0f;
+                Village& v) {
+    for (f32& level : v.level) {
+        level = 0.0f;
+    }
     // The plane through the footprint: least squares on (dx, dz).
     f64 sxx = 0.0, szz = 0.0, sxz = 0.0, sxh = 0.0, szh = 0.0, sh = 0.0;
+    f64 sx = 0.0, sz = 0.0;
     u32 count = 0;
     const f32 reach = kAspect * v.radius;
     const f32 step = glm::max(window.texelSize, 8.0f);
@@ -166,34 +197,51 @@ bool fitVillage(const GridSpec& window, const vector<f32>& ground, f32 cutMax,
         sxh += dx * h;
         szh += dz * h;
         sh += h;
+        sx += dx;
+        sz += dz;
         ++count;
     });
     if (count < 16) {
         return false;
     }
-    const f64 det = sxx * szz - sxz * sxz;
+    // About the samples' own centre: they are not laid out evenly about
+    // the village's, and the ground's height times that offset would
+    // read as a slope.
     const f64 mean = sh / count;
+    sxx -= sx * sx / count;
+    szz -= sz * sz / count;
+    sxz -= sx * sz / count;
+    sxh -= sx * mean;
+    szh -= sz * mean;
+    const f64 det = sxx * szz - sxz * sxz;
     const f64 gx = det > 1.0 ? (sxh * szz - szh * sxz) / det : 0.0;
     const f64 gz = det > 1.0 ? (szh * sxx - sxh * sxz) / det : 0.0;
     const f32 slope = static_cast<f32>(std::hypot(gx, gz));
-    v.mound = slope < kMoundSlope;
+    const u32 wanted = static_cast<u32>(glm::clamp(
+        static_cast<i32>(std::lround(
+            slope * 2.0f * v.radius /
+            glm::mix(kRiseLow, kRiseHigh, roll01(v.hash, 3)))),
+        1,
+        glm::min(static_cast<i32>(Village::kMaxLevels),
+                 static_cast<i32>(2.0f * v.radius / kTerraceDepthMin))));
+    v.mound = wanted == 1 && roll01(v.hash, 4) < 0.5f;
     if (v.mound) {
         v.theta = roll01(v.hash, 1) * core::kTau;
-        v.levels = 3;
-        const f32 rise = glm::mix(7.0f, 10.0f, roll01(v.hash, 2));
-        for (u32 k = 0; k < 3; ++k) {
+        // Two levels: a ring deep enough for a lane and its houses, the
+        // top for the place.
+        v.levels = 2;
+        const f32 rise = glm::mix(1.8f, 2.8f, roll01(v.hash, 2));
+        for (u32 k = 0; k < v.levels; ++k) {
             v.level[k] = static_cast<f32>(mean) + rise * static_cast<f32>(k);
         }
     } else {
         v.theta = static_cast<f32>(std::atan2(gz, gx));
-        v.levels = levels;
-        const f32 stepMin =
-            glm::mix(kStepMinLow, kStepMinHigh, roll01(v.hash, 3));
+        v.levels = wanted;
         // Each terrace at the mean ground it covers, the rises held
-        // between a step one climbs and a wall one does not, the whole
-        // stair then re-centred on the footprint's mean ground.
-        f64 sum[3] = {};
-        u32 cells[3] = {};
+        // between a step and a wall, the whole stair then re-centred on
+        // the footprint's mean ground.
+        f64 sum[Village::kMaxLevels] = {};
+        u32 cells[Village::kMaxLevels] = {};
         forEach([&](f32 dx, f32 dz, f32 h) {
             const i32 t = villageTerraceAt(v, v.x + dx, v.z + dz);
             if (t >= 0) {
@@ -201,7 +249,7 @@ bool fitVillage(const GridSpec& window, const vector<f32>& ground, f32 cutMax,
                 ++cells[t];
             }
         });
-        f32 natural[3] = {};
+        f32 natural[Village::kMaxLevels] = {};
         for (u32 k = 0; k < v.levels; ++k) {
             if (cells[k] == 0) {
                 return false;
@@ -212,7 +260,7 @@ bool fitVillage(const GridSpec& window, const vector<f32>& ground, f32 cutMax,
         f32 stairMean = 0.0f, naturalMean = natural[0];
         for (u32 k = 1; k < v.levels; ++k) {
             v.level[k] = v.level[k - 1] +
-                         glm::clamp(natural[k] - natural[k - 1], stepMin, kStepMax);
+                         glm::clamp(natural[k] - natural[k - 1], kStepMin, kStepMax);
             stairMean += v.level[k];
             naturalMean += natural[k];
         }
@@ -232,6 +280,11 @@ bool fitVillage(const GridSpec& window, const vector<f32>& ground, f32 cutMax,
 
 } // namespace
 
+Vec2 villageLocalAt(const Village& village, f32 x, f32 z) {
+    const Local l = localOf(village, x, z);
+    return { l.u, l.v };
+}
+
 i32 villageTerraceAt(const Village& village, f32 x, f32 z) {
     const Local l = localOf(village, x, z);
     if (l.n >= 1.0f) {
@@ -245,38 +298,70 @@ i32 villageTerraceAt(const Village& village, f32 x, f32 z) {
                       static_cast<i32>(village.levels) - 1);
 }
 
+f32 villageLaneAt(const Village& village) {
+    const f32 depth = (village.mound ? 1.0f : 2.0f) * village.radius /
+                      static_cast<f32>(village.levels);
+    return depth >= 30.0f ? 0.5f : glm::clamp(6.5f / depth, 0.2f, 0.5f);
+}
+
+VillageSpine villageSpine(const Village& village) {
+    VillageSpine spine;
+    const f32 levels = static_cast<f32>(village.levels);
+    if (village.mound) {
+        // Across the mound, rim to rim through its top.
+        const f32 bearing = roll01(village.hash, 20) * core::kTau;
+        spine.dir = { std::cos(bearing), std::sin(bearing) };
+        spine.half = (1.0f - villageLaneAt(village) / levels) /
+                     std::hypot(spine.dir.x / village.radius,
+                                spine.dir.y / (kAspect * village.radius));
+    } else {
+        // Up the stair, from the middle of its lowest terrace to the
+        // middle of its highest, slanting as much as its grade asks.
+        const f32 run = 2.0f * village.radius * (1.0f - 1.0f / levels);
+        const f32 rise = village.level[village.levels - 1] - village.level[0];
+        const f32 stretch =
+            run > 0.0f ? glm::max(rise / (kSpineGrade * run), 1.0f) : 1.0f;
+        const f32 slant =
+            glm::clamp(std::sqrt(stretch * stretch - 1.0f), kSpineSlantMin,
+                       kSpineSlantMax) *
+            (roll01(village.hash, 20) < 0.5f ? -1.0f : 1.0f);
+        spine.dir = glm::normalize(Vec2 { 1.0f, slant });
+        spine.half = 0.5f * (run + 2.0f * village.radius / levels) *
+                     std::sqrt(1.0f + slant * slant);
+    }
+    return spine;
+}
+
 f32 villageGroundAt(const Village& village, f32 x, f32 z, f32& weight) {
     const Local l = localOf(village, x, z);
     weight = 1.0f - ss(1.0f, kSkirt, l.n);
     f32 h = village.level[0];
     for (u32 k = 1; k < village.levels; ++k) {
         const f32 rise = village.level[k] - village.level[k - 1];
-        f32 edge, across;
-        if (village.mound) {
-            // Rings: the bank stands at n = 1 - k / levels, its ramp at
-            // a hashed bearing.
-            const f32 ring =
-                1.0f - static_cast<f32>(k) / static_cast<f32>(village.levels);
-            edge = (ring - l.n) * village.radius;
-            const f32 bearing = roll01(village.hash, 20 + k) * core::kTau;
-            f32 turn = std::abs(std::atan2(l.v, l.u) - bearing);
-            turn = glm::min(turn, core::kTau - turn);
-            across = turn * glm::max(l.n, 0.05f) * village.radius;
-        } else {
-            // A stair: the bank stands at u = -R + k * 2R / levels, its
-            // ramp at a hashed place across the axis.
-            edge = l.u - (-village.radius +
-                          static_cast<f32>(k) * 2.0f * village.radius /
-                              static_cast<f32>(village.levels));
-            across = std::abs(l.v - glm::mix(-0.5f, 0.5f,
-                                             roll01(village.hash, 20 + k)) *
-                                        village.radius);
-        }
-        const f32 ramp = 1.0f - ss(kRampHalf, kRampHalf + 4.0f, across);
+        // Rings on a mound (the bank stands at n = 1 - k / levels), bands
+        // on a stair (at u = -R + k * 2R / levels).
+        const f32 edge =
+            village.mound
+                ? (1.0f - static_cast<f32>(k) / static_cast<f32>(village.levels) -
+                   l.n) *
+                      village.radius
+                : l.u - (-village.radius +
+                         static_cast<f32>(k) * 2.0f * village.radius /
+                             static_cast<f32>(village.levels));
         const f32 half =
-            0.5f * glm::mix(kBank, glm::max(rise / kRampGrade, kBank), ramp);
+            0.5f * glm::clamp(kBankRun * std::abs(rise), kBankMin, kBankMax);
         h += rise * ss(-half, half, edge);
     }
+    // The main street, benched through the terraces at its own level; its
+    // shoulders run back into them, further where the cut is deeper.
+    const VillageSpine spine = villageSpine(village);
+    const Vec2 local { l.u, l.v };
+    const Vec2 on = spine.dir * glm::clamp(glm::dot(local, spine.dir),
+                                           -spine.half, spine.half);
+    const f32 delta =
+        spineLevel(village, terraceCoord(village, on.x, on.y)) - h;
+    const f32 outer = kSpineHalf + 1.0f + 1.3f * std::abs(delta);
+    h += delta * (1.0f - ss(kSpineHalf, outer, glm::distance(local, on)));
     return h;
 }
 
@@ -450,11 +535,7 @@ vector<Village> placeVillages(const GridSpec& window, const vector<f32>& ground,
         if (!free) {
             continue;
         }
-        // Three levels where the hash asks and the ground allows, two
-        // otherwise.
-        const bool three = roll01(v.hash, 4) < 0.6f;
-        if (!(three && fitVillage(window, ground, params.villageCutMax, 3, v)) &&
-            !fitVillage(window, ground, params.villageCutMax, 2, v)) {
+        if (!fitVillage(window, ground, params.villageCutMax, v)) {
             ++refused;
             continue;
         }

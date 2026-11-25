@@ -12,6 +12,7 @@
 #include "engine/core/Guid.hpp"
 #include "engine/render/MeshCache.hpp"
 #include "engine/render/landscape/TerrainNoise.hpp"
+#include "game/scenes/VillageBuildings.hpp"
 #include "world/building/BuildingTypes.hpp"
 
 namespace game {
@@ -94,6 +95,10 @@ void BuildingGenTool::drawPanel(const BuildingGenContext& ctx, bool* open) {
     if (!ImGui::Begin("Buildings", open)) {
         ImGui::End();
         return;
+    }
+    if (ctx.villages != nullptr) {
+        ctx.villages->drawPanelSection();
+        ImGui::SeparatorText("One building");
     }
     if (ImGui::Button("Stand one in front of the camera")) {
         const Vec3 flat = glm::normalize(

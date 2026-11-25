@@ -6,7 +6,9 @@ add_library(meadows-world STATIC
     worldspace/WorldForms.cpp
     worldspace/FormCategory.cpp
     worldspace/WorldModel.cpp
+    building/BuildingRecords.cpp
     building/BuildingTypes.cpp
+    building/VillagePlan.cpp
     dungeon/DungeonRecords.cpp
     scene/AnimBridge.cpp
     scene/Components.cpp

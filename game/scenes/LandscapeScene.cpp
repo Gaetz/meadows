@@ -106,6 +106,7 @@
 #include "engine/terrain/generation/MasterNetwork.hpp"
 #include "world/terrain/BiomeMapBuilder.hpp"
 #include "world/terrain/TerrainPatches.hpp"
+#include "world/terrain/MapRecords.hpp"
 #include "world/terrain/TerrainRegions.hpp"
 
 namespace game {
@@ -1483,6 +1484,31 @@ void LandscapeScene::updateWorld(bool uiPaused) {
                 : flyCamera.camera.position;
         sandboxWorld.update(makeSandboxContext(), focus);
     }
+    if (cellStreamer && overworldHandle.isValid()) {
+        // The active map's village buildings become placed records the
+        // cell streamer shows; a cell already resident when they land is
+        // reloaded so they spawn in it.
+        const core::Guid mapGuid = world::mapWorldspaceGuid(
+            tuning.terrainSeed, sandboxWorld.mapX(), sandboxWorld.mapZ());
+        char mapName[48];
+        std::snprintf(mapName, sizeof(mapName), "map_%d_%d",
+                      sandboxWorld.mapX(), sandboxWorld.mapZ());
+        const vector<data::FormHandle> cells = villageBuildings.setPlan(
+            sandboxActive ? sandboxWorld.villagePlan() : nullptr,
+            VillageBuildings::StageContext { *meshCache, forms, worldModel,
+                                             overworldHandle, mapGuid,
+                                             mapName });
+        bool reloaded = false;
+        for (const data::FormHandle cell : cells) {
+            reloaded = cellStreamer->reload(cell) || reloaded;
+        }
+        if (reloaded) {
+            const StreamingContext sctx = makeStreamingContext();
+            streaming.snapCellEntities(sctx);
+            refreshNpcs(engine->getDevice());
+            streaming.refreshNavObstacles(sctx);
+        }
+    }
     // Stream cells around the focus; on any ring change,
     // re-run the post-spawn fixups (idempotent snap + NPC refresh).
     if (cellStreamer && activeWorldspace.isValid() && !uiPaused) {
@@ -1625,6 +1651,8 @@ void LandscapeScene::extractScene() {
         extractMeshes(world, snapshot);
         resolveMeshMaterials(forms, snapshot);
         buildingGen.appendInstances(snapshot.meshes);
+        villageBuildings.appendInstances(snapshot.meshes,
+                                         flyCamera.camera.position);
         // Frustum-aware selection (docs/RENDERING.md §5 B1): visible far
         // torches beat near ones behind the camera.
         const platform::Window& window = engine->getWindow();
@@ -3485,7 +3513,8 @@ OptionsContext LandscapeScene::makeOptionsContext() {
 BuildingGenContext LandscapeScene::makeBuildingGenContext() {
     return BuildingGenContext { *meshCache, terrainParams, forms,
                                 flyCamera.camera.position,
-                                flyCamera.camera.forward() };
+                                flyCamera.camera.forward(),
+                                &villageBuildings };
 }
 
 MapContext LandscapeScene::makeMapContext() {
@@ -3744,6 +3773,54 @@ void LandscapeScene::createConsole() {
         flyCamera.camera.yaw = std::atan2(look.x, -look.z);
         flyCamera.camera.pitch = std::asin(look.y);
         return "camera placed";
+    });
+    // `village` lists the active map's villages; `village <n>` stands
+    // the traveler at the edge of the nth, looking at its heart.
+    panel.addCommand("village", [this](const str& args) -> str {
+        const world::VillageBuildingPlan* plan = villageBuildings.plan();
+        if (plan == nullptr || plan->plan.lots.empty()) {
+            return "no village on this map (a baked sandbox map has them)";
+        }
+        // A village's heart, from its lots: their mean.
+        vector<Vec3> hearts(plan->states.size(), Vec3 { 0.0f });
+        vector<u32> counts(plan->states.size(), 0);
+        for (const auto& lot : plan->plan.lots) {
+            hearts[lot.village] += lot.position;
+            ++counts[lot.village];
+        }
+        std::istringstream in { args };
+        u32 index = 0;
+        if (!(in >> index)) {
+            str out;
+            for (size_t i = 0; i < hearts.size(); ++i) {
+                if (counts[i] == 0) {
+                    continue;
+                }
+                const Vec3 at = hearts[i] / static_cast<f32>(counts[i]);
+                char line[128];
+                std::snprintf(line, sizeof(line),
+                              "%zu: %u buildings at %.0f %.0f, %s\n", i,
+                              counts[i], at.x, at.z,
+                              plan->states[i].inhabited ? "lived in"
+                                                        : "abandoned");
+                out += line;
+            }
+            return out;
+        }
+        if (index >= hearts.size() || counts[index] == 0) {
+            return "no such village";
+        }
+        const Vec3 heart = hearts[index] / static_cast<f32>(counts[index]);
+        const f32 x = heart.x, z = heart.z - 45.0f;
+        const f32 y = render::terrain::height(terrainParams, x, z) + 0.5f;
+        if ((mode == SceneMode::Play) && playerController.body()) {
+            playerController.spawnBody(*physics, Vec3 { x, y, z });
+        } else {
+            flyCamera.camera.position = { x, y + 12.0f, z };
+            flyCamera.camera.yaw = 0.0f;
+            flyCamera.camera.pitch = -0.2f;
+        }
+        return "at village " + std::to_string(index);
     });
     // The building generator's preview stood at (x, z):
     // `building x z [seed] [age] [yawDeg]` (the Buildings panel's bench).

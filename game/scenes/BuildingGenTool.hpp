@@ -15,6 +15,8 @@ struct TerrainParams;
 
 namespace game {
 
+class VillageBuildings;
+
 // The building generator's preview (docs/BATI.md): one generated building
 // stood on the ground, regenerated on every knob change, drawn through
 // the ordinary scene-mesh path. Nothing is saved or staged — it is the
@@ -26,6 +28,7 @@ struct BuildingGenContext {
     const data::FormDatabase& forms; // the building types (BuildingTypeForm)
     Vec3 cameraPos {};
     Vec3 cameraForward { 0.0f, 0.0f, -1.0f };
+    VillageBuildings* villages { nullptr }; // the map's, for their panel section
 };
 
 class BuildingGenTool {

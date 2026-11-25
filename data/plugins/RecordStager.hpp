@@ -79,9 +79,10 @@ public:
     // place — the generator owns its records, hand retouches belong in a
     // later plugin layer. `onLive(handle, before)` lets the caller keep
     // its own indexes in step: `before` is null for an added form, else
-    // the field values the form carried before the overwrite.
+    // the field values the form carried before the overwrite. Static: a
+    // generator that only plays its records (no export) needs no session.
     template <typename T, typename OnLive>
-    void live(FormDatabase& live, const T& form, OnLive&& onLive) {
+    static void live(FormDatabase& live, const T& form, OnLive&& onLive) {
         const FormHandle handle = live.handleOf(form.id);
         if (!handle.isValid()) {
             const FormHandle added =
@@ -98,7 +99,7 @@ public:
         onLive(handle, &before);
     }
     template <typename T>
-    void live(FormDatabase& liveForms, const T& form) {
+    static void live(FormDatabase& liveForms, const T& form) {
         live(liveForms, form, [](FormHandle, const T*) {});
     }
 

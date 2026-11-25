@@ -23,6 +23,10 @@ struct MaterialForm : Form {
     f32 emissive { 0.0f };                // HDR emissive strength
     bool doubleSided { false };
     bool alphaCutout { false };           // fill-rate: keep the exception
+    // A generated building's mesh (engine/building): its uv and colour
+    // carry material layers and baked channels, drawn by the building
+    // shader instead of albedo x tint.
+    bool building { false };
 
     REFLECT_BEGIN(MaterialForm, Form)
         REFLECT_FIELD(albedoTexture)
@@ -30,6 +34,7 @@ struct MaterialForm : Form {
         REFLECT_FIELD(emissive)
         REFLECT_FIELD(doubleSided)
         REFLECT_FIELD(alphaCutout)
+        REFLECT_FIELD(building)
     REFLECT_END()
 };
 

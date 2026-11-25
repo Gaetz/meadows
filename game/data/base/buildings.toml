@@ -15,6 +15,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "stone-house"
+frequency = 1.5
 lengthMin = 6.5
 lengthMax = 9.0
 depthMin = 4.8
@@ -33,6 +34,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "hut"
+role = 2
 lengthMin = 3.6
 lengthMax = 4.8
 depthMin = 3.0
@@ -58,6 +60,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "timber-cottage"
+frequency = 1.5
 lengthMin = 5.0
 lengthMax = 7.0
 depthMin = 4.0
@@ -83,6 +86,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "farm"
+role = 1
 lengthMin = 12.0
 lengthMax = 15.5
 depthMin = 5.2
@@ -108,6 +112,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "barn"
+role = 2
 lengthMin = 8.0
 lengthMax = 11.0
 depthMin = 6.0
@@ -133,6 +138,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "blackhouse"
+frequency = 0.8
 lengthMin = 9.0
 lengthMax = 12.0
 depthMin = 4.6
@@ -165,6 +171,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "oval-house"
+frequency = 0.6
 lengthMin = 8.0
 lengthMax = 10.5
 depthMin = 6.5
@@ -196,6 +203,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "roundhouse"
+frequency = 0.6
 lengthMin = 6.0
 lengthMax = 7.2
 depthMin = 6.0
@@ -226,6 +234,8 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "stone-hut"
+role = 2
+frequency = 0.6
 lengthMin = 4.2
 lengthMax = 6.0
 depthMin = 3.6
@@ -257,6 +267,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "reed-house"
+frequency = 0.8
 lengthMin = 8.0
 lengthMax = 10.0
 depthMin = 6.0
@@ -281,6 +292,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "steep-thatch"
+frequency = 0.8
 lengthMin = 8.0
 lengthMax = 11.0
 depthMin = 6.5
@@ -308,6 +320,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "marsh-cottage"
+frequency = 0.8
 lengthMin = 9.0
 lengthMax = 12.0
 depthMin = 4.6
@@ -364,6 +377,8 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "great-farm"
+role = 1
+frequency = 0.6
 lengthMin = 13.0
 lengthMax = 16.0
 depthMin = 8.5
@@ -394,6 +409,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "catslide-house"
+frequency = 0.8
 lengthMin = 7.0
 lengthMax = 9.0
 depthMin = 4.8
@@ -414,6 +430,7 @@ type = "BuildingTypeForm"
 new = true
 [records.fields]
 editorId = "turf-row"
+frequency = 0.5
 lengthMin = 9.0
 lengthMax = 12.0
 depthMin = 5.0

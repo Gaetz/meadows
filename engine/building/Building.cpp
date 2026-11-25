@@ -3582,4 +3582,26 @@ BuildingParams paramsFor(const BuildingType& type, u32 seed, f32 age,
     return bp;
 }
 
+render::MeshData mergedMesh(const BuildingBake& bake) {
+    render::MeshData out;
+    for (const render::MeshData* part :
+         { &bake.walls, &bake.roof, &bake.timber }) {
+        const u32 base = static_cast<u32>(out.vertices.size());
+        out.vertices.insert(out.vertices.end(), part->vertices.begin(),
+                            part->vertices.end());
+        for (const u32 index : part->indices) {
+            out.indices.push_back(base + index);
+        }
+    }
+    return out;
+}
+
+LotExtent lotExtentOf(const BuildingType& type, u32 seed) {
+    // Measured on the building itself, whole: what the ruin sheds falls
+    // at the walls' feet.
+    const BuildingBake bake = bakeBuilding(paramsFor(type, seed, 0.6f, 0.0f));
+    return { bake.boundsMin.x, bake.boundsMax.x, -bake.boundsMin.z,
+             bake.boundsMax.z };
+}
+
 } // namespace building

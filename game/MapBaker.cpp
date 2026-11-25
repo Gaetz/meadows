@@ -715,9 +715,11 @@ bool writeMapSettlements(const std::filesystem::path& mapDir,
     file << std::setprecision(9);
     for (const auto& v : villages) {
         file << "village " << v.x << " " << v.z << " " << v.theta << " "
-             << v.radius << " " << (v.mound ? 1 : 0) << " " << v.levels << " "
-             << v.level[0] << " " << v.level[1] << " " << v.level[2] << " "
-             << v.hash << "\n";
+             << v.radius << " " << (v.mound ? 1 : 0) << " " << v.levels;
+        for (u32 k = 0; k < v.levels; ++k) {
+            file << " " << v.level[k];
+        }
+        file << " " << v.hash << "\n";
     }
     for (const auto& path : paths) {
         file << "path " << path.from << " " << path.to << " " << path.tier
@@ -748,8 +750,13 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
         if (kind == "village") {
             render::terraingen::Village v;
             int mound = 0;
-            file >> v.x >> v.z >> v.theta >> v.radius >> mound >> v.levels >>
-                v.level[0] >> v.level[1] >> v.level[2] >> v.hash;
+            file >> v.x >> v.z >> v.theta >> v.radius >> mound >> v.levels;
+            v.levels = glm::clamp(
+                v.levels, 1u, render::terraingen::Village::kMaxLevels);
+            for (u32 k = 0; k < v.levels; ++k) {
+                file >> v.level[k];
+            }
+            file >> v.hash;
             v.mound = mound != 0;
             villages.push_back(v);
         } else if (kind == "path") {

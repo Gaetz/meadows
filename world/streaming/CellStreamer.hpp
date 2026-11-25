@@ -43,6 +43,11 @@ public:
     // resident or the handle is invalid.
     void adopt(data::FormHandle cell);
 
+    // A cell whose records changed while it was resident (a generator
+    // staged references into it): unloads and reloads it so they spawn.
+    // False (and nothing done) when the cell is not resident.
+    bool reload(data::FormHandle cell);
+
     // Unloads everything this streamer loaded (worldspace transitions).
     void unloadAll();
 

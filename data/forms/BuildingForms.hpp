@@ -76,6 +76,11 @@ struct BuildingTypeForm : Form {
     // 2 to 5: a row of that many gable-fronted cells instead of one body.
     i32 gableRowMin { 0 };
     i32 gableRowMax { 0 };
+    // Its place in a village: 0 a dwelling, 1 a farm, 2 an outbuilding;
+    // and its weight when a village picks the kinds of that role (0 =
+    // never built in a village).
+    i32 role { 0 };
+    f32 frequency { 1.0f };
 
     REFLECT_BEGIN(BuildingTypeForm, Form)
         REFLECT_FIELD_RANGE(lengthMin, 3.0f, 20.0f, 1)
@@ -120,6 +125,8 @@ struct BuildingTypeForm : Form {
         REFLECT_FIELD_RANGE(catslideChance, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(gableRowMin, 0.0f, 5.0f)
         REFLECT_FIELD_RANGE(gableRowMax, 0.0f, 5.0f)
+        REFLECT_FIELD_RANGE(role, 0.0f, 2.0f)
+        REFLECT_FIELD_RANGE(frequency, 0.0f, 4.0f, 2)
     REFLECT_END()
 };
 

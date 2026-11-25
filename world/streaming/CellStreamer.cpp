@@ -85,6 +85,15 @@ void CellStreamer::adopt(data::FormHandle cell) {
     resident.insert(cell.value);
 }
 
+bool CellStreamer::reload(data::FormHandle cell) {
+    if (!cell.isValid() || !resident.contains(cell.value)) {
+        return false;
+    }
+    loader.unloadCell(cell);
+    loader.loadCell(cell);
+    return true;
+}
+
 void CellStreamer::unloadAll() {
     for (const u32 value : resident) {
         loader.unloadCell(data::FormHandle { value });

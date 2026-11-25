@@ -159,12 +159,27 @@ struct BuildingType {
     bool eyebrows { false };
     f32 catslideChance { 0.0f };
     i32 gableRowMin { 0 }, gableRowMax { 0 };
+    // Its place in a village: 0 a dwelling, 1 a farm, 2 an outbuilding —
+    // and how often a village picks it among the kinds of its role.
+    i32 role { 0 };
+    f32 frequency { 1.0f };
 };
 
 // One building of a type: every draw comes from the seed, so the same
 // type and seed always give the same building.
 BuildingParams paramsFor(const BuildingType& type, u32 seed, f32 age,
                          f32 ruin);
+
+// The ground one building of a type covers, everything built onto it and
+// its yard included: its x extent, then m from its origin to the front
+// of the lot (-z) and to its back.
+struct LotExtent {
+    f32 minX { 0.0f };
+    f32 maxX { 0.0f };
+    f32 front { 0.0f };
+    f32 back { 0.0f };
+};
+LotExtent lotExtentOf(const BuildingType& type, u32 seed);
 
 // Where things attach, in the building's local frame.
 struct Anchor {
@@ -195,5 +210,9 @@ struct BuildingBake {
 };
 
 BuildingBake bakeBuilding(const BuildingParams& params);
+
+// The whole building as ONE mesh (its parts share a vertex format and a
+// shader): what a placed building draws and collides with.
+render::MeshData mergedMesh(const BuildingBake& bake);
 
 } // namespace building

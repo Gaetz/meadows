@@ -535,3 +535,129 @@ envahit les ruines (lierre, arbres poussés dedans).
     chaume), pas de porche à la maison ronde, pas de galerie sous le
     débord de la grande ferme, pas de pans de longueurs inégales hors du
     bas-côté.
+
+- **2026-11-24 — B5, le village (première tranche : la pose et
+  l'affichage).** B4 commité (`7546fb6`).
+  - **La pose est une fonction pure du fichier des villages**
+    (`settlements.txt` : villages et chemins), calculée au chargement de
+    la carte : `render::terraingen::placeBuildings`
+    (`engine/terrain/generation/VillageLots`). Donc **aucune recuisson,
+    aucun bump de version** — c'est un écart au plan (« cuits avec la
+    carte »), assumé : la disposition se juge et se règle sans attendre
+    une cuisson. Les `.cmesh`, les enregistrements dans les cellules et
+    la collision restent à faire (voir « pas fait »).
+  - **Le tissu** : un village est son chemin de traversée plus quelques
+    rues — en travers de la pente sur un escalier (une tous les ~34 m de
+    terrasse), en anneaux sur une butte —, maisons des deux côtés, façade
+    sur la rue, serrées au cœur et espacées vers le bord (une ruelle de
+    1,5 à 4 m, parfois un jardin de 5 à 11 m). Les rues suivent le repère
+    déformé du village (`villageLocalAt`), donc longent les talus sans
+    les couper. Une parcelle tient si tout son rectangle est du sol plat
+    d'UNE terrasse (à 0,35 m près : ni talus, ni rampe, ni jupe), hors du
+    chemin, hors de la place du cœur (7 m), et à 1,2 m des autres. Une
+    file s'arrête après 26 m sans place.
+  - **L'emprise d'une parcelle est celle du bâtiment réel** : le placeur
+    reçoit une fonction (type, graine) → emprise, que l'appelant remplit
+    en générant le bâtiment (`building::lotExtentOf`, ~1 ms). Mesuré :
+    les boîtes « au pire » par type gaspillaient la moitié de la place
+    (une cahute de 4,8 m sort jusqu'à 7,4 m avec son extension).
+  - **Les genres d'un village** : chaque type a un rôle
+    (`BuildingTypeForm.role` : logis, ferme, dépendance) et une fréquence.
+    Un village tire UN logis dominant, un second, une ferme et une
+    dépendance : il a un style au lieu de mêler les seize types. Les
+    fermes vont vers le bord (3 % au cœur, 30 % à la lisière).
+  - **L'état** (`villageStates`) : un ou deux villages habités par carte
+    (deux à partir de six), les autres abandonnés à un degré tiré par
+    village (0,22 à 0,95) ; la ruine d'un bâtiment est ce degré ± 0,25.
+    Dans un village habité, un bâtiment sur huit est en ruine.
+  - **En jeu** : `world::planVillageBuildings` fait le pont données →
+    moteur (un plan par carte, tenu par `SandboxWorldController`),
+    `game::VillageBuildings` génère les bâtiments proches du joueur (deux
+    par image, 72 au plus, portée réglable, 900 m par défaut) et les
+    affiche par le chemin de rendu du bâti. Les rues et le tronçon du
+    chemin bordé de maisons rejoignent le champ des chemins : sol peint,
+    herbe et arbres écartés. Panneau Buildings, section « Villages » ;
+    commande `village` (liste) et `village <n>` (y aller).
+  - **Rapport** (`landscape-report`, lignes « buildings ») — carte
+    (0, 0) : 79 bâtiments dans 6 villages (9 à 24 chacun), 2 habités,
+    98 250 triangles en tout (6 000 à 33 000 par village), 31 rues ; le
+    sol publié sous une parcelle est à 0,58 m au plus du niveau où elle
+    est posée (les fondations descendent de 1,2 m), aucun point à plus
+    d'un mètre.
+  - **Aperçu hors écran** : le test-banc « village: dump the villages »
+    écrit chaque village d'un `settlements.txt` en `.obj` (terrasses,
+    rues, bâtiments), `building_preview.py` le rend (`NOGROUND=1`).
+  - Pas fait : `.cmesh` cuits et enregistrements dans les cellules (donc
+    **pas de collision** : on traverse les murs), instrument « aucun
+    arbre dans une maison » (le semis ne connaît que les rues), LOD
+    lointain (les bâtiments apparaissent à la portée), la terrasse reste
+    en grande partie vide autour du noyau bâti (plafond de 10 à 20
+    bâtiments par village, pour le budget de triangles), le chemin de
+    traversée peint peut franchir un talus hors de sa rampe.
+
+### 2026-11-25 — B5, suite : enregistrements, collision, puis le village repensé
+
+**Enregistrements et collision.** Un bâtiment de village est un objet placé
+ordinaire : `world::stageVillageBuildings` (`world/building/BuildingRecords`)
+écrit, vivants dans la base résolue, un `StaticForm` par bâtiment (son propre
+maillage, `collides`, hauteur absolue) et une `ReferenceForm` dans la cellule
+sous lui, plus un `MaterialForm` dont le nouveau champ `building` envoie le
+maillage au shader de bâti (`resolveMeshMaterials`). Identités dérivées du
+guid de la carte et du rang de la parcelle : re-poser la même carte patche
+les mêmes enregistrements, les références en trop sont désactivées. Le
+streamer de cellules les fait apparaître, `updateStaticColliders` cuit leur
+collision (maillage entier). Le paramètre `session` (nul aujourd'hui) est le
+point d'entrée de l'export B7. `CellStreamer::reload` recharge une cellule
+déjà résidente quand des références y arrivent.
+Un bâtiment = UN maillage (`building::mergedMesh`) : un appel d'affichage au
+lieu de trois. `game::VillageBuildings` génère tous les bâtiments de la carte
+au chargement (101 en ~200 ms), les injecte dans le `MeshCache`, et ne dessine
+lui-même que ceux qu'aucune entité ne montre déjà (au-delà des cellules
+chargées) : la vue lointaine et l'objet solide sont le même maillage. Plus de
+réserve de 72 emplacements ni de génération par image.
+Non fait : `.cmesh` sur disque (viendra avec l'export), LOD lointain, les
+maillages d'une carte quittée restent en mémoire.
+
+**Le village repensé** (retour dev : villages peu naturels, pas de sens de
+circulation, plateaux trop grands — « on dirait qu'on a rasé une colline »).
+Cuisson v155.
+- *Défaut trouvé* : l'ajustement du plan dans `fitVillage` n'était pas centré
+  sur ses échantillons ; la hauteur du sol multipliée par ce décalage se
+  lisait comme une pente (0,75 au lieu de 0,03). L'axe des villages n'était
+  donc pas la ligne de pente, et les marches de 8 à 15 m étaient imposées à
+  un sol presque plat. Corrigé.
+- *Terrasses* : autant que la pente en demande — une par 2,6 à 3,4 m de
+  dénivelé en travers de l'emprise, huit au plus, jamais moins de 17 m de
+  profondeur ; marches entre 0,8 et 4,5 m ; talus épais d'une fois et demie
+  sa hauteur (3 à 6 m). Emprise 50–68 m de demi-profondeur (70–95 avant).
+  Sol plat : une seule terrasse, ou une butte basse à deux niveaux (marche
+  1,8–2,8 m ; avant : trois niveaux de 7–10 m).
+- *Circulation* : la rue principale (`villageSpine`) passe par le cœur et
+  monte de la terrasse basse à la haute, en biais d'autant que sa pente (14 %)
+  le demande ; elle est taillée dans le sol à son propre niveau et coupe les
+  talus : elle remplace les rampes isolées. Une ruelle part d'elle sur chaque
+  terrasse (`villageLaneAt` : au milieu d'une terrasse profonde, près du bord
+  bas d'une terrasse étroite — un seul rang de maisons, dos au talus). Un
+  chemin venu de la campagne s'arrête à la terrasse qu'il rencontre, rejoint
+  sa ruelle et par elle la rue principale. Les maisons bordent d'abord la rue
+  principale, puis les ruelles, les plus proches du cœur d'abord ; l'embouchure
+  d'une ruelle reste dégagée.
+- *Mesures, carte (0, 0)* : 7 villages (un de plus : l'emprise plus petite
+  tient à plus d'endroits), 1 à 4 terrasses, 101 bâtiments, 101 772 triangles,
+  sol sous une parcelle à 0,30 m au plus de son niveau.
+- Limites : les sites retenus sont doux (le tri préfère le plat), donc peu de
+  villages vraiment étagés ; une terrasse unique reste un grand plat ; pas de
+  sentier de porte à ruelle (le champ des chemins n'a qu'une largeur) ; les
+  arbres ne sont écartés que des rues.
+
+À traiter ensuite (dev) : l'échelle — taille du personnage face aux
+bâtiments (mur 2,5–2,8 m à l'égout), aux arbres et aux fougères.
+
+**Raccords peints** (retour dev : la rue du village n'était pas reliée aux
+chemins). Cause : un tronçon peint (`PathRun`) s'estompe sur 22 m à chaque
+bout, donc tout raccord était un trou de peinture. `PathRun::fadeStart` /
+`fadeEnd` (faux = jonction, peinte pleine) ; le tronçon d'entrée d'un chemin
+part 40 m avant le village, par-dessus la fin estompée du chemin de campagne,
+suit la ruelle jusqu'à la rue principale et ne s'estompe nulle part ; une
+ruelle qui ne porte des maisons que d'un côté ne s'estompe pas à son
+embouchure. Calculé au chargement : aucune recuisson.

@@ -46,6 +46,8 @@ building::BuildingType toBuildingType(const data::BuildingTypeForm& form) {
     type.catslideChance = form.catslideChance;
     type.gableRowMin = form.gableRowMin;
     type.gableRowMax = form.gableRowMax;
+    type.role = form.role;
+    type.frequency = form.frequency;
     return type;
 }
 

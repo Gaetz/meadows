@@ -11,6 +11,11 @@
 #include <glm/glm.hpp>
 
 #include "engine/building/Building.hpp"
+#include "engine/terrain/PathField.hpp"
+#include "data/forms/VisualForms.hpp"
+#include "engine/terrain/generation/VillageLots.hpp"
+#include "world/building/BuildingRecords.hpp"
+#include "world/worldspace/WorldForms.hpp"
 
 // The building generator (docs/BATI.md): pure, deterministic, headless.
 
@@ -638,6 +643,33 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.gableRowMin = 3;
         t.gableRowMax = 4;
     }
+    // Each type's place in a village.
+    const std::map<std::string, std::pair<i32, f32>> roles {
+        { "stone-house", { 0, 1.5f } },
+        { "hut", { 2, 1.0f } },
+        { "timber-cottage", { 0, 1.5f } },
+        { "farm", { 1, 1.0f } },
+        { "barn", { 2, 1.0f } },
+        { "blackhouse", { 0, 0.8f } },
+        { "oval-house", { 0, 0.6f } },
+        { "roundhouse", { 0, 0.6f } },
+        { "stone-hut", { 2, 0.6f } },
+        { "reed-house", { 0, 0.8f } },
+        { "steep-thatch", { 0, 0.8f } },
+        { "marsh-cottage", { 0, 0.8f } },
+        { "thatched-cottage", { 0, 1.0f } },
+        { "great-farm", { 1, 0.6f } },
+        { "catslide-house", { 0, 0.8f } },
+        { "turf-row", { 0, 0.5f } },
+        { "cottage", { 0, 1.5f } },
+    };
+    for (auto& [name, type] : types) {
+        const auto found = roles.find(name);
+        if (found != roles.end()) {
+            type.role = found->second.first;
+            type.frequency = found->second.second;
+        }
+    }
     return types;
 }
 
@@ -734,4 +766,328 @@ TEST_CASE("building: every type draws sound buildings that ruin well") {
                 " in ruin");
         CHECK(most < 3600u);
     }
+}
+
+namespace {
+
+namespace tg = render::terraingen;
+
+// The base library's kinds, as the game hands them to the placement.
+struct TestKinds {
+    vector<std::pair<std::string, building::BuildingType>> types = baseTypes();
+    vector<tg::LotKind> kinds;
+    tg::LotBoxFn boxOf;
+
+    TestKinds() {
+        for (const auto& [name, type] : types) {
+            kinds.push_back({ static_cast<u32>(type.role), type.frequency });
+        }
+        boxOf = [this](u32 kind, u32 seed) {
+            const building::LotExtent e =
+                building::lotExtentOf(types[kind].second, seed);
+            return tg::LotBox { e.minX, e.maxX, e.front, e.back };
+        };
+    }
+};
+
+tg::Village stairVillage() {
+    tg::Village v;
+    v.x = 400.0f;
+    v.z = 300.0f;
+    v.theta = 0.6f;
+    v.radius = 62.0f;
+    v.levels = 5;
+    for (u32 k = 0; k < v.levels; ++k) {
+        v.level[k] = 100.0f + 3.1f * static_cast<f32>(k);
+    }
+    v.hash = 0x1234abcdu;
+    return v;
+}
+
+tg::Village moundVillage() {
+    tg::Village v = stairVillage();
+    v.x = 1400.0f;
+    v.z = 500.0f;
+    v.mound = true;
+    v.levels = 3;
+    v.level[1] = 102.0f;
+    v.level[2] = 104.0f;
+    v.hash = 0x0badf00du;
+    return v;
+}
+
+tg::MapPath pathBetween(const tg::Village& a, const tg::Village& b) {
+    tg::MapPath path;
+    path.from = 0;
+    path.to = 1;
+    const Vec3 start { a.x, a.level[0], a.z };
+    const Vec3 end { b.x, b.level[0], b.z };
+    const i32 steps = static_cast<i32>(glm::distance(start, end) / 8.0f);
+    for (i32 i = 0; i <= steps; ++i) {
+        path.points.push_back(glm::mix(
+            start, end, static_cast<f32>(i) / static_cast<f32>(steps)));
+        path.wet.push_back(0);
+    }
+    return path;
+}
+
+} // namespace
+
+TEST_CASE("village: its buildings stand level, apart and off the path") {
+    const TestKinds library;
+    const vector<tg::Village> villages { stairVillage(), moundVillage() };
+    const vector<tg::MapPath> paths { pathBetween(villages[0], villages[1]) };
+    const f32 pathHalf = 3.0f;
+    const tg::VillagePlan plan = tg::placeBuildings(
+        villages, paths, library.kinds, library.boxOf, pathHalf);
+    const tg::VillagePlan again = tg::placeBuildings(
+        villages, paths, library.kinds, library.boxOf, pathHalf);
+    REQUIRE(plan.lots.size() == again.lots.size());
+    u32 perVillage[2] = {};
+    for (size_t i = 0; i < plan.lots.size(); ++i) {
+        const tg::BuildingLot& lot = plan.lots[i];
+        CHECK(lot.position == again.lots[i].position);
+        CHECK(lot.seed == again.lots[i].seed);
+        REQUIRE(lot.village < 2);
+        ++perVillage[lot.village];
+        const tg::Village& v = villages[lot.village];
+        const Vec2 ex { std::cos(lot.yaw), -std::sin(lot.yaw) };
+        const Vec2 ez { std::sin(lot.yaw), std::cos(lot.yaw) };
+        const Vec2 origin { lot.position.x, lot.position.z };
+        // Level ground of one terrace under the four corners.
+        for (const f32 x : { lot.box.minX, lot.box.maxX }) {
+            for (const f32 z : { -lot.box.front, lot.box.back }) {
+                const Vec2 p = origin + ex * x + ez * z;
+                f32 weight = 0.0f;
+                const f32 ground = tg::villageGroundAt(v, p.x, p.y, weight);
+                CHECK(weight > 0.99f);
+                CHECK(std::abs(ground - v.level[lot.terrace]) < 0.4f);
+            }
+        }
+        CHECK(std::abs(lot.position.y - v.level[lot.terrace]) < 0.4f);
+        // Off the path.
+        for (const Vec3& q : paths[0].points) {
+            const Vec2 d = Vec2 { q.x, q.z } - origin;
+            const f32 lx = glm::dot(d, ex), lz = glm::dot(d, ez);
+            const bool under = lx > lot.box.minX && lx < lot.box.maxX &&
+                               lz > -lot.box.front && lz < lot.box.back;
+            CHECK_FALSE(under);
+        }
+        // Apart: no other lot's corner or middle inside this one.
+        for (size_t j = 0; j < plan.lots.size(); ++j) {
+            if (j == i) {
+                continue;
+            }
+            const tg::BuildingLot& other = plan.lots[j];
+            const Vec2 ox { std::cos(other.yaw), -std::sin(other.yaw) };
+            const Vec2 oz { std::sin(other.yaw), std::cos(other.yaw) };
+            const Vec2 oo { other.position.x, other.position.z };
+            for (const f32 x : { other.box.minX,
+                                 0.5f * (other.box.minX + other.box.maxX),
+                                 other.box.maxX }) {
+                for (const f32 z : { -other.box.front,
+                                     0.5f * (other.box.back - other.box.front),
+                                     other.box.back }) {
+                    const Vec2 d = oo + ox * x + oz * z - origin;
+                    const f32 lx = glm::dot(d, ex), lz = glm::dot(d, ez);
+                    const bool inside = lx > lot.box.minX && lx < lot.box.maxX &&
+                                        lz > -lot.box.front && lz < lot.box.back;
+                    CHECK_FALSE(inside);
+                }
+            }
+        }
+    }
+    CHECK(perVillage[0] >= 6);
+    CHECK(perVillage[1] >= 6);
+    const vector<tg::VillageState> states = tg::villageStates(villages);
+    CHECK((states[0].inhabited != states[1].inhabited));
+}
+
+// Not a test: writes every village of a settlements sidecar (the file
+// MEADOWS_SETTLEMENTS names) as <dir>/village_<n>.obj — its terraces,
+// its paths and its buildings — for the offline preview.
+TEST_CASE("village: dump the villages" * doctest::skip()) {
+    const char* directory = std::getenv("MEADOWS_VILLAGE_DUMP");
+    const char* sidecar = std::getenv("MEADOWS_SETTLEMENTS");
+    if (directory == nullptr || sidecar == nullptr) {
+        return;
+    }
+    vector<tg::Village> villages;
+    vector<tg::MapPath> paths;
+    std::ifstream file { sidecar };
+    std::string kind;
+    while (file >> kind) {
+        if (kind == "village") {
+            tg::Village v;
+            int mound = 0;
+            file >> v.x >> v.z >> v.theta >> v.radius >> mound >> v.levels;
+            for (u32 k = 0; k < v.levels; ++k) {
+                file >> v.level[k];
+            }
+            file >> v.hash;
+            v.mound = mound != 0;
+            villages.push_back(v);
+        } else {
+            tg::MapPath path;
+            size_t count = 0, crossings = 0;
+            file >> path.from >> path.to >> path.tier >> path.length >> count >>
+                crossings;
+            path.points.resize(count);
+            path.wet.resize(count);
+            for (size_t i = 0; i < count; ++i) {
+                int wet = 0;
+                Vec3& p = path.points[i];
+                file >> p.x >> p.y >> p.z >> wet;
+                path.wet[i] = static_cast<u8>(wet);
+            }
+            f32 skip = 0.0f;
+            for (size_t i = 0; i < crossings * 4; ++i) {
+                file >> skip;
+            }
+            paths.push_back(std::move(path));
+        }
+    }
+    const TestKinds library;
+    const tg::VillagePlan plan = tg::placeBuildings(
+        villages, paths, library.kinds, library.boxOf, 3.0f);
+    const vector<tg::VillageState> states = tg::villageStates(villages);
+    const sptr<const render::PathField> streets =
+        render::PathField::build(plan.streets);
+    const sptr<const render::PathField> trodden =
+        render::PathField::build(tg::pathRunsOf(paths));
+    for (size_t n = 0; n < villages.size(); ++n) {
+        const tg::Village& v = villages[n];
+        std::ofstream out(std::string(directory) + "/village_" +
+                          std::to_string(n) + ".obj");
+        u32 base = 1;
+        u32 count = 0, triangles = 0;
+        std::map<std::string, u32> census;
+        for (const tg::BuildingLot& lot : plan.lots) {
+            if (lot.village != n) {
+                continue;
+            }
+            ++count;
+            ++census[library.types[lot.kind].first];
+            const building::BuildingBake bake = building::bakeBuilding(
+                building::paramsFor(library.types[lot.kind].second, lot.seed,
+                                    lot.age, lot.ruin));
+            const f32 c = std::cos(lot.yaw), s = std::sin(lot.yaw);
+            for (const render::MeshData* mesh :
+                 { &bake.walls, &bake.roof, &bake.timber }) {
+                for (const render::MeshVertex& vertex : mesh->vertices) {
+                    const Vec3& p = vertex.position;
+                    out << "v " << lot.position.x - v.x + p.x * c + p.z * s << ' '
+                        << lot.position.y - v.level[0] + p.y << ' '
+                        << lot.position.z - v.z - p.x * s + p.z * c << ' '
+                        << vertex.uv.x << "\n";
+                }
+                for (size_t i = 0; i + 2 < mesh->indices.size(); i += 3) {
+                    out << "f " << base + mesh->indices[i] << ' '
+                        << base + mesh->indices[i + 1] << ' '
+                        << base + mesh->indices[i + 2] << "\n";
+                }
+                base += static_cast<u32>(mesh->vertices.size());
+                triangles += static_cast<u32>(mesh->indices.size() / 3);
+            }
+        }
+        // The ground: the terraces, the paths and streets in another layer.
+        const f32 reach = 1.35f * 1.2f * v.radius;
+        const i32 cells = static_cast<i32>(2.0f * reach / 4.0f);
+        for (i32 j = 0; j <= cells; ++j) {
+            for (i32 i = 0; i <= cells; ++i) {
+                const f32 x = v.x - reach + 4.0f * static_cast<f32>(i);
+                const f32 z = v.z - reach + 4.0f * static_cast<f32>(j);
+                f32 weight = 0.0f;
+                const f32 ground = tg::villageGroundAt(v, x, z, weight);
+                const bool path =
+                    (trodden && trodden->sample(x, z).distance < 3.0f) ||
+                    (streets && streets->sample(x, z).distance < 2.6f);
+                out << "v " << x - v.x << ' '
+                    << glm::mix(v.level[0], ground, weight) - v.level[0] << ' '
+                    << z - v.z << ' ' << (path ? 12 : 15) << "\n";
+            }
+        }
+        for (i32 j = 0; j < cells; ++j) {
+            for (i32 i = 0; i < cells; ++i) {
+                const u32 a = base + static_cast<u32>(j * (cells + 1) + i);
+                const u32 b = a + static_cast<u32>(cells) + 1;
+                out << "f " << a << ' ' << b + 1 << ' ' << a + 1 << "\n"
+                    << "f " << a << ' ' << b << ' ' << b + 1 << "\n";
+            }
+        }
+        std::string kinds;
+        for (const auto& [name, number] : census) {
+            kinds += " " + name + " x" + std::to_string(number);
+        }
+        std::printf("village %zu: %u buildings, %u triangles, %s, decay %.2f, "
+                    "%u levels%s —%s\n",
+                    n, count, triangles,
+                    states[n].inhabited ? "lived in" : "abandoned",
+                    states[n].decay, v.levels, v.mound ? ", a mound" : "",
+                    kinds.c_str());
+    }
+}
+
+TEST_CASE("village records: buildings are staged once, in the cells under them") {
+    using namespace world;
+    data::FormDatabase db;
+    auto space = std::make_unique<WorldspaceForm>();
+    space->id = *core::Guid::fromString("b5b50000-0000-4000-8000-000000000001");
+    space->editorId = "Overworld";
+    space->cellSize = 64.0f;
+    const core::Guid spaceId = space->id;
+    db.add(std::move(space), WorldspaceForm::staticTypeInfo());
+    WorldModel model = WorldModel::build(db);
+    const data::FormHandle ws = db.handleOf(spaceId);
+    const core::Guid mapGuid =
+        *core::Guid::fromString("b5b50000-0000-4000-8000-000000000002");
+
+    VillageBuildingPlan plan;
+    plan.typeNames = { "hut" };
+    plan.types = { building::BuildingType {} };
+    for (u32 i = 0; i < 3; ++i) {
+        render::terraingen::BuildingLot lot;
+        lot.position = { 100.0f + 40.0f * static_cast<f32>(i), 12.0f, 70.0f };
+        lot.yaw = 0.5f;
+        plan.plan.lots.push_back(lot);
+    }
+
+    const VillageBuildingStage first =
+        stageVillageBuildings(nullptr, db, model, ws, mapGuid, "map", plan);
+    CHECK(first.buildings == 3);
+    CHECK(first.cells.size() == 2); // x 100 and 140 share cell 1, 180 is cell 2
+    u32 placed = 0;
+    for (const data::FormHandle cell : first.cells) {
+        for (const data::FormHandle ref : model.referencesIn(cell)) {
+            const auto* form = static_cast<const ReferenceForm*>(db.get(ref));
+            const auto* base = db.find<data::StaticForm>(form->baseForm);
+            REQUIRE(base != nullptr);
+            CHECK(base->collides);
+            CHECK_FALSE(base->snapToGround);
+            CHECK(form->position.y == doctest::Approx(12.0f));
+            const auto* material =
+                db.find<data::MaterialForm>(base->material);
+            REQUIRE(material != nullptr);
+            CHECK(material->building);
+            ++placed;
+        }
+    }
+    CHECK(placed == 3);
+
+    // Staged again with one building fewer: the same records, the third
+    // reference disabled, nothing doubled.
+    plan.plan.lots.pop_back();
+    const VillageBuildingStage second =
+        stageVillageBuildings(nullptr, db, model, ws, mapGuid, "map", plan);
+    CHECK(second.buildings == 2);
+    CHECK(second.leftovers == 1);
+    u32 enabled = 0, total = 0;
+    for (const data::FormHandle cell : first.cells) {
+        for (const data::FormHandle ref : model.referencesIn(cell)) {
+            ++total;
+            enabled += static_cast<const ReferenceForm*>(db.get(ref))->enabled;
+        }
+    }
+    CHECK(total == 3);
+    CHECK(enabled == 2);
 }
