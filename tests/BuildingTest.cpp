@@ -11,7 +11,9 @@
 #include <glm/glm.hpp>
 
 #include "engine/building/Building.hpp"
+#include "engine/building/Furniture.hpp"
 #include "engine/terrain/PathField.hpp"
+#include "data/forms/FormQuery.hpp"
 #include "data/forms/VisualForms.hpp"
 #include "engine/terrain/generation/VillageLots.hpp"
 #include "world/building/BuildingRecords.hpp"
@@ -1208,4 +1210,172 @@ TEST_CASE("village records: buildings are staged once, in the cells under them")
     }
     CHECK(total == 3);
     CHECK(enabled == 2);
+}
+
+TEST_CASE("village records: a whole building is entered by its doors") {
+    using namespace world;
+    data::FormDatabase db;
+    auto space = std::make_unique<WorldspaceForm>();
+    space->id = *core::Guid::fromString("b5b50000-0000-4000-8000-000000000011");
+    space->editorId = "Overworld";
+    space->cellSize = 64.0f;
+    const core::Guid spaceId = space->id;
+    db.add(std::move(space), WorldspaceForm::staticTypeInfo());
+    WorldModel model = WorldModel::build(db);
+    const data::FormHandle ws = db.handleOf(spaceId);
+    const core::Guid mapGuid =
+        *core::Guid::fromString("b5b50000-0000-4000-8000-000000000012");
+
+    VillageBuildingPlan plan;
+    plan.typeNames = { "house" };
+    plan.types = { building::BuildingType {} };
+    vector<LotInterior> interiors;
+    vector<building::BuildingBake> bakes;
+    for (u32 i = 0; i < 2; ++i) {
+        render::terraingen::BuildingLot lot;
+        lot.position = { 100.0f + 40.0f * static_cast<f32>(i), 12.0f, 70.0f };
+        lot.yaw = 0.9f;
+        lot.seed = 41 + i;
+        lot.ruin = i == 0 ? 0.0f : 0.6f; // the second one is a ruin
+        plan.plan.lots.push_back(lot);
+        bakes.push_back(building::bakeBuilding(lotBuildingParams(plan, lot)));
+        interiors.push_back({ bakes.back().anchors,
+                              building::furnish(bakes.back(), lot.seed, true) });
+    }
+    CHECK(lotHasInterior(plan.plan.lots[0]));
+    CHECK_FALSE(lotHasInterior(plan.plan.lots[1]));
+
+    // What the inside adds: the roof turned over and a floor per room.
+    const render::MeshData fit = building::interiorFit(bakes[0]);
+    CHECK(fit.indices.size() >= bakes[0].roof.indices.size() + 6);
+
+    // A kit of one form: every piece is a reference of it.
+    auto table = std::make_unique<data::StaticForm>();
+    table->id = *core::Guid::fromString("b5b50000-0000-4000-8000-000000000013");
+    table->editorId = "Piece";
+    VillageKit kit;
+    for (core::Guid& form : kit.forms) {
+        form = table->id;
+    }
+    db.add(std::move(table), data::StaticForm::staticTypeInfo());
+
+    const VillageBuildingStage staged = stageVillageBuildings(
+        nullptr, db, model, ws, mapGuid, "map", plan, interiors, kit);
+    CHECK(staged.buildings == 2);
+    CHECK(staged.interiors == 1);
+    REQUIRE(staged.doors >= 1);
+    CHECK(staged.furniture == interiors[0].furniture.size());
+    CHECK(staged.furniture >= 2); // a bed and a chest at the least
+
+    const render::terraingen::BuildingLot& lot = plan.plan.lots[0];
+    const Quat back = glm::angleAxis(-lot.yaw, Vec3 { 0.0f, 1.0f, 0.0f });
+    u32 ways = 0;
+    data::forEach<DoorForm>(db, [&](const DoorForm& door) {
+        const auto* marker = db.find<ReferenceForm>(door.targetMarker);
+        REQUIRE(marker != nullptr);
+        const auto* cell = db.find<CellForm>(marker->cell);
+        REQUIRE(cell != nullptr);
+        CHECK(door.displayName.empty());
+        CHECK_FALSE(door.collides);
+        if (cell->interior) {
+            // Set down inside a room of the building, on its floor.
+            const Vec3 local =
+                back * (marker->position - Vec3 { 32.0f, 0.0f, 32.0f });
+            bool inRoom = false;
+            for (const building::Room& room : bakes[0].rooms) {
+                inRoom = inRoom ||
+                         (room.storey == 0 &&
+                          std::abs(local.x - room.centre.x) < room.halfX &&
+                          std::abs(local.z - room.centre.z) < room.halfZ);
+            }
+            CHECK(inRoom);
+            CHECK(marker->position.y < 0.5f);
+        } else {
+            // Set down outside, clear of the building's walls.
+            CHECK(cell->worldspace == spaceId);
+            const Vec3 local = back * (marker->position - lot.position);
+            bool inRoom = false;
+            for (const building::Room& room : bakes[0].rooms) {
+                inRoom = inRoom ||
+                         (std::abs(local.x - room.centre.x) < room.halfX &&
+                          std::abs(local.z - room.centre.z) < room.halfZ);
+            }
+            CHECK_FALSE(inRoom);
+        }
+        ++ways;
+    });
+    CHECK(ways == 2 * staged.doors);
+
+    // Staged again: the same records, nothing doubled.
+    const VillageBuildingStage again = stageVillageBuildings(
+        nullptr, db, model, ws, mapGuid, "map", plan, interiors, kit);
+    CHECK(again.doors == staged.doors);
+    u32 doorForms = 0;
+    data::forEach<DoorForm>(db, [&](const DoorForm&) { ++doorForms; });
+    CHECK(doorForms == ways);
+}
+
+TEST_CASE("building: the furniture stands in its room, clear of the doors") {
+    using namespace building;
+    u32 houses = 0, beds = 0, chests = 0, pieces = 0, triangles = 0;
+    for (u32 k = 0; k < static_cast<u32>(FurnitureKind::Count); ++k) {
+        const render::MeshData mesh =
+            furnitureMesh(static_cast<FurnitureKind>(k));
+        CHECK(!mesh.indices.empty());
+        CHECK(mesh.indices.size() / 3 <= 80);
+        triangles += static_cast<u32>(mesh.indices.size() / 3);
+    }
+    BuildingType rounded;
+    rounded.lengthMin = rounded.lengthMax = 6.0f;
+    rounded.depthMin = rounded.depthMax = 6.0f;
+    rounded.cornerRadiusMin = rounded.cornerRadiusMax = 3.0f;
+    rounded.wingsMax = 0;
+    for (const BuildingType& type : { BuildingType {}, rounded }) {
+        for (u32 seed = 1; seed <= 60; ++seed) {
+            const BuildingBake bake =
+                bakeBuilding(paramsFor(type, seed * 53, 0.6f, 0.0f));
+            const vector<Furnishing> set = furnish(bake, seed * 53, true);
+            ++houses;
+            pieces += static_cast<u32>(set.size());
+            for (size_t i = 0; i < set.size(); ++i) {
+                beds += set[i].kind == FurnitureKind::Bed;
+                chests += set[i].kind == FurnitureKind::Chest;
+                // On the floor of a ground room, inside its walls.
+                bool inRoom = false;
+                for (const Room& room : bake.rooms) {
+                    inRoom = inRoom ||
+                             (room.storey == 0 &&
+                              std::abs(set[i].position.x - room.centre.x) <
+                                  room.halfX - 0.2f &&
+                              std::abs(set[i].position.z - room.centre.z) <
+                                  room.halfZ - 0.2f);
+                }
+                CHECK(inRoom);
+                // Not in the way of a door: 0.8 m clear at the least
+                // from where one steps in.
+                for (const Anchor& anchor : bake.anchors) {
+                    if (anchor.kind != Anchor::Kind::Door) {
+                        continue;
+                    }
+                    const Vec3 outward { std::sin(anchor.yaw), 0.0f,
+                                         std::cos(anchor.yaw) };
+                    const Vec3 step = anchor.position -
+                                      outward * (0.6f + anchor.thickness + 1.0f);
+                    CHECK(glm::distance(Vec2 { step.x, step.z },
+                                        Vec2 { set[i].position.x,
+                                               set[i].position.z }) > 0.8f);
+                }
+                // No two pieces on the same spot.
+                for (size_t j = i + 1; j < set.size(); ++j) {
+                    CHECK(glm::distance(set[i].position, set[j].position) >
+                          0.3f);
+                }
+            }
+        }
+    }
+    MESSAGE("furniture: ", houses, " houses, ", pieces, " pieces, ", beds,
+            " beds, ", chests, " chests; the five meshes ", triangles,
+            " triangles");
+    CHECK(beds >= houses * 9 / 10);
+    CHECK(chests >= houses * 9 / 10);
 }

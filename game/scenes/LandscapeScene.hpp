@@ -401,6 +401,11 @@ private:
     MiniMapPanel miniMap; // Spectator/Edit dev minimap
     BuildingGenTool buildingGen; // the building generator's preview bench
     VillageBuildings villageBuildings; // the active map's villages
+    // The `enter` command, asked before the villages were staged.
+    bool enterPending { false };
+    // Through the first door of the building nearest the focus that has
+    // an interior; says what it did.
+    str enterNearestBuilding();
     BuildingGenContext makeBuildingGenContext();
     MapContext makeMapContext();
     // The language machinery. loadGatedPluginConfig = plugins.toml

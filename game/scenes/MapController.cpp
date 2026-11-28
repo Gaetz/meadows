@@ -277,8 +277,8 @@ void MapController::open(const MapContext& ctx) {
             }
             const auto* door =
                 ctx.forms.find<world::DoorForm>(ref.baseForm);
-            if (!door) {
-                return;
+            if (!door || door->displayName.empty()) {
+                return; // a door without a name is no place on the map
             }
             const auto* cell = ctx.forms.find<world::CellForm>(ref.cell);
             if (!cell || cell->worldspace != space->id) {

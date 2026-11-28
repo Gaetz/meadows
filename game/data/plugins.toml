@@ -27,6 +27,11 @@ file = "base/village.toml"
 [[plugins]]
 file = "base/mine-kit.toml"
 
+# House furniture (docs/BATI.md): the base forms the village interiors
+# are furnished with (bed/table/bench/stool/chest).
+[[plugins]]
+file = "base/building-kit.toml"
+
 [[plugins]]
 file = "base/ui.toml"
 

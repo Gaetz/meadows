@@ -47,6 +47,7 @@
 #include "game/AllForms.hpp"
 #include "game/Barter.hpp"
 #include "game/MapBaker.hpp"
+#include "world/building/BuildingRecords.hpp"
 #include "world/scene/MapBounds.hpp"
 #include "game/RendererAssets.hpp"
 #include "game/SceneStack.hpp"        // Edit mode pushes overlays (host())
@@ -374,6 +375,13 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
     meshCache->injectProcedural(arrowMeshGuid(), makeArrowMesh(0.6f));
     // The pony — the "Poney" FurnitureForm's `model` points here.
     meshCache->injectProcedural(horseMeshGuid(), makeHorseMesh(1.2f));
+    // The house furniture — what building-kit.toml's models point at.
+    for (u32 k = 0; k < static_cast<u32>(building::FurnitureKind::Count);
+         ++k) {
+        const auto kind = static_cast<building::FurnitureKind>(k);
+        meshCache->injectProcedural(building::furnitureMeshGuid(kind),
+                                    building::furnitureMesh(kind));
+    }
     // Cooked terrain material arrays: resolve the tuning form's asset guids
     // to file paths here (the renderer never sees a Form nor the VFS —
     // RendererAssets, shared with TreeCreationScene).
@@ -1508,6 +1516,10 @@ void LandscapeScene::updateWorld(bool uiPaused) {
             refreshNpcs(engine->getDevice());
             streaming.refreshNavObstacles(sctx);
         }
+        if (enterPending && villageBuildings.plan() != nullptr) {
+            enterPending = false;
+            LOG_INFO("enter: {}", enterNearestBuilding());
+        }
     }
     // Stream cells around the focus; on any ring change,
     // re-run the post-spawn fixups (idempotent snap + NPC refresh).
@@ -2569,6 +2581,41 @@ RideContext LandscapeScene::makeRideContext() {
             }
         },
     };
+}
+
+str LandscapeScene::enterNearestBuilding() {
+    const world::VillageBuildingPlan* plan = villageBuildings.plan();
+    if (plan == nullptr) {
+        return "no village on this map";
+    }
+    const Vec3 focus = (mode == SceneMode::Play) && playerController.body()
+                           ? playerController.body()->position()
+                           : flyCamera.camera.position;
+    char name[96];
+    f32 best = 0.0f;
+    core::Guid target;
+    const auto& lots = plan->plan.lots;
+    for (u32 i = 0; i < lots.size(); ++i) {
+        const f32 distance = glm::distance(lots[i].position, focus);
+        if (!world::lotHasInterior(lots[i]) ||
+            (target.isValid() && distance >= best)) {
+            continue;
+        }
+        std::snprintf(name, sizeof(name), "map_%d_%d_building_%u_door_0",
+                      sandboxWorld.mapX(), sandboxWorld.mapZ(), i);
+        data::forEach<world::DoorForm>(forms, [&](const world::DoorForm& door) {
+            if (door.editorId == name) {
+                target = door.targetMarker;
+                best = distance;
+            }
+        });
+    }
+    if (!target.isValid()) {
+        return "no building to enter on this map";
+    }
+    interaction.beginTravel(target);
+    std::snprintf(name, sizeof(name), "into a building %.0f m away", best);
+    return name;
 }
 
 void LandscapeScene::performTravel(const core::Guid& targetReference) {
@@ -3821,6 +3868,15 @@ void LandscapeScene::createConsole() {
             flyCamera.camera.pitch = -0.2f;
         }
         return "at village " + std::to_string(index);
+    });
+    // `enter` goes through the door of the nearest building that has an
+    // interior (asked before the villages stand, it waits for them).
+    panel.addCommand("enter", [this](const str&) -> str {
+        if (villageBuildings.plan() == nullptr) {
+            enterPending = true;
+            return "as soon as the villages stand";
+        }
+        return enterNearestBuilding();
     });
     // The building generator's preview stood at (x, z):
     // `building x z [seed] [age] [yawDeg]` (the Buildings panel's bench).

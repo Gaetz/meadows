@@ -2756,7 +2756,7 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
                     { Anchor::Kind::Door,
                       on(centre, 0.0f) +
                           wall.outward * (volume.wallThickness * 0.5f + 0.6f),
-                      facing, o.y1 - o.y0 });
+                      facing, o.y1 - o.y0, volume.wallThickness });
             } else {
                 const bool silled =
                     glm::min(wall.standingAt(centre),
@@ -3548,7 +3548,9 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
         bake.rooms.push_back(
             { volume.level,
               volume.toBuilding({ -volume.carried * 0.5f, 0.0f, 0.0f }),
-              glm::abs(half.x), glm::abs(half.z), volume.wallHeight });
+              glm::abs(half.x), glm::abs(half.z), volume.wallHeight,
+              glm::max(volume.cornerRadius - volume.wallThickness * 0.5f,
+                       0.0f) });
     }
 
     Settling settling;
@@ -3660,6 +3662,45 @@ render::MeshData mergedMesh(const BuildingBake& bake) {
         }
     }
     return out;
+}
+
+render::MeshData interiorFit(const BuildingBake& bake) {
+    render::MeshData fit;
+    // The roof's underside: every triangle turned over, a finger under
+    // the cover, in its shade and out of the rain.
+    for (render::MeshVertex v : bake.roof.vertices) {
+        v.normal = -v.normal;
+        v.position += v.normal * 0.03f;
+        v.color = { v.color.r * 0.6f, v.color.g, v.color.b * 0.3f };
+        fit.vertices.push_back(v);
+    }
+    for (size_t i = 0; i + 2 < bake.roof.indices.size(); i += 3) {
+        fit.indices.insert(fit.indices.end(),
+                           { bake.roof.indices[i], bake.roof.indices[i + 2],
+                             bake.roof.indices[i + 1] });
+    }
+    // A floor of boards under every ground room, run on under its walls.
+    constexpr f32 kUnderWalls = 0.6f;
+    constexpr f32 kFloor = 0.03f;
+    const Vec2 boards { static_cast<f32>(Layer_PlanksDark),
+                        static_cast<f32>(Layer_Planks) };
+    for (const Room& room : bake.rooms) {
+        if (room.storey != 0) {
+            continue;
+        }
+        const u32 first = static_cast<u32>(fit.vertices.size());
+        const f32 hx = room.halfX + kUnderWalls;
+        const f32 hz = room.halfZ + kUnderWalls;
+        for (const Vec2 corner : { Vec2 { -hx, -hz }, Vec2 { -hx, hz },
+                                   Vec2 { hx, hz }, Vec2 { hx, -hz } }) {
+            fit.vertices.push_back(
+                { room.centre + Vec3 { corner.x, kFloor, corner.y }, kUp,
+                  boards, Vec3 { 0.85f, 0.3f, 0.25f } });
+        }
+        fit.indices.insert(fit.indices.end(), { first, first + 1, first + 2,
+                                                first, first + 2, first + 3 });
+    }
+    return fit;
 }
 
 LotExtent lotExtentOf(const BuildingType& type, u32 seed) {

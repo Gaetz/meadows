@@ -721,3 +721,57 @@ est son maillage : le toit arrête la capsule.
   (`plinthHeight` + 0,2) — la partie de mur au-dessus de la pierre garde
   ses proportions. Ces types valent pour toute la carte, pas pour ce seul
   village.
+
+### 2026-11-28 — B6, premier temps : on entre dans les maisons
+
+Une maison entière (ruine < 0,05, `world::lotHasInterior`) a un intérieur :
+un espace intérieur à elle (`WorldspaceForm` + une cellule de 64 m), qui
+contient **le même maillage** que dehors, vu de dedans — les murs ont déjà
+leur face intérieure, portes et carreaux sont à deux faces. Rien n'est
+généré en double : même plan, mêmes fenêtres, mêmes déformations.
+- **Ce qui manque au maillage vu de dedans** : `building::interiorFit` —
+  le dessous du toit (le toit retourné, il n'est dessiné que du dessus) et
+  un plancher sous chaque pièce du rez-de-chaussée. Maillage à part,
+  solide, même shader.
+- **Portes** : chaque ancre de porte du bâtiment donne une paire de
+  `DoorForm` sans modèle (le vantail est dans le maillage), chacune menant
+  au marqueur d'arrivée de l'autre côté. `Anchor::thickness` dit l'épaisseur
+  du mur traversé. Une porte sans nom n'est pas un lieu de la carte
+  (`MapController`).
+- **Orientation** : l'intérieur est tourné comme la maison l'est dehors,
+  pour que le soleil entre par les bonnes fenêtres.
+- **Lumières** : un feu au foyer (`Anchor::Kind::Hearth`), un projecteur de
+  fenêtre lié au soleil par fenêtre du rez-de-chaussée.
+- `building.frag` : ambiante hémisphérique en intérieur (la règle de
+  `mesh.frag`), pas de pluie dedans.
+- Commande `enter` : par la porte de la maison la plus proche.
+- Carte (0,0) : 27 intérieurs, 43 portes, générés au chargement (182 ms
+  pour les 101 bâtiments, intérieurs compris). Aucune recuisson.
+- Limites connues : une aile sans porte est une pièce où l'on n'entre pas ;
+  l'étage n'est pas desservi ; les carreaux sont sombres vus de dedans ;
+  plancher de planches partout, cahutes comprises ; pas encore de mobilier
+  ni de coffre (second temps de B6) ; l'export (B7) reçoit ces
+  enregistrements par le même appel.
+
+### 2026-11-28 — B6, second temps : le mobilier
+
+- **Cinq meubles générés** (`engine/building/Furniture`,
+  `building::furnitureMesh`) : lit, table, banc, tabouret, coffre — des
+  boîtes de planches un peu de travers, 30 à 70 triangles chacun (210 pour
+  les cinq), même format de sommet et même shader que le bâti. Un maillage
+  par sorte pour toute la carte, injecté au démarrage.
+- **Le kit est de la donnée** (`game/data/base/building-kit.toml`, patron du
+  kit de mine) : `HouseBed`, `HouseBench`, `HouseStool`, `HouseChest`
+  (`FurnitureForm`, avec leurs points d'usage et le contenu du coffre en
+  `LoadoutEntryForm`), `HouseTable` (`StaticForm`), résolus par editorId.
+  Sans le kit, les intérieurs restent nus.
+- **Le placement** (`building::furnish`) : dans chaque pièce du
+  rez-de-chaussée où mène une porte, dos au mur, le plus loin des portes,
+  à l'écart du foyer ; table au milieu si elle tient avec de quoi tourner
+  autour, banc le long ; dans un plan arrondi le meuble se décolle du mur
+  (`Room::cornerRadius`). Logis : lit, coffre, table et banc (ou tabouret).
+  Pièce ajoutée : second lit ou de quoi s'asseoir. Dépendance (rôle 2) :
+  un banc, parfois un coffre.
+- `FurnitureForm::collides` : le coffre et la table sont solides, le lit
+  et les sièges non (on y va pour s'en servir).
+- Carte (0,0) : 99 meubles dans 27 intérieurs.

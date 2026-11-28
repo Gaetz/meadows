@@ -257,7 +257,8 @@ void main() {
     }
 
     // Rain wets everything outside.
-    albedo *= mix(1.0, 0.75, clamp(uStormInfo.y, 0.0, 1.0));
+    albedo *= mix(1.0, 0.75,
+                  clamp(uStormInfo.y, 0.0, 1.0) * (1.0 - uVegInfo.y));
     float ndl = dot(n, uSunDirection.xyz);
     float diffuse = stylizedDiffuse(ndl, max(ndl, 0.0));
     float shadow = stylizedShadow(shadowFactor(vWorldPos, nGeom)) * cloudVis *
@@ -271,8 +272,15 @@ void main() {
                  (1.0 - roughness);
     // The mapped normal drives the direct terms; the GI keeps the
     // surface's own (the terrain's rule).
+    // Indoors (uVegInfo.y = 1) the ambient is hemispheric, as in
+    // mesh.frag: floors take the top light, ceilings the floor bounce.
+    vec3 ambient = uAmbientColor.rgb;
+    if (uVegInfo.y > 0.5) {
+        float up = nGeom.y * 0.5 + 0.5;
+        ambient *= mix(vec3(0.50, 0.42, 0.36), vec3(1.35, 1.30, 1.22), up);
+    }
     vec3 lit = albedo *
-               (giAmbient(vWorldPos, nGeom, uAmbientColor.rgb * tl.y) * ao +
+               (giAmbient(vWorldPos, nGeom, ambient * tl.y) * ao +
                 uSunColor.rgb * ((diffuse + spec) * shadow * tl.x) +
                 localLights(vWorldPos, n));
     // Alpha packs the relief for the screen-space displacement when

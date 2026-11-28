@@ -62,6 +62,9 @@ struct FurnitureForm : data::Form {
     // furniture with a procedural mesh; the REAL mount becomes an
     // ActorForm - followerCategory "mount" - once a horse rig exists).
     f32 mountSpeed { 9.0f };
+    // Solid to the walker (the static-collider pass reads it): for what
+    // is never walked INTO to be used — a chest, not a bed or a seat.
+    bool collides { false };
 
     REFLECT_BEGIN(FurnitureForm, data::Form)
         REFLECT_FIELD(displayName)
@@ -74,6 +77,7 @@ struct FurnitureForm : data::Form {
         REFLECT_FIELD(effect)
         REFLECT_FIELD(screen)
         REFLECT_FIELD(mountSpeed)
+        REFLECT_FIELD(collides)
     REFLECT_END()
 };
 

@@ -1,0 +1,130 @@
+# True Adventurer — the house furniture kit (docs/BATI.md).
+# Base forms the village interiors are furnished with, resolved by
+# editorId when a map's buildings are staged (game::VillageBuildings).
+# Their models are generated at startup (building::furnitureMesh), drawn
+# by the building shader. Ordinary records — retune, reskin or refill
+# them like any mod.
+
+[plugin]
+id = "b6f00000-0000-4000-8000-000000000001"
+name = "building-kit"
+
+[[records]]
+form = "b6f00000-0000-4000-8000-000000000010"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "HouseFurnitureMaterial"
+building = true
+
+# --- Bed ---------------------------------------------------------------------
+
+[[records]]
+form = "b6f00000-0000-4000-8000-000000000011"
+type = "FurnitureForm"
+new = true
+[records.fields]
+editorId = "HouseBed"
+displayName = "Lit"
+category = "bed"
+model = "b6f00000-0000-4000-8000-000000000100"
+material = "b6f00000-0000-4000-8000-000000000010"
+
+[[records]]
+form = "b6f00000-0000-4000-8000-000000000012"
+type = "FurniturePointForm"
+new = true
+[records.fields]
+parent = "b6f00000-0000-4000-8000-000000000011"
+offset = [0.0, 0.5, 0.0]
+animTag = "Sitting"
+
+# --- Table (a plain solid static) -------------------------------------------
+
+[[records]]
+form = "b6f00000-0000-4000-8000-000000000013"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "HouseTable"
+displayName = "Table"
+model = "b6f00000-0000-4000-8000-000000000101"
+material = "b6f00000-0000-4000-8000-000000000010"
+collides = true
+snapToGround = false
+
+# --- Bench and stool: seats, resting like the village crate seat ------------
+
+[[records]]
+form = "b6f00000-0000-4000-8000-000000000014"
+type = "FurnitureForm"
+new = true
+[records.fields]
+editorId = "HouseBench"
+displayName = "Banc"
+category = "seat"
+model = "b6f00000-0000-4000-8000-000000000102"
+material = "b6f00000-0000-4000-8000-000000000010"
+effect = "4d7a9b30-0000-4000-8000-000000000200"    # SeatRest
+
+[[records]]
+form = "b6f00000-0000-4000-8000-000000000015"
+type = "FurniturePointForm"
+new = true
+[records.fields]
+parent = "b6f00000-0000-4000-8000-000000000014"
+offset = [0.0, 0.49, 0.0]
+animTag = "Sitting"
+
+[[records]]
+form = "b6f00000-0000-4000-8000-000000000016"
+type = "FurnitureForm"
+new = true
+[records.fields]
+editorId = "HouseStool"
+displayName = "Tabouret"
+category = "seat"
+model = "b6f00000-0000-4000-8000-000000000103"
+material = "b6f00000-0000-4000-8000-000000000010"
+effect = "4d7a9b30-0000-4000-8000-000000000200"    # SeatRest
+
+[[records]]
+form = "b6f00000-0000-4000-8000-000000000017"
+type = "FurniturePointForm"
+new = true
+[records.fields]
+parent = "b6f00000-0000-4000-8000-000000000016"
+offset = [0.0, 0.45, 0.0]
+animTag = "Sitting"
+
+# --- Chest + what a household keeps in it -----------------------------------
+
+[[records]]
+form = "b6f00000-0000-4000-8000-000000000018"
+type = "FurnitureForm"
+new = true
+[records.fields]
+editorId = "HouseChest"
+displayName = "Coffre"
+category = "container"
+model = "b6f00000-0000-4000-8000-000000000104"
+material = "b6f00000-0000-4000-8000-000000000010"
+collides = true
+
+[[records]]
+form = "b6f00000-0000-4000-8000-000000000019"
+type = "LoadoutEntryForm"
+new = true
+[records.fields]
+parent = "b6f00000-0000-4000-8000-000000000018"
+item = "5e8bac40-0000-4000-8000-000000000010"     # GoldCoin
+count = 6
+
+[[records]]
+form = "b6f00000-0000-4000-8000-00000000001a"
+type = "LoadoutEntryForm"
+new = true
+[records.fields]
+parent = "b6f00000-0000-4000-8000-000000000018"
+item = "4d7a9b30-0000-4000-8000-000000000070"     # TravelRations
+count = 1

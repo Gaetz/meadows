@@ -188,6 +188,7 @@ struct Anchor {
     Vec3 position { 0.0f }; // a door: on the ground, just outside it
     f32 yaw { 0.0f };       // radians about +y, facing out of the wall
     f32 height { 0.0f };    // a door: what it clears, threshold to head
+    f32 thickness { 0.0f }; // a door: the wall it goes through
 };
 
 // One room: the floor a volume encloses, inside its walls.
@@ -197,6 +198,7 @@ struct Room {
     f32 halfX { 0.0f };
     f32 halfZ { 0.0f };
     f32 height { 0.0f };  // to the eave
+    f32 cornerRadius { 0.0f }; // of its plan: 0 = square corners
 };
 
 // One building, merged by material so it costs a handful of draws.
@@ -215,5 +217,11 @@ BuildingBake bakeBuilding(const BuildingParams& params);
 // The whole building as ONE mesh (its parts share a vertex format and a
 // shader): what a placed building draws and collides with.
 render::MeshData mergedMesh(const BuildingBake& bake);
+
+// What a building lacks to be stood in as a place of its own, the same
+// mesh seen from inside: a floor over every room on the ground, and the
+// underside of its roof (a roof is drawn from above only). Same vertex
+// format and shader as the building, solid like it.
+render::MeshData interiorFit(const BuildingBake& bake);
 
 } // namespace building
