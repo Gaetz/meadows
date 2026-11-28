@@ -499,7 +499,7 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
               1.3f }, // tall grass clump (0.34 m authored)
             { "85b644a7-f52e-4e33-a856-e72463c403fa",
               render::VegetationSystem::kFirstPlant + 1, 2400, true,
-              3.5f }, // fern (0.43 m authored -> ~1.5 m, full detail)
+              2.0f }, // fern (0.43 m authored -> ~0.85 m, full detail)
             { "0e611ef4-69d1-40b5-b7c8-6b7884027caa",
               render::VegetationSystem::kFirstPlant + 2, 2500, true,
               1.5f }, // dandelion (0.17 m authored)

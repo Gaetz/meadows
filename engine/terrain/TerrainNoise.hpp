@@ -131,6 +131,10 @@ struct TerrainParams {
     f32 snowLine { kSnowLine };
     // Tree line as a fraction of the snow line (scatter + far fringe).
     f32 treeLineFactor { 0.82f };
+    // The forest scatter's uniform-scale range over the generated tree
+    // meshes (5 to 9 m tall at scale 1).
+    f32 treeScaleMin { 2.2f };
+    f32 treeScaleMax { 4.5f };
 
     // True where the ground is FINAL at (x, z): the authored (story)
     // world has no streamed tiles, its base is final everywhere; a

@@ -111,6 +111,8 @@ int scatterBench(char** argv, int argc) {
     tp.seaLevel = tuning.seaLevel;
     tp.snowLine = tuning.sandboxSnowLine;
     tp.treeLineFactor = tuning.treeLineFactor;
+    tp.treeScaleMin = tuning.treeScaleMin;
+    tp.treeScaleMax = tuning.treeScaleMax;
 
     constexpr f32 kChunk = render::TerrainSystem::kChunkSize;
     const i32 ccx = static_cast<i32>(std::floor(atX / kChunk));

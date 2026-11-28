@@ -236,7 +236,7 @@ TEST_CASE("building: a house stays within its polygon budget") {
                     " triangles (walls ", bake.walls.indices.size() / 3,
                     ", roof ", bake.roof.indices.size() / 3, ", timber ",
                     bake.timber.indices.size() / 3, ")");
-            CHECK(triangles < (wings == 0 ? 1200u : 2200u));
+            CHECK(triangles < (wings == 0 ? 1200u : 2400u));
         }
     }
     // A storey of wood costs its frame.
@@ -357,9 +357,9 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         building::BuildingType& hut = add("hut");
         hut.lengthMin = 3.6f, hut.lengthMax = 4.8f;
         hut.depthMin = 3.0f, hut.depthMax = 3.6f;
-        hut.wallHeightMin = 1.9f, hut.wallHeightMax = 2.1f;
+        hut.wallHeightMin = 2.3f, hut.wallHeightMax = 2.5f;
         hut.wallThickness = 0.2f;
-        hut.plinthHeight = 0.2f;
+        hut.plinthHeight = 0.4f;
         hut.wingsMax = 1;
         hut.groundWalls = 2;
         hut.roofCover = 2;
@@ -371,7 +371,7 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         building::BuildingType& cottage = add("cottage");
         cottage.lengthMin = 5.0f, cottage.lengthMax = 7.0f;
         cottage.depthMin = 4.0f, cottage.depthMax = 4.8f;
-        cottage.wallHeightMin = 2.2f, cottage.wallHeightMax = 2.5f;
+        cottage.wallHeightMin = 2.4f, cottage.wallHeightMax = 2.7f;
         cottage.wallThickness = 0.26f;
         cottage.storeysMax = 2, cottage.storeyChance = 0.25f;
         cottage.wingsMax = 1;
@@ -382,7 +382,7 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         building::BuildingType& farm = add("farm");
         farm.lengthMin = 12.0f, farm.lengthMax = 15.5f;
         farm.depthMin = 5.2f, farm.depthMax = 6.0f;
-        farm.wallHeightMin = 2.7f, farm.wallHeightMax = 3.0f;
+        farm.wallHeightMin = 2.9f, farm.wallHeightMax = 3.2f;
         farm.barnShareMin = 0.4f, farm.barnShareMax = 0.55f;
         farm.cartDoorWidth = 2.4f, farm.cartDoorHeight = 2.6f;
         farm.yardChance = 1.0f;
@@ -391,7 +391,7 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         building::BuildingType& barn = add("barn");
         barn.lengthMin = 8.0f, barn.lengthMax = 11.0f;
         barn.depthMin = 6.0f, barn.depthMax = 7.0f;
-        barn.wallHeightMin = 3.2f, barn.wallHeightMax = 3.8f;
+        barn.wallHeightMin = 3.4f, barn.wallHeightMax = 4.0f;
         barn.wingsMax = 1;
         barn.woodenGables = 1;
         barn.chimney = false;
@@ -405,8 +405,8 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 12.0f;
         t.depthMin = 4.6f;
         t.depthMax = 5.4f;
-        t.wallHeightMin = 1.7f;
-        t.wallHeightMax = 1.9f;
+        t.wallHeightMin = 1.9f;
+        t.wallHeightMax = 2.1f;
         t.wallThickness = 1.1f;
         t.roofPitchMin = 36.0f;
         t.roofPitchMax = 42.0f;
@@ -431,8 +431,8 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 10.5f;
         t.depthMin = 6.5f;
         t.depthMax = 7.5f;
-        t.wallHeightMin = 1.7f;
-        t.wallHeightMax = 2.0f;
+        t.wallHeightMin = 1.9f;
+        t.wallHeightMax = 2.2f;
         t.wallThickness = 0.7f;
         t.roofPitchMin = 48.0f;
         t.roofPitchMax = 54.0f;
@@ -457,13 +457,13 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 7.2f;
         t.depthMin = 6.0f;
         t.depthMax = 7.2f;
-        t.wallHeightMin = 1.7f;
-        t.wallHeightMax = 1.9f;
+        t.wallHeightMin = 2.1f;
+        t.wallHeightMax = 2.3f;
         t.wallThickness = 0.35f;
         t.roofPitchMin = 43.0f;
         t.roofPitchMax = 47.0f;
         t.roofOverhang = 0.6f;
-        t.plinthHeight = 0.15f;
+        t.plinthHeight = 0.35f;
         t.wingsMax = 0;
         t.groundWalls = 4;
         t.roofCover = 2;
@@ -481,8 +481,8 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 6.0f;
         t.depthMin = 3.6f;
         t.depthMax = 4.4f;
-        t.wallHeightMin = 1.4f;
-        t.wallHeightMax = 1.6f;
+        t.wallHeightMin = 1.6f;
+        t.wallHeightMax = 1.8f;
         t.wallThickness = 0.8f;
         t.roofPitchMin = 56.0f;
         t.roofPitchMax = 62.0f;
@@ -507,8 +507,8 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 10.0f;
         t.depthMin = 6.0f;
         t.depthMax = 7.0f;
-        t.wallHeightMin = 1.9f;
-        t.wallHeightMax = 2.2f;
+        t.wallHeightMin = 2.1f;
+        t.wallHeightMax = 2.4f;
         t.wallThickness = 0.45f;
         t.roofPitchMin = 50.0f;
         t.roofPitchMax = 55.0f;
@@ -525,8 +525,8 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 11.0f;
         t.depthMin = 6.5f;
         t.depthMax = 8.0f;
-        t.wallHeightMin = 1.9f;
-        t.wallHeightMax = 2.2f;
+        t.wallHeightMin = 2.1f;
+        t.wallHeightMax = 2.4f;
         t.wallThickness = 0.24f;
         t.roofPitchMin = 58.0f;
         t.roofPitchMax = 63.0f;
@@ -546,13 +546,13 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 12.0f;
         t.depthMin = 4.6f;
         t.depthMax = 5.2f;
-        t.wallHeightMin = 1.8f;
-        t.wallHeightMax = 2.0f;
+        t.wallHeightMin = 2.2f;
+        t.wallHeightMax = 2.4f;
         t.wallThickness = 0.5f;
         t.roofPitchMin = 44.0f;
         t.roofPitchMax = 48.0f;
         t.roofOverhang = 0.3f;
-        t.plinthHeight = 0.1f;
+        t.plinthHeight = 0.3f;
         t.wingsMax = 1;
         t.groundWalls = 4;
         t.roofCover = 2;
@@ -571,8 +571,8 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 8.5f;
         t.depthMin = 4.6f;
         t.depthMax = 5.2f;
-        t.wallHeightMin = 2.0f;
-        t.wallHeightMax = 2.3f;
+        t.wallHeightMin = 2.2f;
+        t.wallHeightMax = 2.5f;
         t.wallThickness = 0.26f;
         t.roofPitchMin = 50.0f;
         t.roofPitchMax = 55.0f;
@@ -590,8 +590,8 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 16.0f;
         t.depthMin = 8.5f;
         t.depthMax = 10.0f;
-        t.wallHeightMin = 2.6f;
-        t.wallHeightMax = 2.9f;
+        t.wallHeightMin = 2.8f;
+        t.wallHeightMax = 3.1f;
         t.wallThickness = 0.28f;
         t.roofPitchMin = 34.0f;
         t.roofPitchMax = 38.0f;
@@ -614,8 +614,8 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 9.0f;
         t.depthMin = 4.8f;
         t.depthMax = 5.4f;
-        t.wallHeightMin = 3.0f;
-        t.wallHeightMax = 3.3f;
+        t.wallHeightMin = 3.2f;
+        t.wallHeightMax = 3.5f;
         t.roofPitchMin = 42.0f;
         t.roofPitchMax = 46.0f;
         t.wingsMax = 1;
@@ -628,8 +628,8 @@ vector<std::pair<std::string, building::BuildingType>> baseTypes() {
         t.lengthMax = 12.0f;
         t.depthMin = 5.0f;
         t.depthMax = 6.5f;
-        t.wallHeightMin = 1.7f;
-        t.wallHeightMax = 2.0f;
+        t.wallHeightMin = 1.9f;
+        t.wallHeightMax = 2.2f;
         t.wallThickness = 0.7f;
         t.roofPitchMin = 46.0f;
         t.roofPitchMax = 52.0f;
@@ -700,7 +700,8 @@ void writeObj(const std::string& path, const building::BuildingBake& bake) {
 
 // A bench, not a test: writes every base type as .obj files into the
 // directory MEADOWS_BUILDING_DUMP names, at the ruin MEADOWS_BUILDING_RUIN
-// gives. Run it by name with --no-skip.
+// gives, for two seeds or the one MEADOWS_BUILDING_SEED names. Run it by
+// name with --no-skip.
 TEST_CASE("building: dump the types" * doctest::skip()) {
     const char* directory = std::getenv("MEADOWS_BUILDING_DUMP");
     if (directory == nullptr) {
@@ -709,8 +710,13 @@ TEST_CASE("building: dump the types" * doctest::skip()) {
     const char* ruinText = std::getenv("MEADOWS_BUILDING_RUIN");
     const f32 ruin =
         ruinText != nullptr ? static_cast<f32>(std::atof(ruinText)) : 0.0f;
+    const char* seedText = std::getenv("MEADOWS_BUILDING_SEED");
+    const vector<u32> seeds =
+        seedText != nullptr
+            ? vector<u32> { static_cast<u32>(std::atoi(seedText)) }
+            : vector<u32> { 3u, 17u };
     for (const auto& [name, type] : baseTypes()) {
-        for (const u32 seed : { 3u, 17u }) {
+        for (const u32 seed : seeds) {
             const building::BuildingBake bake = building::bakeBuilding(
                 building::paramsFor(type, seed, 0.7f, ruin));
             writeObj(std::string(directory) + "/" + name + "_" +
@@ -765,6 +771,118 @@ TEST_CASE("building: every type draws sound buildings that ruin well") {
         MESSAGE(name, ": at most ", whole, " triangles whole, ", most,
                 " in ruin");
         CHECK(most < 3600u);
+    }
+}
+
+namespace {
+
+// The lowest thing in a traveler's way to a door: a box as wide as they
+// are walked along the door's axis from `reach` m out to the leaf, between
+// what they step over and `ceiling`. Returns `ceiling` when nothing is in
+// it, and where along the way the lowest thing is.
+struct DoorWay {
+    f32 headroom { 0.0f };
+    f32 at { 0.0f }; // m out of the wall's face
+};
+DoorWay doorWay(const render::MeshData& mesh, const building::Anchor& door,
+                f32 ceiling) {
+    constexpr f32 kHalfWidth = 0.3f; // the traveler's capsule
+    constexpr f32 kStep = 0.45f;     // what they step over
+    constexpr f32 kAnchorOut = 0.6f; // the anchor stands this far out
+    constexpr f32 kNear = 0.15f;     // m from the wall's face
+    constexpr f32 kReach = 3.0f;
+    const Vec3 out { std::sin(door.yaw), 0.0f, std::cos(door.yaw) };
+    const Vec3 side { out.z, 0.0f, -out.x };
+    DoorWay way { ceiling, 0.0f };
+    vector<Vec3> polygon, clipped;
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        polygon.clear();
+        for (u32 k = 0; k < 3; ++k) {
+            const Vec3 p = mesh.vertices[mesh.indices[i + k]].position -
+                           door.position;
+            // Along the way (from the face), across it, up.
+            polygon.push_back(
+                { glm::dot(p, out) + kAnchorOut, glm::dot(p, side), p.y });
+        }
+        const f32 lo[3] { kNear, -kHalfWidth, kStep };
+        const f32 hi[3] { kReach, kHalfWidth, ceiling };
+        for (u32 axis = 0; axis < 3 && !polygon.empty(); ++axis) {
+            for (const f32 sign : { 1.0f, -1.0f }) {
+                const f32 bound = sign > 0.0f ? lo[axis] : -hi[axis];
+                clipped.clear();
+                for (size_t k = 0; k < polygon.size(); ++k) {
+                    const Vec3& a = polygon[k];
+                    const Vec3& b = polygon[(k + 1) % polygon.size()];
+                    const f32 da = sign * a[static_cast<i32>(axis)] - bound;
+                    const f32 db = sign * b[static_cast<i32>(axis)] - bound;
+                    if (da >= 0.0f) {
+                        clipped.push_back(a);
+                    }
+                    if ((da >= 0.0f) != (db >= 0.0f)) {
+                        clipped.push_back(a + (b - a) * (da / (da - db)));
+                    }
+                }
+                polygon.swap(clipped);
+            }
+        }
+        for (const Vec3& p : polygon) {
+            if (p.z < way.headroom) {
+                way = { p.z, p.x };
+            }
+        }
+    }
+    return way;
+}
+
+} // namespace
+
+// A traveler 1.8 m tall walks up to every door of every building, whole
+// or with its roof holed: no eave, beam or wall in the way, and a door as
+// tall as they are.
+TEST_CASE("building: a traveler reaches every door") {
+    constexpr f32 kCeiling = 1.85f;
+    for (const auto& [name, type] : baseTypes()) {
+        u32 doors = 0, blocked = 0;
+        // By what is in the way: masonry, roof, timber.
+        u32 count[3] {};
+        f32 lowest[3] { kCeiling, kCeiling, kCeiling };
+        f32 lowestAt[3] {};
+        u32 lowestSeed[3] {};
+        for (u32 seed = 1; seed <= 60; ++seed) {
+            const building::BuildingBake bake = building::bakeBuilding(
+                building::paramsFor(type, seed * 37u, 0.7f, seed % 2 == 0 ? 0.0f : 0.3f));
+            const render::MeshData* parts[3] { &bake.walls, &bake.roof,
+                                               &bake.timber };
+            for (const building::Anchor& anchor : bake.anchors) {
+                if (anchor.kind != building::Anchor::Kind::Door) {
+                    continue;
+                }
+                ++doors;
+                // A door as tall as who walks through it.
+                CHECK(anchor.height >= kCeiling);
+                bool any = false;
+                for (u32 k = 0; k < 3; ++k) {
+                    const DoorWay way = doorWay(*parts[k], anchor, kCeiling);
+                    if (way.headroom < kCeiling) {
+                        any = true;
+                        ++count[k];
+                    }
+                    if (way.headroom < lowest[k]) {
+                        lowest[k] = way.headroom;
+                        lowestAt[k] = way.at;
+                        lowestSeed[k] = seed * 37u;
+                    }
+                }
+                blocked += any ? 1 : 0;
+            }
+        }
+        INFO(name, ": ", doors, " doors, ", blocked, " blocked — masonry ",
+             count[0], " (lowest ", lowest[0], " m, ", lowestAt[0],
+             " m out, seed ", lowestSeed[0], "), roof ", count[1], " (",
+             lowest[1], " m, ", lowestAt[1], " m out, seed ", lowestSeed[1],
+             "), timber ", count[2], " (", lowest[2], " m, ", lowestAt[2],
+             " m out, seed ", lowestSeed[2], ")");
+        CHECK(blocked == 0);
     }
 }
 

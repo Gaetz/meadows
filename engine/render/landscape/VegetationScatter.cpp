@@ -174,8 +174,8 @@ bool acceptTree(const ChunkScatter& chunk, const ScatterRule&,
         out.variantCount = VegetationSystem::kTreeVariants;
     }
     const f32 stunt = 0.55f + 0.45f * lineFade;
-    const f32 scaleMin = VegetationSystem::kTreeScaleMin * stunt;
-    const f32 scaleMax = VegetationSystem::kTreeScaleMax * stunt;
+    const f32 scaleMin = chunk.params.treeScaleMin * stunt;
+    const f32 scaleMax = chunk.params.treeScaleMax * stunt;
     out.scaleMin = scaleMin;
     out.scaleSpan = scaleMax - scaleMin;
     out.fadeEnd = chunk.treeFadeEnd;
@@ -346,10 +346,10 @@ bool acceptBush(const ChunkScatter& chunk, const ScatterRule& rule,
 // order (the krummholz bushes land before the bush rule's own), and the
 // debris veto reads the trees already placed.
 constexpr ScatterRule kRules[] = {
-    // Trees: realistic scale (x8 height against the player), so 2x the
-    // candidate spacing = 1/4 the density — giant forests, not hedges
-    // of them. Sunk so leaning trunks never float on slopes. Scale,
-    // variant range and reach come from the altitude bands (acceptTree).
+    // Trees: 2x the candidate spacing = 1/4 the density — tall forests,
+    // not hedges of them. Sunk so leaning trunks never float on slopes.
+    // Scale (TerrainParams::treeScaleMin / Max), variant range and reach
+    // come from the altitude bands (acceptTree).
     { .salt = 0x2545f491u,
       .spacing = 8.0f,
       .seaMargin = 3.0f,
@@ -358,9 +358,8 @@ constexpr ScatterRule kRules[] = {
       .belowTreeLine = false,
       .family = PropFamily::Tree,
       .pick = VariantPick::Draw,
-      .scaleMin = VegetationSystem::kTreeScaleMin,
-      .scaleSpan = VegetationSystem::kTreeScaleMax -
-                   VegetationSystem::kTreeScaleMin,
+      .scaleMin = 1.0f,
+      .scaleSpan = 0.0f,
       .ySink = 0.9f,
       .fadeEnd = 880.0f,
       .textured = false,

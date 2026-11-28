@@ -61,6 +61,8 @@ void RenderTuningIo::applyTuning(
     terrain.seaLevel = tuning.seaLevel;
     terrain.snowLine = activeSnowLine;
     terrain.treeLineFactor = tuning.treeLineFactor;
+    terrain.treeScaleMin = tuning.treeScaleMin;
+    terrain.treeScaleMax = glm::max(tuning.treeScaleMax, tuning.treeScaleMin);
     // The view-radius cap is the engine's own constant, not Form metadata.
     r.terrainSystem().viewRadius =
         glm::clamp(tuning.terrainViewRadius, 8,

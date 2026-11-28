@@ -1919,7 +1919,9 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
                 tuning.farImpostorsFromGrid;
             const FarRingInputs in {
                 .trees = mounted.vegetation
-                             ? vegetation.treeSilhouette()
+                             ? vegetation.treeSilhouette(
+                                   0.5f * (terrain.params.treeScaleMin +
+                                           terrain.params.treeScaleMax))
                              : render::VegetationSystem::TreeSilhouette {},
                 .layerAlbedos = { terrain.layerAlbedoBase(0),
                                   terrain.layerAlbedoBase(1),

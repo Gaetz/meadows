@@ -18,8 +18,8 @@ struct BuildingTypeForm : Form {
     f32 lengthMax { 9.0f };
     f32 depthMin { 4.8f };
     f32 depthMax { 5.6f };
-    f32 wallHeightMin { 2.5f };
-    f32 wallHeightMax { 2.8f };
+    f32 wallHeightMin { 2.7f };
+    f32 wallHeightMax { 3.0f };
     f32 wallThickness { 0.55f };
     f32 roofPitchMin { 44.0f }; // degrees
     f32 roofPitchMax { 50.0f };

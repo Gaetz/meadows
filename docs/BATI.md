@@ -661,3 +661,63 @@ part 40 m avant le village, par-dessus la fin estompée du chemin de campagne,
 suit la ruelle jusqu'à la rue principale et ne s'estompe nulle part ; une
 ruelle qui ne porte des maisons que d'un côté ne s'estompe pas à son
 embouchure. Calculé au chargement : aucune recuisson.
+
+### 2026-11-25 — L'échelle
+
+Relevé (dev : le personnage paraît petit face aux arbres et aux fougères,
+et face à certains bâtiments). Joueur, PNJ, bâtiments et cheval sont à
+l'échelle humaine (capsule 1,8 m, yeux 1,7 m ; maison de pierre : mur
+2,5–2,8 m, porte 0,9–1,0 × 1,85–2,0 m). Hors échelle : les arbres (facteur de
+semis 4,8–8,4, soit 22–56 m pour un feuillu et 30–74 m pour un conifère), les
+fougères (×3,5, 1,35–2,25 m) et les portes des types à mur bas (1,1–1,7 m,
+sous la capsule du joueur).
+- **Arbres** : le facteur de semis n'est plus une constante du code mais
+  `LandscapeTuningForm::treeScaleMin` / `treeScaleMax` (→ `TerrainParams`),
+  2,2–4,5 : feuillus 10–30 m, conifères 14–40 m. Impostors et collision des
+  troncs suivent le même facteur. Le semis (pas de 8 m) n'est pas resserré.
+- **Fougères** : ×3,5 → ×2 (0,6–1,3 m).
+- **Portes** : une porte fait au moins 1,9 m (`kDoorTop`). Sur un long mur
+  trop bas pour elle, l'égout se soulève au-dessus (le mécanisme des
+  fenêtres à égout soulevé, `Brow`, avec une levée propre et une course
+  proportionnée). Ailleurs (pignon, appentis, porte charretière) la porte
+  garde ce que le mur peut tenir. Les murs ne changent pas.
+- Herbe et rochers : inchangés.
+- L'empreinte figée du semis (`VegetationScatterTest`) est recapturée pour
+  Windows (Debug et Release d'accord) ; l'entrée macOS reste à recapturer
+  sur cette machine-là.
+
+### 2026-11-26 — L'accès aux portes
+
+Retour dev : dans le village de départ, on ne passe pas sous le chaume pour
+atteindre la porte. Mesuré par un test (`building: a traveler reaches every
+door` : un gabarit de 0,6 × 1,85 m marché de 3 m jusqu'à chaque porte, 15
+types × 60 graines, entiers et à toit percé) : presque toutes les portes
+des types à débord étaient barrées, l'égout pendant entre 0,9 et 1,65 m
+devant elles (mur bas + débord + pente raide). La collision d'un bâtiment
+est son maillage : le toit arrête la capsule.
+- **L'égout se soulève devant toute porte** d'un long mur, assez pour que
+  son bord dégage 2,1 m (`kDoorPassage`) — et non plus seulement quand la
+  porte dépasse le mur ; sur tous les volumes couverts, ailes, rallonges et
+  appentis compris (`canLiftEave`).
+- **Porte d'aile ou de rallonge** : hors du débord du corps contre lequel
+  elle est bâtie (`Volume::bodyEave`), sinon une fenêtre à sa place. Elle
+  tombait sous l'égout arrière du corps, ou derrière son étai.
+- **Porte en pignon** (rangée de cellules) : jusqu'à la ligne d'égout, le
+  pignon lui sert de tête ; une cellule à porte a un mur d'au moins 2,06 m.
+- `Anchor::height` : la hauteur libre d'une porte.
+- Résultat : 0 porte barrée sur 1 426, toutes d'au moins 1,85 m. Prix : la
+  vague du toit au-dessus de la porte est marquée sur les types bas (hutte :
+  0,7 m, chaume raide : plus d'un mètre) ; carte (0,0) 101 772 → 108 651
+  triangles ; budget « deux volumes ajoutés » 2 200 → 2 400.
+- Non couvert : le terrain et les voisins devant la porte une fois le
+  bâtiment posé, les gravats des ruines avancées.
+- **Rez-de-chaussée + 0,2 m** (retour dev, même jour) : `wallHeightMin/Max`
+  des seize types de `buildings.toml`, les défauts de `BuildingTypeForm` /
+  `BuildingType` et `BuildingParams::wallHeight` (2,6 → 2,8). La vague de
+  l'égout au-dessus des portes baisse d'autant. Carte (0,0) : 108 675
+  triangles ; test des portes toujours à 0 barrée.
+- **Les trois types bas du village de départ** (cahute, maison ronde,
+  chaumière de marais) : encore + 0,2 m de mur, pris par le soubassement
+  (`plinthHeight` + 0,2) — la partie de mur au-dessus de la pierre garde
+  ses proportions. Ces types valent pour toute la carte, pas pour ce seul
+  village.

@@ -285,6 +285,10 @@ struct LandscapeTuningForm : Form {
     // The tree line as a fraction of the snow line (scatter + far
     // fringe); real treelines sit well under the permanent snow.
     f32 treeLineFactor { 0.82f };
+    // The forest's scale range over the generated tree meshes (5 to 9 m
+    // tall at scale 1): how tall the trees stand against a house.
+    f32 treeScaleMin { 2.2f };
+    f32 treeScaleMax { 4.5f };
     // Seasons (until a season system drives them live): autumn color
     // blend and deciduous leaf fall, 0..1 — species weight them by
     // their own `seasonality`.
@@ -469,6 +473,8 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD(coniferTreeType)
         REFLECT_FIELD(bushTreeType)
         REFLECT_FIELD(treeLineFactor)
+        REFLECT_FIELD_RANGE(treeScaleMin, 1.0f, 10.0f, 1)
+        REFLECT_FIELD_RANGE(treeScaleMax, 1.0f, 10.0f, 1)
         REFLECT_FIELD_RANGE(seasonAutumn, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(seasonLeafFall, 0.0f, 1.0f, 2)
         REFLECT_FIELD(terrainRecurveLow)

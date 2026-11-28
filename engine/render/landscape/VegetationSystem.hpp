@@ -45,10 +45,6 @@ class ShaderLibrary;
 class VegetationSystem {
 public:
     static constexpr u32 kTreeVariants = 5;
-    // The forest scatter's uniform-scale range (hand-tuned).
-    static constexpr f32 kTreeScaleMin = 4.8f;
-    static constexpr f32 kTreeScaleMax = 8.4f;
-
     // Measured from the GENERATED tree variant meshes at the mean
     // scatter scale — the far-tree impostors size and shape themselves
     // from it, so retuned trees (and, later, per-type forests) reshape
@@ -66,7 +62,7 @@ public:
         // variant lands): a replayed impostor is sized as its tree.
         array<f32, kTreeVariants> heights {};
     };
-    TreeSilhouette treeSilhouette() const;
+    TreeSilhouette treeSilhouette(f32 meanScale) const;
     // Per tree variant, mesh units (x = height, y = max radial extent,
     // z = crown start height; zero until the variant lands).
     const array<Vec3, kTreeVariants>& treeBoundsAll() const {

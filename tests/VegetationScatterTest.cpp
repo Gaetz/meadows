@@ -113,7 +113,7 @@ TEST_CASE("vegetation scatter: instance buffers are frozen (golden)") {
     }
     MESSAGE("scatter golden hash: " << h);
     const bool knownGolden =
-        h == 10031847806692189656ull    // Windows x64 / MSVC
+        h == 7893456572192694653ull    // Windows x64 / MSVC
         || h == 5192686428564340573ull; // macOS arm64 / AppleClang
     CHECK(knownGolden);
 }

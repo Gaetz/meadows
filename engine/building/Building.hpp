@@ -26,7 +26,7 @@ struct BuildingParams {
     // The main body.
     f32 length { 7.5f };        // m along the ridge, wall axis to wall axis
     f32 depth { 5.2f };         // m across, wall axis to wall axis
-    f32 wallHeight { 2.6f };    // m, ground to eave
+    f32 wallHeight { 2.8f };    // m, ground to eave
     f32 wallThickness { 0.55f };
     f32 roofPitchDeg { 47.0f };
     // m beyond the walls, eaves and gables. Below 0 the roof sits BACK on
@@ -128,7 +128,7 @@ struct BuildingParams {
 struct BuildingType {
     f32 lengthMin { 6.5f }, lengthMax { 9.0f };
     f32 depthMin { 4.8f }, depthMax { 5.6f };
-    f32 wallHeightMin { 2.5f }, wallHeightMax { 2.8f };
+    f32 wallHeightMin { 2.7f }, wallHeightMax { 3.0f };
     f32 wallThickness { 0.55f };
     f32 roofPitchMin { 44.0f }, roofPitchMax { 50.0f };
     f32 roofOverhang { 0.5f };
@@ -187,6 +187,7 @@ struct Anchor {
     Kind kind { Kind::Door };
     Vec3 position { 0.0f }; // a door: on the ground, just outside it
     f32 yaw { 0.0f };       // radians about +y, facing out of the wall
+    f32 height { 0.0f };    // a door: what it clears, threshold to head
 };
 
 // One room: the floor a volume encloses, inside its walls.

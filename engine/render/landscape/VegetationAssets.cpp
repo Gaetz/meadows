@@ -200,7 +200,8 @@ void VegetationSystem::createVariantMeshes(rhi::Device& device,
     rebuildTreeBarkGroups(device);
 }
 
-VegetationSystem::TreeSilhouette VegetationSystem::treeSilhouette() const {
+VegetationSystem::TreeSilhouette VegetationSystem::treeSilhouette(
+    f32 meanScale) const {
     Vec3 sum { 0.0f };
     u32 count = 0;
     for (const Vec3& bounds : treeBounds) {
@@ -213,7 +214,7 @@ VegetationSystem::TreeSilhouette VegetationSystem::treeSilhouette() const {
         return {}; // defaults until the first variant lands
     }
     const Vec3 mean = sum / static_cast<f32>(count);
-    const f32 scale = (kTreeScaleMin + kTreeScaleMax) * 0.5f;
+    const f32 scale = meanScale;
     TreeSilhouette out {
         mean.x * scale,
         glm::clamp(2.0f * mean.y / glm::max(mean.x, 0.1f), 0.4f, 1.4f),

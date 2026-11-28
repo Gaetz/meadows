@@ -21,10 +21,27 @@ constexpr Vec3 kUp { 0.0f, 1.0f, 0.0f };
 // How high a wall the ruin has not touched stands: to its full height.
 constexpr f32 kWhole = 1.0e9f;
 // An eyebrow: how high the eave lifts over a window, how far the lift
-// runs out on each side of it, and how far up the slope it dies.
+// runs out on each side of it, and how far up the slope it dies. A
+// taller lift (over a door a low wall cannot hold) runs out further.
 constexpr f32 kBrowLift = 0.34f;
 constexpr f32 kBrowRamp = 0.6f;
 constexpr f32 kBrowRun = 1.1f;
+// A door a traveler walks through upright, and the wall kept over it.
+constexpr f32 kDoorTop = 1.9f;
+constexpr f32 kDoorHead = 0.3f;
+// What the eave's edge clears in front of a door: a traveler walks up to
+// it upright.
+constexpr f32 kDoorPassage = 2.1f;
+
+// The eave lifted over an opening of a long wall.
+struct Brow {
+    f32 centre { 0.0f };
+    f32 half { 0.0f };  // the opening's half-width
+    f32 side { -1.0f }; // -1 the front wall, +1 the back
+    f32 lift { kBrowLift };
+    f32 ramp() const { return glm::max(kBrowRamp, 1.2f * lift); }
+    f32 run() const { return glm::max(kBrowRun, 2.2f * lift); }
+};
 
 // Flat colours of the build stage: only their relative shade survives
 // (a vertex's final colour is its baked channels — finish()).
@@ -258,9 +275,9 @@ struct Volume {
     f32 cornerRadius { 0.0f };
     bool eyebrows { false };
     // Where the eave lifts over a window: x, half width, side (-1 / +1).
-    vector<Vec3> brows;
+    vector<Brow> brows;
     bool frontBoarded { false }; // its -x end is of boards, foot to peak
-    bool doored { false };       // a cell that must have the door
+    bool doored { false };       // a cell with a door in its gable
     // The saddle of the ridge, shared by the storeys of one stack: where
     // this volume's foot stands, the heights the sag grows between, its
     // middle and half length.
@@ -283,6 +300,8 @@ struct Volume {
     // How far its +x end is carried INTO the volume it is built onto
     // (hidden there): not part of its room.
     f32 carried { 0.0f };
+    // How far the eave of that volume reaches over this one's +x end.
+    f32 bodyEave { 0.0f };
     // Its place in the building: a turn about +y, then a shift.
     f32 turnCos { 1.0f };
     f32 turnSin { 0.0f };
@@ -347,15 +366,21 @@ struct Volume {
         return r + roofBulge * full *
                        std::sin(kPi * glm::clamp(r / full, 0.0f, 1.0f));
     }
-    f32 browLift(f32 x, f32 side) const {
+    // The eave's lift over x of a long wall; `rise` up the slope it has
+    // died out by as much as its run asks.
+    f32 browLift(f32 x, f32 side, f32 rise = 0.0f) const {
         f32 lift = 0.0f;
-        for (const Vec3& brow : brows) {
-            if (brow.z == side) {
+        for (const Brow& brow : brows) {
+            if (brow.side == side) {
                 lift = glm::max(
-                    lift, kBrowLift * glm::clamp(1.0f - (std::abs(x - brow.x) -
-                                                         brow.y) /
-                                                            kBrowRamp,
-                                                 0.0f, 1.0f));
+                    lift,
+                    brow.lift *
+                        glm::clamp(1.0f - (std::abs(x - brow.centre) - brow.half) /
+                                              brow.ramp(),
+                                   0.0f, 1.0f) *
+                        glm::clamp(1.0f - glm::max(rise, 0.0f) /
+                                              (brow.run() * tanPitch),
+                                   0.0f, 1.0f));
             }
         }
         return lift;
@@ -365,9 +390,7 @@ struct Volume {
         const f32 r = roofRise(x, z);
         f32 y = wallHeight + profile(r);
         if (!brows.empty()) {
-            y += browLift(x, z < 0.0f ? -1.0f : 1.0f) *
-                 glm::clamp(1.0f - glm::max(r, 0.0f) / (kBrowRun * tanPitch),
-                            0.0f, 1.0f);
+            y += browLift(x, z < 0.0f ? -1.0f : 1.0f, r);
         }
         return y;
     }
@@ -1411,10 +1434,23 @@ bool addWindow(const Volume& volume, Wall& wall, f32 centre, u32 salt,
     return true;
 }
 
+// True where a long wall can lift its eave over an opening.
+bool canLiftEave(const Volume& volume, const Wall& wall) {
+    return volume.roofed &&
+           (&wall == &volume.walls[0] || &wall == &volume.walls[1]);
+}
+
+// A door stands kDoorTop high at least; a wall too low for it lifts its
+// eave over it (layOutOpenings). Where it cannot, the door is what the
+// wall holds: up to the eave's line under a gable, which is its head.
 bool addDoor(const Volume& volume, Wall& wall, f32 centre, u32 salt) {
     const f32 width = 0.88f + 0.16f * hash01(volume.seed, salt);
-    const f32 top = glm::min(1.85f + 0.15f * hash01(volume.seed, salt + 1),
-                             volume.wallHeight - 0.3f);
+    const f32 wanted = kDoorTop + 0.1f * hash01(volume.seed, salt + 1);
+    const f32 top = canLiftEave(volume, wall)
+                        ? wanted
+                        : glm::min(wanted,
+                                   volume.wallHeight -
+                                       (wall.sloped ? 0.06f : kDoorHead));
     const f32 s0 = centre - width * 0.5f;
     const f32 s1 = centre + width * 0.5f;
     for (const Vec2& taken : wall.taken) {
@@ -1512,8 +1548,13 @@ void layOutOpenings(Volume& volume) {
         cutWindow(volume, volume.walls[2], signedHash(seed, 61) * 0.4f, 62,
                   0.85f);
         Wall& side = hash01(seed, 63) > 0.5f ? front : back;
-        const f32 along = -frontHalf * 0.2f + signedHash(seed, 64) * 0.4f;
-        if (hash01(seed, 65) > 0.6f) {
+        f32 along = -frontHalf * 0.2f + signedHash(seed, 64) * 0.4f;
+        // A door stands clear of the body's eave: a traveler walks up to
+        // it along the body's wall.
+        const f32 clearOfBody = volume.length * 0.5f - volume.carried -
+                                volume.bodyEave - 1.2f;
+        if (hash01(seed, 65) > 0.6f && clearOfBody > -frontHalf + 0.5f) {
+            along = glm::min(along, clearOfBody);
             addDoor(volume, side, along, 66);
         } else {
             cutWindow(volume, side, along, 67, 0.85f);
@@ -1551,7 +1592,7 @@ void layOutOpenings(Volume& volume) {
         // a light at the back.
         Wall& face = volume.walls[2];
         const f32 half = face.axisLength * 0.5f - clear;
-        if (volume.doored || hash01(seed, 81) < 0.5f) {
+        if (volume.doored) {
             addDoor(volume, face,
                     signedHash(seed, 82) * glm::max(half - 0.6f, 0.0f) * 0.5f,
                     83);
@@ -1579,6 +1620,23 @@ void layOutOpenings(Volume& volume) {
                 volume.brows.push_back({ (o.s0 + o.s1) * 0.5f,
                                          (o.s1 - o.s0) * 0.5f,
                                          w == 0 ? -1.0f : 1.0f });
+            }
+        }
+    }
+    // A door taller than its wall, or under an eave that comes down too
+    // low in front of it: the eave lifts over it, high enough to keep a
+    // head of wall above the door and to let a traveler walk up to it.
+    for (u32 w = 0; w < 2; ++w) {
+        for (const Opening& o : volume.walls[w].openings) {
+            const f32 lift =
+                glm::max(o.y1 + kDoorHead,
+                         kDoorPassage + glm::max(volume.overhang, 0.0f) *
+                                            volume.tanPitch) -
+                volume.wallHeight;
+            if (o.door && lift > 0.0f && canLiftEave(volume, volume.walls[w])) {
+                volume.brows.push_back({ (o.s0 + o.s1) * 0.5f,
+                                         (o.s1 - o.s0) * 0.5f,
+                                         w == 0 ? -1.0f : 1.0f, lift });
             }
         }
     }
@@ -1642,11 +1700,12 @@ void layOutBands(Volume& volume) {
             }
         }
         if (index < 2) {
-            for (const Vec3& brow : volume.brows) {
-                if (brow.z == (index == 0 ? -1.0f : 1.0f)) {
-                    wall.fixedMarks.insert(wall.fixedMarks.end(),
-                                           { brow.x - brow.y - kBrowRamp,
-                                             brow.x + brow.y + kBrowRamp });
+            for (const Brow& brow : volume.brows) {
+                if (brow.side == (index == 0 ? -1.0f : 1.0f)) {
+                    wall.fixedMarks.insert(
+                        wall.fixedMarks.end(),
+                        { brow.centre - brow.half - brow.ramp(),
+                          brow.centre + brow.half + brow.ramp() });
                 }
             }
         }
@@ -2014,10 +2073,11 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
         };
         vector<f32> marks;
         volume.cornerMarks(face, marks);
-        for (const Vec3& brow : volume.brows) {
-            marks.insert(marks.end(), { brow.x - brow.y, brow.x + brow.y,
-                                        brow.x - brow.y - kBrowRamp,
-                                        brow.x + brow.y + kBrowRamp });
+        for (const Brow& brow : volume.brows) {
+            marks.insert(marks.end(),
+                         { brow.centre - brow.half, brow.centre + brow.half,
+                           brow.centre - brow.half - brow.ramp(),
+                           brow.centre + brow.half + brow.ramp() });
         }
         panes[0] = buildPane(roof, volume, -1, rises, marks);
         if (!volume.leanTo) {
@@ -2696,7 +2756,7 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
                     { Anchor::Kind::Door,
                       on(centre, 0.0f) +
                           wall.outward * (volume.wallThickness * 0.5f + 0.6f),
-                      facing });
+                      facing, o.y1 - o.y0 });
             } else {
                 const bool silled =
                     glm::min(wall.standingAt(centre),
@@ -3075,12 +3135,16 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             v.length = bp.depth * (0.8f + 0.35f * hash01(cseed, 1));
             v.wallHeight = glm::max(
                 bp.wallHeight * (0.85f + 0.25f * hash01(cseed, 2)), 1.2f);
+            // A cell with a door holds it: its gable wall is that high.
+            v.doored = k == lead || hash01(cseed, 81) < 0.5f;
+            if (v.doored) {
+                v.wallHeight = glm::max(v.wallHeight, kDoorTop + 0.16f);
+            }
             v.overhang = v.overhangEnds[0] = v.overhangEnds[1] =
                 glm::max(bp.roofOverhang, 0.05f);
             v.setPitch(pitch + glm::radians(signedHash(cseed, 3) * 4.0f));
             v.roofBulge = bulge;
             v.frontBoarded = true;
-            v.doored = k == lead;
             v.chimney = bp.chimney && k == lead;
             v.frame();
             // The fronts stand on one line, give or take.
@@ -3213,6 +3277,7 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             v.frame();
             v.walls[3].built = false;
             v.carried = 0.2f;
+            v.bodyEave = glm::max(volumes[0].overhangEnds[0], 0.0f);
             // Flush with the façade, the back, or between.
             const f32 slack = halfDepth - v.depth * 0.5f;
             const f32 across = slack * (hash01(vseed, 4) < 0.4f
@@ -3249,6 +3314,7 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             const f32 outward = 2.8f + 2.4f * hash01(vseed, 1);
             v.length = outward + carried;
             v.carried = carried;
+            v.bodyEave = glm::max(volumes[0].overhang, 0.0f);
             v.overhang = attachedOverhang * 0.85f;
             v.overhangEnds[0] = attachedOverhang * 0.85f;
             v.overhangEnds[1] = 0.0f;
