@@ -37,6 +37,9 @@ struct MapLine {
     f32 length { 0.0f };
     vector<LineGate> gates; // by `along`
     vector<LineLake> lakes; // by `from`
+    // The natural lakes with water in the line's band, whole (level and
+    // footprint on the line window's lattice).
+    vector<Lake> basins;
     // Window nodes the continent ground does not cover (read as sea).
     u32 offContinent { 0 };
 };

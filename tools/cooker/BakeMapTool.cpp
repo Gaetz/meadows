@@ -985,7 +985,12 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
     constexpr f32 kFineStep = 2.0f;
     const u32 nFine = static_cast<u32>(mapSize / kFineStep);
     vector<f32> fine[2];
+    // Each map's whole fine ground at the routing texel: what a line
+    // read on the fine ground of both maps would see.
+    render::terraingen::GridSpec rectSpec[2];
+    vector<f32> rectGround[2];
     const auto bake = [&](i32 mx, i32 mz, vector<f32>& fineOut) {
+        const u32 slot = &fineOut == &fine[0] ? 0u : 1u;
         const game::MapBakeStats stats = game::bakeMap(
             params, mx, mz, ctx.cacheDir, &jobs, tilesPerSide, {},
             [&](const char* stage, const std::function<f32(f32, f32)>& at) {
@@ -998,6 +1003,18 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
                         alongMin + kFineStep * static_cast<f32>(i);
                     fineOut[i] =
                         vertical ? at(lineAt, along) : at(along, lineAt);
+                }
+                render::terraingen::GridSpec& rs = rectSpec[slot];
+                rs.texelSize = params.hydroTexelResolved();
+                rs.n = static_cast<u32>(mapSize / rs.texelSize) + 1;
+                rs.originX = static_cast<f32>(mx) * mapSize;
+                rs.originZ = static_cast<f32>(mz) * mapSize;
+                rectGround[slot].resize(rs.cells());
+                for (u32 row = 0; row < rs.n; ++row) {
+                    for (u32 col = 0; col < rs.n; ++col) {
+                        rectGround[slot][static_cast<size_t>(row) * rs.n +
+                                         col] = at(rs.x(col), rs.z(row));
+                    }
                 }
             });
         return stats.slicesWritten == static_cast<u32>(tilesPerSide) *
@@ -1121,6 +1138,122 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
             vector<render::terraingen::River> rivers;
             game::readWaterFile(dir / stem, lakes[m], rivers);
         }
+    }
+    {
+        // The line read on the fine ground of the two maps (the
+        // continent past their rects), one slice deep past each end.
+        const auto groundAt = [&](f32 x, f32 z) {
+            for (u32 m = 0; m < 2; ++m) {
+                const render::terraingen::GridSpec& rs = rectSpec[m];
+                const f32 span = static_cast<f32>(rs.n - 1) * rs.texelSize;
+                if (x >= rs.originX && z >= rs.originZ &&
+                    x <= rs.originX + span && z <= rs.originZ + span) {
+                    const f32 h = render::terraingen::bilinearWorld(
+                        rs, rectGround[m], x, z);
+                    if (!std::isnan(h)) {
+                        return h;
+                    }
+                }
+            }
+            f32 h = 0.0f;
+            return continent->heightAt(x, z, h)
+                       ? h
+                       : params.macro.seaLevel - 50.0f;
+        };
+        const auto t0 = std::chrono::steady_clock::now();
+        const MapLine onFine = render::terraingen::computeMapLineOn(
+            params, groundAt, mapSize, lineIndex, cellCross, vertical,
+            params.hydroTexelResolved(), params.tileSize);
+        LOG_INFO("bake-map: fine line — read on the fine ground of both "
+                 "maps in {:.1f} s: {} gate(s), {} lake stretch(es), {} "
+                 "basin(s) in the band (the continent line: {} gate(s), {} "
+                 "stretch(es), {} basin(s))",
+                 std::chrono::duration<f64>(
+                     std::chrono::steady_clock::now() - t0)
+                     .count(),
+                 onFine.gates.size(), onFine.lakes.size(),
+                 onFine.basins.size(), line.gates.size(), line.lakes.size(),
+                 line.basins.size());
+        for (const LineLake& lake : onFine.lakes) {
+            LOG_INFO("bake-map: fine line — lake stretch {:.0f}..{:.0f} at "
+                     "{:.1f} m",
+                     lake.from, lake.to, lake.level);
+        }
+        const auto against = [&](const char* name,
+                                 const render::terraingen::Lake& basin) {
+            std::string own;
+            for (u32 m = 0; m < 2; ++m) {
+                for (const render::terraingen::Lake& l : lakes[m]) {
+                    if (l.dug || l.mask.empty()) {
+                        continue;
+                    }
+                    u32 shared = 0;
+                    for (u32 mr = 0; mr < l.maskHeight; ++mr) {
+                        for (u32 mc = 0; mc < l.maskWidth; ++mc) {
+                            shared +=
+                                l.mask[static_cast<size_t>(mr) * l.maskWidth +
+                                       mc] &&
+                                basin.covers(
+                                    l.minX +
+                                        static_cast<f32>(mc) * l.maskTexel,
+                                    l.minZ +
+                                        static_cast<f32>(mr) * l.maskTexel);
+                        }
+                    }
+                    if (shared > 0) {
+                        char buf[96];
+                        std::snprintf(
+                            buf, sizeof(buf), " | map %u: %.1f m, %.1f ha "
+                                              "shared",
+                            m + 1, l.level,
+                            static_cast<f32>(shared) * l.maskTexel *
+                                l.maskTexel / 10000.0f);
+                        own += buf;
+                    }
+                }
+            }
+            LOG_INFO("bake-map: {} basin at {:.1f} m, {:.1f} ha, x "
+                     "{:.0f}..{:.0f}, z {:.0f}..{:.0f}{}",
+                     name, basin.level,
+                     static_cast<f32>(basin.cells) * basin.maskTexel *
+                         basin.maskTexel / 10000.0f,
+                     basin.minX, basin.maxX, basin.minZ, basin.maxZ,
+                     own.empty() ? " | no map lake there" : own);
+        };
+        for (const auto& basin : onFine.basins) {
+            against("fine line", basin);
+        }
+        for (const auto& basin : line.basins) {
+            against("continent line", basin);
+        }
+        // The fine line's gates against the continent line's.
+        u32 matched = 0;
+        f64 sumPlace = 0.0, sumLevel = 0.0;
+        f32 worstLevel = 0.0f;
+        for (const LineGate& g : onFine.gates) {
+            f32 bestD = 60.0f;
+            const LineGate* best = nullptr;
+            for (const LineGate& c : gates) {
+                const f32 d = std::abs(c.along - g.along);
+                if (d < bestD) {
+                    bestD = d;
+                    best = &c;
+                }
+            }
+            if (best) {
+                ++matched;
+                sumPlace += bestD;
+                sumLevel += std::abs(best->surface - g.surface);
+                worstLevel = glm::max(worstLevel,
+                                      std::abs(best->surface - g.surface));
+            }
+        }
+        LOG_INFO("bake-map: fine line — {} of its {} gate(s) within 60 m of "
+                 "a continent-line gate (place {:.1f} m, level {:.2f} m "
+                 "apart on average, worst {:.2f})",
+                 matched, onFine.gates.size(),
+                 matched ? sumPlace / matched : 0.0,
+                 matched ? sumLevel / matched : 0.0, worstLevel);
     }
     const auto published = [&](u32 m, f32 along) {
         const render::terraingen::RiverPoint* best = nullptr;

@@ -1153,4 +1153,30 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   ligne doit donc lire le sol fin des deux cartes, pas le continent
   (décision à prendre). Les petits lacs de ligne (tronçons de 8 à 40 m)
   sont des mares posées (`dug`), hors du cas.
+- **Brique 3 (la ligne lit le sol fin), mesure (29/11)** : décision dev,
+  la ligne lit le sol fin des deux cartes. `computeMapLineOn` lit une
+  ligne sur n'importe quel sol (même lecture que `computeMapLine`,
+  `readLine` commun) ; `MapLine::basins` = les lacs naturels entiers
+  qui ont de l'eau dans la bande ; `cooker bake-map --gates` lit la
+  ligne sur le sol fin des deux cartes cuites (continent au-delà de
+  leurs rects, une tranche de profondeur au-delà des bouts) et la
+  compare à la ligne du continent et aux lacs publiés.
+
+  | Couture de (0,0) | Portes, ligne fine / continent | Niveau des portes, écart moyen / pire | Lac de ligne |
+  |---|---|---|---|
+  | nord (0,−1) | 8 / 8 | 8,15 / 36,7 m | 574,2 m, 98,7 ha (continent : 573,1 m, 96 ha) ; aucune des deux cartes ne le publie |
+  | est (1,0) | 14 / 14 | 7,26 / 21,6 m | aucun |
+  | ouest (−1,0) | 6 / 6 | 4,35 / 9,6 m | aucun |
+
+  Corrige l'entrée précédente : le lac de la ligne nord EXISTE sur le
+  sol fin (le sol naturel le tient à 574 m, 99 ha). Ce sont les cartes
+  qui le perdent : (0,0) le voit coupé par le bord de sa fenêtre,
+  (0,−1) voit sa rive sud sur le sol grossier du voisin. Les « rives
+  sous le niveau » de l'essai venaient du contour de 16 m posé sur le
+  sol fin, pas d'un déversoir plus bas. Les mêmes portes aux mêmes
+  places (2 à 11 m), mais des niveaux lus 4 à 8 m à côté sur le
+  continent : la ligne fine est la bonne source pour les deux. Coût
+  brut : 12 à 24 s par ligne à 8 m sur 16 km de fenêtre, à réduire.
+  Reste à établir : le sol fin d'une tranche voisine calculé depuis la
+  carte en cours est-il celui que la voisine calcule elle-même.
 

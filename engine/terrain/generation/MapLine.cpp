@@ -12,6 +12,45 @@
 
 namespace render::terraingen {
 
+namespace {
+
+// The line's reading of a window ground: the outlet piercing, the
+// extraction, the master network's tiers, then the gates and the lakes.
+void readLine(const TileBakeParams& params, const GridSpec& window,
+              vector<f32>& ground, f32 mapSize, MapLine& line);
+
+} // namespace
+
+MapLine computeMapLineOn(const TileBakeParams& params,
+                         const std::function<f32(f32, f32)>& groundAt,
+                         f32 mapSize, i32 lineIndex, i32 cellCross,
+                         bool vertical, f32 texel, f32 depth) {
+    MapLine line;
+    line.vertical = vertical;
+    line.lineAt = static_cast<f32>(lineIndex) * mapSize;
+    line.alongMin = static_cast<f32>(cellCross) * mapSize;
+    line.length = mapSize;
+    const f32 centre = line.alongMin + 0.5f * mapSize;
+    const f32 halfAlong = 0.5f * mapSize + depth;
+    // A square window (the grids are square): the deeper of the two
+    // extents, centred on the segment's middle.
+    const f32 half = glm::max(halfAlong, depth);
+    GridSpec window;
+    window.texelSize = texel;
+    window.n = static_cast<u32>(2.0f * half / texel) + 1;
+    window.originX = vertical ? line.lineAt - half : centre - half;
+    window.originZ = vertical ? centre - half : line.lineAt - half;
+    vector<f32> ground(window.cells());
+    for (u32 row = 0; row < window.n; ++row) {
+        for (u32 col = 0; col < window.n; ++col) {
+            ground[static_cast<size_t>(row) * window.n + col] =
+                groundAt(window.x(col), window.z(row));
+        }
+    }
+    readLine(params, window, ground, mapSize, line);
+    return line;
+}
+
 MapLine computeMapLine(const TileBakeParams& params,
                        const ContinentGround& continent, f32 mapSize,
                        i32 lineIndex, i32 cellCross, bool vertical,
@@ -67,6 +106,16 @@ MapLine computeMapLine(const TileBakeParams& params,
     } else {
         ground = coarseGround;
     }
+    readLine(params, window, ground, mapSize, line);
+    return line;
+}
+
+namespace {
+
+void readLine(const TileBakeParams& params, const GridSpec& window,
+              vector<f32>& ground, f32 mapSize, MapLine& line) {
+    const bool vertical = line.vertical;
+    const f32 lineAt = line.lineAt;
     HydrologyParams hydrology = params.hydrology;
     hydrology.seaLevel = params.macro.seaLevel;
     const vector<f32> pre = ground;
@@ -144,8 +193,39 @@ MapLine computeMapLine(const TileBakeParams& params,
             line.lakes.push_back({ along, along, level });
         }
     }
-    return line;
+    // The basins of the band: any natural lake with water within
+    // overlapMargin of the segment (the strip both maps publish).
+    const f32 band = params.overlapMargin;
+    for (const Lake& lake : hydro.lakes) {
+        if (lake.dug || lake.mask.empty()) {
+            continue;
+        }
+        bool inBand = false;
+        for (u32 mr = 0; mr < lake.maskHeight && !inBand; ++mr) {
+            for (u32 mc = 0; mc < lake.maskWidth; ++mc) {
+                if (!lake.mask[static_cast<size_t>(mr) * lake.maskWidth +
+                               mc]) {
+                    continue;
+                }
+                const f32 x = lake.minX + static_cast<f32>(mc) * lake.maskTexel;
+                const f32 z = lake.minZ + static_cast<f32>(mr) * lake.maskTexel;
+                const f32 cross = vertical ? x : z;
+                const f32 along = vertical ? z : x;
+                if (std::abs(cross - lineAt) <= band &&
+                    along >= line.alongMin - band &&
+                    along <= line.alongMin + mapSize + band) {
+                    inBand = true;
+                    break;
+                }
+            }
+        }
+        if (inBand) {
+            line.basins.push_back(lake);
+        }
+    }
 }
+
+} // namespace
 
 vector<MapLine> computeMapLines(const TileBakeParams& params,
                                 const ContinentGround& continent,

@@ -36,6 +36,14 @@ MapLine computeMapLine(const TileBakeParams& params,
                        i32 lineIndex, i32 cellCross, bool vertical,
                        f32 texel = 0.0f);
 
+// The same line read on any ground (the fine ground of the maps it
+// separates): `groundAt` is sampled on a window `depth` deep on each
+// side of the line and past each end of the segment, at `texel`.
+MapLine computeMapLineOn(const TileBakeParams& params,
+                         const std::function<f32(f32, f32)>& groundAt,
+                         f32 mapSize, i32 lineIndex, i32 cellCross,
+                         bool vertical, f32 texel, f32 depth);
+
 // The four lines of map (mapX, mapZ): west, east, north (low z), south —
 // read at the continent's own texel.
 vector<MapLine> computeMapLines(const TileBakeParams& params,
