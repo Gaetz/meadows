@@ -982,3 +982,24 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   573,1 m, fond 543 m, traversé par un fleuve de 43 km²) que ni l'une
   ni l'autre carte ne publie : chaque carte ne voit que 1 km de cette
   cuvette au-delà de sa ligne, le bord de sa fenêtre la vide.
+- **Le calcul de ligne à la profondeur d'une carte (29/11, lignes
+  « one map deep » du rapport `--gates`)** : le même calcul lu
+  directement sur le sol du continent (`loadContinentGround`), une seule
+  fenêtre de 16 384 m centrée sur le milieu de la ligne (une carte de
+  chaque côté, une demi-carte au-delà de chaque bout). Le sol du
+  continent est identique au stage-1 des cartes nœud pour nœud (0 nœud
+  d'écart sur ± 3 km, les trois lignes).
+
+  | | Est | Nord | Ouest |
+  |---|---|---|---|
+  | portes à une carte / à 3 km | 14 / 14 | 8 / 8 | 6 / 6 |
+  | appariées à moins de 60 m | 14 | 8 | 6 |
+  | écart de place, moyen | 0,3 m | 0,9 m | 0,0 m |
+  | écart de niveau brut, moyen / pire | 0,05 / 0,73 m | 0,53 / 2,40 m | 0,00 / 0,00 m |
+  | lacs sur la ligne | 0 / 0 | le même (3 848..3 960 m, 573,1 m) | 0 / 0 |
+  | temps du calcul (texel de 8 m) | 23,8 s | 23,4 s | 6,6 s |
+
+  Voir une carte entière de chaque côté ne change ni les portes ni le
+  lac : les 3 km suffisaient ici, et la cuvette de la ligne nord est
+  bien un lac à l'échelle du continent. Le prix est le temps : 7 à 24 s
+  par ligne au texel de 8 m, contre quelques secondes à 3 km.
