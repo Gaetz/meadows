@@ -140,6 +140,7 @@ struct BakeMapArgs {
     bool continent { true }; // stage 0 bis A/B: off = lone erosion
     bool keep { false };     // a valid cached map is read, not rebaked
     bool stages { false };   // with --pair: the seam after each stage
+    f32 band { 0.0f };       // --stages over +-band m instead of the overlap
 };
 
 // What the steps share once the game's params are resolved: the slice
@@ -178,6 +179,8 @@ bool parseArgs(char** argv, int argc, BakeMapArgs& args) {
             args.keep = true;
         } else if (std::strcmp(argv[i], "--stages") == 0) {
             args.stages = true;
+        } else if (std::strcmp(argv[i], "--band") == 0 && i + 1 < argc) {
+            args.band = static_cast<f32>(std::atof(argv[++i]));
         } else if (std::strcmp(argv[i], "--pair") == 0 && i + 2 < argc) {
             args.pair = true;
             args.pairX = std::atoi(argv[++i]);
@@ -611,13 +614,19 @@ bool reportSeamStages(const BakeMapContext& ctx, core::JobSystem& jobs) {
         mapSize;
     const f32 alongMin =
         static_cast<f32>(vertical ? args.mapZ : args.mapX) * mapSize;
-    const f32 margin = params.overlapMargin;
+    // `--band`: how far from the line the two maps still share a ground
+    // (a wide band is sampled coarser and reported by distance).
+    const bool wide = args.band > params.overlapMargin;
+    const f32 margin = wide ? args.band : params.overlapMargin;
+    const f32 step = wide ? 16.0f : 4.0f;
     struct Sample {
         f32 x, z, d;
     };
     vector<Sample> samples;
-    for (f32 d = -margin + 2.0f; d <= margin - 2.0f; d += 4.0f) {
-        for (f32 s = alongMin + 2.0f; s < alongMin + mapSize; s += 4.0f) {
+    for (f32 d = -margin + 0.5f * step; d <= margin - 0.5f * step;
+         d += step) {
+        for (f32 s = alongMin + 0.5f * step; s < alongMin + mapSize;
+             s += step) {
             samples.push_back({ vertical ? lineAt + d : s,
                                 vertical ? s : lineAt + d, d });
         }
@@ -717,6 +726,43 @@ bool reportSeamStages(const BakeMapContext& ctx, core::JobSystem& jobs) {
                  lineN ? std::sqrt(lineSum2 / static_cast<f64>(lineN)) : 0.0,
                  lineWorst, lineN ? 100.0 * over1 / lineN : 0.0,
                  lineN ? 100.0 * over5 / lineN : 0.0, n);
+        if (!wide) {
+            continue;
+        }
+        // By distance from the line: where the shared ground ends.
+        for (f32 lo = 0.0f; lo < margin; lo = lo < 64.0f ? 64.0f : lo * 2.0f) {
+            const f32 hi = lo < 64.0f ? 64.0f : lo * 2.0f;
+            f64 ring2 = 0.0;
+            f32 ringWorst = 0.0f;
+            u64 ringN = 0, ringOver = 0, ringMissing = 0;
+            for (size_t i = 0; i < samples.size() && i < stage.a.size() &&
+                               i < stage.b.size();
+                 ++i) {
+                const f32 dist = std::abs(samples[i].d);
+                if (dist < lo || dist >= hi) {
+                    continue;
+                }
+                const f32 delta = stage.a[i] - stage.b[i];
+                if (std::isnan(delta)) {
+                    ++ringMissing;
+                    continue;
+                }
+                ring2 += static_cast<f64>(delta) * delta;
+                ringWorst = glm::max(ringWorst, std::abs(delta));
+                ringOver += std::abs(delta) > 0.1f;
+                ++ringN;
+            }
+            LOG_INFO("bake-map: seam stage {:<13} {:5.0f}..{:5.0f} m from "
+                     "the line: RMS {:6.2f} m max {:6.2f}, {:5.1f} % over "
+                     "0.1 m ({} samples, {} without a ground on one side)",
+                     stage.name, lo, hi,
+                     ringN ? std::sqrt(ring2 / static_cast<f64>(ringN)) : 0.0,
+                     ringWorst, ringN ? 100.0 * ringOver / ringN : 0.0, ringN,
+                     ringMissing);
+        }
+    }
+    if (wide) {
+        return true; // the stretches below are read on the overlap band
     }
 
     // What parts on the line: the stretches where the published grounds

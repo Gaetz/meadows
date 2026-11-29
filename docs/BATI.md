@@ -903,3 +903,14 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   carte, bord de fenêtre ouvert) ; la rampe d'une percée descend vers
   l'aval, donc ce qu'une carte creuse au passage dépend de cuvettes que
   sa voisine ne voit pas ou voit tronquées.
+- **Jusqu'où les deux cartes partagent leur sol d'avant l'eau (29/11,
+  `--stages --band 3072`, lignes est et nord)** : le sol du continent et
+  le stage-1 (érosion de la carte, maille de 16 m) sont identiques des
+  deux côtés sur toute la bande mesurée, 3 km de part et d'autre de la
+  ligne (écart 0,00 m, 0 % des points au-dessus de 0,1 m). Le sol fin des
+  tranches n'est commun que près de la ligne : identique jusqu'à 128 m
+  (max 0,02 à 0,44 m), 2 à 4 % des points au-dessus de 0,1 m entre 128 et
+  256 m (bord du halo d'érosion fine), absent au-delà (une carte n'a pas
+  le sol fin de sa voisine). Une hydrologie de ligne calculée à
+  l'identique par les deux cartes peut donc voir 3 km de chaque côté,
+  mais sur le sol à 16 m.
