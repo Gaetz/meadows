@@ -141,10 +141,11 @@ constexpr f32 kOvUnset = -1.0e30f;
 struct MapBakeRun {
     MapBakeRun(const TileBakeParams& bakeParams, i32 mx, i32 mz,
                const std::filesystem::path& cache, core::JobSystem* js,
-               i32 tps, const std::function<void(u32, u32)>& prog)
+               i32 tps, const std::function<void(u32, u32)>& prog,
+               const MapBakeProbe& tap)
         : params { bakeParams }, mapX { mx }, mapZ { mz },
           cacheDir { cache }, jobs { js }, tilesPerSide { tps },
-          progress { prog }, cancel { js ? &js->stopFlag() : nullptr },
+          progress { prog }, probe { tap }, cancel { js ? &js->stopFlag() : nullptr },
           tx0 { mx * tps }, tz0 { mz * tps },
           total { static_cast<u32>(tps) * static_cast<u32>(tps) } {}
 
@@ -159,6 +160,7 @@ struct MapBakeRun {
     core::JobSystem* jobs;
     i32 tilesPerSide;
     const std::function<void(u32, u32)>& progress;
+    const MapBakeProbe& probe;
     const std::atomic<bool>* cancel;
     i32 tx0;
     i32 tz0;
@@ -225,6 +227,68 @@ void logContinentDrift(const MapBakeRun& run, const char* label,
     }
 }
 
+// The slice ground at a point: the slice holding it DEEPEST inside (the
+// rule of the hydrology window's sampler), NaN where no slice reaches.
+f32 sliceGroundAt(const vector<FinalizeResult>& grounds, f32 x, f32 z) {
+    const FinalizeResult* best = nullptr;
+    f32 bestMargin = -1.0f;
+    for (const FinalizeResult& g : grounds) {
+        const GridSpec& fs = g.fineSpec;
+        if (g.height.empty()) {
+            continue;
+        }
+        const f32 maxX =
+            fs.originX + static_cast<f32>(fs.n - 1) * fs.texelSize;
+        const f32 maxZ =
+            fs.originZ + static_cast<f32>(fs.n - 1) * fs.texelSize;
+        const f32 margin = glm::min(glm::min(x - fs.originX, maxX - x),
+                                    glm::min(z - fs.originZ, maxZ - z));
+        if (margin > bestMargin) {
+            bestMargin = margin;
+            best = &g;
+        }
+    }
+    return best && bestMargin >= 0.0f
+               ? render::terraingen::bilinearWorld(best->fineSpec,
+                                                   best->height, x, z)
+               : std::numeric_limits<f32>::quiet_NaN();
+}
+
+// Stage-1 grids to the probe: the continent ground the map starts
+// from, the macro before the erosion, the eroded surface.
+void probeStage1(const MapBakeRun& run) {
+    if (!run.probe) {
+        return;
+    }
+    const f32 nan = std::numeric_limits<f32>::quiet_NaN();
+    if (run.coarse) {
+        run.probe("continent", [&](f32 x, f32 z) {
+            f32 h = nan;
+            return run.coarse->heightAt(x, z, h) ? h : nan;
+        });
+    }
+    const TileStage1& s1 = run.mapS1;
+    const auto inSim = [&](f32 x, f32 z) {
+        const f32 span =
+            static_cast<f32>(s1.sim.n - 1) * s1.sim.texelSize;
+        return x >= s1.sim.originX && z >= s1.sim.originZ &&
+               x <= s1.sim.originX + span && z <= s1.sim.originZ + span;
+    };
+    if (s1.macroHeight.size() == s1.sim.cells()) {
+        run.probe("macro", [&](f32 x, f32 z) {
+            return inSim(x, z)
+                       ? render::terraingen::bilinearWorld(
+                             s1.sim, s1.macroHeight, x, z)
+                       : nan;
+        });
+    }
+    run.probe("stage-1", [&](f32 x, f32 z) {
+        return inSim(x, z) ? render::terraingen::bilinearWorld(
+                                 s1.sim, s1.eroded, x, z)
+                           : nan;
+    });
+}
+
 bool createMapDir(MapBakeRun& run) {
     run.mapDir = mapCacheDir(run.cacheDir, run.mapX, run.mapZ);
     std::error_code ec;
@@ -289,6 +353,7 @@ bool bakeGlobalStage1(MapBakeRun& run) {
     LOG_INFO("map bake ({}, {}): global stage-1 {}x{} in {:.1f} s",
              run.mapX, run.mapZ, run.mapS1.sim.n, run.mapS1.sim.n,
              run.stats.stage1Seconds);
+    probeStage1(run);
     return true;
 }
 
@@ -364,6 +429,11 @@ bool bakeSliceGrounds(MapBakeRun& run) {
         }
         return std::numeric_limits<f32>::quiet_NaN();
     });
+    if (run.probe) {
+        run.probe("slice ground", [&](f32 x, f32 z) {
+            return sliceGroundAt(grounds, x, z);
+        });
+    }
     return true;
 }
 
@@ -407,6 +477,22 @@ bool extractHydrology(MapBakeRun& run) {
              run.mapX, run.mapZ, mapHydro.window.n, mapHydro.window.n,
              secondsSince(hydroStart), mapHydro.hydro.lakes.size(),
              mapHydro.hydro.rivers.size());
+    if (run.probe) {
+        // What applyPierceDelta is about to do to every slice.
+        const GridSpec& win = mapHydro.window;
+        const f32 span = static_cast<f32>(win.n - 1) * win.texelSize;
+        run.probe("pierced", [&](f32 x, f32 z) {
+            f32 h = sliceGroundAt(run.grounds, x, z);
+            if (!mapHydro.pierceDelta.empty() && x >= win.originX &&
+                z >= win.originZ && x <= win.originX + span &&
+                z <= win.originZ + span) {
+                const f32 d = render::terraingen::bilinearWorld(
+                    win, mapHydro.pierceDelta, x, z);
+                h += d < -0.01f ? d : 0.0f;
+            }
+            return h;
+        });
+    }
     return true;
 }
 
@@ -739,9 +825,10 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
 MapBakeStats bakeMap(const TileBakeParams& params, i32 mapX, i32 mapZ,
                      const std::filesystem::path& cacheDir,
                      core::JobSystem* jobs, i32 tilesPerSide,
-                     const std::function<void(u32, u32)>& progress) {
+                     const std::function<void(u32, u32)>& progress,
+                     const MapBakeProbe& probe) {
     MapBakeRun run { params, mapX, mapZ, cacheDir, jobs, tilesPerSide,
-                     progress };
+                     progress, probe };
     // The stage order IS the map pipeline's contract: a stage that
     // stops (cancelled or failed) leaves `stats` saying how far it got.
     using Stage = bool (*)(MapBakeRun&);

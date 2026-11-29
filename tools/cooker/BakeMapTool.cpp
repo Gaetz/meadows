@@ -139,6 +139,7 @@ struct BakeMapArgs {
     i32 pairZ { 0 };
     bool continent { true }; // stage 0 bis A/B: off = lone erosion
     bool keep { false };     // a valid cached map is read, not rebaked
+    bool stages { false };   // with --pair: the seam after each stage
 };
 
 // What the steps share once the game's params are resolved: the slice
@@ -175,6 +176,8 @@ bool parseArgs(char** argv, int argc, BakeMapArgs& args) {
             args.continent = false;
         } else if (std::strcmp(argv[i], "--keep") == 0) {
             args.keep = true;
+        } else if (std::strcmp(argv[i], "--stages") == 0) {
+            args.stages = true;
         } else if (std::strcmp(argv[i], "--pair") == 0 && i + 2 < argc) {
             args.pair = true;
             args.pairX = std::atoi(argv[++i]);
@@ -590,6 +593,134 @@ bool reportPairSeam(const BakeMapContext& ctx, core::JobSystem& jobs) {
     return true;
 }
 
+// `--pair X Z --stages`: where two adjacent maps part. Both maps are
+// baked with a probe that samples the ground on the shared band after
+// every stage of the pipeline; the table gives, stage by stage, how far
+// the two grounds are from each other — over the whole overlap band
+// (±overlapMargin) and on the line itself, where the player sees the
+// step. The last row reads the published slices back.
+bool reportSeamStages(const BakeMapContext& ctx, core::JobSystem& jobs) {
+    const BakeMapArgs& args = ctx.args;
+    const render::terraingen::TileBakeParams& params = ctx.params;
+    const i32 tilesPerSide = args.tilesPerSide;
+    const bool vertical = args.pairX != args.mapX;
+    const f32 mapSize = params.tileSize * static_cast<f32>(tilesPerSide);
+    const f32 lineAt =
+        static_cast<f32>(vertical ? glm::max(args.mapX, args.pairX)
+                                  : glm::max(args.mapZ, args.pairZ)) *
+        mapSize;
+    const f32 alongMin =
+        static_cast<f32>(vertical ? args.mapZ : args.mapX) * mapSize;
+    const f32 margin = params.overlapMargin;
+    struct Sample {
+        f32 x, z, d;
+    };
+    vector<Sample> samples;
+    for (f32 d = -margin + 2.0f; d <= margin - 2.0f; d += 4.0f) {
+        for (f32 s = alongMin + 2.0f; s < alongMin + mapSize; s += 4.0f) {
+            samples.push_back({ vertical ? lineAt + d : s,
+                                vertical ? s : lineAt + d, d });
+        }
+    }
+    struct Stage {
+        str name;
+        vector<f32> a, b;
+    };
+    vector<Stage> stages;
+    const auto tapInto = [&](bool second) {
+        return [&, second](const char* name,
+                           const std::function<f32(f32, f32)>& at) {
+            auto it = std::find_if(
+                stages.begin(), stages.end(),
+                [&](const Stage& s) { return s.name == name; });
+            if (it == stages.end()) {
+                stages.push_back({ name, {}, {} });
+                it = stages.end() - 1;
+            }
+            vector<f32>& out = second ? it->b : it->a;
+            out.resize(samples.size());
+            for (size_t i = 0; i < samples.size(); ++i) {
+                out[i] = at(samples[i].x, samples[i].z);
+            }
+        };
+    };
+    const auto bake = [&](i32 mx, i32 mz, bool second) {
+        const game::MapBakeStats stats = game::bakeMap(
+            params, mx, mz, ctx.cacheDir, &jobs, tilesPerSide, {},
+            tapInto(second));
+        return stats.slicesWritten == static_cast<u32>(tilesPerSide) *
+                                          static_cast<u32>(tilesPerSide);
+    };
+    if (!bake(args.mapX, args.mapZ, false) ||
+        !bake(args.pairX, args.pairZ, true)) {
+        LOG_ERROR("bake-map: incomplete bake under --stages");
+        return false;
+    }
+    // The published ground, read back from the slices facing the line.
+    const auto published = [&](i32 mx, i32 mz, bool second) {
+        const auto dir = game::mapCacheDir(ctx.cacheDir, mx, mz);
+        const bool high = vertical ? mx > (second ? args.mapX : args.pairX)
+                                   : mz > (second ? args.mapZ : args.pairZ);
+        vector<render::TerrainRegion> regions;
+        for (i32 k = 0; k < tilesPerSide; ++k) {
+            const i32 edge = high ? 0 : tilesPerSide - 1;
+            const i32 tx = mx * tilesPerSide + (vertical ? edge : k);
+            const i32 tz = mz * tilesPerSide + (vertical ? k : edge);
+            if (auto region = readSlice(dir, tx, tz)) {
+                regions.push_back(std::move(*region));
+            }
+        }
+        tapInto(second)("published", [&](f32 x, f32 z) {
+            const f32 along = vertical ? z : x;
+            const size_t k = static_cast<size_t>(glm::clamp(
+                static_cast<i32>((along - alongMin) / params.tileSize), 0,
+                tilesPerSide - 1));
+            return k < regions.size()
+                       ? render::terrain::baseHeight(regions[k], x, z)
+                       : std::numeric_limits<f32>::quiet_NaN();
+        });
+    };
+    published(args.mapX, args.mapZ, false);
+    published(args.pairX, args.pairZ, true);
+
+    LOG_INFO("bake-map: seam ({}, {})/({}, {}) stage by stage — band = "
+             "+-{:.0f} m around the line, line = +-2 m",
+             args.mapX, args.mapZ, args.pairX, args.pairZ, margin);
+    for (const Stage& stage : stages) {
+        f64 sum2 = 0.0, lineSum2 = 0.0;
+        f32 worst = 0.0f, lineWorst = 0.0f;
+        u64 n = 0, lineN = 0, over1 = 0, over5 = 0;
+        for (size_t i = 0;
+             i < samples.size() && i < stage.a.size() && i < stage.b.size();
+             ++i) {
+            const f32 delta = stage.a[i] - stage.b[i];
+            if (std::isnan(delta)) {
+                continue;
+            }
+            const f32 mag = std::abs(delta);
+            sum2 += static_cast<f64>(delta) * delta;
+            worst = glm::max(worst, mag);
+            ++n;
+            if (std::abs(samples[i].d) <= 2.0f) {
+                lineSum2 += static_cast<f64>(delta) * delta;
+                lineWorst = glm::max(lineWorst, mag);
+                ++lineN;
+                over1 += mag > 1.0f;
+                over5 += mag > 5.0f;
+            }
+        }
+        LOG_INFO("bake-map: seam stage {:<13} band RMS {:6.2f} m max "
+                 "{:6.2f} | line RMS {:6.2f} m max {:6.2f}, {:4.1f} % of "
+                 "the line over 1 m, {:4.1f} % over 5 m ({} samples)",
+                 stage.name, n ? std::sqrt(sum2 / static_cast<f64>(n)) : 0.0,
+                 worst,
+                 lineN ? std::sqrt(lineSum2 / static_cast<f64>(lineN)) : 0.0,
+                 lineWorst, lineN ? 100.0 * over1 / lineN : 0.0,
+                 lineN ? 100.0 * over5 / lineN : 0.0, n);
+    }
+    return true;
+}
+
 // --export-plugin: the baked map as an ORDINARY §5 mod — slices copied
 // under data/mods/terrain/, records staged through stageMapRecords, one
 // TOML out. Deterministic guids (map guid = f(seed, coords)) mean a
@@ -745,6 +876,9 @@ int bakeMapCmd(char** argv, int argc) {
         return 1;
     }
     core::JobSystem jobs;
+    if (ctx.args.pair && ctx.args.stages) {
+        return reportSeamStages(ctx, jobs) ? 0 : 1;
+    }
     if (!bakeMainMap(ctx, jobs)) {
         return 1;
     }

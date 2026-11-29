@@ -863,3 +863,22 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   cache périmé que la clé ne voit pas : le purger. Coutures de
   référence pour la suite : est 3,1 m RMS / 16 orphelins, nord 5,6 / 26,
   ouest 2,0 / 2. Code récupérable : `git show bfad386:game/MapBaker.cpp`.
+- **La couture étape par étape (29/11, `cooker bake-map <copie> 0 0
+  --pair X Z --stages`, sonde `game::MapBakeProbe`)** : écart de sol
+  entre les deux cartes sur la ligne même (± 2 m), RMS / max, et part de
+  la ligne au-dessus de 1 m.
+
+  | Étape | Est (1,0) | Nord (0,−1) | Ouest (−1,0) |
+  |---|---|---|---|
+  | sol du continent | 0 | 0 | 0 |
+  | stage-1 (érosion de la carte) | 0 | 0 | 0 |
+  | sol fin des tranches | 0,00 / 0,01 m | 0,01 / 0,23 m | 0,00 / 0,01 m |
+  | après la percée de l'hydrologie | 1,85 / 23,7 m, 8,7 % | 4,48 / 33,2 m, 7,0 % | 1,54 / 16,4 m, 5,7 % |
+  | sol publié | 2,23 / 27,9 m, 9,9 % | 4,99 / 33,2 m, 12,3 % | 1,72 / 25,7 m, 6,8 % |
+
+  Le sol est identique des deux côtés jusqu'à l'hydrologie : la
+  divergence naît entièrement dans l'hydrologie de carte (percée des
+  exutoires `pierceDelta`, puis un peu dans les creusements d'eau de la
+  phase C). Chaque carte la calcule sur sa propre fenêtre (carte +
+  `waterMargin`), donc deux voisines ne décident pas la même eau sur la
+  bande commune.

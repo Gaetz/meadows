@@ -38,6 +38,13 @@ struct MapBakeStats {
     bool cancelled { false };
 };
 
+// Diagnostic tap on the map pipeline (the seam instrument of `cooker
+// bake-map --stages`): called on the calling thread after each ground
+// stage, in pipeline order, with a sampler of the ground as that stage
+// leaves it (NaN = no sample there). The sampler dies with the call.
+using MapBakeProbe = std::function<void(
+    const char* stage, const std::function<f32(f32 x, f32 z)>& at)>;
+
 // Bakes map (mapX, mapZ) into <cacheDir>/map_<mx>_<mz>/ (created).
 // `params` is the game's TileBakeParams (tileSize = the slice size);
 // the map window derives from it (tileSize * tilesPerSide, apron =
@@ -55,7 +62,8 @@ MapBakeStats bakeMap(const render::terraingen::TileBakeParams& params,
                      const std::filesystem::path& cacheDir,
                      core::JobSystem* jobs = nullptr,
                      i32 tilesPerSide = kMapTilesPerSide,
-                     const std::function<void(u32, u32)>& progress = {});
+                     const std::function<void(u32, u32)>& progress = {},
+                     const MapBakeProbe& probe = {});
 
 // The map's cache directory under the seed cache root.
 std::filesystem::path mapCacheDir(const std::filesystem::path& cacheDir,
