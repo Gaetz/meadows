@@ -819,6 +819,35 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   exportées.
 - **À regarder** : `bake-map` recuit toujours la carte, et la recuisson de
   (0,0) avec la même clé a donné une autre carte que le cache livré le
-  25/11 (deux villages déplacés, 90 bâtiments au lieu de 101). Cause non
-  cherchée ; première piste, les tranches de bord des cartes voisines,
-  cuites depuis, qui alimentent la marge d'hydrologie.
+  25/11 (deux villages déplacés, 90 bâtiments au lieu de 101).
+- **Cause (29/11, prouvée par trois recuissons hors des dossiers du
+  dev)** : l'ordre de cuisson. `game::bakeMap` donne à l'hydrologie les
+  tranches de bord des cartes voisines déjà en cache
+  (`loadNeighbourBorderSlices`, impureté documentée dans `TileBake.hpp`).
+  Recuite seule, (0,0) redonne le cache livré à l'octet près : la
+  cuisson est déterministe et le code n'a pas dérivé. Avec (1,0) en
+  cache : 60 → 53 lacs, le village 5 (à 290 m du bord est) déplacé,
+  1,3 % des octets de sol changés. Avec en plus (−1,0) et (0,−1), cuites
+  le 28/11 dans le dossier Release : 49 lacs, le village 4 (à 1 km du
+  bord nord, la largeur de `waterMargin`) déplacé aussi, 2,9 %. La clé du
+  manifeste ne porte pas l'état des voisines. Conséquence pour l'export :
+  `--export-plugin` recuit, donc exporte une autre carte que celle du
+  cache dès qu'une voisine a été cuite entre-temps. Non corrigé.
+- **Mesure des coutures (29/11, `bake-map --keep --pair`, `--keep` = lire
+  le cache sans recuire)**, bande de ± 64 m autour de la ligne, (0,0)
+  contre (1,0) puis contre (0,−1), deux lignes « Open » :
+
+  | État | Sol RMS / max | Points de rivière orphelins | Écart de surface max |
+  |---|---|---|---|
+  | est, cuites seules | 3,1 / 55 m | 16 | 23 m |
+  | est, (1,0) a lu (0,0) = le cache livré | 4,6 / 59 m | 19 | 22 m |
+  | est, trois tours alternés | 8,7 / 93 m | 29 | 87 m |
+  | nord, cuites seules | 5,6 / 43 m | 26 | 35 m |
+  | nord, (0,−1) a lu (0,0) | 5,4 / 58 m | 36 | 21 m |
+  | nord, trois tours alternés | 6,7 / 47 m | 84 | 47 m |
+
+  La lecture des voisines n'accorde pas les coutures, elle les dégrade,
+  et la recuisson alternée ne se stabilise pas en trois tours (encore
+  35 000 à 200 000 octets de sol changés au dernier). Cuites seules, les
+  coutures ne sont pas accordées non plus : c'est un défaut antérieur,
+  cause non cherchée.

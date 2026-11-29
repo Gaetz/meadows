@@ -138,6 +138,7 @@ struct BakeMapArgs {
     i32 pairX { 0 };
     i32 pairZ { 0 };
     bool continent { true }; // stage 0 bis A/B: off = lone erosion
+    bool keep { false };     // a valid cached map is read, not rebaked
 };
 
 // What the steps share once the game's params are resolved: the slice
@@ -172,6 +173,8 @@ bool parseArgs(char** argv, int argc, BakeMapArgs& args) {
             args.exportName = argv[++i];
         } else if (std::strcmp(argv[i], "--no-continent") == 0) {
             args.continent = false;
+        } else if (std::strcmp(argv[i], "--keep") == 0) {
+            args.keep = true;
         } else if (std::strcmp(argv[i], "--pair") == 0 && i + 2 < argc) {
             args.pair = true;
             args.pairX = std::atoi(argv[++i]);
@@ -238,6 +241,13 @@ bool loadGameParams(BakeMapContext& ctx) {
 
 bool bakeMainMap(const BakeMapContext& ctx, core::JobSystem& jobs) {
     const BakeMapArgs& args = ctx.args;
+    if (args.keep &&
+        game::mapBakedAndValid(ctx.cacheDir, args.mapX, args.mapZ,
+                               args.tilesPerSide, &ctx.params)) {
+        LOG_INFO("bake-map: map ({}, {}) kept from its cache", args.mapX,
+                 args.mapZ);
+        return true;
+    }
     const game::MapBakeStats stats = game::bakeMap(
         ctx.params, args.mapX, args.mapZ, ctx.cacheDir, &jobs,
         args.tilesPerSide, [](u32 landed, u32 total) {
