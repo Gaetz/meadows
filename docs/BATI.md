@@ -1180,3 +1180,33 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   Reste à établir : le sol fin d'une tranche voisine calculé depuis la
   carte en cours est-il celui que la voisine calcule elle-même.
 
+- **Brique 4 (l'anneau), vérification (29/11)** : `cooker bake-map
+  --pair x z --ring` cuit le sol (phase A seule) des tranches de la
+  voisine qui touchent la carte, trois fois : par leur propre carte
+  (référence), sur UNE fenêtre de stage-1 large centrée sur la carte
+  en cours (carte + une tranche + l'apron, 1409² à 16 m) avec le champ
+  de drainage de leur propre carte, puis avec un drainage calculé sur
+  la fenêtre large. `game::mapStage1Params` sort de `bakeGlobalStage1`
+  (même code, partagé avec l'instrument).
+
+  | Voisine de (0,0) | Stage-1 large + drainage de la propriétaire | Stage-1 large + drainage large |
+  |---|---|---|
+  | nord (0,−1) | 0 texel différent sur 2 tranches | 0,9 à 1,7 % des texels, pire 1,02 m |
+  | est (1,0) | 0 | 0,3 à 0,4 %, pire 24,8 m |
+  | ouest (−1,0) | 0 | 0,4 à 0,5 %, pire 0,03 m |
+  | sud (0,1) | 0 | non relevé |
+
+  Le sol d'une tranche voisine se calcule donc hors de sa carte AU BIT
+  PRÈS, à une condition : le champ de drainage reste celui de la
+  fenêtre de la carte propriétaire (0,1 s par voisine). Champs du
+  stage-1 comparés sur le recouvrement des deux fenêtres : sol érodé,
+  biome, couloirs doux, soulèvement identiques partout ; la distance à
+  la mer dépend de la fenêtre (elle ne voit que la mer de sa fenêtre)
+  mais le sol ne la lit qu'à moins de `beachBand` (90 m) du rivage, où
+  les deux fenêtres voient la même mer ; le champ calme diffère sur 5 à
+  7 mille cellules près des bords de fenêtre, dont UNE sous les
+  tranches lues (nord), sans effet sur le sol ici — seul point non
+  garanti par construction, à garder sous un test. Coûts : stage-1
+  large 9,9 s (contre 3,9 s par carte, soit 31 s pour huit voisines),
+  drainage 0,1 s par voisine, sol 1,9 s de calcul par tranche (12
+  tranches d'anneau, en parallèle).

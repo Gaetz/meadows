@@ -103,6 +103,12 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
 // change reached the player only after a hand-cleared terrain-cache).
 // Grows with the data inputs: when generation parameters become a
 // Form, that Form hashes in here.
+// The params a map's stage-1 bakes with: the slice params widened to
+// the whole map (tileSize = the map's, the production apron, the border
+// lattice filled from the world seed).
+render::terraingen::TileBakeParams mapStage1Params(
+    const render::terraingen::TileBakeParams& params, i32 tilesPerSide);
+
 u64 mapBakeKey(const render::terraingen::TileBakeParams& params,
                i32 tilesPerSide);
 

@@ -147,6 +147,8 @@ struct BakeMapArgs {
     f32 band { 0.0f };       // --stages over +-band m instead of the overlap
     bool gates { false };    // with --pair: the line's own hydrology
     bool lineLocks { false }; // bake with TileBakeParams::lineLocks
+    bool ring { false };      // with --pair: a neighbour slice's ground
+                              //   computed outside its own map
 };
 
 // What the steps share once the game's params are resolved: the slice
@@ -185,6 +187,8 @@ bool parseArgs(char** argv, int argc, BakeMapArgs& args) {
             args.keep = true;
         } else if (std::strcmp(argv[i], "--line-locks") == 0) {
             args.lineLocks = true;
+        } else if (std::strcmp(argv[i], "--ring") == 0) {
+            args.ring = true;
         } else if (std::strcmp(argv[i], "--gates") == 0) {
             args.gates = true;
         } else if (std::strcmp(argv[i], "--stages") == 0) {
@@ -1421,6 +1425,261 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
     return true;
 }
 
+// The ring instrument (`--pair x z --ring`): is the fine ground of a
+// slice the same whoever computes it? The slices of the pair map that
+// touch the main map are baked three times (phase A only, no water):
+// by their own map (the reference), then on ONE wide stage-1 window
+// centred on the main map with their own map's drainage field, then on
+// that wide window with a drainage field of the wide window. The
+// stage-1 fields of the two windows are compared where they overlap.
+bool reportRingGround(const BakeMapContext& ctx) {
+    using namespace render::terraingen;
+    const BakeMapArgs& args = ctx.args;
+    const TileBakeParams& params = ctx.params;
+    const i32 tps = args.tilesPerSide;
+    const f32 mapSize = params.tileSize * static_cast<f32>(tps);
+    const TileBakeParams mapParams = game::mapStage1Params(params, tps);
+    const auto seconds = [](const std::chrono::steady_clock::time_point& t) {
+        return std::chrono::duration<f64>(std::chrono::steady_clock::now() -
+                                          t)
+            .count();
+    };
+
+    const f32 cx = (static_cast<f32>(args.mapX) + 0.5f) * mapSize;
+    const f32 cz = (static_cast<f32>(args.mapZ) + 0.5f) * mapSize;
+    const sptr<const ContinentGround> coarse = continentGroundFor(
+        params, mapSize, continentSuperIndex(mapParams.network, cx),
+        continentSuperIndex(mapParams.network, cz));
+    if (!coarse) {
+        LOG_ERROR("bake-map: ring — no continent ground");
+        return false;
+    }
+
+    // The reference: the pair map's own stage-1 and drainage.
+    auto t0 = std::chrono::steady_clock::now();
+    const TileStage1 own =
+        bakeTileStage1(mapParams, args.pairX, args.pairZ, nullptr,
+                       coarse.get());
+    const f64 ownS1Sec = seconds(t0);
+    t0 = std::chrono::steady_clock::now();
+    const MapDrainage ownDrain =
+        computeMapDrainage(params, own, args.pairX, args.pairZ, tps);
+    const f64 ownDrainSec = seconds(t0);
+
+    // The wide window: the main map, one slice of ring, the apron.
+    const f32 reach = params.tileSize + kMapApron;
+    GridSpec wideSim;
+    wideSim.texelSize = params.macroTexel;
+    wideSim.originX = static_cast<f32>(args.mapX) * mapSize - reach;
+    wideSim.originZ = static_cast<f32>(args.mapZ) * mapSize - reach;
+    wideSim.n = static_cast<u32>(std::lround((mapSize + 2.0f * reach) /
+                                             params.macroTexel)) +
+                1;
+    {
+        const GridSpec& cg = coarse->grid;
+        const f32 cgMax = static_cast<f32>(cg.n - 1) * cg.texelSize;
+        const f32 wideSpan =
+            static_cast<f32>(wideSim.n - 1) * wideSim.texelSize;
+        if (wideSim.originX < cg.originX || wideSim.originZ < cg.originZ ||
+            wideSim.originX + wideSpan > cg.originX + cgMax ||
+            wideSim.originZ + wideSpan > cg.originZ + cgMax) {
+            LOG_WARN("bake-map: ring — the wide window leaves the continent "
+                     "ground (continent x {:.0f}..{:.0f}, z {:.0f}..{:.0f})",
+                     cg.originX, cg.originX + cgMax, cg.originZ,
+                     cg.originZ + cgMax);
+        }
+    }
+    t0 = std::chrono::steady_clock::now();
+    const TileStage1 wide =
+        bakeTileStage1(mapParams, wideSim, coarse.get(), nullptr);
+    const f64 wideS1Sec = seconds(t0);
+    t0 = std::chrono::steady_clock::now();
+    MapDrainage wideDrain;
+    {
+        const f32 drainReach = params.tileSize + params.waterMargin;
+        GridSpec& win = wideDrain.window;
+        win.texelSize = params.macroTexel;
+        win.originX = static_cast<f32>(args.mapX) * mapSize - drainReach;
+        win.originZ = static_cast<f32>(args.mapZ) * mapSize - drainReach;
+        win.n = static_cast<u32>(std::lround(
+                    (mapSize + 2.0f * drainReach) / params.macroTexel)) +
+                1;
+        vector<f32> ground(win.cells());
+        for (u32 row = 0; row < win.n; ++row) {
+            for (u32 col = 0; col < win.n; ++col) {
+                ground[static_cast<size_t>(row) * win.n + col] =
+                    bilinearWorld(wide.sim, wide.eroded, win.x(col),
+                                  win.z(row));
+            }
+        }
+        HydrologyParams hydrology = params.hydrology;
+        hydrology.seaLevel = params.macro.seaLevel;
+        wideDrain.area = drainageArea(win, ground, hydrology);
+    }
+    const f64 wideDrainSec = seconds(t0);
+    LOG_INFO("bake-map: ring — own stage-1 {}x{} {:.1f} s, own drainage "
+             "{:.1f} s | wide stage-1 {}x{} {:.1f} s, wide drainage {}x{} "
+             "{:.1f} s",
+             own.sim.n, own.sim.n, ownS1Sec, ownDrainSec, wide.sim.n,
+             wide.sim.n, wideS1Sec, wideDrain.window.n, wideDrain.window.n,
+             wideDrainSec);
+
+    // The fine windows of the pair map's slices along the shared line:
+    // the part of the stage-1 fields their grounds read.
+    const i32 dx = args.pairX - args.mapX;
+    const i32 dz = args.pairZ - args.mapZ;
+    const f32 fineRing = params.overlapMargin + kFineErosionHalo;
+    const f32 pairMinX = static_cast<f32>(args.pairX) * mapSize;
+    const f32 pairMinZ = static_cast<f32>(args.pairZ) * mapSize;
+    const f32 readMinX =
+        (dx < 0 ? pairMinX + mapSize - params.tileSize : pairMinX) - fineRing;
+    const f32 readMaxX =
+        (dx > 0 ? pairMinX + params.tileSize : pairMinX + mapSize) + fineRing;
+    const f32 readMinZ =
+        (dz < 0 ? pairMinZ + mapSize - params.tileSize : pairMinZ) - fineRing;
+    const f32 readMaxZ =
+        (dz > 0 ? pairMinZ + params.tileSize : pairMinZ + mapSize) + fineRing;
+
+    // Stage-1 fields where the two windows overlap (same lattice).
+    {
+        const GridSpec& a = own.sim;
+        const GridSpec& b = wide.sim;
+        const i32 an = static_cast<i32>(a.n);
+        const i32 bn = static_cast<i32>(b.n);
+        const i32 dc = static_cast<i32>(
+            std::lround((a.originX - b.originX) / a.texelSize));
+        const i32 dr = static_cast<i32>(
+            std::lround((a.originZ - b.originZ) / a.texelSize));
+        const auto field = [&](const char* name, size_t sizeA, size_t sizeB,
+                               const std::function<f32(size_t)>& fa,
+                               const std::function<f32(size_t)>& fb) {
+            if (sizeA != a.cells() || sizeB != b.cells()) {
+                LOG_INFO("bake-map: ring — stage-1 {}: absent ({} / {})",
+                         name, sizeA, sizeB);
+                return;
+            }
+            u32 cells = 0, differ = 0, read = 0;
+            f32 worst = 0.0f;
+            i32 deepest = 0; // of a differing cell, in cells from an edge
+            for (i32 row = 0; row < an; ++row) {
+                const i32 br = row + dr;
+                if (br < 0 || br >= bn) {
+                    continue;
+                }
+                for (i32 col = 0; col < an; ++col) {
+                    const i32 bc = col + dc;
+                    if (bc < 0 || bc >= bn) {
+                        continue;
+                    }
+                    ++cells;
+                    const f32 va = fa(static_cast<size_t>(row) * a.n +
+                                      static_cast<size_t>(col));
+                    const f32 vb = fb(static_cast<size_t>(br) * b.n +
+                                      static_cast<size_t>(bc));
+                    if (va == vb) {
+                        continue;
+                    }
+                    ++differ;
+                    const f32 x = a.x(static_cast<u32>(col));
+                    const f32 z = a.z(static_cast<u32>(row));
+                    read += x >= readMinX && x <= readMaxX && z >= readMinZ &&
+                            z <= readMaxZ;
+                    worst = glm::max(worst, std::abs(va - vb));
+                    const i32 edgeA = glm::min(glm::min(row, an - 1 - row),
+                                               glm::min(col, an - 1 - col));
+                    const i32 edgeB = glm::min(glm::min(br, bn - 1 - br),
+                                               glm::min(bc, bn - 1 - bc));
+                    deepest = glm::max(deepest, glm::min(edgeA, edgeB));
+                }
+            }
+            LOG_INFO("bake-map: ring — stage-1 {}: {} of {} overlap cells "
+                     "differ, worst {:.4f}, up to {:.0f} m from a window "
+                     "edge, {} under the line slices' fine windows",
+                     name, differ, cells, worst,
+                     static_cast<f32>(deepest) * a.texelSize, read);
+        };
+        const auto floats = [&](const char* name, const vector<f32>& fa,
+                                const vector<f32>& fb) {
+            field(name, fa.size(), fb.size(),
+                  [&](size_t i) { return fa[i]; },
+                  [&](size_t i) { return fb[i]; });
+        };
+        floats("eroded", own.eroded, wide.eroded);
+        floats("seaDist", own.seaDist, wide.seaDist);
+        floats("gentle", own.gentle, wide.gentle);
+        floats("calm", own.calm, wide.calm);
+        floats("uplift", own.uplift, wide.uplift);
+        field("biome", own.biome.size(), wide.biome.size(),
+              [&](size_t i) { return static_cast<f32>(own.biome[i]); },
+              [&](size_t i) { return static_cast<f32>(wide.biome[i]); });
+    }
+
+    for (i32 k = 0; k < tps; ++k) {
+        const i32 tx =
+            args.pairX * tps + (dx > 0 ? 0 : dx < 0 ? tps - 1 : k);
+        const i32 tz =
+            args.pairZ * tps + (dz > 0 ? 0 : dz < 0 ? tps - 1 : k);
+        t0 = std::chrono::steady_clock::now();
+        const FinalizeResult ref =
+            bakeSliceGround(params, tx, tz, own, ownDrain);
+        const f64 groundSec = seconds(t0);
+        const FinalizeResult onWide =
+            bakeSliceGround(params, tx, tz, wide, ownDrain);
+        const FinalizeResult ring =
+            bakeSliceGround(params, tx, tz, wide, wideDrain);
+        LOG_INFO("bake-map: ring — slice ({}, {}) ground {}x{} in {:.1f} s",
+                 tx, tz, ref.fineSpec.n, ref.fineSpec.n, groundSec);
+        const f32 tileMinX = static_cast<f32>(tx) * params.tileSize;
+        const f32 tileMinZ = static_cast<f32>(tz) * params.tileSize;
+        const auto compare = [&](const char* name,
+                                 const FinalizeResult& other) {
+            if (other.height.size() != ref.height.size()) {
+                LOG_ERROR("bake-map: ring — {}: another lattice", name);
+                return;
+            }
+            const GridSpec& fs = ref.fineSpec;
+            u32 differ = 0, kept = 0, keptDiffer = 0, over1 = 0;
+            f64 sum2 = 0.0;
+            f32 worst = 0.0f, keptWorst = 0.0f;
+            for (u32 row = 0; row < fs.n; ++row) {
+                const f32 z = fs.z(row);
+                for (u32 col = 0; col < fs.n; ++col) {
+                    const f32 x = fs.x(col);
+                    const size_t i = static_cast<size_t>(row) * fs.n + col;
+                    const f32 d = std::abs(other.height[i] - ref.height[i]);
+                    differ += d != 0.0f;
+                    worst = glm::max(worst, d);
+                    const bool inKept =
+                        x >= tileMinX - params.overlapMargin &&
+                        z >= tileMinZ - params.overlapMargin &&
+                        x <= tileMinX + params.tileSize +
+                                 params.overlapMargin &&
+                        z <= tileMinZ + params.tileSize +
+                                 params.overlapMargin;
+                    if (inKept) {
+                        ++kept;
+                        keptDiffer += d != 0.0f;
+                        over1 += d > 1.0f;
+                        keptWorst = glm::max(keptWorst, d);
+                        sum2 += static_cast<f64>(d) * d;
+                    }
+                }
+            }
+            LOG_INFO("bake-map: ring — slice ({}, {}) {}: {:.3f} % of the "
+                     "kept texels differ ({} of {}), RMS {:.3f} m, worst "
+                     "{:.2f} m, {:.3f} % over 1 m | whole fine window: {} "
+                     "differ, worst {:.2f} m",
+                     tx, tz, name,
+                     100.0 * keptDiffer / glm::max(kept, 1u), keptDiffer,
+                     kept, std::sqrt(sum2 / glm::max(kept, 1u)), keptWorst,
+                     100.0 * over1 / glm::max(kept, 1u), differ, worst);
+        };
+        compare("wide stage-1 + own drainage", onWide);
+        compare("wide stage-1 + wide drainage", ring);
+    }
+    return true;
+}
+
 // --export-plugin: the baked map as an ORDINARY §5 mod — slices copied
 // under data/mods/terrain/, records staged through stageMapRecords, one
 // TOML out. Deterministic guids (map guid = f(seed, coords)) mean a
@@ -1581,6 +1840,9 @@ int bakeMapCmd(char** argv, int argc) {
     }
     if (ctx.args.pair && ctx.args.gates) {
         return reportLineGates(ctx, jobs) ? 0 : 1;
+    }
+    if (ctx.args.pair && ctx.args.ring) {
+        return reportRingGround(ctx) ? 0 : 1;
     }
     if (!bakeMainMap(ctx, jobs)) {
         return 1;

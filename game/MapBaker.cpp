@@ -85,6 +85,21 @@ u64 mapBakeKey(const TileBakeParams& params, i32 tilesPerSide) {
     return h.value;
 }
 
+render::terraingen::TileBakeParams mapStage1Params(
+    const render::terraingen::TileBakeParams& params, i32 tilesPerSide) {
+    render::terraingen::TileBakeParams mapParams = params;
+    mapParams.tileSize = params.tileSize * static_cast<f32>(tilesPerSide);
+    mapParams.apron = render::terraingen::kMapApron;
+    // The border-transition grid: pure function of the world seed and
+    // the map lattice — nothing per-map to fill.
+    if (mapParams.mapGrid.valid) {
+        mapParams.mapGrid.seed = params.worldSeed;
+        mapParams.mapGrid.mapSize = mapParams.tileSize;
+        mapParams.mapGrid.seaLevel = params.macro.seaLevel;
+    }
+    return mapParams;
+}
+
 bool mapBakedAndValid(const std::filesystem::path& cacheDir, i32 mapX,
                       i32 mapZ, i32 tilesPerSide,
                       const TileBakeParams* params) {
@@ -308,17 +323,7 @@ bool createMapDir(MapBakeRun& run) {
 bool bakeGlobalStage1(MapBakeRun& run) {
     const TileBakeParams& params = run.params;
     TileBakeParams& mapParams = run.mapParams;
-    mapParams = params;
-    mapParams.tileSize =
-        params.tileSize * static_cast<f32>(run.tilesPerSide);
-    mapParams.apron = kMapApron;
-    // The border-transition grid: pure function of the world seed and
-    // the map lattice — nothing per-map to fill.
-    if (mapParams.mapGrid.valid) {
-        mapParams.mapGrid.seed = params.worldSeed;
-        mapParams.mapGrid.mapSize = mapParams.tileSize;
-        mapParams.mapGrid.seaLevel = params.macro.seaLevel;
-    }
+    mapParams = mapStage1Params(params, run.tilesPerSide);
     // Stage 0 bis: the continent ground of the super cell holding the
     // map (its network apron covers the map's whole stage-1 window),
     // computed once per continent and cached — the band every map
