@@ -1105,3 +1105,52 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   deux côtés — l'écart restant, plafonné à 12 m, est le creusement des
   lits et des lacs en phase C) ; (d) les lacs de ligne (niveau imposé
   sur leur tronçon).
+- **Brique 2, étape c — le cours passe par sa porte (29/11, sous
+  `lineLocks`)** : (1) le verrou de la phase C — `bakeSliceWater` garde
+  une copie du sol fin après les entailles et la remet dans la bande
+  après `finalizeWater` (terrasses, chemins, lits, fonds de lac), fondu
+  de `overlapMargin` à 1,5 × `overlapMargin` ; (2) à la fin de
+  `extractMapHydrology`, les points de cours à moins de 2 ×
+  `overlapMargin` d'une porte sont tirés sur elle (axe, niveau, demi-
+  largeur = gabarit / 1,6), en plein jusqu'à `overlapMargin`, puis le
+  profil est remis monotone autour de la porte.
+
+  | Sur la ligne | Est | Nord | Ouest |
+  |---|---|---|---|
+  | sol publié, RMS / max, sans rien | 2,23 / 27,9 m | 4,99 / 33,2 m | 1,72 / 25,7 m |
+  | sol publié, RMS / max, règle des lignes | 0,00 / 0,01 m | 0,01 / 0,13 m | 0,00 / 0,01 m |
+  | tronçons de ligne à plus de 1 m d'écart | 17 → 0 | 13 → 0 | 11 → 0 |
+  | niveau d'eau aux portes, carte contre carte, moyen / pire, sans rien | 4,7 / 18,6 m | 7,7 / 30,0 m | 2,4 / 6,1 m |
+  | idem, règle des lignes | 0,86 / 6,22 m | 0,04 / 0,25 m | 0,18 / 1,05 m |
+  | points de cours orphelins dans la bande | 16 → 17 | 26 → 22 | 2 → 1 |
+
+  Le sol est accordé au centimètre. Restent : les portes de coin
+  (exclues des entailles : 766,1 contre 770,6 m à 3 m du coin de la
+  ligne est) ; les cours orphelins (dont le fleuve de 43 km² de la
+  ligne nord, publié par une carte et absent de l'autre, à l'endroit
+  du lac de ligne) ; les lacs de ligne (étape d, non faite : aujourd'hui
+  un lac s'arrête à la bande, un isthme de 128 m le coupe à la ligne) ;
+  le coût (6 à 9 s par carte pour ses quatre lignes, sans cache) ; un
+  test de couture dans la suite.
+- **Brique 2, étape d — le lac de ligne, essai mesuré et NON LIVRÉ
+  (29/11)** : essai « la carte tient le lac de la ligne » (niveau et
+  contour du calcul de ligne ; cuvette pleine pendant la percée, lac
+  propre de la carte remplacé, re-assise sautée). Mesure sur les lignes
+  de (0,0) et (1,0), trois lacs de ligne :
+
+  | Lac de ligne (sol du continent, 16 m) | Ce que lisent les cartes sur leur sol fin | Rive sous le niveau |
+  |---|---|---|
+  | 933,3 m, 20 ha | 935,0 m, 22 ha | 256 cellules, la plus basse 907,9 m |
+  | 572,9 m, 46 à 92 ha | 556,6 m (80 ha) pour (0,−1), 545 m pour (0,0) | 436 à 740 cellules, 547,6 m |
+  | 389,8 m, 22 ha | 377 à 386 m | 351 cellules, 379,3 m |
+
+  Le niveau lu sur le continent n'est PAS celui que tient le sol fin :
+  deux lacs sur trois sont lus 13 à 28 m trop haut (la passe de sol A
+  s'écarte du continent de 2,9 m RMS, 60 m au pire, sur (1,0)), et le
+  contour de 16 m ne suit pas la cuvette fine. Imposer ce niveau
+  noierait des vallées. Le mécanisme (tenir un niveau et un contour
+  venus de la ligne) fonctionne ; c'est la SOURCE qui est fausse. La
+  ligne doit donc lire le sol fin des deux cartes, pas le continent
+  (décision à prendre). Les petits lacs de ligne (tronçons de 8 à 40 m)
+  sont des mares posées (`dug`), hors du cas.
+

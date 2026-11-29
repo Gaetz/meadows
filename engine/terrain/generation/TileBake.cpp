@@ -837,6 +837,57 @@ MapHydrology extractMapHydrology(
              stats.valleyShrink,
              stats.valleyShift, stats.valleyWidened, stats.valleyGrow,
              stats.valleyWide, stats.valleyLakeFixed);
+    if (!out.gateStamps.empty()) {
+        // A course meets its gate: near the line its place, level and
+        // width are the gate's, so the two neighbours' ribbons join.
+        // The pull is whole within overlapMargin of the gate and fades
+        // over the same distance again.
+        const f32 whole = params.overlapMargin;
+        u32 pinned = 0;
+        for (const GateStamp& stamp : out.gateStamps) {
+            const f32 gateHalf = stamp.bandHalf / 1.6f;
+            for (River& river : out.hydro.rivers) {
+                size_t nearest = river.points.size();
+                f32 nearestD = 2.0f * whole;
+                for (size_t i = 0; i < river.points.size(); ++i) {
+                    RiverPoint& pt = river.points[i];
+                    const f32 px = pt.x - stamp.x;
+                    const f32 pz = pt.z - stamp.z;
+                    const f32 d = std::hypot(px, pz);
+                    if (d >= 2.0f * whole) {
+                        continue;
+                    }
+                    if (d < nearestD) {
+                        nearestD = d;
+                        nearest = i;
+                    }
+                    const f32 w = 1.0f - glm::smoothstep(whole, 2.0f * whole, d);
+                    // Onto the gate's axis (the offset across it fades).
+                    const f32 q = px * stamp.dirZ - pz * stamp.dirX;
+                    pt.x -= w * q * stamp.dirZ;
+                    pt.z += w * q * stamp.dirX;
+                    pt.surface = glm::mix(pt.surface, stamp.surface, w);
+                    pt.halfWidth = glm::mix(pt.halfWidth, gateHalf, w);
+                    ++pinned;
+                }
+                if (nearest >= river.points.size()) {
+                    continue;
+                }
+                // The profile stays monotone around the gate: nothing
+                // downstream above it, nothing upstream under it.
+                for (size_t i = nearest + 1; i < river.points.size(); ++i) {
+                    river.points[i].surface = glm::min(
+                        river.points[i].surface, river.points[i - 1].surface);
+                }
+                for (size_t i = nearest; i-- > 0;) {
+                    river.points[i].surface = glm::max(
+                        river.points[i].surface, river.points[i + 1].surface);
+                }
+            }
+        }
+        LOG_INFO("map hydrology: {} course point(s) drawn onto their gate",
+                 pinned);
+    }
     out.villages = placeVillages(out.window, out.ground, out.hydro,
                                  params.macro.seaLevel, mapMinX, mapMinZ,
                                  mapSize, params.finalize, params.worldSeed);
@@ -1059,6 +1110,12 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
             }
         }
     }
+    // The line lock of phase C: whatever is cut from here on (terraces,
+    // paths, beds, lake floors) leaves the band of the map's lines as
+    // it stands now — the fine ground and the gates' notches, which
+    // both neighbours hold alike.
+    const vector<f32> lineBand =
+        params.lineLocks ? fine.height : vector<f32> {};
     // The villages' terraces are terrain too, cut before the water
     // carves and the masks read the ground.
     stampVillages(fine.fineSpec, fine.height, mapHydro.villages);
@@ -1075,6 +1132,32 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
     finalizeWater(fine, sim, self.eroded, macroFields, hydro, window,
                   finalize, params.worldSeed,
                   self.deposit.empty() ? nullptr : &self.deposit);
+    if (!lineBand.empty()) {
+        const f32 mapMinX = window.originX + params.waterMargin;
+        const f32 mapMinZ = window.originZ + params.waterMargin;
+        const f32 mapSize = static_cast<f32>(window.n - 1) * window.texelSize -
+                            2.0f * params.waterMargin;
+        const GridSpec& fs = fine.fineSpec;
+        for (u32 row = 0; row < fs.n; ++row) {
+            const f32 z = fs.z(row);
+            const f32 dz = glm::min(std::abs(z - mapMinZ),
+                                    std::abs(z - (mapMinZ + mapSize)));
+            for (u32 col = 0; col < fs.n; ++col) {
+                const f32 x = fs.x(col);
+                const f32 toLine =
+                    glm::min(dz, glm::min(std::abs(x - mapMinX),
+                                          std::abs(x - (mapMinX + mapSize))));
+                if (toLine >= 1.5f * params.overlapMargin) {
+                    continue;
+                }
+                const size_t i = static_cast<size_t>(row) * fs.n + col;
+                fine.height[i] = glm::mix(
+                    lineBand[i], fine.height[i],
+                    glm::smoothstep(params.overlapMargin,
+                                    1.5f * params.overlapMargin, toLine));
+            }
+        }
+    }
 
     // Crop to slice + overlap margin (the same crop the windowed
     // path used —
