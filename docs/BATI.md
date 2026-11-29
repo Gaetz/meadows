@@ -914,3 +914,33 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   le sol fin de sa voisine). Une hydrologie de ligne calculée à
   l'identique par les deux cartes peut donc voir 3 km de chaque côté,
   mais sur le sol à 16 m.
+- **Le calcul de ligne, en rapport seul (29/11, `cooker bake-map <copie>
+  0 0 --pair X Z --gates`)** : l'hydrologie de la LIGNE calculée sur le
+  stage-1 (identique des deux côtés), par fenêtres carrées de 6 144 m
+  centrées sur la ligne tous les 2 048 m, au texel de routage, avec la
+  même suite que la fenêtre de carte hors de son rectangle (carve de
+  drainage, percée, extraction, classement par le réseau maître). Une
+  « porte » = un cours de cette hydrologie qui traverse la ligne.
+
+  | | Est | Nord | Ouest |
+  |---|---|---|---|
+  | portes (dont rivière ou fleuve) | 14 (6) | 8 (6) | 6 (4) |
+  | portes identiques calculées depuis l'une ou l'autre carte | oui | oui | oui |
+  | portes avec un cours publié à moins de 120 m sur les deux cartes | 14 | 7 | 6 |
+  | passages publiés sans porte à moins de 120 m | 0 | 0 | 0 |
+  | écart de niveau d'eau entre les deux cartes, moyen / pire | 4,8 / 18,4 m | 7,7 / 30,0 m | 2,5 / 6,1 m |
+  | écart de la porte au milieu des deux cartes, moyen / pire | 9,1 / 29,6 m | 7,7 / 16,9 m | 4,1 / 8,0 m |
+
+  Les portes tombent sur les vrais passages : aucun passage publié sans
+  porte, et une seule porte sans cours des deux côtés (nord, 3 930 m :
+  un fleuve de 43 km² pour la ligne, un ruisseau pour une carte, rien
+  pour l'autre, surface 22 m au-dessus du sol = une cuvette inondée sur
+  la ligne ; à regarder). La percée de ligne ne coupe presque rien (0 à
+  2 m) : le stage-1 est déjà percé au continent. Le NIVEAU brut de la
+  porte est en revanche presque toujours AU-DESSUS de ce que les cartes
+  publient (1 à 8 m en général, 20 à 30 m là où une carte perce une
+  gorge à travers la ligne) : les cartes assoient ensuite le cours dans
+  son lit (passes de relèvement) et percent leurs propres cuvettes de
+  sol fin, ce que le calcul de ligne ne fait pas. Les largeurs brutes
+  sont plus grandes que les publiées (les cartes les resserrent sur la
+  vallée).
