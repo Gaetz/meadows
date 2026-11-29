@@ -944,3 +944,41 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   sol fin, ce que le calcul de ligne ne fait pas. Les largeurs brutes
   sont plus grandes que les publiées (les cartes les resserrent sur la
   vallée).
+- **L'assise des portes (29/11, lignes « seat » du rapport `--gates`)** :
+  pour chaque porte, le point le plus bas du sol SUR la ligne à moins de
+  48 m du passage, lu sur le stage-1 de ligne et sur le sol fin d'avant
+  l'eau de chaque carte (sonde « slice ground », tous les 2 m).
+
+  | | Est | Nord | Ouest |
+  |---|---|---|---|
+  | assise fine, carte contre carte (niveau et place) | 0,00 m | 0,00 m | 0,00 m |
+  | assise stage-1 contre assise fine, moyen / pire | 3,9 / 13,8 m | 0,9 / 2,4 m | 1,5 / 4,3 m |
+  | assise fine contre niveau publié, cours accordés | 2,1 / 11,7 m | 5,1 / 16,5 m | 3,6 / 6,7 m |
+  | assise fine contre niveau publié, cours désaccordés (> 3 m) | 9,4 / 18,0 m | 13,1 / 30,5 m | 4,2 / 8,3 m |
+
+  Le sol fin sur la ligne est exactement le même pour les deux cartes :
+  une assise lue dessus sort identique des deux côtés, au centimètre,
+  pour les 28 portes. Le stage-1 seul ne suffit pas pour le niveau (il
+  s'écarte du sol fin de 1 à 14 m). Le niveau publié est en général
+  PLUS BAS que l'assise naturelle (2 à 5 m) : les cartes creusent
+  ensuite un lit sous le sol fin. La largeur « mouillée » lue sur la
+  ligne (1 à 13 m) n'est pas une bonne règle de largeur ; la largeur de
+  porte doit venir de la loi de largeur et de l'aire maîtresse.
+- **Chemins, villages et lacs à la ligne (29/11, lignes « lakes on the
+  line » et « line keep-out » du rapport `--gates`)**.
+  Villages et chemins restent dans leur carte par construction
+  (`placeVillages` : retrait de l'emprise + 32 m ; `routeVillagePaths` :
+  routes à 32 m au moins du rectangle, liens entre villages d'une même
+  carte seulement). Mesuré sur les quatre cartes : l'emprise de village
+  la plus proche d'une ligne est à 227 m, le point de chemin le plus
+  proche à 244 m, aucun point de chemin à moins de 64 m. Rien ne
+  traverse aujourd'hui ; les transitions de bordure (crêtes, bras de
+  mer) appartiennent déjà à la LIGNE et non à une carte
+  (`TerrainGen.hpp`, « a transition belongs to the BORDER LINE »).
+  Lacs : sur 24 km de ligne, les cartes publient un lac sur la ligne
+  une seule fois (nord, 7 232..7 248 m, 758,9 m, une carte seulement :
+  l'autre y a percé une gorge de 20 m) ; aucun lac publié des deux
+  côtés. Le calcul de ligne en voit un (nord, 3 848..3 960 m, niveau
+  573,1 m, fond 543 m, traversé par un fleuve de 43 km²) que ni l'une
+  ni l'autre carte ne publie : chaque carte ne voit que 1 km de cette
+  cuvette au-delà de sa ligne, le bord de sa fenêtre la vide.
