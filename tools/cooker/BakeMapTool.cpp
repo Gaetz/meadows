@@ -16,6 +16,7 @@
 #include "engine/terrain/generation/Finalize.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 #include "engine/terrain/generation/Hydrology.hpp"
+#include "engine/terrain/generation/MapLine.hpp"
 #include "engine/terrain/generation/MasterNetwork.hpp"
 #include "game/AllForms.hpp"
 #include "game/TerrainGenTuning.hpp"
@@ -902,420 +903,175 @@ bool reportSeamStages(const BakeMapContext& ctx, core::JobSystem& jobs) {
     return true;
 }
 
-// `--pair X Z --gates`: the hydrology of the LINE, computed once from
-// what both maps share before any water — the stage-1 ground, the same
-// on both sides out to the apron — and compared with what each map
-// publishes at the line today. A gate is where a course of that
-// hydrology crosses the line: a place, a water level, a width. The
-// stage-1 is read through each map's own bake, so the report also
-// proves the two maps would compute the same gates.
-struct LineGate {
-    f32 along { 0.0f };
-    f32 surface { 0.0f };
-    f32 halfWidth { 0.0f };
-    f32 area { 0.0f };
-    u32 tier { 0 };
-    f32 bed { 0.0f };    // the line ground under the crossing
-    f32 pierce { 0.0f }; // what the line's own piercing cut there (<= 0)
-    // The seat: the lowest line ground within kGateSeatReach of the
-    // crossing, and where it lies — the talweg the course sits in.
-    f32 floor { 0.0f };
-    f32 floorAlong { 0.0f };
-};
-
+// `--pair X Z --gates`: the LINE between the two maps
+// (terraingen::computeMapLine — its gates and its lakes, read on the
+// continent ground) against what each map publishes at the line today.
+// Both maps are baked with a probe that reads their fine ground ON the
+// line before any water: the seat of a gate (the lowest line ground
+// near the crossing) must come out the same from both.
 constexpr f32 kGateSeatReach = 48.0f;
 constexpr f32 kGateSeatDepth = 0.3f; // the water over its seat
 
-// A stretch of the line under a lake, and the lake's level.
-struct LineLake {
-    f32 from { 0.0f };
-    f32 to { 0.0f };
-    f32 level { 0.0f };
-};
-
-// The stretches of [alongMin, alongMax) where `covering(along)` names a
-// lake level (NaN = dry), sampled every 8 m.
-template <typename Covering>
-void lakeStretches(f32 alongMin, f32 alongMax, const Covering& covering,
-                   vector<LineLake>& out) {
-    for (f32 a = alongMin; a < alongMax; a += 8.0f) {
-        const f32 level = covering(a);
-        if (std::isnan(level)) {
-            continue;
-        }
-        if (!out.empty() && a - out.back().to <= 8.5f &&
-            std::abs(out.back().level - level) < 0.05f) {
-            out.back().to = a;
-        } else {
-            out.push_back({ a, a, level });
-        }
-    }
-}
-
-constexpr f32 kGateReach = 3072.0f;  // the shared ground past the line
-constexpr f32 kGateStride = 2048.0f; // one square window per stride
-constexpr f32 kGateCoarse = 16.0f;   // the stage-1 lattice
-
-// The square windows of a line's hydrology: `count` squares of half-side
-// `reach` centred on the line, the first `first` metres along from the
-// line's start, one every `stride`; a crossing belongs to the square
-// centred nearest.
-struct LineWindows {
-    f32 reach;
-    f32 first;
-    f32 stride;
-    u32 count;
-};
-
-vector<LineGate> lineGates(const render::terraingen::TileBakeParams& params,
-                           const std::function<f32(f32, f32)>& coarseAt,
-                           const LineWindows& win, bool vertical,
-                           f32 lineAt, f32 alongMin, f32 mapSize,
-                           vector<LineLake>* lakes = nullptr) {
-    using namespace render::terraingen;
-    vector<LineGate> gates;
-    const u32 side =
-        static_cast<u32>(2.0f * win.reach / kGateCoarse) + 1;
-    HydrologyParams hydrology = params.hydrology;
-    hydrology.seaLevel = params.macro.seaLevel;
-    ProceduralControlParams cp = params.controls;
-    cp.seed = params.worldSeed;
-    MasterNetworkParams network = params.network;
-    network.seaLevel = params.macro.seaLevel;
-    network.mapGrid = params.mapGrid;
-    network.mapGrid.seed = params.worldSeed;
-    network.mapGrid.mapSize = mapSize;
-    network.mapGrid.seaLevel = params.macro.seaLevel;
-    for (u32 k = 0; k < win.count; ++k) {
-        const f32 centre =
-            alongMin + win.first + win.stride * static_cast<f32>(k);
-        GridSpec cs;
-        cs.texelSize = kGateCoarse;
-        cs.n = side;
-        cs.originX = vertical ? lineAt - win.reach : centre - win.reach;
-        cs.originZ = vertical ? centre - win.reach : lineAt - win.reach;
-        vector<f32> cg(cs.cells());
-        for (u32 row = 0; row < side; ++row) {
-            for (u32 col = 0; col < side; ++col) {
-                cg[static_cast<size_t>(row) * side + col] =
-                    coarseAt(cs.x(col), cs.z(row));
-            }
-        }
-        MapHydrology mh;
-        mh.window = cs;
-        mh.window.texelSize = params.hydroTexelResolved();
-        mh.window.n = static_cast<u32>(2.0f * win.reach /
-                                       mh.window.texelSize) +
-                      1;
-        mh.ground.resize(mh.window.cells());
-        for (u32 row = 0; row < mh.window.n; ++row) {
-            for (u32 col = 0; col < mh.window.n; ++col) {
-                mh.ground[static_cast<size_t>(row) * mh.window.n + col] =
-                    bilinearWorld(cs, cg, mh.window.x(col),
-                                  mh.window.z(row));
-            }
-        }
-        if (params.finalize.drainageCarveHalf > 0.0f) {
-            carveCoarseDrainage(cs, cg, mh.window, mh.ground,
-                                params.finalize.drainageCarveHalf);
-        }
-        const vector<f32> pre = mh.ground;
-        pierceLakeOutlets(mh.window, mh.ground, hydrology);
-        mh.hydro = extractHydrology(mh.window, mh.ground, hydrology);
-        const f32 span =
-            static_cast<f32>(mh.window.n - 1) * mh.window.texelSize;
-        const vector<MasterRiver> master = masterRiversNear(
-            ProceduralControls { cp }, params.macro, network,
-            mh.window.originX, mh.window.originZ,
-            mh.window.originX + span, mh.window.originZ + span);
-        classifyRivers(mh.hydro.rivers, hydrology, params.worldSeed,
-                       master);
-        if (lakes) {
-            lakeStretches(
-                glm::max(centre - 0.5f * win.stride, alongMin),
-                glm::min(centre + 0.5f * win.stride, alongMin + mapSize),
-                [&](f32 along) {
-                    for (const Lake& lake : mh.hydro.lakes) {
-                        if (lake.covers(vertical ? lineAt : along,
-                                        vertical ? along : lineAt)) {
-                            return lake.level;
-                        }
-                    }
-                    return std::numeric_limits<f32>::quiet_NaN();
-                },
-                *lakes);
-        }
-        for (const River& river : mh.hydro.rivers) {
-            for (size_t i = 0; i + 1 < river.points.size(); ++i) {
-                const RiverPoint& a = river.points[i];
-                const RiverPoint& b = river.points[i + 1];
-                const f32 da = (vertical ? a.x : a.z) - lineAt;
-                const f32 db = (vertical ? b.x : b.z) - lineAt;
-                if ((da < 0.0f) == (db < 0.0f)) {
-                    continue;
-                }
-                const f32 t = da / (da - db);
-                const f32 along = glm::mix(vertical ? a.z : a.x,
-                                           vertical ? b.z : b.x, t);
-                // A crossing belongs to the square centred nearest.
-                if (std::abs(along - centre) > 0.5f * win.stride ||
-                    along < alongMin || along >= alongMin + mapSize) {
-                    continue;
-                }
-                const f32 gx = vertical ? lineAt : along;
-                const f32 gz = vertical ? along : lineAt;
-                LineGate gate;
-                gate.along = along;
-                gate.surface = glm::mix(a.surface, b.surface, t);
-                gate.halfWidth = glm::mix(a.halfWidth, b.halfWidth, t);
-                gate.area = glm::max(a.area, b.area);
-                gate.tier = glm::max(a.tier, b.tier);
-                gate.bed = bilinearWorld(mh.window, mh.ground, gx, gz);
-                gate.pierce =
-                    gate.bed - bilinearWorld(mh.window, pre, gx, gz);
-                gate.floor = gate.bed;
-                gate.floorAlong = along;
-                for (f32 o = -kGateSeatReach; o <= kGateSeatReach;
-                     o += 4.0f) {
-                    const f32 h = bilinearWorld(
-                        mh.window, mh.ground, vertical ? lineAt : along + o,
-                        vertical ? along + o : lineAt);
-                    if (h < gate.floor) {
-                        gate.floor = h;
-                        gate.floorAlong = along + o;
-                    }
-                }
-                gates.push_back(gate);
-            }
-        }
-    }
-    std::sort(gates.begin(), gates.end(),
-              [](const LineGate& l, const LineGate& r) {
-                  return l.along < r.along;
-              });
-    return gates;
-}
-
 bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
+    using render::terraingen::LineGate;
+    using render::terraingen::LineLake;
+    using render::terraingen::MapLine;
     const BakeMapArgs& args = ctx.args;
     const render::terraingen::TileBakeParams& params = ctx.params;
     const i32 tilesPerSide = args.tilesPerSide;
     const bool vertical = args.pairX != args.mapX;
     const f32 mapSize = params.tileSize * static_cast<f32>(tilesPerSide);
-    const f32 lineAt =
-        static_cast<f32>(vertical ? glm::max(args.mapX, args.pairX)
-                                  : glm::max(args.mapZ, args.pairZ)) *
-        mapSize;
-    const f32 alongMin =
-        static_cast<f32>(vertical ? args.mapZ : args.mapX) * mapSize;
-    const u32 nAcross =
-        static_cast<u32>(2.0f * kGateReach / kGateCoarse) + 1;
-    const u32 nAlong = static_cast<u32>(
-                           (mapSize + 2.0f * kGateReach) / kGateCoarse) +
-                       1;
-    vector<f32> coarse[2];
-    // The fine slice ground ON the line (before any water), every 2 m:
-    // each map's own, to seat the gates on the ground the player walks.
+    const i32 lineIndex = vertical ? glm::max(args.mapX, args.pairX)
+                                   : glm::max(args.mapZ, args.pairZ);
+    const i32 cellCross = vertical ? args.mapZ : args.mapX;
+    const f32 lineAt = static_cast<f32>(lineIndex) * mapSize;
+    const f32 alongMin = static_cast<f32>(cellCross) * mapSize;
+
+    // The fine slice ground ON the line (before any water), every 2 m.
     constexpr f32 kFineStep = 2.0f;
     const u32 nFine = static_cast<u32>(mapSize / kFineStep);
     vector<f32> fine[2];
-    const auto bake = [&](i32 mx, i32 mz, vector<f32>& out,
-                          vector<f32>& fineOut) {
+    const auto bake = [&](i32 mx, i32 mz, vector<f32>& fineOut) {
         const game::MapBakeStats stats = game::bakeMap(
             params, mx, mz, ctx.cacheDir, &jobs, tilesPerSide, {},
             [&](const char* stage, const std::function<f32(f32, f32)>& at) {
-                if (std::strcmp(stage, "slice ground") == 0) {
-                    fineOut.resize(nFine);
-                    for (u32 i = 0; i < nFine; ++i) {
-                        const f32 along =
-                            alongMin + kFineStep * static_cast<f32>(i);
-                        fineOut[i] = vertical ? at(lineAt, along)
-                                              : at(along, lineAt);
-                    }
-                }
-                if (std::strcmp(stage, "stage-1") != 0) {
+                if (std::strcmp(stage, "slice ground") != 0) {
                     return;
                 }
-                out.resize(static_cast<size_t>(nAlong) * nAcross);
-                for (u32 ia = 0; ia < nAlong; ++ia) {
-                    for (u32 ic = 0; ic < nAcross; ++ic) {
-                        const f32 across = lineAt - kGateReach +
-                                           kGateCoarse * static_cast<f32>(ic);
-                        const f32 along = alongMin - kGateReach +
-                                          kGateCoarse * static_cast<f32>(ia);
-                        out[static_cast<size_t>(ia) * nAcross + ic] =
-                            vertical ? at(across, along) : at(along, across);
-                    }
+                fineOut.resize(nFine);
+                for (u32 i = 0; i < nFine; ++i) {
+                    const f32 along =
+                        alongMin + kFineStep * static_cast<f32>(i);
+                    fineOut[i] =
+                        vertical ? at(lineAt, along) : at(along, lineAt);
                 }
             });
         return stats.slicesWritten == static_cast<u32>(tilesPerSide) *
                                           static_cast<u32>(tilesPerSide);
     };
-    if (!bake(args.mapX, args.mapZ, coarse[0], fine[0]) ||
-        !bake(args.pairX, args.pairZ, coarse[1], fine[1])) {
+    if (!bake(args.mapX, args.mapZ, fine[0]) ||
+        !bake(args.pairX, args.pairZ, fine[1])) {
         LOG_ERROR("bake-map: incomplete bake under --gates");
         return false;
     }
-    size_t missing = 0, differing = 0;
-    for (size_t i = 0; i < coarse[0].size(); ++i) {
-        missing += std::isnan(coarse[0][i]) || std::isnan(coarse[1][i]);
-        differing += coarse[0][i] != coarse[1][i];
-    }
-    LOG_INFO("bake-map: gates — stage-1 over +-{:.0f} m of the line: {} "
-             "nodes, {} differ between the two maps, {} without a ground",
-             kGateReach, coarse[0].size(), differing, missing);
-    if (missing > 0) {
+
+    const f32 cx = (static_cast<f32>(args.mapX) + 0.5f) * mapSize;
+    const f32 cz = (static_cast<f32>(args.mapZ) + 0.5f) * mapSize;
+    const auto continent = render::terraingen::loadContinentGround(
+        ctx.cacheDir, params, mapSize,
+        render::terraingen::continentSuperIndex(params.network, cx),
+        render::terraingen::continentSuperIndex(params.network, cz));
+    if (!continent) {
+        LOG_ERROR("bake-map: gates — no continent ground in the cache");
         return false;
     }
-    const auto fromRect = [&](const vector<f32>& rect) {
-        return [&, vertical, lineAt, alongMin, nAcross](f32 x, f32 z) {
-            const f32 across = vertical ? x : z;
-            const f32 along = vertical ? z : x;
-            const u32 ic = static_cast<u32>(std::lround(
-                (across - (lineAt - kGateReach)) / kGateCoarse));
-            const u32 ia = static_cast<u32>(std::lround(
-                (along - (alongMin - kGateReach)) / kGateCoarse));
-            return rect[static_cast<size_t>(ia) * nAcross + ic];
-        };
+    const auto timedLine = [&](f32 texel, f64& seconds) {
+        const auto t0 = std::chrono::steady_clock::now();
+        MapLine out = render::terraingen::computeMapLine(
+            params, *continent, mapSize, lineIndex, cellCross, vertical,
+            texel);
+        seconds = std::chrono::duration<f64>(
+                      std::chrono::steady_clock::now() - t0)
+                      .count();
+        return out;
     };
-    const LineWindows narrow { kGateReach, 0.0f, kGateStride,
-                               static_cast<u32>(mapSize / kGateStride) + 1 };
-    vector<LineLake> lineLakes;
-    const vector<LineGate> gates =
-        lineGates(params, fromRect(coarse[0]), narrow, vertical, lineAt,
-                  alongMin, mapSize, &lineLakes);
-    const vector<LineGate> gatesB =
-        lineGates(params, fromRect(coarse[1]), narrow, vertical, lineAt,
-                  alongMin, mapSize);
-    bool same = gates.size() == gatesB.size();
-    for (size_t i = 0; same && i < gates.size(); ++i) {
-        same = gates[i].along == gatesB[i].along &&
-               gates[i].surface == gatesB[i].surface &&
-               gates[i].halfWidth == gatesB[i].halfWidth;
+    f64 secFine = 0.0, secCoarse = 0.0;
+    const MapLine line = timedLine(0.0f, secFine);
+    const vector<LineGate>& gates = line.gates;
+    LOG_INFO("bake-map: gates — line {} {} segment {}: {} gate(s), {} lake "
+             "stretch(es), {} node(s) off the continent, {:.1f} s at the "
+             "maps' routing texel",
+             vertical ? "x" : "z", lineIndex, cellCross, gates.size(),
+             line.lakes.size(), line.offContinent, secFine);
+    {
+        // The same line at the continent's own texel: cheaper — the same?
+        const MapLine coarse =
+            timedLine(continent->grid.texelSize, secCoarse);
+        u32 matched = 0, tierChanged = 0;
+        f64 sumPlace = 0.0, sumLevel = 0.0;
+        f32 worstPlace = 0.0f, worstLevel = 0.0f;
+        vector<u8> taken(gates.size(), 0);
+        std::string lone;
+        for (const LineGate& g : coarse.gates) {
+            size_t best = gates.size();
+            f32 bestD = 60.0f;
+            for (size_t i = 0; i < gates.size(); ++i) {
+                const f32 d = std::abs(gates[i].along - g.along);
+                if (!taken[i] && d < bestD) {
+                    bestD = d;
+                    best = i;
+                }
+            }
+            char buf[128];
+            if (best < gates.size()) {
+                taken[best] = 1;
+                ++matched;
+                const f32 dl = std::abs(gates[best].surface - g.surface);
+                sumPlace += bestD;
+                sumLevel += dl;
+                worstPlace = glm::max(worstPlace, bestD);
+                worstLevel = glm::max(worstLevel, dl);
+                tierChanged += gates[best].tier != g.tier;
+            } else {
+                std::snprintf(buf, sizeof(buf),
+                              " | NEW at %.0f: tier %u, %.2f km2", g.along,
+                              g.tier, g.area / 1.0e6f);
+                lone += buf;
+            }
+        }
+        for (size_t i = 0; i < gates.size(); ++i) {
+            if (!taken[i]) {
+                char buf[128];
+                std::snprintf(buf, sizeof(buf),
+                              " | GONE at %.0f: tier %u, %.2f km2",
+                              gates[i].along, gates[i].tier,
+                              gates[i].area / 1.0e6f);
+                lone += buf;
+            }
+        }
+        LOG_INFO("bake-map: gates — at the continent's {:.0f} m texel "
+                 "({:.1f} s): {} gate(s), {} matched within 60 m (place "
+                 "{:.1f} m apart on average, worst {:.1f}; level {:.2f} m, "
+                 "worst {:.2f}; {} tier change(s)), {} lake stretch(es){}",
+                 continent->grid.texelSize, secCoarse, coarse.gates.size(),
+                 matched, matched ? sumPlace / matched : 0.0, worstPlace,
+                 matched ? sumLevel / matched : 0.0, worstLevel, tierChanged,
+                 coarse.lakes.size(), lone);
+        for (const LineLake& lake : coarse.lakes) {
+            LOG_INFO("bake-map: gates — lake stretch at that texel: "
+                     "{:.0f}..{:.0f} at {:.1f} m",
+                     lake.from, lake.to, lake.level);
+        }
     }
-    LOG_INFO("bake-map: gates — {} from the first map's stage-1, {} from "
-             "the second's: {}",
-             gates.size(), gatesB.size(),
-             same ? "identical" : "DIFFERENT");
 
     // What each map publishes beside the line today.
     vector<render::terraingen::RiverPoint> pts[2];
-    for (i32 k = 0; k < tilesPerSide; ++k) {
-        const auto facing = [&](i32 mx, i32 mz, i32 ox, i32 oz,
-                                vector<render::terraingen::RiverPoint>& out) {
-            const bool high = vertical ? mx > ox : mz > oz;
+    vector<render::terraingen::Lake> lakes[2];
+    f32 inside[2] = { lineAt, lineAt };
+    for (u32 m = 0; m < 2; ++m) {
+        const i32 mx = m == 0 ? args.mapX : args.pairX;
+        const i32 mz = m == 0 ? args.mapZ : args.pairZ;
+        const i32 ox = m == 0 ? args.pairX : args.mapX;
+        const i32 oz = m == 0 ? args.pairZ : args.mapZ;
+        const bool high = vertical ? mx > ox : mz > oz;
+        inside[m] = lineAt + (high ? 4.0f : -4.0f);
+        const auto dir = game::mapCacheDir(ctx.cacheDir, mx, mz);
+        for (i32 k = 0; k < tilesPerSide; ++k) {
             const i32 edge = high ? 0 : tilesPerSide - 1;
-            collectLinePoints(game::mapCacheDir(ctx.cacheDir, mx, mz),
-                              mx * tilesPerSide + (vertical ? edge : k),
-                              mz * tilesPerSide + (vertical ? k : edge),
-                              vertical, lineAt, 48.0f, out);
-        };
-        facing(args.mapX, args.mapZ, args.pairX, args.pairZ, pts[0]);
-        facing(args.pairX, args.pairZ, args.mapX, args.mapZ, pts[1]);
+            const i32 tx = mx * tilesPerSide + (vertical ? edge : k);
+            const i32 tz = mz * tilesPerSide + (vertical ? k : edge);
+            collectLinePoints(dir, tx, tz, vertical, lineAt, 48.0f, pts[m]);
+            char stem[64];
+            std::snprintf(stem, sizeof(stem), "tile_%d_%d_v%u.twb", tx, tz,
+                          render::terraingen::kTileBakeVersion);
+            vector<render::terraingen::River> rivers;
+            game::readWaterFile(dir / stem, lakes[m], rivers);
+        }
     }
-    const auto nearest = [&](const vector<render::terraingen::RiverPoint>& from,
-                             f32 along, f32 reach) {
-        const render::terraingen::RiverPoint* best = nullptr;
-        f32 bestD = reach;
-        for (const auto& pt : from) {
-            const f32 d = std::hypot((vertical ? pt.z : pt.x) - along,
-                                     (vertical ? pt.x : pt.z) - lineAt);
-            if (d < bestD) {
-                bestD = d;
-                best = &pt;
-            }
-        }
-        return best;
-    };
-    u32 both = 0, one = 0, none = 0, big = 0, bigBoth = 0;
-    f64 sumAB = 0.0, sumGate = 0.0;
-    f32 worstAB = 0.0f, worstGate = 0.0f;
-    for (const LineGate& gate : gates) {
-        const auto* a = nearest(pts[0], gate.along, 120.0f);
-        const auto* b = nearest(pts[1], gate.along, 120.0f);
-        const bool isBig = gate.tier >= 1;
-        big += isBig;
-        (a && b ? both : (a || b) ? one : none) += 1;
-        bigBoth += isBig && a && b;
-        if (a && b) {
-            const f32 ab = std::abs(a->surface - b->surface);
-            const f32 g = std::abs(
-                gate.surface - 0.5f * (a->surface + b->surface));
-            sumAB += ab;
-            sumGate += g;
-            worstAB = glm::max(worstAB, ab);
-            worstGate = glm::max(worstGate, g);
-        }
-        if (!isBig && a && b &&
-            std::abs(a->surface - b->surface) < 1.0f) {
-            continue; // an agreed brook: counted, not listed
-        }
-        char ca[80] = "none", cb[80] = "none";
-        if (a) {
-            std::snprintf(ca, sizeof(ca), "tier %u half %.1f surface %.1f",
-                          a->tier, a->halfWidth, a->surface);
-        }
-        if (b) {
-            std::snprintf(cb, sizeof(cb), "tier %u half %.1f surface %.1f",
-                          b->tier, b->halfWidth, b->surface);
-        }
-        LOG_INFO("bake-map: gate at {:6.0f}: tier {} {:6.2f} km2 half "
-                 "{:5.1f} surface {:7.1f} bed {:7.1f} (pierced {:+.1f}) | "
-                 "first: {} | second: {}",
-                 gate.along, gate.tier, gate.area / 1.0e6f, gate.halfWidth,
-                 gate.surface, gate.bed, gate.pierce, ca, cb);
-    }
-    LOG_INFO("bake-map: gates — {} on the line ({} riviere or fleuve): a "
-             "published course within 120 m on both maps {} ({} of the "
-             "big ones), on one map {}, on neither {}",
-             gates.size(), big, both, bigBoth, one, none);
-    if (both > 0) {
-        LOG_INFO("bake-map: gates — where both maps publish the course: "
-                 "the two maps differ by {:.1f} m of water level on "
-                 "average (worst {:.1f}); the gate sits {:.1f} m from "
-                 "their middle on average (worst {:.1f})",
-                 sumAB / both, worstAB, sumGate / both, worstGate);
-    }
-    // The seats. On the stage-1 line ground the seat is the same for
-    // both maps by construction; on the fine ground each map has its
-    // own, a few centimetres apart at most if the fine grounds agree.
-    struct FineSeat {
-        f32 floor;
-        f32 along;
-        f32 wetHalf; // half the stretch under the seated water + 0.7 m
-    };
-    const auto fineSeat = [&](const vector<f32>& line, f32 along) {
-        FineSeat seat { 1.0e30f, along, 0.0f };
-        const auto at = [&](f32 a) {
-            const i32 i = glm::clamp(
-                static_cast<i32>(std::lround((a - alongMin) / kFineStep)), 0,
-                static_cast<i32>(nFine) - 1);
-            return line[static_cast<size_t>(i)];
-        };
-        for (f32 o = -kGateSeatReach; o <= kGateSeatReach; o += kFineStep) {
-            const f32 h = at(along + o);
-            if (h < seat.floor) {
-                seat.floor = h;
-                seat.along = along + o;
-            }
-        }
-        f32 lo = seat.along, hi = seat.along;
-        while (seat.along - lo < 200.0f &&
-               at(lo - kFineStep) <= seat.floor + 1.0f) {
-            lo -= kFineStep;
-        }
-        while (hi - seat.along < 200.0f &&
-               at(hi + kFineStep) <= seat.floor + 1.0f) {
-            hi += kFineStep;
-        }
-        seat.wetHalf = 0.5f * (hi - lo) + 0.5f * kFineStep;
-        return seat;
-    };
-    const auto wide = [&](const vector<render::terraingen::RiverPoint>& from,
-                          f32 along) {
+    const auto published = [&](u32 m, f32 along) {
         const render::terraingen::RiverPoint* best = nullptr;
         f32 bestD = 120.0f;
-        for (const auto& pt : from) {
+        for (const auto& pt : pts[m]) {
             const f32 d = std::hypot((vertical ? pt.z : pt.x) - along,
                                      (vertical ? pt.x : pt.z) - lineAt);
             if (pt.halfWidth > 0.0f && d < bestD) {
@@ -1324,6 +1080,17 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
             }
         }
         return best;
+    };
+    const auto fineSeat = [&](u32 m, f32 along) {
+        f32 floor = 1.0e30f;
+        for (f32 o = -kGateSeatReach; o <= kGateSeatReach; o += kFineStep) {
+            const i32 i = glm::clamp(
+                static_cast<i32>(
+                    std::lround((along + o - alongMin) / kFineStep)),
+                0, static_cast<i32>(nFine) - 1);
+            floor = glm::min(floor, fine[m][static_cast<size_t>(i)]);
+        }
+        return floor + kGateSeatDepth;
     };
     struct Tally {
         const char* name;
@@ -1336,206 +1103,71 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
             worst = glm::max(worst, std::abs(v));
         }
     };
-    Tally fineAB { "fine seat, first map against second" };
-    Tally coarseFine { "stage-1 seat against the fine seat" };
-    Tally seatPub { "fine seat against the published level, agreed courses" };
-    Tally seatPubGorge { "fine seat against the published level, split courses" };
-    Tally halfPub { "seated half-width against the published one" };
-    Tally alongAB { "seat place along the line, first against second" };
+    Tally seatAB { "seat on the fine ground, first map against second" };
+    Tally mapsAB { "published level, first map against second" };
+    Tally seatPub { "seat against the published level" };
+    u32 both = 0, one = 0, none = 0;
     for (const LineGate& gate : gates) {
-        const FineSeat sa = fineSeat(fine[0], gate.along);
-        const FineSeat sb = fineSeat(fine[1], gate.along);
-        const auto* a = wide(pts[0], gate.along);
-        const auto* b = wide(pts[1], gate.along);
-        const f32 seatA = sa.floor + kGateSeatDepth;
-        const f32 seatB = sb.floor + kGateSeatDepth;
-        const f32 halfA = glm::max(2.5f, glm::min(gate.halfWidth, sa.wetHalf));
-        fineAB.add(seatA - seatB);
-        alongAB.add(sa.along - sb.along);
-        coarseFine.add(gate.floor + kGateSeatDepth - seatA);
-        const bool split =
-            a && b && std::abs(a->surface - b->surface) > 3.0f;
+        const f32 seat[2] = { fineSeat(0, gate.along),
+                              fineSeat(1, gate.along) };
+        const auto* a = published(0, gate.along);
+        const auto* b = published(1, gate.along);
+        (a && b ? both : (a || b) ? one : none) += 1;
+        seatAB.add(seat[0] - seat[1]);
+        if (a && b) {
+            mapsAB.add(a->surface - b->surface);
+        }
         if (a) {
-            (split ? seatPubGorge : seatPub).add(seatA - a->surface);
-            halfPub.add(halfA - a->halfWidth);
+            seatPub.add(seat[0] - a->surface);
         }
         if (b) {
-            (split ? seatPubGorge : seatPub).add(seatB - b->surface);
-            halfPub.add(halfA - b->halfWidth);
+            seatPub.add(seat[1] - b->surface);
         }
-        if (gate.tier < 1 && !split) {
+        if (gate.tier < 1) {
             continue;
         }
-        LOG_INFO("bake-map: seat at {:6.0f}: tier {} | stage-1 seat {:7.1f} "
-                 "| fine seat {:7.1f} / {:7.1f} (at {:+.0f} / {:+.0f} m), "
-                 "half {:4.1f} (law {:4.1f}, wet {:4.1f}) | published "
-                 "{:7.1f} half {:4.1f} / {:7.1f} half {:4.1f}{}",
-                 gate.along, gate.tier, gate.floor + kGateSeatDepth, seatA,
-                 seatB, sa.along - gate.along, sb.along - gate.along, halfA,
-                 gate.halfWidth, sa.wetHalf, a ? a->surface : 0.0f,
+        LOG_INFO("bake-map: gate at {:6.0f}: tier {} {:6.2f} km2 half "
+                 "{:5.1f} | line surface {:7.1f} | seat {:7.1f} / {:7.1f} "
+                 "| published {:7.1f} half {:4.1f} / {:7.1f} half {:4.1f}",
+                 gate.along, gate.tier, gate.area / 1.0e6f, gate.halfWidth,
+                 gate.surface, seat[0], seat[1], a ? a->surface : 0.0f,
                  a ? a->halfWidth : 0.0f, b ? b->surface : 0.0f,
-                 b ? b->halfWidth : 0.0f, split ? " SPLIT" : "");
+                 b ? b->halfWidth : 0.0f);
     }
-    for (const Tally& t :
-         { fineAB, alongAB, coarseFine, seatPub, seatPubGorge, halfPub }) {
-        LOG_INFO("bake-map: seats — {:<55} mean {:5.2f} m, worst {:6.2f} m "
+    LOG_INFO("bake-map: gates — a published course within 120 m on both "
+             "maps {}, on one {}, on neither {}",
+             both, one, none);
+    for (const Tally& t : { seatAB, mapsAB, seatPub }) {
+        LOG_INFO("bake-map: gates — {:<52} mean {:5.2f} m, worst {:6.2f} m "
                  "({} values)",
                  t.name, t.n ? t.sum / t.n : 0.0, t.worst, t.n);
     }
-    // The same line read on the CONTINENT ground, one map deep on each
-    // side: one square of two map sizes centred on the line's middle.
-    {
-        const f32 cx = (static_cast<f32>(args.mapX) + 0.5f) * mapSize;
-        const f32 cz = (static_cast<f32>(args.mapZ) + 0.5f) * mapSize;
-        const auto continent = render::terraingen::loadContinentGround(
-            ctx.cacheDir, params, mapSize,
-            render::terraingen::continentSuperIndex(params.network, cx),
-            render::terraingen::continentSuperIndex(params.network, cz));
-        if (!continent) {
-            LOG_WARN("bake-map: gates — no continent ground in the cache");
-        } else {
-            size_t apart = 0;
-            f32 worst = 0.0f;
-            for (u32 ia = 0; ia < nAlong; ++ia) {
-                for (u32 ic = 0; ic < nAcross; ++ic) {
-                    const f32 across = lineAt - kGateReach +
-                                       kGateCoarse * static_cast<f32>(ic);
-                    const f32 along = alongMin - kGateReach +
-                                      kGateCoarse * static_cast<f32>(ia);
-                    f32 h = 0.0f;
-                    continent->heightAt(vertical ? across : along,
-                                        vertical ? along : across, h);
-                    const f32 d = std::abs(
-                        h - coarse[0][static_cast<size_t>(ia) * nAcross + ic]);
-                    apart += d > 0.0f;
-                    worst = glm::max(worst, d);
-                }
-            }
-            LOG_INFO("bake-map: gates — continent ground against the "
-                     "stage-1 over +-{:.0f} m: {} node(s) apart, worst "
-                     "{:.3f} m",
-                     kGateReach, apart, worst);
-            size_t outside = 0;
-            const auto fromContinent = [&](f32 x, f32 z) {
-                f32 h = 0.0f;
-                if (!continent->heightAt(x, z, h)) {
-                    ++outside;
-                    return params.macro.seaLevel - 50.0f;
-                }
-                return h;
-            };
-            const LineWindows deep { mapSize, 0.5f * mapSize, mapSize, 1 };
-            vector<LineLake> deepLakes;
-            const auto t0 = std::chrono::steady_clock::now();
-            const vector<LineGate> deepGates =
-                lineGates(params, fromContinent, deep, vertical, lineAt,
-                          alongMin, mapSize, &deepLakes);
-            const f64 seconds = std::chrono::duration<f64>(
-                                    std::chrono::steady_clock::now() - t0)
-                                    .count();
-            u32 matched = 0;
-            f64 sumLevel = 0.0, sumPlace = 0.0;
-            f32 worstLevel = 0.0f;
-            vector<u8> taken(gates.size(), 0);
-            std::string lone;
-            for (const LineGate& g : deepGates) {
-                size_t best = gates.size();
-                f32 bestD = 60.0f;
-                for (size_t i = 0; i < gates.size(); ++i) {
-                    const f32 d = std::abs(gates[i].along - g.along);
-                    if (!taken[i] && d < bestD) {
-                        bestD = d;
-                        best = i;
-                    }
-                }
-                char buf[128];
-                if (best < gates.size()) {
-                    taken[best] = 1;
-                    ++matched;
-                    const f32 dl = std::abs(gates[best].surface - g.surface);
-                    sumLevel += dl;
-                    sumPlace += bestD;
-                    worstLevel = glm::max(worstLevel, dl);
-                    if (dl > 1.0f || gates[best].tier != g.tier) {
-                        std::snprintf(buf, sizeof(buf),
-                                      " | at %.0f: tier %u->%u, %.1f->%.1f m",
-                                      g.along, gates[best].tier, g.tier,
-                                      gates[best].surface, g.surface);
-                        lone += buf;
-                    }
-                } else {
-                    std::snprintf(buf, sizeof(buf),
-                                  " | NEW at %.0f: tier %u, %.2f km2, %.1f m",
-                                  g.along, g.tier, g.area / 1.0e6f, g.surface);
-                    lone += buf;
-                }
-            }
-            for (size_t i = 0; i < gates.size(); ++i) {
-                if (!taken[i]) {
-                    char buf[128];
-                    std::snprintf(buf, sizeof(buf),
-                                  " | GONE at %.0f: tier %u, %.2f km2, %.1f m",
-                                  gates[i].along, gates[i].tier,
-                                  gates[i].area / 1.0e6f, gates[i].surface);
-                    lone += buf;
-                }
-            }
-            LOG_INFO("bake-map: gates — one map deep on the continent "
-                     "ground ({:.1f} s, {} node(s) off the continent): {} "
-                     "gate(s) against {} at 3 km, {} matched within 60 m "
-                     "(place {:.1f} m apart, level {:.2f} m apart on "
-                     "average, worst {:.2f}){}",
-                     seconds, outside, deepGates.size(), gates.size(),
-                     matched, matched ? sumPlace / matched : 0.0,
-                     matched ? sumLevel / matched : 0.0, worstLevel, lone);
-            f32 total = 0.0f;
-            std::string text;
-            for (const LineLake& lake : deepLakes) {
-                total += lake.to - lake.from + 8.0f;
-                char buf[96];
-                std::snprintf(buf, sizeof(buf), " | %.0f..%.0f at %.1f m",
-                              lake.from, lake.to, lake.level);
-                text += buf;
-            }
-            LOG_INFO("bake-map: lakes on the line, one map deep: {} "
-                     "stretch(es), {:.0f} m of the line{}",
-                     deepLakes.size(), total, text);
-        }
-    }
-    // Lakes on the line: what the line's hydrology floods there, and
-    // what each map publishes just inside its own side.
-    vector<LineLake> mapLakes[2];
+    // The other way round: published crossings no gate answers.
     for (u32 m = 0; m < 2; ++m) {
-        const i32 mx = m == 0 ? args.mapX : args.pairX;
-        const i32 mz = m == 0 ? args.mapZ : args.pairZ;
-        const i32 ox = m == 0 ? args.pairX : args.mapX;
-        const i32 oz = m == 0 ? args.pairZ : args.mapZ;
-        const bool high = vertical ? mx > ox : mz > oz;
-        const f32 inside = lineAt + (high ? 4.0f : -4.0f);
-        vector<render::terraingen::Lake> lakes;
-        for (i32 k = 0; k < tilesPerSide; ++k) {
-            const i32 edge = high ? 0 : tilesPerSide - 1;
-            char stem[64];
-            std::snprintf(stem, sizeof(stem), "tile_%d_%d_v%u.twb",
-                          mx * tilesPerSide + (vertical ? edge : k),
-                          mz * tilesPerSide + (vertical ? k : edge),
-                          render::terraingen::kTileBakeVersion);
-            vector<render::terraingen::River> rivers;
-            game::readWaterFile(game::mapCacheDir(ctx.cacheDir, mx, mz) / stem,
-                                lakes, rivers);
+        u32 lone = 0;
+        f32 widest = 0.0f, last = -1.0e9f;
+        for (const auto& pt : pts[m]) {
+            const f32 along = vertical ? pt.z : pt.x;
+            if (std::abs((vertical ? pt.x : pt.z) - lineAt) > 8.0f) {
+                continue;
+            }
+            bool answered = false;
+            for (const LineGate& gate : gates) {
+                answered = answered || std::abs(gate.along - along) <= 120.0f;
+            }
+            if (!answered && std::abs(along - last) > 120.0f) {
+                ++lone;
+                last = along;
+                widest = glm::max(widest, pt.halfWidth);
+            }
         }
-        lakeStretches(alongMin, alongMin + mapSize,
-                      [&](f32 along) {
-                          for (const auto& lake : lakes) {
-                              if (lake.covers(vertical ? inside : along,
-                                              vertical ? along : inside)) {
-                                  return lake.level;
-                              }
-                          }
-                          return std::numeric_limits<f32>::quiet_NaN();
-                      },
-                      mapLakes[m]);
+        LOG_INFO("bake-map: gates — {} map: {} published crossing(s) with "
+                 "no gate within 120 m (widest half {:.1f} m)",
+                 m == 0 ? "first" : "second", lone, widest);
     }
+
+    // Lakes on the line: the line's own, and what each map publishes
+    // just inside its side.
     const auto listLakes = [&](const char* who, const vector<LineLake>& list) {
         f32 total = 0.0f;
         std::string text;
@@ -1552,34 +1184,27 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
                  "{:.0f} m of the line{}",
                  who, list.size(), total, text);
     };
-    listLakes("line:", lineLakes);
-    listLakes("first map:", mapLakes[0]);
-    listLakes("second map:", mapLakes[1]);
-    {
-        // Where the two maps both publish a lake: do they agree on it?
-        f32 shared = 0.0f, lone = 0.0f, worst = 0.0f;
+    listLakes("line:", line.lakes);
+    for (u32 m = 0; m < 2; ++m) {
+        vector<LineLake> list;
         for (f32 a = alongMin; a < alongMin + mapSize; a += 8.0f) {
-            const auto levelAt = [&](const vector<LineLake>& list) {
-                for (const LineLake& lake : list) {
-                    if (a >= lake.from && a <= lake.to) {
-                        return lake.level;
-                    }
+            for (const auto& lake : lakes[m]) {
+                if (!lake.covers(vertical ? inside[m] : a,
+                                 vertical ? a : inside[m])) {
+                    continue;
                 }
-                return std::numeric_limits<f32>::quiet_NaN();
-            };
-            const f32 la = levelAt(mapLakes[0]);
-            const f32 lb = levelAt(mapLakes[1]);
-            if (!std::isnan(la) && !std::isnan(lb)) {
-                shared += 8.0f;
-                worst = glm::max(worst, std::abs(la - lb));
-            } else if (!std::isnan(la) || !std::isnan(lb)) {
-                lone += 8.0f;
+                if (!list.empty() && a - list.back().to <= 8.5f &&
+                    std::abs(list.back().level - lake.level) < 0.05f) {
+                    list.back().to = a;
+                } else {
+                    list.push_back({ a, a, lake.level });
+                }
+                break;
             }
         }
-        LOG_INFO("bake-map: lakes on the line — both maps {:.0f} m (worst "
-                 "level gap {:.2f} m), one map only {:.0f} m",
-                 shared, worst, lone);
+        listLakes(m == 0 ? "first map:" : "second map:", list);
     }
+
     // Villages and paths: how near the line each map brings them.
     for (u32 m = 0; m < 2; ++m) {
         vector<render::terraingen::Village> villages;
@@ -1589,7 +1214,6 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
                               m == 0 ? args.mapZ : args.pairZ),
             villages, paths);
         f32 nearVillage = 1.0e9f, nearPath = 1.0e9f;
-        u32 within64 = 0, pathPoints = 0;
         for (const auto& v : villages) {
             nearVillage = glm::min(
                 nearVillage,
@@ -1597,42 +1221,15 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
         }
         for (const auto& path : paths) {
             for (const Vec3& pt : path.points) {
-                const f32 d = std::abs((vertical ? pt.x : pt.z) - lineAt);
-                nearPath = glm::min(nearPath, d);
-                within64 += d < 64.0f;
-                ++pathPoints;
+                nearPath = glm::min(
+                    nearPath, std::abs((vertical ? pt.x : pt.z) - lineAt));
             }
         }
         LOG_INFO("bake-map: line keep-out, {} map — {} village(s), the "
                  "nearest footprint {:.0f} m from the line; {} path(s), the "
-                 "nearest point {:.0f} m from the line, {} of {} points "
-                 "within 64 m",
+                 "nearest point {:.0f} m from the line",
                  m == 0 ? "first" : "second", villages.size(), nearVillage,
-                 paths.size(), nearPath, within64, pathPoints);
-    }
-    // The other way round: published crossings no gate answers.
-    for (u32 m = 0; m < 2; ++m) {
-        u32 lone = 0;
-        f32 widest = 0.0f;
-        f32 last = -1.0e9f;
-        for (const auto& pt : pts[m]) {
-            const f32 along = vertical ? pt.z : pt.x;
-            if (std::abs((vertical ? pt.x : pt.z) - lineAt) > 8.0f) {
-                continue;
-            }
-            bool answered = false;
-            for (const LineGate& gate : gates) {
-                answered = answered || std::abs(gate.along - along) <= 120.0f;
-            }
-            if (!answered && std::abs(along - last) > 120.0f) {
-                ++lone;
-                last = along;
-                widest = glm::max(widest, pt.halfWidth);
-            }
-        }
-        LOG_INFO("bake-map: gates — {} map: {} published crossing(s) "
-                 "with no gate within 120 m (widest half {:.1f} m)",
-                 m == 0 ? "first" : "second", lone, widest);
+                 paths.size(), nearPath);
     }
     return true;
 }

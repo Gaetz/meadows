@@ -86,6 +86,7 @@
     PathFieldTest.cpp
     MapRecordsTest.cpp
     MapBakerTest.cpp
+    MapLineTest.cpp
     TerrainGenTuningTest.cpp
     MasterNetworkTest.cpp
     MeleeStrikeTest.cpp

@@ -64,6 +64,7 @@ add_library(meadows STATIC
     terrain/generation/ThermalErosion.cpp
     terrain/generation/TileBake.cpp
     terrain/generation/MapHydrology.cpp
+    terrain/generation/MapLine.cpp
     terrain/generation/WaterSolve.cpp
     platform/common/Input.cpp
     platform/common/Paths.cpp

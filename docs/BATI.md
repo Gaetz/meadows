@@ -1003,3 +1003,39 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   lac : les 3 km suffisaient ici, et la cuvette de la ligne nord est
   bien un lac à l'échelle du continent. Le prix est le temps : 7 à 24 s
   par ligne au texel de 8 m, contre quelques secondes à 3 km.
+- **La règle des lignes (29/11, décision dev)** : ce qui traverse une
+  ligne de carte se décide au-dessus des cartes, une fois, sur des
+  données que les deux voisines partagent ; une carte raffine son
+  intérieur, elle ne déplace jamais une traversée. La ligne est le bord
+  du calcul d'eau de chaque carte, avec trois sortes de tronçons : une
+  PORTE (un cours passe, à un niveau et une largeur imposés), un LAC (un
+  niveau d'eau imposé), le reste en sol naturel que la carte ne creuse
+  pas. Ce qui ne traverse pas (village, bâtiment, chemin d'aujourd'hui)
+  reste à distance de la ligne ; ce qui devra traverser (une route entre
+  deux cartes) aura sa porte. Une ligne se lit sur les deux cartes
+  qu'elle sépare (décision dev : la taille d'une carte de chaque côté).
+- **Brique 1 — la ligne dans le moteur** :
+  `terraingen::computeMapLine` (`engine/terrain/generation/MapLine`) lit
+  une ligne sur le sol du continent, une fenêtre de deux tailles de
+  carte centrée sur son milieu, et rend ses portes et ses tronçons de
+  lac (`MapLine`, `LineGate`, `LineLake`). Fonction pure de (réglages,
+  continent, taille de carte, identité de la ligne) : aucune carte n'y
+  entre, les deux voisines obtiennent la même ligne par construction.
+  Test « map line: a course crossing the line is a gate » (suite
+  lente). Le rapport `cooker bake-map --pair X Z --gates` l'utilise et
+  compare la maille de routage des cartes (8 m) à celle du continent
+  (16 m) :
+
+  | | Est | Nord | Ouest |
+  |---|---|---|---|
+  | temps à 8 m / à 16 m | 29,2 / 4,1 s | 23,1 / 1,0 s | 6,6 / 2,8 s |
+  | portes à 8 m / à 16 m | 14 / 12 | 8 / 8 | 6 / 6 |
+  | rivières et fleuves perdus, paliers changés | 0, 0 | 0, 0 | 0, 0 |
+  | écart de place, moyen / pire | 3,2 / 16,6 m | 2,4 / 9,2 m | 2,7 / 13,6 m |
+  | écart de niveau brut, moyen / pire | 0,82 / 5,60 m | 0,22 / 1,11 m | 0,58 / 2,31 m |
+  | lacs sur la ligne à 8 m / à 16 m | 0 / 1 (40 m, près d'un fleuve) | 1 / 1 (le même) | 0 / 0 |
+
+  À 16 m, deux ruisseaux de la ligne est n'ont plus de porte et un
+  étang de 40 m apparaît à côté du fleuve du bout de ligne ; tout le
+  reste est retrouvé. La maille est un argument de `computeMapLine`,
+  le choix reste à faire.
