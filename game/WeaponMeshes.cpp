@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "engine/building/Furniture.hpp"
+
 namespace game {
 
 namespace {
@@ -227,8 +229,14 @@ const core::Guid& horseMeshGuid() {
 }
 
 vector<core::Guid> runtimeMeshGuids() {
-    return { swordMeshGuid(), clubMeshGuid(), bowMeshGuid(),
-             arrowMeshGuid(), horseMeshGuid() };
+    vector<core::Guid> guids { swordMeshGuid(), clubMeshGuid(), bowMeshGuid(),
+                               arrowMeshGuid(), horseMeshGuid() };
+    // The house furniture (building-kit.toml names these as models).
+    for (u32 k = 0; k < static_cast<u32>(building::FurnitureKind::Count); ++k) {
+        guids.push_back(building::furnitureMeshGuid(
+            static_cast<building::FurnitureKind>(k)));
+    }
+    return guids;
 }
 
 } // namespace game

@@ -18,7 +18,10 @@
 #include "game/TerrainGenTuning.hpp"
 #include "game/MapBaker.hpp"
 #include "game/TerrainBakeStreamer.hpp"
+#include "engine/assets/CookedMesh.hpp"
+#include "world/building/BuildingRecords.hpp"
 #include "world/terrain/MapRecords.hpp"
+#include "world/worldspace/WorldForms.hpp"
 #include "world/terrain/TerrainRegions.hpp"
 
 namespace cooker {
@@ -142,6 +145,7 @@ struct BakeMapArgs {
 struct BakeMapContext {
     BakeMapArgs args;
     data::FormTypeRegistry formTypes;
+    data::FormDatabase forms; // the resolved game data
     render::terraingen::TileBakeParams params;
     std::filesystem::path cacheDir;
     std::filesystem::path mapDir;
@@ -207,7 +211,7 @@ bool loadGameParams(BakeMapContext& ctx) {
                   dataDir.string());
         return false;
     }
-    data::FormDatabase forms;
+    data::FormDatabase& forms = ctx.forms;
     data::resolve(data::pointersOf(stack), formTypes, forms);
     const data::LandscapeTuningForm tuning =
         data::resolveLandscapeTuning(forms);
@@ -666,6 +670,41 @@ bool exportMapPlugin(BakeMapContext& ctx) {
         game::readMapSettlements(mapDir, villages, paths);
         world::stageMapSettlements(session, stageDb, mapGuid, mapName,
                                    villages, paths, 48.0f);
+        // The villages' buildings: meshes beside the slices, records in
+        // the map's own worldspace.
+        if (!villages.empty()) {
+            const world::VillageBuildingPlan plan =
+                world::planVillageBuildings(ctx.forms, villages, paths,
+                                            params.finalize.pathHalfWidth);
+            const str buildingsRel = str { rel } + "/buildings";
+            std::filesystem::create_directories(modsDir / buildingsRel, errc);
+            const world::VillageExport buildings =
+                world::exportVillageBuildings(
+                    session, ctx.forms, mapGuid, mapName,
+                    world::WorldspaceForm {}.cellSize, plan,
+                    [&](const core::Guid& asset, const str& fileName,
+                        const render::MeshData& mesh) {
+                        if (!assets::saveCookedMesh(
+                                modsDir / buildingsRel / fileName, mesh,
+                                world::kVillageMeshVersion)) {
+                            return false;
+                        }
+                        assetEntries.push_back(
+                            { asset, buildingsRel + "/" + fileName });
+                        return true;
+                    });
+            if (!buildings.ok) {
+                LOG_ERROR("bake-map: cannot write the building meshes "
+                          "under {}",
+                          (modsDir / buildingsRel).string());
+                return false;
+            }
+            LOG_INFO("bake-map: {} building(s) exported ({} mesh file(s)), "
+                     "{} entered by {} door(s), {} piece(s) of furniture",
+                     buildings.stage.buildings, buildings.meshes,
+                     buildings.stage.interiors, buildings.stage.doors,
+                     buildings.stage.furniture);
+        }
     }
     data::Plugin plugin = session.exportPlugin(
         core::Guid::combine(mapGuid,

@@ -13,8 +13,15 @@
 #include "engine/building/Building.hpp"
 #include "engine/building/Furniture.hpp"
 #include "engine/terrain/PathField.hpp"
+#include "data/forms/CoreForms.hpp"
 #include "data/forms/FormQuery.hpp"
+#include "data/forms/FormTypeRegistry.hpp"
 #include "data/forms/VisualForms.hpp"
+#include "data/plugins/EditSession.hpp"
+#include "data/plugins/PluginLoader.hpp"
+#include "data/plugins/Resolver.hpp"
+#include "data/plugins/TomlWriter.hpp"
+#include "gameplay/interaction/FurnitureForms.hpp"
 #include "engine/terrain/generation/VillageLots.hpp"
 #include "world/building/BuildingRecords.hpp"
 #include "world/worldspace/WorldForms.hpp"
@@ -1313,6 +1320,153 @@ TEST_CASE("village records: a whole building is entered by its doors") {
     u32 doorForms = 0;
     data::forEach<DoorForm>(db, [&](const DoorForm&) { ++doorForms; });
     CHECK(doorForms == ways);
+}
+
+TEST_CASE("village records: a map's buildings round-trip through its plugin") {
+    using namespace world;
+    data::FormTypeRegistry types;
+    data::registerCoreFormTypes(types);
+    data::registerVisualFormTypes(types);
+    registerWorldFormTypes(types);
+    gameplay::registerFurnitureFormTypes(types);
+
+    // The game data: the furniture kit only.
+    data::FormDatabase game;
+    const auto kitForm = [&](auto form, const char* editorId, u32 n) {
+        char guid[40];
+        std::snprintf(guid, sizeof(guid),
+                      "b7b70000-0000-4000-8000-0000000001%02u", n);
+        form->id = *core::Guid::fromString(guid);
+        form->editorId = editorId;
+        const reflect::TypeInfo& type = form->staticTypeInfo();
+        game.add(std::move(form), type);
+    };
+    kitForm(std::make_unique<gameplay::FurnitureForm>(), "HouseBed", 1);
+    kitForm(std::make_unique<gameplay::FurnitureForm>(), "HouseBench", 2);
+    kitForm(std::make_unique<gameplay::FurnitureForm>(), "HouseStool", 3);
+    kitForm(std::make_unique<gameplay::FurnitureForm>(), "HouseChest", 4);
+    kitForm(std::make_unique<data::StaticForm>(), "HouseTable", 5);
+    const u32 gameForms = game.count();
+
+    const core::Guid mapGuid =
+        *core::Guid::fromString("b7b70000-0000-4000-8000-000000000001");
+    VillageBuildingPlan plan;
+    plan.typeNames = { "house" };
+    plan.types = { building::BuildingType {} };
+    for (u32 i = 0; i < 2; ++i) {
+        render::terraingen::BuildingLot lot;
+        lot.position = { 100.0f + 40.0f * static_cast<f32>(i), 12.0f, 70.0f };
+        lot.yaw = 0.9f;
+        lot.seed = 41 + i;
+        lot.ruin = i == 0 ? 0.0f : 0.6f; // the second one is a ruin
+        plan.plan.lots.push_back(lot);
+    }
+
+    data::EditSession session { game, types };
+    // What stageMapRecords does first: the map is its own worldspace.
+    session.createForm(WorldspaceForm::staticTypeInfo().id, "TestMap",
+                       mapGuid);
+    std::map<core::Guid, str> written;
+    const VillageExport exported = exportVillageBuildings(
+        session, game, mapGuid, "TestMap", 16.0f, plan,
+        [&](const core::Guid& asset, const str& fileName,
+            const render::MeshData& mesh) {
+            CHECK(!mesh.indices.empty());
+            written[asset] = fileName;
+            return true;
+        });
+    REQUIRE(exported.ok);
+    CHECK(exported.meshes == 3); // two buildings, one of them entered
+    CHECK(written.size() == 3);
+    CHECK(exported.stage.buildings == 2);
+    CHECK(exported.stage.interiors == 1);
+    CHECK(exported.stage.furniture >= 2);
+    // The game data did not move: the export is drafts only.
+    CHECK(game.count() == gameForms);
+
+    // Exported again: the same drafts, nothing doubled.
+    const u32 dirty = session.dirtyCount();
+    exportVillageBuildings(
+        session, game, mapGuid, "TestMap", 16.0f, plan,
+        [](const core::Guid&, const str&, const render::MeshData&) {
+            return true;
+        });
+    CHECK(session.dirtyCount() == dirty);
+
+    // Through the file format and back.
+    const data::Plugin plugin = session.exportPlugin(
+        *core::Guid::fromString("b7b70000-0000-4000-8000-000000000002"),
+        "test-map");
+    const str toml = data::writePluginToml(plugin, types);
+    const auto reparsed = data::parsePluginToml(toml, types, "test-map");
+    REQUIRE(reparsed.has_value());
+    data::FormDatabase resolved;
+    data::resolve({ &*reparsed }, types, resolved);
+    WorldModel model = WorldModel::build(resolved);
+
+    // Every building stands in a cell of the map, on its own mesh file.
+    u32 shells = 0, fits = 0;
+    data::forEach<data::StaticForm>(resolved, [&](const data::StaticForm& s) {
+        REQUIRE(written.contains(s.model));
+        CHECK(s.collides);
+        const auto* material = resolved.find<data::MaterialForm>(s.material);
+        REQUIRE(material != nullptr);
+        CHECK(material->building);
+        (written[s.model].find("_inside") == str::npos ? shells : fits) += 1;
+    });
+    CHECK(shells == 2);
+    CHECK(fits == 1);
+    u32 outside = 0, inside = 0, furniture = 0;
+    data::forEach<ReferenceForm>(resolved, [&](const ReferenceForm& ref) {
+        const auto* cell = resolved.find<CellForm>(ref.cell);
+        REQUIRE(cell != nullptr);
+        const auto* space = resolved.find<WorldspaceForm>(cell->worldspace);
+        REQUIRE(space != nullptr);
+        CHECK(space->interior == cell->interior);
+        CHECK((cell->interior || space->id == mapGuid));
+        const bool listed = [&] {
+            for (const data::FormHandle h :
+                 model.referencesIn(resolved.handleOf(cell->id))) {
+                if (resolved.get(h) == &ref) {
+                    return true;
+                }
+            }
+            return false;
+        }();
+        CHECK(listed);
+        (cell->interior ? inside : outside) += 1;
+        // A piece of furniture names a form of the game data.
+        furniture += game.find(ref.baseForm) != nullptr ? 1 : 0;
+    });
+    // Outside: the two buildings, then a door and an arrival per way in.
+    CHECK(outside == 2 + 2 * exported.stage.doors);
+    CHECK(inside > outside);
+    CHECK(furniture == exported.stage.furniture);
+    const auto* placed = data::findByEditorId<ReferenceForm>(
+        resolved, "TestMap_building_ref_0");
+    REQUIRE(placed != nullptr);
+    CHECK(placed->position.x == doctest::Approx(100.0f));
+    CHECK(placed->position.y == doctest::Approx(12.0f));
+
+    // A door leads to a marker on the other side, and back.
+    u32 ways = 0;
+    data::forEach<DoorForm>(resolved, [&](const DoorForm& door) {
+        const auto* marker = resolved.find<ReferenceForm>(door.targetMarker);
+        REQUIRE(marker != nullptr);
+        CHECK(resolved.find<MarkerForm>(marker->baseForm) != nullptr);
+        ++ways;
+    });
+    CHECK(ways == 2 * exported.stage.doors);
+
+    // A refused mesh stages nothing.
+    data::EditSession other { game, types };
+    const VillageExport refused = exportVillageBuildings(
+        other, game, mapGuid, "TestMap", 16.0f, plan,
+        [](const core::Guid&, const str&, const render::MeshData&) {
+            return false;
+        });
+    CHECK_FALSE(refused.ok);
+    CHECK(other.dirtyCount() == 0);
 }
 
 TEST_CASE("building: the furniture stands in its room, clear of the doors") {

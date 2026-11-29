@@ -6,10 +6,7 @@
 
 #include "engine/core/Clock.hpp"
 #include "engine/core/Log.hpp"
-#include "data/forms/FormQuery.hpp"
-#include "data/forms/VisualForms.hpp"
 #include "engine/render/MeshCache.hpp"
-#include "gameplay/interaction/FurnitureForms.hpp"
 #include "world/building/BuildingRecords.hpp"
 
 namespace game {
@@ -29,42 +26,18 @@ vector<data::FormHandle> VillageBuildings::setPlan(
     const auto& lots = plan_->plan.lots;
     vector<world::LotInterior> interiors(lots.size());
     for (u32 i = 0; i < lots.size(); ++i) {
-        building::BuildingBake bake =
-            building::bakeBuilding(world::lotBuildingParams(*plan_, lots[i]));
-        render::MeshData mesh = building::mergedMesh(bake);
+        world::LotBake bake = world::bakeLot(*plan_, i);
         meshes_.push_back(world::villageBuildingMeshGuid(ctx.mapGuid, i));
-        triangles_.push_back(static_cast<u32>(mesh.indices.size() / 3));
-        ctx.meshCache.injectProcedural(meshes_.back(), std::move(mesh));
-        if (world::lotHasInterior(lots[i])) {
+        triangles_.push_back(static_cast<u32>(bake.shell.indices.size() / 3));
+        ctx.meshCache.injectProcedural(meshes_.back(), std::move(bake.shell));
+        if (!bake.fit.indices.empty()) {
             ctx.meshCache.injectProcedural(
                 world::villageInteriorMeshGuid(ctx.mapGuid, i),
-                building::interiorFit(bake));
-            // Role 2 is an outbuilding: nobody sleeps or eats there.
-            interiors[i].furniture = building::furnish(
-                bake, lots[i].seed, plan_->types[lots[i].kind].role != 2);
-            interiors[i].anchors = std::move(bake.anchors);
+                std::move(bake.fit));
         }
+        interiors[i] = std::move(bake.interior);
     }
-    // The furniture kit (building-kit.toml), resolved by editorId.
-    world::VillageKit kit;
-    const auto piece = [&](building::FurnitureKind kind, const char* id) {
-        if (const auto* form =
-                data::findByEditorId<gameplay::FurnitureForm>(ctx.forms, id)) {
-            kit.forms[static_cast<size_t>(kind)] = form->id;
-        }
-    };
-    piece(building::FurnitureKind::Bed, "HouseBed");
-    piece(building::FurnitureKind::Bench, "HouseBench");
-    piece(building::FurnitureKind::Stool, "HouseStool");
-    piece(building::FurnitureKind::Chest, "HouseChest");
-    if (const auto* table =
-            data::findByEditorId<data::StaticForm>(ctx.forms, "HouseTable")) {
-        kit.forms[static_cast<size_t>(building::FurnitureKind::Table)] =
-            table->id;
-    } else {
-        LOG_WARN("Village buildings: the furniture kit is missing (is "
-                 "building-kit.toml in plugins.toml?) — bare interiors");
-    }
+    const world::VillageKit kit = world::findVillageKit(ctx.forms);
     bakeMs_ = static_cast<f32>(core::millisecondsSince(start));
     const world::VillageBuildingStage staged = world::stageVillageBuildings(
         nullptr, ctx.forms, ctx.model, ctx.worldspace, ctx.mapGuid,

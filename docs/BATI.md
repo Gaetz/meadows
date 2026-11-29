@@ -134,7 +134,7 @@ faire (tableau de textures cuit, mélange par hauteur, relief, dépôts par pixe
 - **Présence en jeu** : au chargement d'une carte du bac à sable, les bâtiments sont
   mis en scène comme enregistrements vivants (non sauvegardés) dans les cellules de
   l'Overworld — le streamer de cellules ordinaire les affiche, cuit leur collision et
-  les décharge. À l'export de carte : `stageMapBuildings` (nouvelle base 0xA000).
+  les décharge. À l'export de carte : `exportVillageBuildings`.
 - **Intérieurs** : pour chaque maison intacte, un espace intérieur généré du même plan
   (sol, murs intérieurs, plafond à poutres — mêmes matières et même vieillissement),
   paire de portes + marqueurs, mobilier aux ancres, coffre, lumières de fenêtre.
@@ -150,7 +150,7 @@ faire (tableau de textures cuit, mélange par hauteur, relief, dépôts par pixe
 | **B4** les types | cahute (bois/chaume), ferme (logis + grange + muret de cour) ; `BuildingTypeForm` + bibliothèque | non |
 | **B5** le village | `placeBuildings`, état habité/abandonné par village, sidecar, instrument du rapport, `.cmesh` cuits, mise en scène dans le bac à sable | oui |
 | **B6** les intérieurs | intérieur généré, portes, mobilier, coffre, lumières pour les maisons intactes | oui |
-| **B7** l'export | `stageMapBuildings`, test d'aller-retour, doc moddeur | non |
+| **B7** l'export | `exportVillageBuildings`, test d'aller-retour, doc moddeur | non |
 
 Les briques B0 à B4 se jugent dans l'outil d'aperçu, sans toucher aux cartes : le dev
 valide l'allure d'un bâtiment avant qu'on en couvre les villages.
@@ -775,3 +775,50 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
 - `FurnitureForm::collides` : le coffre et la table sont solides, le lit
   et les sièges non (on y va pour s'en servir).
 - Carte (0,0) : 99 meubles dans 27 intérieurs.
+
+### 2026-11-28 — B7 : l'export
+
+- **Une carte exportée emporte ses bâtiments**
+  (`world::exportVillageBuildings`, appelée par `cooker bake-map
+  --export-plugin` et par « Accept map → records » de l'éditeur) : les
+  mêmes enregistrements que ceux du bac à sable (`stageVillageBuildings`,
+  mêmes identités dérivées), écrits dans le plugin de la carte, et les
+  maillages en fichiers `.cmesh` sous
+  `data/mods/terrain/map_X_Z/buildings/` (`building_N.cmesh`, plus
+  `building_N_inside.cmesh` pour un bâtiment où l'on entre), inscrits
+  comme assets du plugin. Une carte jouée depuis son plugin ne génère
+  donc rien : le streamer de cellules charge les fichiers.
+- **Placés dans le worldspace de la carte** (guid = celui de la carte),
+  pas dans celui du bac à sable. La mise en scène se fait contre une base
+  de travail vide : rien ne bouge dans la session en cours, et chaque
+  enregistrement est CRÉÉ par le plugin de la carte (la base vivante du
+  bac à sable porte déjà les mêmes guids, `RecordStager::ensure` ne
+  saurait plus dire « créé » de « livré »).
+- `world::bakeLot` et `world::findVillageKit` : la génération d'un lot et
+  la résolution du kit, communes au bac à sable et à l'export.
+- **Retouches** : un plugin chargé après celui de la carte patche les
+  enregistrements par leur guid (déplacer ou désactiver une référence,
+  renommer un bâtiment, remplacer un `.cmesh` par l'asset du même guid).
+  Les identités suivent l'indice du lot : changer la bibliothèque de types
+  ou recuire la carte peut décaler les lots, une retouche vise alors un
+  autre bâtiment.
+- Le contrôle `cooker validate` connaît les cinq maillages de meubles
+  (`game::runtimeMeshGuids`) : le kit de B6 y laissait cinq références
+  pendantes.
+- Test « a map's buildings round-trip through its plugin » (export →
+  TOML → relecture → résolution : cellules de la carte, portes et
+  marqueurs, meubles du kit, ré-export sans doublon, maillage refusé =
+  rien d'écrit).
+- Carte (0,0) exportée par le cooker : 4 261 enregistrements, 118
+  fichiers `.cmesh` (8 Mo), `validate` propre, jeu démarré avec le plugin
+  chargé sans erreur.
+- **Limites** : dans le bac à sable les bâtiments restent générés au
+  chargement et remis en scène par-dessus le plugin, les retouches n'y
+  sont donc pas lues ; la vue de loin (`game::VillageBuildings`) n'existe
+  que dans le bac à sable ; les rues peintes des villages ne sont pas
+  exportées.
+- **À regarder** : `bake-map` recuit toujours la carte, et la recuisson de
+  (0,0) avec la même clé a donné une autre carte que le cache livré le
+  25/11 (deux villages déplacés, 90 bâtiments au lieu de 101). Cause non
+  cherchée ; première piste, les tranches de bord des cartes voisines,
+  cuites depuis, qui alimentent la marge d'hydrologie.

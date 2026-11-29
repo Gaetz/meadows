@@ -7,8 +7,10 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "data/forms/FormQuery.hpp"
 #include "data/forms/VisualForms.hpp"
 #include "data/plugins/RecordStager.hpp"
+#include "gameplay/interaction/FurnitureForms.hpp"
 #include "world/worldspace/WorldForms.hpp"
 
 namespace world {
@@ -71,6 +73,86 @@ bool lotHasInterior(const render::terraingen::BuildingLot& lot) {
 
 core::Guid villageBuildingMeshGuid(const core::Guid& mapGuid, u32 lot) {
     return derived(mapGuid, kMeshBase + lot);
+}
+
+VillageKit findVillageKit(const data::FormDatabase& forms) {
+    VillageKit kit;
+    const auto piece = [&](building::FurnitureKind kind, const char* id) {
+        if (const auto* form =
+                data::findByEditorId<gameplay::FurnitureForm>(forms, id)) {
+            kit.forms[static_cast<size_t>(kind)] = form->id;
+        }
+    };
+    piece(building::FurnitureKind::Bed, "HouseBed");
+    piece(building::FurnitureKind::Bench, "HouseBench");
+    piece(building::FurnitureKind::Stool, "HouseStool");
+    piece(building::FurnitureKind::Chest, "HouseChest");
+    if (const auto* table =
+            data::findByEditorId<data::StaticForm>(forms, "HouseTable")) {
+        kit.forms[static_cast<size_t>(building::FurnitureKind::Table)] =
+            table->id;
+    } else {
+        LOG_WARN("Village buildings: the furniture kit is missing (is "
+                 "building-kit.toml in plugins.toml?) — bare interiors");
+    }
+    return kit;
+}
+
+LotBake bakeLot(const VillageBuildingPlan& plan, u32 index) {
+    const render::terraingen::BuildingLot& lot = plan.plan.lots[index];
+    building::BuildingBake bake =
+        building::bakeBuilding(lotBuildingParams(plan, lot));
+    LotBake out;
+    out.shell = building::mergedMesh(bake);
+    if (lotHasInterior(lot)) {
+        out.fit = building::interiorFit(bake);
+        // Role 2 is an outbuilding: nobody sleeps or eats there.
+        out.interior.furniture =
+            building::furnish(bake, lot.seed, plan.types[lot.kind].role != 2);
+        out.interior.anchors = std::move(bake.anchors);
+    }
+    return out;
+}
+
+VillageExport exportVillageBuildings(
+    data::EditSession& session, const data::FormDatabase& forms,
+    const core::Guid& mapGuid, const str& mapName, f32 cellSize,
+    const VillageBuildingPlan& plan, const VillageMeshWriter& writeMesh) {
+    VillageExport out;
+    const auto& lots = plan.plan.lots;
+    vector<LotInterior> interiors(lots.size());
+    char name[64];
+    for (u32 i = 0; i < lots.size(); ++i) {
+        LotBake bake = bakeLot(plan, i);
+        std::snprintf(name, sizeof(name), "building_%u.cmesh", i);
+        if (!writeMesh(villageBuildingMeshGuid(mapGuid, i), name,
+                       bake.shell)) {
+            return out;
+        }
+        ++out.meshes;
+        if (!bake.fit.indices.empty()) {
+            std::snprintf(name, sizeof(name), "building_%u_inside.cmesh", i);
+            if (!writeMesh(villageInteriorMeshGuid(mapGuid, i), name,
+                           bake.fit)) {
+                return out;
+            }
+            ++out.meshes;
+        }
+        interiors[i] = std::move(bake.interior);
+    }
+
+    data::FormDatabase scratch;
+    auto space = std::make_unique<WorldspaceForm>();
+    space->id = mapGuid;
+    space->editorId = mapName;
+    space->cellSize = cellSize;
+    scratch.add(std::move(space), WorldspaceForm::staticTypeInfo());
+    WorldModel model = WorldModel::build(scratch);
+    out.stage = stageVillageBuildings(
+        &session, scratch, model, scratch.handleOf(mapGuid), mapGuid, mapName,
+        plan, interiors, findVillageKit(forms));
+    out.ok = true;
+    return out;
 }
 
 VillageBuildingStage stageVillageBuildings(

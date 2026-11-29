@@ -81,8 +81,10 @@ Two ways, both producing an ordinary plugin:
    ```
 
    This writes `data/mods/my-island.toml` (worldspace + slice records +
-   water) plus the 36 terrain assets under `data/mods/terrain/`, and
-   tells you the line to add to `plugins.toml`.
+   water + settlements + village buildings) plus the terrain assets and
+   the building meshes under `data/mods/terrain/`, and tells you the
+   line to add to `plugins.toml`. The command bakes the map again
+   before exporting it.
 
 2. **In the editor** — the *Terrain generation* panel's **Bounded
    map** section: pick the map coords, **Bake map** (progress bar; a
@@ -93,6 +95,56 @@ Re-baking or re-exporting the same map **patches the same records**
 (identities derive from the map's GUID), so hand retouches made on top
 of a generated map survive a re-export, exactly like generated
 dungeons.
+
+## The village buildings of an exported map
+
+The export writes every building of the map's villages as ordinary
+records, placed in the map's own worldspace:
+
+| What | Record | Editor id (map `Map_0_0`, building 12) |
+|---|---|---|
+| the building | `StaticForm` (solid, its own mesh) | `Map_0_0_building_12` |
+| where it stands | `ReferenceForm` | `Map_0_0_building_ref_12` |
+| its inside | `WorldspaceForm` (`interior = true`) | `Map_0_0_building_12_inside` |
+| a door, outside and inside | `DoorForm` + `ReferenceForm` | `..._door_0`, `..._exit_0` |
+| where a door sets you down | `ReferenceForm` of a marker | `..._arrive_in_0`, `..._arrive_out_0` |
+| hearth and window lights | `ReferenceForm` of a `LightForm` | `..._hearth_0`, `..._window_3` |
+| a piece of furniture | `ReferenceForm` of a kit form | `..._furniture_2` |
+
+Only a building that still stands whole has an inside; a ruin is an
+open shell you walk into. The meshes are `.cmesh` files under
+`data/mods/terrain/map_X_Z/buildings/`, listed in the plugin's
+`[assets]` table.
+
+To retouch a village, write a plugin loaded **after** the map's and
+patch the record by its guid (copy it from the exported file):
+
+```toml
+# Move a house and turn another one off.
+[[records]]
+form = "GUID-OF-Map_0_0_building_ref_12"
+type = "ReferenceForm"
+[records.fields]
+position = [3240.0, 907.7, 4652.0]
+
+[[records]]
+form = "GUID-OF-Map_0_0_building_ref_13"
+type = "ReferenceForm"
+[records.fields]
+enabled = false
+```
+
+Moving a building leaves its doors and its inside where they were:
+patch the `door_ref` and `arrive_out` references the same way. To
+replace a building's shape, ship a mesh under the asset guid of its
+`.cmesh`. The furniture forms (`HouseBed`, `HouseTable`, `HouseBench`,
+`HouseStool`, `HouseChest`) live in `base/building-kit.toml`: patching
+one changes it in every house.
+
+The identities follow the order of the buildings in the village plan.
+After a change to the building-type library (`base/buildings.toml`) or
+a new bake of the map, a re-export may shift them: check your retouches
+against the new file.
 
 Related: [World, levels & prefabs](world-and-levels.md) ·
 [In-game tools](tools.md) · [How plugins work](plugins.md)

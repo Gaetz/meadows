@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include "data/forms/FormDatabase.hpp"
 #include "engine/building/Furniture.hpp"
 #include "world/building/VillagePlan.hpp"
@@ -27,6 +29,11 @@ class EditSession;
 // light per ground window. Every door of the building is a pair of
 // DoorForms, each leading to the arrival marker on the other side. Its
 // furniture (building::furnish) is references of the kit forms.
+//
+// A map shipped as a mod carries the same records in its plugin and the
+// meshes as `.cmesh` assets (exportVillageBuildings): the map then plays
+// its buildings without generating anything, and a later plugin moves,
+// disables or replaces any of them by patching its record (§5).
 
 namespace world {
 
@@ -51,6 +58,20 @@ struct VillageKit {
     core::Guid forms[static_cast<size_t>(building::FurnitureKind::Count)];
 };
 
+// The base forms of the kit the resolved data holds (logs when the kit is
+// not loaded).
+VillageKit findVillageKit(const data::FormDatabase& forms);
+
+// One lot's building, generated: its mesh and, for a building one enters
+// (lotHasInterior), the interior fit and what stands inside. `fit` is
+// empty and `interior` bare otherwise.
+struct LotBake {
+    render::MeshData shell;
+    render::MeshData fit;
+    LotInterior interior;
+};
+LotBake bakeLot(const VillageBuildingPlan& plan, u32 lot);
+
 struct VillageBuildingStage {
     u32 buildings { 0 };
     u32 leftovers { 0 };            // references of a longer, older plan, disabled
@@ -69,5 +90,30 @@ VillageBuildingStage stageVillageBuildings(
     data::FormHandle worldspace, const core::Guid& mapGuid,
     const str& mapName, const VillageBuildingPlan& plan,
     const vector<LotInterior>& interiors = {}, const VillageKit& kit = {});
+
+// The content version of the `.cmesh` files an export writes.
+constexpr u32 kVillageMeshVersion = 1;
+
+// Receives one mesh of the export under its asset guid and a file name
+// (`building_12.cmesh`); false = it could not be written.
+using VillageMeshWriter = std::function<bool(
+    const core::Guid& asset, const str& fileName, const render::MeshData& mesh)>;
+
+struct VillageExport {
+    bool ok { false }; // false: a mesh was refused, nothing was staged
+    u32 meshes { 0 };
+    VillageBuildingStage stage;
+};
+
+// The map's buildings for a shipped mod: every mesh goes to `writeMesh`
+// first, then the records are staged as drafts of `session`, placed in
+// the map's OWN worldspace (guid = mapGuid, cells of `cellSize`). Staged
+// against a scratch database: the running session's records do not move,
+// and every record is created by the plugin that ships the map. `forms`
+// is the resolved game data (the furniture kit).
+VillageExport exportVillageBuildings(
+    data::EditSession& session, const data::FormDatabase& forms,
+    const core::Guid& mapGuid, const str& mapName, f32 cellSize,
+    const VillageBuildingPlan& plan, const VillageMeshWriter& writeMesh);
 
 } // namespace world

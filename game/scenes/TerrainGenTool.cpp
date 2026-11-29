@@ -11,6 +11,8 @@
 #include "engine/platform/Paths.hpp"
 #include "game/MapBaker.hpp"
 #include "game/ui/PropertyGrid.hpp"
+#include "engine/assets/CookedMesh.hpp"
+#include "world/building/BuildingRecords.hpp"
 #include "world/terrain/MapRecords.hpp"
 #include "world/terrain/TerrainRegions.hpp"
 #include "world/worldspace/WorldForms.hpp"
@@ -288,6 +290,45 @@ void TerrainGenTool::acceptMap(const GenContext& ctx) {
     readMapSettlements(mapDir, villages, paths);
     world::stageMapSettlements(ctx.levelEditor.editSession(), ctx.forms,
                                mapGuid, mapName, villages, paths, 48.0f);
+    if (villages.empty()) {
+        return;
+    }
+    // The villages' buildings: meshes beside the slices, records in the
+    // map's own worldspace.
+    f32 cellSize = world::WorldspaceForm {}.cellSize;
+    if (const auto* existing = ctx.forms.find<world::WorldspaceForm>(mapGuid)) {
+        cellSize = existing->cellSize;
+    }
+    const world::VillageBuildingPlan plan = world::planVillageBuildings(
+        ctx.forms, villages, paths, ctx.mapBakeParams.finalize.pathHalfWidth);
+    const str buildingsRel = str { rel } + "/buildings";
+    std::filesystem::create_directories(modsDir / buildingsRel, errc);
+    vector<std::pair<core::Guid, str>> written;
+    const world::VillageExport buildings = world::exportVillageBuildings(
+        ctx.levelEditor.editSession(), ctx.forms, mapGuid, mapName, cellSize,
+        plan,
+        [&](const core::Guid& asset, const str& fileName,
+            const render::MeshData& mesh) {
+            if (!assets::saveCookedMesh(modsDir / buildingsRel / fileName,
+                                        mesh, world::kVillageMeshVersion)) {
+                return false;
+            }
+            written.emplace_back(asset, buildingsRel + "/" + fileName);
+            return true;
+        });
+    if (!buildings.ok) {
+        LOG_ERROR("Map accept: cannot write the building meshes under {} — "
+                  "the map is staged without its buildings",
+                  (modsDir / buildingsRel).string());
+        return;
+    }
+    for (const auto& [asset, relative] : written) {
+        ctx.levelEditor.addExportAsset(asset, relative);
+    }
+    LOG_INFO("Map accept: {} building(s) staged ({} mesh file(s)), {} "
+             "entered by {} door(s)",
+             buildings.stage.buildings, buildings.meshes,
+             buildings.stage.interiors, buildings.stage.doors);
 }
 
 } // namespace game
