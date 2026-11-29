@@ -882,3 +882,24 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   phase C). Chaque carte la calcule sur sa propre fenêtre (carte +
   `waterMargin`), donc deux voisines ne décident pas la même eau sur la
   bande commune.
+- **Ce qui diverge sur la ligne (29/11, même commande, lignes « seam
+  stretch »)** : les tronçons de ligne où le sol publié s'écarte de plus
+  de 1 m, nommés par le cours d'eau que chaque carte publie à moins de
+  80 m.
+
+  | Couture | Cours des deux côtés | Cours d'un seul côté | Aucun cours |
+  |---|---|---|---|
+  | est | 14 tronçons, 880 m, pire 27,9 m | 0 | 2 tronçons, 84 m, pire 5,1 m |
+  | nord | 10 tronçons, 756 m, pire 33,2 m | 2 tronçons, 328 m, pire 12,1 m | 1 tronçon, 12 m |
+  | ouest | 8 tronçons, 536 m, pire 25,7 m | 0 | 3 tronçons, 88 m, pire 3,4 m |
+
+  Presque tout l'écart est un MÊME cours d'eau (même aire maîtresse des
+  deux côtés) que les deux cartes ne posent pas au même niveau ni à la
+  même largeur au passage de la ligne : surface 721,9 contre 752,7 m et
+  demi-largeur 4,0 contre 24,5 m pour le fleuve de 12,7 km² de la ligne
+  nord ; 737,5 contre 759,6 m pour celui de 29 km². Cause lue dans le
+  code : `pierceLakeOutlets` inonde et perce la fenêtre entière de la
+  carte (carte + `waterMargin`, sol grossier du stage-1 hors de la
+  carte, bord de fenêtre ouvert) ; la rampe d'une percée descend vers
+  l'aval, donc ce qu'une carte creuse au passage dépend de cuvettes que
+  sa voisine ne voit pas ou voit tronquées.

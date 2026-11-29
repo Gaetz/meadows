@@ -718,6 +718,135 @@ bool reportSeamStages(const BakeMapContext& ctx, core::JobSystem& jobs) {
                  lineWorst, lineN ? 100.0 * over1 / lineN : 0.0,
                  lineN ? 100.0 * over5 / lineN : 0.0, n);
     }
+
+    // What parts on the line: the stretches where the published grounds
+    // differ by more than 1 m, each named by the water either map
+    // publishes beside it (a course point within 80 m of the stretch).
+    const auto stageNamed = [&](const char* name) -> const Stage* {
+        for (const Stage& stage : stages) {
+            if (stage.name == name) {
+                return &stage;
+            }
+        }
+        return nullptr;
+    };
+    const Stage* pub = stageNamed("published");
+    const Stage* pierced = stageNamed("pierced");
+    if (!pub) {
+        return true;
+    }
+    vector<render::terraingen::RiverPoint> ptsA, ptsB;
+    for (i32 k = 0; k < tilesPerSide; ++k) {
+        const auto facing = [&](i32 mx, i32 mz, i32 ox, i32 oz,
+                                vector<render::terraingen::RiverPoint>& out) {
+            const bool high = vertical ? mx > ox : mz > oz;
+            const i32 edge = high ? 0 : tilesPerSide - 1;
+            collectLinePoints(game::mapCacheDir(ctx.cacheDir, mx, mz),
+                              mx * tilesPerSide + (vertical ? edge : k),
+                              mz * tilesPerSide + (vertical ? k : edge),
+                              vertical, lineAt, 160.0f, out);
+        };
+        facing(args.mapX, args.mapZ, args.pairX, args.pairZ, ptsA);
+        facing(args.pairX, args.pairZ, args.mapX, args.mapZ, ptsB);
+    }
+    const size_t perRow = samples.size() /
+                          static_cast<size_t>(2.0f * (margin - 2.0f) / 4.0f + 1.5f);
+    size_t rowNear = 0; // the first of the two sample rows beside the line
+    while ((rowNear + 1) * perRow < samples.size() &&
+           samples[(rowNear + 1) * perRow].d < 0.0f) {
+        ++rowNear;
+    }
+    const auto lineDelta = [&](const Stage& stage, size_t si) {
+        f32 worst = 0.0f;
+        for (size_t row = rowNear; row <= rowNear + 1; ++row) {
+            const size_t i = row * perRow + si;
+            if (i < stage.a.size() && i < stage.b.size()) {
+                const f32 d = std::abs(stage.a[i] - stage.b[i]);
+                worst = std::isnan(d) ? worst : glm::max(worst, d);
+            }
+        }
+        return worst;
+    };
+    struct Stretch {
+        f32 from, to, worst, worstPierced;
+    };
+    vector<Stretch> stretches;
+    for (size_t si = 0; si < perRow; ++si) {
+        const f32 d = lineDelta(*pub, si);
+        if (d <= 1.0f) {
+            continue;
+        }
+        const f32 along = alongMin + 2.0f + 4.0f * static_cast<f32>(si);
+        const f32 dp = pierced ? lineDelta(*pierced, si) : 0.0f;
+        if (!stretches.empty() && along - stretches.back().to <= 16.0f) {
+            stretches.back().to = along;
+            stretches.back().worst = glm::max(stretches.back().worst, d);
+            stretches.back().worstPierced =
+                glm::max(stretches.back().worstPierced, dp);
+        } else {
+            stretches.push_back({ along, along, d, dp });
+        }
+    }
+    const auto courseBy = [&](const vector<render::terraingen::RiverPoint>& pts,
+                              const Stretch& st) {
+        const render::terraingen::RiverPoint* best = nullptr;
+        for (const auto& pt : pts) {
+            const f32 along = vertical ? pt.z : pt.x;
+            const f32 across = std::abs((vertical ? pt.x : pt.z) - lineAt);
+            if (along >= st.from - 80.0f && along <= st.to + 80.0f &&
+                across <= 80.0f && (!best || pt.area > best->area)) {
+                best = &pt;
+            }
+        }
+        return best;
+    };
+    struct Kind {
+        const char* name;
+        u32 count { 0 };
+        f32 length { 0.0f };
+        f32 worst { 0.0f };
+    };
+    Kind kinds[4] = { { "a course on both sides" },
+                      { "a course on the first map only" },
+                      { "a course on the second map only" },
+                      { "no course" } };
+    std::sort(stretches.begin(), stretches.end(),
+              [](const Stretch& l, const Stretch& r) {
+                  return l.worst > r.worst;
+              });
+    u32 shown = 0;
+    for (const Stretch& st : stretches) {
+        const auto* a = courseBy(ptsA, st);
+        const auto* b = courseBy(ptsB, st);
+        Kind& kind = kinds[a && b ? 0 : a ? 1 : b ? 2 : 3];
+        const f32 len = st.to - st.from + 4.0f;
+        ++kind.count;
+        kind.length += len;
+        kind.worst = glm::max(kind.worst, st.worst);
+        if (shown++ < 14) {
+            char ca[96] = "none", cb[96] = "none";
+            if (a) {
+                std::snprintf(ca, sizeof(ca),
+                              "tier %u, %.2f km2, half %.1f m, surface %.1f",
+                              a->tier, a->area / 1.0e6f, a->halfWidth,
+                              a->surface);
+            }
+            if (b) {
+                std::snprintf(cb, sizeof(cb),
+                              "tier %u, %.2f km2, half %.1f m, surface %.1f",
+                              b->tier, b->area / 1.0e6f, b->halfWidth,
+                              b->surface);
+            }
+            LOG_INFO("bake-map: seam stretch at {:.0f}..{:.0f} ({:.0f} m) "
+                     "max {:.1f} m (pierced {:.1f}) | first: {} | second: {}",
+                     st.from, st.to, len, st.worst, st.worstPierced, ca, cb);
+        }
+    }
+    for (const Kind& kind : kinds) {
+        LOG_INFO("bake-map: seam stretches with {:<32} {:3} stretch(es), "
+                 "{:5.0f} m of the line, worst {:.1f} m",
+                 kind.name, kind.count, kind.length, kind.worst);
+    }
     return true;
 }
 
