@@ -743,7 +743,31 @@ MapHydrology extractMapHydrology(
     // drained BEFORE extraction — valleys again, and their accumulation
     // flows on to the real lakes and courses downstream.
     const vector<f32> preGround = out.ground;
-    pierceLakeOutlets(out.window, out.ground, hydrology);
+    if (params.lineLocks) {
+        // Nothing is cut within overlapMargin of a map line, on either
+        // side: that band is what both neighbours publish. Past it the
+        // bound falls away at the gorge wall slope.
+        const f32 slope = glm::max(hydrology.gorgeWallSlope, 0.7f);
+        out.cutFloor.resize(out.ground.size());
+        for (u32 row = 0; row < out.window.n; ++row) {
+            const f32 z = out.window.z(row);
+            for (u32 col = 0; col < out.window.n; ++col) {
+                const f32 x = out.window.x(col);
+                const f32 toLine = glm::min(
+                    glm::min(std::abs(x - mapMinX),
+                             std::abs(x - (mapMinX + mapSize))),
+                    glm::min(std::abs(z - mapMinZ),
+                             std::abs(z - (mapMinZ + mapSize))));
+                const size_t i =
+                    static_cast<size_t>(row) * out.window.n + col;
+                out.cutFloor[i] =
+                    preGround[i] -
+                    glm::max(toLine - params.overlapMargin, 0.0f) * slope;
+            }
+        }
+    }
+    pierceLakeOutlets(out.window, out.ground, hydrology,
+                      out.cutFloor.empty() ? nullptr : &out.cutFloor);
     out.pierceDelta.resize(out.ground.size());
     for (size_t i = 0; i < out.ground.size(); ++i) {
         out.pierceDelta[i] = out.ground[i] - preGround[i];

@@ -2633,7 +2633,11 @@ void HydroReleveling::cutGorges() {
                 if (cut <= 0.0f) {
                     continue;
                 }
-                const f32 delta = -cut;
+                f32 delta = -cut;
+                if (!out.cutFloor.empty()) {
+                    delta = glm::max(
+                        delta, glm::min(out.cutFloor[p] - preGround[p], 0.0f));
+                }
                 if (delta < out.pierceDelta[p]) {
                     out.pierceDelta[p] = delta;
                     out.ground[p] = preGround[p] + delta;

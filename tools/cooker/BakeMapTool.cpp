@@ -146,6 +146,7 @@ struct BakeMapArgs {
     bool stages { false };   // with --pair: the seam after each stage
     f32 band { 0.0f };       // --stages over +-band m instead of the overlap
     bool gates { false };    // with --pair: the line's own hydrology
+    bool lineLocks { false }; // bake with TileBakeParams::lineLocks
 };
 
 // What the steps share once the game's params are resolved: the slice
@@ -182,6 +183,8 @@ bool parseArgs(char** argv, int argc, BakeMapArgs& args) {
             args.continent = false;
         } else if (std::strcmp(argv[i], "--keep") == 0) {
             args.keep = true;
+        } else if (std::strcmp(argv[i], "--line-locks") == 0) {
+            args.lineLocks = true;
         } else if (std::strcmp(argv[i], "--gates") == 0) {
             args.gates = true;
         } else if (std::strcmp(argv[i], "--stages") == 0) {
@@ -236,6 +239,7 @@ bool loadGameParams(BakeMapContext& ctx) {
     params = game::makeTerrainBakeParams(
         tuning, data::resolveTerrainGenTuning(forms), &forms);
     params.mapGrid.valid = args.borders; // MapBaker fills the spec
+    params.lineLocks = args.lineLocks;
     params.continent.enabled = params.continent.enabled && args.continent;
 
     ctx.cacheDir = args.gameDir / "terrain-cache" /
@@ -699,6 +703,56 @@ bool reportSeamStages(const BakeMapContext& ctx, core::JobSystem& jobs) {
     published(args.mapX, args.mapZ, false);
     published(args.pairX, args.pairZ, true);
 
+    // The lakes each map publishes, and how many sit by its lines (the
+    // line lock keeps a basin it would have drained across a line).
+    for (u32 m = 0; m < 2; ++m) {
+        const i32 mx = m == 0 ? args.mapX : args.pairX;
+        const i32 mz = m == 0 ? args.mapZ : args.pairZ;
+        const f32 minX = static_cast<f32>(mx) * mapSize;
+        const f32 minZ = static_cast<f32>(mz) * mapSize;
+        u32 total = 0, near = 0, nearDug = 0;
+        f64 area = 0.0, nearArea = 0.0;
+        for (i32 dz = 0; dz < tilesPerSide; ++dz) {
+            for (i32 dx = 0; dx < tilesPerSide; ++dx) {
+                char stem[64];
+                std::snprintf(stem, sizeof(stem), "tile_%d_%d_v%u.twb",
+                              mx * tilesPerSide + dx, mz * tilesPerSide + dz,
+                              render::terraingen::kTileBakeVersion);
+                vector<render::terraingen::Lake> lakes;
+                vector<render::terraingen::River> rivers;
+                game::readWaterFile(
+                    game::mapCacheDir(ctx.cacheDir, mx, mz) / stem, lakes,
+                    rivers);
+                for (const auto& lake : lakes) {
+                    const f64 a = static_cast<f64>(lake.cells) *
+                                  lake.maskTexel * lake.maskTexel;
+                    const f32 toLine = glm::min(
+                        glm::min(lake.minX - minX, minX + mapSize - lake.maxX),
+                        glm::min(lake.minZ - minZ, minZ + mapSize - lake.maxZ));
+                    ++total;
+                    area += a;
+                    if (toLine < 256.0f) {
+                        ++near;
+                        nearDug += lake.dug;
+                        nearArea += a;
+                        if (a > 3.0e4) {
+                            LOG_INFO("bake-map: seam lake by a line, map "
+                                     "({}, {}): {:.1f} ha at level {:.1f} m, "
+                                     "x {:.0f}..{:.0f} z {:.0f}..{:.0f}, "
+                                     "{:.0f} m from the line",
+                                     mx, mz, a / 1.0e4, lake.level, lake.minX,
+                                     lake.maxX, lake.minZ, lake.maxZ, toLine);
+                        }
+                    }
+                }
+            }
+        }
+        LOG_INFO("bake-map: seam lakes, {} map ({}, {}): {} lake(s), "
+                 "{:.1f} ha; within 256 m of a line {} ({} dug ponds), "
+                 "{:.1f} ha",
+                 m == 0 ? "first" : "second", mx, mz, total, area / 1.0e4,
+                 near, nearDug, nearArea / 1.0e4);
+    }
     LOG_INFO("bake-map: seam ({}, {})/({}, {}) stage by stage — band = "
              "+-{:.0f} m around the line, line = +-2 m",
              args.mapX, args.mapZ, args.pairX, args.pairZ, margin);

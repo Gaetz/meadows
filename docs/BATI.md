@@ -1039,3 +1039,31 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   étang de 40 m apparaît à côté du fleuve du bout de ligne ; tout le
   reste est retrouvé. La maille est un argument de `computeMapLine`,
   le choix reste à faire.
+- **Brique 2, étape a — le verrou de ligne (29/11, bascule
+  `TileBakeParams::lineLocks`, non réfléchie donc hors clé ; cooker
+  `--line-locks`)** : l'hydrologie de carte ne creuse plus rien à moins
+  de `overlapMargin` (64 m) d'une ligne, des deux côtés ; au-delà la
+  borne s'efface à la pente de mur de gorge. Un plancher de coupe par
+  cellule de la fenêtre (`MapHydrology::cutFloor`) lu par les trois
+  passes qui creusent : la percée (`pierceLakeOutlets`, argument
+  `cutFloor`), la coupe des cols minces, la coupe de gorge du
+  relèvement. Maille des lignes retenue par le dev : 16 m.
+
+  | Écart sur la ligne (RMS / max, part > 1 m) | Est | Nord | Ouest |
+  |---|---|---|---|
+  | après la percée, sans verrou | 1,85 / 23,7 m, 8,7 % | 4,48 / 33,2 m, 7,0 % | 1,54 / 16,4 m, 5,7 % |
+  | après la percée, avec verrou | 0,00 / 0,01 m, 0 % | 0,01 / 0,23 m, 0 % | 0,00 / 0,01 m, 0 % |
+  | sol publié, sans verrou | 2,23 / 27,9 m, 9,9 % | 4,99 / 33,2 m, 12,3 % | 1,72 / 25,7 m, 6,8 % |
+  | sol publié, avec verrou | 0,61 / 12,0 m, 2,5 % | 3,92 / 12,2 m, 14,7 % | 1,34 / 12,0 m, 4,1 % |
+
+  La percée ne fait plus diverger la ligne. Ce qui reste vient de la
+  phase C (creusement des lits et des lacs, plafonné à 12 m), que les
+  deux cartes font sur des cours encore différents. Effet de bord
+  attendu et mesuré : des lacs retenus derrière la bande verrouillée.
+  (0,0) : 60 → 67 lacs, 238 → 260 ha. (0,−1) : 42 → 46, 107 → 109 ha.
+  (1,0) : 44 → 72 lacs, 36 → 164 ha, dont une chaîne de six lacs de 7 à
+  37 ha collés à sa ligne sud (à 72 m, le bord de la bande), longs de 1
+  à 2 km : des vallées plates qui sortent par cette ligne, barrées par
+  un seuil de quelques mètres du sol fin dans la bande, que la percée
+  ouvrait. Le verrou seul ne suffit donc pas : une porte doit ouvrir la
+  bande au niveau de la ligne (étape b).

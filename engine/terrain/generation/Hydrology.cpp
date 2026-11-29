@@ -576,7 +576,7 @@ struct NeckCut {
 // walls stand and the fin between the arms goes.
 NeckCut cutThinNeck(const GridSpec& spec, vector<f32>& ground,
                     const FlowRouting& flow, const HydrologyParams& params,
-                    const NeckCand& k) {
+                    const NeckCand& k, const vector<f32>* cutFloor) {
     NeckCut out;
     const i32 n = static_cast<i32>(spec.n);
     const f32 ax = spec.x(k.c % spec.n), az = spec.z(k.c / spec.n);
@@ -619,7 +619,10 @@ NeckCut cutThinNeck(const GridSpec& spec, vector<f32>& ground,
             if (needed <= 0.0f) {
                 continue;
             }
-            const f32 cut = boundedCut(needed, flankBound, lateral, side);
+            f32 cut = boundedCut(needed, flankBound, lateral, side);
+            if (cutFloor) {
+                cut = glm::min(cut, glm::max(ground[p] - (*cutFloor)[p], 0.0f));
+            }
             if (cut > 0.0f) {
                 out.deepest = glm::max(out.deepest, cut);
                 ground[p] -= cut;
@@ -632,7 +635,8 @@ NeckCut cutThinNeck(const GridSpec& spec, vector<f32>& ground,
 
 u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
                         const HydrologyParams& params,
-                        const vector<f32>& epsScale, u32 pass) {
+                        const vector<f32>& epsScale, u32 pass,
+                        const vector<f32>* cutFloor) {
     constexpr f32 kWalk = 2048.0f; // m of course walked per cell
     const auto start = std::chrono::steady_clock::now();
     const vector<f32> filled = priorityFloodFill(
@@ -674,7 +678,8 @@ u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
         for (const u32 p : path) {
             taken[p] = 1;
         }
-        const NeckCut cut = cutThinNeck(spec, ground, flow, params, k);
+        const NeckCut cut =
+            cutThinNeck(spec, ground, flow, params, k, cutFloor);
         deepest = glm::max(deepest, cut.deepest);
         cutCells += cut.cells;
         ++breached;
@@ -708,9 +713,11 @@ u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
 
 void breachThinNecks(const GridSpec& spec, vector<f32>& ground,
                      const HydrologyParams& params,
-                     const vector<f32>& epsScale) {
+                     const vector<f32>& epsScale,
+                     const vector<f32>* cutFloor = nullptr) {
     for (u32 pass = 0; pass < 4; ++pass) {
-        if (breachThinNecksPass(spec, ground, params, epsScale, pass) == 0) {
+        if (breachThinNecksPass(spec, ground, params, epsScale, pass,
+                                cutFloor) == 0) {
             break;
         }
     }
@@ -719,7 +726,8 @@ void breachThinNecks(const GridSpec& spec, vector<f32>& ground,
 } // namespace
 
 void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
-                       const HydrologyParams& params) {
+                       const HydrologyParams& params,
+                       const vector<f32>* cutFloor) {
     if (!params.lakePiercing) {
         return;
     }
@@ -883,6 +891,10 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
             const f32 bandHalf = glm::clamp(
                 riverLawHalfWidth(params.widthLaw(), areaAt(gate)),
                 1.25f * 16.0f, 6.0f * 16.0f);
+            // A cut never goes under the cell's floor (the line lock).
+            const auto floored = [&](size_t p, f32 level) {
+                return cutFloor ? glm::max(level, (*cutFloor)[p]) : level;
+            };
             const auto lowerBand = [&](size_t center, f32 level0) {
                 const i32 cx = static_cast<i32>(center % spec.n);
                 const i32 cz = static_cast<i32>(center / spec.n);
@@ -940,12 +952,13 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                             slotFlanksSkipped +=
                                 cut < needed && centreCut > lockDepth + 2.0f;
                             if (cut > 0.0f) {
-                                ground[p] = glm::min(ground[p],
-                                                     passGround[p] - cut);
+                                ground[p] = glm::min(
+                                    ground[p],
+                                    floored(p, passGround[p] - cut));
                             }
                             continue;
                         }
-                        ground[p] = glm::min(ground[p], target);
+                        ground[p] = glm::min(ground[p], floored(p, target));
                     }
                 }
             };
@@ -1073,7 +1086,7 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
         }
     }
     // The drained ground is final: cut the meander necks it left.
-    breachThinNecks(spec, ground, params, epsScalePierce);
+    breachThinNecks(spec, ground, params, epsScalePierce, cutFloor);
 }
 
 vector<f32> drainageArea(const GridSpec& spec,

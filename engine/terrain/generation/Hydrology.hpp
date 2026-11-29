@@ -452,8 +452,12 @@ HydrologyResult extractHydrology(const GridSpec& spec,
 // lakeDeepPierce band) through a descending notch carved at its spill, and
 // iterate (a drained bowl can reveal the next). Mutates `ground`
 // BEFORE extractHydrology; bounded; no-op when lakePiercing is off.
+// `cutFloor` (optional, on `spec`): the lowest ground each cell may be
+// cut to — a notch or a ramp stops there (the map-line lock,
+// MapLine.hpp: a map never cuts the band of its lines).
 void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
-                       const HydrologyParams& params);
+                       const HydrologyParams& params,
+                       const vector<f32>* cutFloor = nullptr);
 
 // Lakes only: connected flooded components of `height` under its
 // priority-flood surface `filled`. The canonical-basin path re-floods a

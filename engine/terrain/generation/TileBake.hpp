@@ -85,6 +85,11 @@ struct TileBakeParams {
     // gains less than it costs (x4 cells) and 2 m REGRESSES (the
     // routing fragments into parallel rills in the micro-relief).
     f32 hydroTexel { 8.0f };
+    // The map-line lock (MapLine.hpp, docs/BATI.md seam journal): the
+    // map hydrology cuts nothing within overlapMargin of the map's
+    // lines. Not reflected, so not in the bake key: a bench switch
+    // until the line rule is delivered whole.
+    bool lineLocks { false };
     f32 hydroTexelResolved() const {
         return hydroTexel > 0.0f ? hydroTexel : macroTexel;
     }
@@ -275,6 +280,9 @@ struct MapHydrology {
     // (applyPierceDelta) before the water carves: gorges and drained
     // basin floors are terrain, not just hydrology bookkeeping.
     vector<f32> pierceDelta;
+    // The lowest ground each window cell may be cut to (empty = no
+    // bound): the map-line lock, read by every pass that cuts.
+    vector<f32> cutFloor;
     HydrologyResult hydro;
     // The villages chosen on this ground and this water (placeVillages);
     // every slice cuts their terraces before its water carves.
