@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 
+#include "engine/core/Log.hpp"
 #include "engine/terrain/generation/Finalize.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 #include "engine/terrain/generation/Hydrology.hpp"
@@ -144,6 +145,81 @@ MapLine computeMapLine(const TileBakeParams& params,
         }
     }
     return line;
+}
+
+vector<MapLine> computeMapLines(const TileBakeParams& params,
+                                const ContinentGround& continent,
+                                f32 mapSize, i32 mapX, i32 mapZ) {
+    const f32 texel = continent.grid.texelSize;
+    return {
+        computeMapLine(params, continent, mapSize, mapX, mapZ, true, texel),
+        computeMapLine(params, continent, mapSize, mapX + 1, mapZ, true,
+                       texel),
+        computeMapLine(params, continent, mapSize, mapZ, mapX, false, texel),
+        computeMapLine(params, continent, mapSize, mapZ + 1, mapX, false,
+                       texel),
+    };
+}
+
+vector<GateStamp> buildGateStamps(const TileBakeParams& params,
+                                  const vector<MapLine>& lines,
+                                  const std::function<f32(f32, f32)>& fineAt) {
+    constexpr f32 kSeatReach = 48.0f; // the talweg search, along the line
+    constexpr f32 kSeatStep = 2.0f;
+    constexpr f32 kSeatDepth = 0.3f;  // the water over its talweg
+    constexpr f32 kBedUnder = 0.5f;   // the notch floor under the water
+    // What a notch may open over its talweg: a sill of the fine ground
+    // inside the band, not a wall.
+    constexpr f32 kSillAllowance = 8.0f;
+    // No gate near a segment's ends: there the band of the crossing
+    // line is shared with the maps of the next segment, which do not
+    // carry this line's gates. The course passes on the natural ground.
+    const f32 cornerClear = 2.0f * params.overlapMargin + 64.0f;
+    vector<GateStamp> stamps;
+    for (const MapLine& line : lines) {
+        for (const LineGate& gate : line.gates) {
+            if (gate.along < line.alongMin + cornerClear ||
+                gate.along > line.alongMin + line.length - cornerClear) {
+                continue;
+            }
+            // The talweg: the lowest fine ground on the line near the
+            // crossing; its place is the centroid of the samples within
+            // half a metre of it (continuous in the ground, so two
+            // grounds a centimetre apart place it the same).
+            f32 floor = 1.0e30f;
+            for (f32 o = -kSeatReach; o <= kSeatReach; o += kSeatStep) {
+                const f32 a = gate.along + o;
+                floor = glm::min(floor, line.vertical ? fineAt(line.lineAt, a)
+                                                      : fineAt(a, line.lineAt));
+            }
+            f64 sum = 0.0, weight = 0.0;
+            for (f32 o = -kSeatReach; o <= kSeatReach; o += kSeatStep) {
+                const f32 a = gate.along + o;
+                const f32 h = line.vertical ? fineAt(line.lineAt, a)
+                                            : fineAt(a, line.lineAt);
+                const f32 w = glm::max(floor + 0.5f - h, 0.0f);
+                sum += static_cast<f64>(w) * a;
+                weight += w;
+            }
+            const f32 along =
+                weight > 0.0 ? static_cast<f32>(sum / weight) : gate.along;
+            GateStamp stamp;
+            stamp.x = line.vertical ? line.lineAt : along;
+            stamp.z = line.vertical ? along : line.lineAt;
+            stamp.dirX = line.vertical ? 1.0f : 0.0f;
+            stamp.dirZ = line.vertical ? 0.0f : 1.0f;
+            stamp.halfLength = params.overlapMargin;
+            stamp.surface = glm::min(gate.surface, floor + kSeatDepth);
+            stamp.bed = stamp.surface - kBedUnder;
+            stamp.halfWidth = gate.halfWidth;
+            stamp.bandHalf = glm::clamp(gate.halfWidth * 1.6f, 6.0f, 48.0f);
+            stamp.maxCut = floor - stamp.bed + kSillAllowance;
+            stamp.area = gate.area;
+            stamp.tier = gate.tier;
+            stamps.push_back(stamp);
+        }
+    }
+    return stamps;
 }
 
 } // namespace render::terraingen

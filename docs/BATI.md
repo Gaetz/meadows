@@ -1067,3 +1067,41 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   un seuil de quelques mètres du sol fin dans la bande, que la percée
   ouvrait. Le verrou seul ne suffit donc pas : une porte doit ouvrir la
   bande au niveau de la ligne (étape b).
+- **Brique 2, étape b — l'entaille des portes (29/11, sous `lineLocks`)** :
+  `game::bakeMap` calcule les quatre lignes de la carte
+  (`computeMapLines`, maille du continent, 6 à 9 s pour les quatre) ;
+  `buildGateStamps` pose une entaille par porte (`GateStamp`,
+  `MapLineTypes.hpp`) : dans le talweg du sol fin SUR la ligne (point
+  bas à ± 48 m du passage, place = centroïde des points à moins de
+  0,5 m du minimum), niveau d'eau = le plus bas du niveau de ligne et
+  de ce talweg + 0,3 m, fond 0,5 m dessous, droite, en travers de la
+  ligne sur ± `overlapMargin`, au gabarit de la loi de largeur. Elle
+  est appliquée à la fenêtre d'hydrologie AVANT le verrou (qui la
+  protège ensuite) et, en cible absolue, au sol fin de chaque tranche
+  en phase C ; le relèvement la lit (`fineAt`). Deux bornes trouvées
+  par la mesure : (1) la perte d'une cellule est bornée
+  (`boundedCut`, seuil de 8 m au-dessus du talweg) — sans borne, le V
+  de l'entaille taillait les parois que le cours longe, jusqu'à 254 m ;
+  (2) pas de porte à moins de 192 m d'un bout de segment — une entaille
+  de coin débordait dans la bande de la ligne perpendiculaire, que les
+  cartes du segment voisin ne connaissent pas (94 m d'écart sur la
+  ligne ouest).
+
+  | Sol publié sur la ligne (RMS / max, part > 1 m) | Est | Nord | Ouest |
+  |---|---|---|---|
+  | sans rien | 2,23 / 27,9 m, 9,9 % | 4,99 / 33,2 m, 12,3 % | 1,72 / 25,7 m, 6,8 % |
+  | verrou seul | 0,61 / 12,0 m, 2,5 % | 3,92 / 12,2 m, 14,7 % | 1,34 / 12,0 m, 4,1 % |
+  | verrou + entailles | 0,57 / 11,6 m, 2,5 % | 3,81 / 12,1 m, 14,6 % | 0,73 / 12,0 m, 2,7 % |
+
+  Les lacs retenus ne partent presque pas : (1,0) 72 lacs, 144 ha
+  (verrou seul 164, sans rien 36). Vérifié sur sa ligne sud : la ligne
+  elle-même y voit des lacs au continent (z = 8 192, de x = 12 368 à
+  13 424, niveaux 389,8 et 396,4 m), là où la carte garde maintenant
+  des lacs de 16 à 35 ha (niveaux 375,6 à 397,3 m). Ce sont donc pour
+  l'essentiel de vraies cuvettes du continent, que la carte vidait par
+  le bord de sa fenêtre ; mais leurs niveaux ne sont pas ceux de la
+  ligne et elles s'arrêtent à 72 m de la ligne au lieu de la toucher.
+  Reste à faire : (c) le cours publié passe par la porte (même lit des
+  deux côtés — l'écart restant, plafonné à 12 m, est le creusement des
+  lits et des lacs en phase C) ; (d) les lacs de ligne (niveau imposé
+  sur leur tronçon).

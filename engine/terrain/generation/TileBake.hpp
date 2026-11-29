@@ -9,6 +9,7 @@
 #include "engine/terrain/generation/Finalize.hpp"
 #include "engine/terrain/generation/FluvialErosion.hpp"
 #include "engine/terrain/generation/Hydrology.hpp"
+#include "engine/terrain/generation/MapLineTypes.hpp"
 #include "engine/terrain/generation/MasterNetwork.hpp"
 #include "engine/terrain/generation/Settlements.hpp"
 #include "engine/terrain/generation/TerrainGen.hpp"
@@ -283,6 +284,10 @@ struct MapHydrology {
     // The lowest ground each window cell may be cut to (empty = no
     // bound): the map-line lock, read by every pass that cuts.
     vector<f32> cutFloor;
+    // The cuts the map's line gates open through the locked band
+    // (MapLine.hpp): stamped on the window before the piercing and on
+    // every slice's fine ground in phase C.
+    vector<GateStamp> gateStamps;
     HydrologyResult hydro;
     // The villages chosen on this ground and this water (placeVillages);
     // every slice cuts their terraces before its water carves.
@@ -331,7 +336,8 @@ MapHydrology extractMapHydrology(
     const TileBakeParams& params, const TileStage1& mapS1, i32 mapX,
     i32 mapZ, i32 tilesPerSide,
     const vector<const FinalizeResult*>& groundSlices,
-    const std::atomic<bool>* cancel = nullptr);
+    const std::atomic<bool>* cancel = nullptr,
+    const vector<MapLine>& lines = {});
 
 // Phase C — water carves + masks + region crop + water sidecar
 // content for ONE slice, consuming its phase-A ground. Lake ownership

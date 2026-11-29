@@ -1,6 +1,7 @@
 #include "game/MapBaker.hpp"
 
 #include "engine/terrain/generation/GridOps.hpp"
+#include "engine/terrain/generation/MapLine.hpp"
 
 #include "game/TerrainGenTuning.hpp"
 
@@ -170,6 +171,7 @@ struct MapBakeRun {
     TileBakeParams mapParams;
     sptr<const ContinentGround> coarse; // stage 0 bis, when enabled
     TileStage1 mapS1;
+    vector<render::terraingen::MapLine> lines; // the map's four, when locked
     std::chrono::steady_clock::time_point s2Start;
     vector<FinalizeResult> grounds;
     MapHydrology mapHydro;
@@ -354,6 +356,25 @@ bool bakeGlobalStage1(MapBakeRun& run) {
              run.mapX, run.mapZ, run.mapS1.sim.n, run.mapS1.sim.n,
              run.stats.stage1Seconds);
     probeStage1(run);
+    if (params.lineLocks && coarse) {
+        const auto lStart = std::chrono::steady_clock::now();
+        run.lines = render::terraingen::computeMapLines(
+            params, *coarse, mapParams.tileSize, run.mapX, run.mapZ);
+        size_t gates = 0, lakes = 0;
+        for (const auto& line : run.lines) {
+            gates += line.gates.size();
+            lakes += line.lakes.size();
+            for (const auto& lake : line.lakes) {
+                LOG_INFO("map bake ({}, {}): line {} = {:.0f} floods "
+                         "{:.0f}..{:.0f} at {:.1f} m",
+                         run.mapX, run.mapZ, line.vertical ? "x" : "z",
+                         line.lineAt, lake.from, lake.to, lake.level);
+            }
+        }
+        LOG_INFO("map bake ({}, {}): four lines in {:.1f} s — {} gate(s), "
+                 "{} lake stretch(es)",
+                 run.mapX, run.mapZ, secondsSince(lStart), gates, lakes);
+    }
     return true;
 }
 
@@ -447,7 +468,7 @@ bool extractHydrology(MapBakeRun& run) {
     }
     run.mapHydro = extractMapHydrology(
         run.params, run.mapS1, run.mapX, run.mapZ, run.tilesPerSide,
-        groundPtrs, run.cancel);
+        groundPtrs, run.cancel, run.lines);
     if (run.cancelled()) {
         run.stats.cancelled = true;
         return false;

@@ -4,6 +4,7 @@
 #include "engine/core/Log.hpp"
 #include "engine/terrain/generation/TileBake.hpp"
 #include "engine/terrain/generation/MapHydrology.hpp"
+#include "engine/terrain/generation/MapLine.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 
 #include <algorithm>
@@ -662,7 +663,7 @@ MapHydrology extractMapHydrology(
     const TileBakeParams& params, const TileStage1& mapS1, i32 mapX,
     i32 mapZ, i32 tilesPerSide,
     const vector<const FinalizeResult*>& groundSlices,
-    const std::atomic<bool>* cancel) {
+    const std::atomic<bool>* cancel, const vector<MapLine>& lines) {
     MapHydrology out;
     // Phase clock (docs/CPU-PERF.md): one line per map with the seconds
     // of each hydrology pass plus the corrective-pass activity counters
@@ -742,6 +743,40 @@ MapHydrology extractMapHydrology(
     // The outlet piercing (E5): the depressions that earn no lake are
     // drained BEFORE extraction — valleys again, and their accumulation
     // flows on to the real lakes and courses downstream.
+    if (params.lineLocks && !lines.empty()) {
+        // The gates open the band BEFORE the lock closes it: the same
+        // notch for both neighbours, then nothing else cuts there.
+        out.gateStamps = buildGateStamps(
+            params, lines, [&](f32 x, f32 z) { return ground.at(x, z); });
+        u32 cells = 0;
+        f32 deepest = 0.0f;
+        for (const GateStamp& stamp : out.gateStamps) {
+            const f32 reach = gateStampReach(stamp);
+            const GridSpec::CellRange range = out.window.cellRange(
+                stamp.x - reach, stamp.z - reach, stamp.x + reach,
+                stamp.z + reach);
+            const i32 last = static_cast<i32>(out.window.n) - 1;
+            for (i32 row = glm::max(range.r0, 0);
+                 row <= glm::min(range.r1, last); ++row) {
+                for (i32 col = glm::max(range.c0, 0);
+                     col <= glm::min(range.c1, last); ++col) {
+                    const size_t i = static_cast<size_t>(row) * out.window.n +
+                                     static_cast<size_t>(col);
+                    const f32 target = gateStampApplied(
+                        stamp, out.window.x(static_cast<u32>(col)),
+                        out.window.z(static_cast<u32>(row)), out.ground[i]);
+                    if (target < out.ground[i]) {
+                        deepest = glm::max(deepest, out.ground[i] - target);
+                        out.ground[i] = target;
+                        ++cells;
+                    }
+                }
+            }
+        }
+        LOG_INFO("map hydrology: {} gate stamp(s) on the map's lines, {} "
+                 "window cell(s) cut, deepest {:.1f} m",
+                 out.gateStamps.size(), cells, deepest);
+    }
     const vector<f32> preGround = out.ground;
     if (params.lineLocks) {
         // Nothing is cut within overlapMargin of a map line, on either
@@ -1005,6 +1040,25 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
     // The piercing is terrain: gorges and drained basin floors land
     // in the fine ground BEFORE the carves ride it.
     applyPierceDelta(fine, mapHydro);
+    // The line gates' notches, on the fine ground itself: an absolute
+    // target, so both neighbours publish the same cut in the band.
+    for (const GateStamp& stamp : mapHydro.gateStamps) {
+        const f32 reach = gateStampReach(stamp);
+        const GridSpec& fs = fine.fineSpec;
+        const GridSpec::CellRange range = fs.cellRange(
+            stamp.x - reach, stamp.z - reach, stamp.x + reach, stamp.z + reach);
+        const i32 last = static_cast<i32>(fs.n) - 1;
+        for (i32 row = glm::max(range.r0, 0); row <= glm::min(range.r1, last);
+             ++row) {
+            for (i32 col = glm::max(range.c0, 0);
+                 col <= glm::min(range.c1, last); ++col) {
+                f32& h = fine.height[static_cast<size_t>(row) * fs.n +
+                                     static_cast<size_t>(col)];
+                h = gateStampApplied(stamp, fs.x(static_cast<u32>(col)),
+                                     fs.z(static_cast<u32>(row)), h);
+            }
+        }
+    }
     // The villages' terraces are terrain too, cut before the water
     // carves and the masks read the ground.
     stampVillages(fine.fineSpec, fine.height, mapHydro.villages);

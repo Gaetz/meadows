@@ -278,7 +278,9 @@ f32 HydroReleveling::fineAt(f32 x, f32 z) const {
             g += d;
         }
     }
-    return g;
+    return out.gateStamps.empty()
+               ? g
+               : gateStampsApplied(out.gateStamps, x, z, g);
 }
 
 f32 HydroReleveling::floorProbe(const RiverPoint& p) const {
