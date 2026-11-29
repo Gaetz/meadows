@@ -22,14 +22,14 @@ namespace render::terraingen {
 // The hydrology window's ground sampler: the FINAL (phase-A) slice
 // ground where a slice covers the point (the slice holding it DEEPEST
 // inside wins — the outer kFineErosionHalo ring is edge-effect
-// territory), a cached neighbour map's published ground past the map
-// rect when one is given, else the stage-1, blended over ~192 m so the
-// flood sees no step along the coverage edge. Pure: reads only the
-// referenced inputs, which must outlive the sampler.
+// territory), blended to the stage-1 over ~192 m past the map rect so
+// the flood sees no step along the coverage edge. Pure: reads only the
+// referenced inputs, which must outlive the sampler. It never reads
+// another map's bake: a map is a function of the seed and the params
+// alone, whatever was baked before it (docs/BATI.md, seam measures).
 struct MapGroundSampler {
     const TileStage1& mapS1;
     const vector<const FinalizeResult*>& groundSlices;
-    const vector<render::TerrainRegion>& neighbourRegions;
     f32 mapMinX; // map rect origin (world)
     f32 mapMinZ;
     f32 mapSize; // map rect side (world)

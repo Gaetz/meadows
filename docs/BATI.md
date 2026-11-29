@@ -851,3 +851,15 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   35 000 à 200 000 octets de sol changés au dernier). Cuites seules, les
   coutures ne sont pas accordées non plus : c'est un défaut antérieur,
   cause non cherchée.
+- **Lecture des voisines retirée (29/11, accord du dev)** :
+  `loadNeighbourBorderSlices` et le paramètre `neighbourRegions` de
+  `extractMapHydrology` / `MapGroundSampler` n'existent plus. Une carte
+  est fonction de la graine et des réglages seuls. Vérifié : cinq cartes
+  cuites à la suite puis recuites avec toutes leurs voisines en cache
+  donnent les mêmes octets, et (0,0) reste identique au cache livré le
+  25/11. Pas de bump de version : (0,0) ne change pas ; (1,0) relivrée
+  dans Release et Debug, (−1,0), (0,−1) et (−1,−1) dans Release. Un
+  autre poste qui aurait cuit ces cartes à côté d'une voisine garde un
+  cache périmé que la clé ne voit pas : le purger. Coutures de
+  référence pour la suite : est 3,1 m RMS / 16 orphelins, nord 5,6 / 26,
+  ouest 2,0 / 2. Code récupérable : `git show bfad386:game/MapBaker.cpp`.

@@ -3436,7 +3436,8 @@ journal au §7.10.**
   à côté d'une voisine cuite lit ses tranches de bordure
   (`loadNeighbourBorderSlices`), deux tuiles de (0,0) diffèrent donc de
   sa cuisson « seule » — ne comparer que des cuissons de même
-  voisinage. (2) Ce que le témoin (2449, 122) a montré : ce n'est pas
+  voisinage. (Cette lecture a été retirée depuis : `docs/BATI.md`,
+  journal B7.) (2) Ce que le témoin (2449, 122) a montré : ce n'est pas
   la passe `valley` qui ne voyait pas le fond, c'est un second COURS.
   Le fleuve 27 (99 points) finit à 13 m du fleuve 15 et n'a « aucun
   receveur » après `linkTributaries` alors que la portée de liage est

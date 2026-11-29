@@ -367,56 +367,6 @@ bool bakeSliceGrounds(MapBakeRun& run) {
     return true;
 }
 
-// Border slices of CACHED neighbour maps: the hydrology window reads
-// their published final ground past our rect, so the shared margin's
-// water resolves on the terrain both maps show. A map baked alone (no
-// neighbour cache) stays bit-exact.
-vector<render::TerrainRegion> loadNeighbourBorderSlices(
-    const MapBakeRun& run) {
-    const i32 tilesPerSide = run.tilesPerSide;
-    vector<render::TerrainRegion> neighbourRegions;
-    const i32 offs[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 },
-                             { 0, -1 } };
-    for (const auto& off : offs) {
-        const i32 nx = run.mapX + off[0];
-        const i32 nz = run.mapZ + off[1];
-        if (!mapBakedAndValid(run.cacheDir, nx, nz, tilesPerSide,
-                              &run.params)) {
-            continue;
-        }
-        const auto nDir = mapCacheDir(run.cacheDir, nx, nz);
-        for (i32 k = 0; k < tilesPerSide; ++k) {
-            // The neighbour's slice ROW/COLUMN along our shared
-            // line (the waterMargin band lies inside it).
-            const i32 tx =
-                off[0] != 0
-                    ? (off[0] > 0 ? nx * tilesPerSide
-                                  : nx * tilesPerSide +
-                                        tilesPerSide - 1)
-                    : nx * tilesPerSide + k;
-            const i32 tz =
-                off[1] != 0
-                    ? (off[1] > 0 ? nz * tilesPerSide
-                                  : nz * tilesPerSide +
-                                        tilesPerSide - 1)
-                    : nz * tilesPerSide + k;
-            char stem[64];
-            std::snprintf(stem, sizeof(stem), "tile_%d_%d_v%u",
-                          tx, tz, kTileBakeVersion);
-            if (auto region = world::readTrgFile(
-                    nDir / (str { stem } + ".trg"))) {
-                neighbourRegions.push_back(std::move(*region));
-            }
-        }
-    }
-    if (!neighbourRegions.empty()) {
-        LOG_INFO("map bake ({}, {}): {} neighbour border slice(s) "
-                 "feed the hydrology margin",
-                 run.mapX, run.mapZ, neighbourRegions.size());
-    }
-    return neighbourRegions;
-}
-
 // Phase B: the one map hydrology on the phase-A grounds.
 bool extractHydrology(MapBakeRun& run) {
     const auto hydroStart = std::chrono::steady_clock::now();
@@ -425,11 +375,9 @@ bool extractHydrology(MapBakeRun& run) {
     for (const FinalizeResult& g : run.grounds) {
         groundPtrs.push_back(&g);
     }
-    const vector<render::TerrainRegion> neighbourRegions =
-        loadNeighbourBorderSlices(run);
     run.mapHydro = extractMapHydrology(
         run.params, run.mapS1, run.mapX, run.mapZ, run.tilesPerSide,
-        groundPtrs, neighbourRegions, run.cancel);
+        groundPtrs, run.cancel);
     if (run.cancelled()) {
         run.stats.cancelled = true;
         return false;

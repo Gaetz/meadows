@@ -662,7 +662,6 @@ MapHydrology extractMapHydrology(
     const TileBakeParams& params, const TileStage1& mapS1, i32 mapX,
     i32 mapZ, i32 tilesPerSide,
     const vector<const FinalizeResult*>& groundSlices,
-    const vector<render::TerrainRegion>& neighbourRegions,
     const std::atomic<bool>* cancel) {
     MapHydrology out;
     // Phase clock (docs/CPU-PERF.md): one line per map with the seconds
@@ -704,8 +703,8 @@ MapHydrology extractMapHydrology(
     // bilinear patch out there: no new pits, no step at the seam.
     const f32 mapMinX = static_cast<f32>(mapX) * mapSize;
     const f32 mapMinZ = static_cast<f32>(mapZ) * mapSize;
-    const MapGroundSampler ground { mapS1, groundSlices, neighbourRegions,
-                                    mapMinX, mapMinZ, mapSize };
+    const MapGroundSampler ground { mapS1, groundSlices, mapMinX,
+                                    mapMinZ, mapSize };
     out.ground.resize(out.window.cells());
     for (u32 row = 0; row < out.window.n; ++row) {
         for (u32 col = 0; col < out.window.n; ++col) {
@@ -1274,7 +1273,7 @@ TileBakeResult bakeSoloTile(const TileBakeParams& params, i32 tx,
     }
     const vector<const FinalizeResult*> grounds { &ground };
     const MapHydrology hydro =
-        extractMapHydrology(solo, mapS1, tx, tz, 1, grounds, {},
+        extractMapHydrology(solo, mapS1, tx, tz, 1, grounds,
                             cancel);
     if (cancel && cancel->load(std::memory_order_relaxed)) {
         return {};

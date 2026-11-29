@@ -52,34 +52,6 @@ f32 MapGroundSampler::at(f32 x, f32 z) const {
     if (dOut <= 0.0f) {
         return inner;
     }
-    // Past the rect: a cached NEIGHBOUR map's published final
-    // ground is truer than our own halo or the stage-1 — the
-    // shared margin's basins then resolve on the terrain both
-    // maps actually publish (the remaining water seam at lines).
-    // Documented impurity: the margin water refines with the bake
-    // order; a map baked alone stays bit-exact.
-    for (const render::TerrainRegion& nr : neighbourRegions) {
-        const f32 fx = (x - nr.originX) / nr.texelSize;
-        const f32 fz = (z - nr.originZ) / nr.texelSize;
-        if (fx < 0.0f || fz < 0.0f ||
-            fx > static_cast<f32>(nr.width) - 1.001f ||
-            fz > static_cast<f32>(nr.height) - 1.001f) {
-            continue;
-        }
-        const u32 c = static_cast<u32>(fx);
-        const u32 r = static_cast<u32>(fz);
-        const f32 tx = fx - static_cast<f32>(c);
-        const f32 tz = fz - static_cast<f32>(r);
-        const auto nrAt = [&](u32 cc, u32 rr) {
-            return nr.heights[static_cast<size_t>(rr) * nr.width +
-                              cc];
-        };
-        const f32 nH = glm::mix(
-            glm::mix(nrAt(c, r), nrAt(c + 1, r), tx),
-            glm::mix(nrAt(c, r + 1), nrAt(c + 1, r + 1), tx), tz);
-        return glm::mix(inner, nH,
-                        glm::smoothstep(0.0f, 96.0f, dOut));
-    }
     if (!best) {
         return s1;
     }
@@ -2474,12 +2446,12 @@ void HydroReleveling::reclampTributaries() {
     }
 }
 
-// Seam softening: past the map rect, fineAt reads the
-// NEIGHBOUR'S published ground — already carved — so the
-// re-seat there dug under beds a second time and stepped the
-// water at map lines. Blend the recomputed surface back to
-// the routing surface over the overlap approach; the
-// neighbour's own bake owns those points in ITS rect.
+// Seam softening: past the map rect the window ground is no
+// longer this map's fine ground, so a re-seat computed there
+// would step the water at map lines. Blend the recomputed
+// surface back to the routing surface over the overlap
+// approach; the neighbour's own bake owns those points in
+// ITS rect.
 void HydroReleveling::softenMapSeams() {
     const f32 rectMinX =
         out.window.originX + params.waterMargin;
