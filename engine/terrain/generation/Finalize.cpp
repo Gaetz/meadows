@@ -617,6 +617,16 @@ vector<f32> waterDistance(const WaterPass& w) {
 void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
     FinalizeResult& out = w.out;
     const FinalizeParams& params = w.params;
+    const auto lakeAt = [&](f32 x, f32 z) {
+        for (const Lake& lake : w.hydro.lakes) {
+            if (!lake.mask.empty() && lake.maskWidth > 0 &&
+                lake.covers(x, z)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    vector<u8> underLake;
     for (const River& river : w.hydro.rivers) {
         // Tier character: cap band + shoulder (the ruisseau's shallow
         // cap is what keeps it wadeable whatever its width says).
@@ -625,9 +635,25 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
         const f32 tierDepthMin =
             glm::min(params.riverDepthMin, tierDepthMax);
         const f32 shoulder = tier.shoulder;
+        // Under a lake the lake's bed is the bed (carveLakeBasins): a
+        // course crossing a lake carves nothing there. Its carve
+        // waterline follows the ground under the course — the lake
+        // FLOOR — and the ribbon-wide wet floor and the shoulder then
+        // levelled the banks metres under the lake's level past its
+        // mask: a basin wider than the published lake, which the sim
+        // found dry beside the pinned sheet (bench-measured: 3.2 ha
+        // missed around one lake, 11 m deep at the mask's edge).
+        underLake.assign(river.points.size(), 0);
+        for (size_t s = 0; s < river.points.size(); ++s) {
+            underLake[s] = lakeAt(river.points[s].x, river.points[s].z) ? 1 : 0;
+        }
         for (size_t s = 0; s + 1 < river.points.size(); ++s) {
             const RiverPoint& a = river.points[s];
             const RiverPoint& b = river.points[s + 1];
+            if (underLake[s] && underLake[s + 1]) {
+                continue;
+            }
+            const bool partlyUnderLake = underLake[s] || underLake[s + 1];
             const f32 maxHalf = glm::max(a.halfWidth, b.halfWidth);
             const f32 reach = maxHalf * (1.0f + shoulder) +
                               out.fineSpec.texelSize;
@@ -693,6 +719,9 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
                     const f32 pz = a.z + abz * t;
                     const f32 dist = std::sqrt((x - px) * (x - px) +
                                                (z - pz) * (z - pz));
+                    if (partlyUnderLake && lakeAt(px, pz)) {
+                        continue;
+                    }
                     // Floor on the CARVE width (not the ribbon): a
                     // spring-tapered head still digs a walkable bed —
                     // sub-texel bands carved nothing and left the thin

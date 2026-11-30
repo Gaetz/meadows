@@ -1295,3 +1295,49 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   the sim window »), non persistée. Sans recuisson. Vaut pour les lacs
   et pour les rubans des voisines. Non contrôlé à l'image par moi ;
   verdict dev attendu, non commité.
+- **Brique 9 (un cours ne creuse rien sous un lac) (30/11)** : retour
+  dev = quand la nappe cuite cède à la sim, l'eau descend d'un cran le
+  long des rives, en créneaux. Instrument : `cooker water-bench` rend,
+  par lac de la fenêtre, les cellules couvertes classées contre le
+  niveau cuit (au niveau, 5-50 cm, 0,5-2 m, > 2 m dessous, à sec), la
+  cuvette que le contour manque (surface, fond, par distance au
+  contour) et une carte de jugement `-lakes-*.png`.
+
+  Mesure (fenêtre 512 m, à l'entrée) : l'anneau de rive non épinglé
+  (une maille de contour) est à plus de 2 m sous le niveau sur tout le
+  pourtour, lac naturel comme lac tenu ; au ras du contour le sol
+  publié est en moyenne 11 m sous le niveau, la vraie rive 16 à 30 m
+  plus loin. L'anneau, semé au niveau, se déverse dans cette bande que
+  ni l'épingle ni la semence n'atteignent (frange limitée à 6 m de
+  fond), et elle se remplit au débit de seuil pendant des minutes.
+
+  Cause, par l'expérience (recuisson sans `carveRiverBeds` : bande
+  manquée 3,24 -> 0,21 ha) : un cours qui traverse un lac creusait son
+  lit sous le lac. Sa ligne d'eau de creusement suit le sol sous le
+  cours, donc le FOND du lac, et le plancher mouillé du ruban plus
+  l'épaulement arasaient les berges à cette profondeur au-delà du
+  contour. Règle (`Finalize.cpp`, `carveRiverBeds`) : sous un lac à
+  masque, le lit est celui du lac (`carveLakeBasins`), le cours ne
+  creuse rien ; segment à cheval = test au point projeté. Bake v157.
+
+  | Fenêtre | Bande manquée avant -> après | Anneau > 2 m dessous à l'entrée | Sous le niveau après 50 s |
+  |---|---|---|---|
+  | (0,0) lac naturel 560,2 m, (3900, 800) | 3,24 -> 0,21 ha (fond 17 -> 5 m) | 3 188 -> 0 | 0 |
+  | (0,−1) lac tenu 574,2 m, (3900, −400) | 2,20 -> 0,47 ha (fond 23 -> 7 m) | 1 618 -> 0 | 0 |
+  | (0,−1) lac tenu, (3700, −1200) | — | 0 | 60 cellules (5 cm à 2 m) |
+
+  Prix : 1 % des cellules couvertes ont maintenant le sol au-dessus du
+  niveau (173-178 par fenêtre, la berge naturelle que le lit arasait).
+
+  Deux retouches de la sim dans `pinLakes`, mesurées ensemble : le
+  cœur épinglé est mis au niveau dès l'appel (et non à la fin du
+  premier pas), et les cellules de bord de fenêtre réellement
+  submergées d'un lac sont tenues au niveau (le bord ouvert vidait
+  l'anneau). Sans elles, sur la cuisson corrigée, il reste environ 130
+  cellules basses en régime établi sur la fenêtre de (0,−1) ; avec, 0.
+
+  Caches v157 livrés : Release (0,0), (0,−1), (1,0), (−1,0), (−1,−1) ;
+  Debug (0,0), (0,−1), (1,0). Suite rapide 766/766. Non contrôlé :
+  l'aspect en jeu, l'effet sur le relief des autres lacs traversés par
+  un cours (pas de `landscape-report`). Non commité, verdict dev
+  attendu.

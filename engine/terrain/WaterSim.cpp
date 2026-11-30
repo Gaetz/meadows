@@ -817,6 +817,38 @@ void pinLakes(WaterSimState& state, const WaterBodies& bodies) {
             }
         }
     }
+    // The pinned core stands at its level from this call on, not from
+    // the end of the next substep: a core cell still dry (fresh window,
+    // strip scrolled in) is a hole at the lake bed's depth beside rim
+    // cells just seeded at the level, and the first substep pours the
+    // rim ring into it — the ring then stands metres under the core
+    // and refills at the weir rate for minutes (bench-measured: 1 600
+    // rim cells over 2 m low after the entry burst).
+    applyPins(state, state.depth);
+    // Where a lake crosses the window border, the border IS the lake:
+    // its genuinely submerged border cells are held at the level over
+    // the whole seeded footprint, not only the pinned core. The rim
+    // ring (one mask texel, unpinned by design) otherwise drains
+    // through the open border and draws the waterline down along the
+    // shore deep into the trusted interior — a sheet stepped below the
+    // pinned core on the mask's contour (bench-measured: 0.3 to over
+    // 2 m low, up to 160 m from the border). A border pin cannot be
+    // an artesian spring: fillLevel only holds basin cells connected
+    // to the core and under at least 0.5 m of water.
+    if (spec.n >= 2) {
+        const auto holdBorder = [&](size_t j) {
+            if (fillLevel[j] > kWaterInfoDry + 1.0f) {
+                state.pinned[j] = glm::max(state.pinned[j], fillLevel[j]);
+            }
+        };
+        const size_t side = spec.n;
+        for (size_t k = 0; k < side; ++k) {
+            holdBorder(k);
+            holdBorder((side - 1) * side + k);
+            holdBorder(k * side);
+            holdBorder(k * side + side - 1);
+        }
+    }
 }
 
 void pinRivers(WaterSimState& state, const WaterBodies& bodies,
