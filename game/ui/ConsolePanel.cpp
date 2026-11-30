@@ -40,7 +40,6 @@ FieldRef resolveFieldRef(const data::FormDatabase& forms, const str& path) {
 } // namespace
 
 void ConsolePanel::execute(const str& line) {
-    print("> " + line);
     std::istringstream in { line };
     str command;
     in >> command;
@@ -49,6 +48,21 @@ void ConsolePanel::execute(const str& line) {
     if (!rest.empty() && rest.front() == ' ') {
         rest.erase(0, 1);
     }
+    if (command == "copy") {
+        // Before the echo: the lines copied are the ones already there.
+        str text;
+        for (size_t i = rest == "all" ? 0 : lastCommandLine; i < lines.size();
+             ++i) {
+            text += lines[i];
+            text += '\n';
+        }
+        ImGui::SetClipboardText(text.c_str());
+        print("> " + line);
+        print("  copied to the clipboard");
+        return;
+    }
+    lastCommandLine = lines.size();
+    print("> " + line);
 
     if (const auto it = commands.find(command); it != commands.end()) {
         print(it->second(rest));
@@ -59,6 +73,8 @@ void ConsolePanel::execute(const str& line) {
         print("  set <EditorId>.<field> <val>  edit it (exports as plugin)");
         print("  find <text>                   list forms matching editorId");
         print("  undo / redo                   edit history");
+        print("  copy [all]                    last answer (or the whole log) "
+              "to the clipboard");
         for (const auto& [name, fn] : commands) {
             print("  " + name);
         }
@@ -137,8 +153,12 @@ void ConsolePanel::draw(int windowFlags) {
     const float footer = ImGui::GetFrameHeightWithSpacing();
     ImGui::BeginChild("log", ImVec2(0, -footer), ImGuiChildFlags_None,
                       ImGuiWindowFlags_HorizontalScrollbar);
-    for (const str& line : lines) {
-        ImGui::TextUnformatted(line.c_str());
+    for (size_t i = 0; i < lines.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::Selectable(lines[i].c_str())) {
+            ImGui::SetClipboardText(lines[i].c_str());
+        }
+        ImGui::PopID();
     }
     if (scrollToBottom) {
         ImGui::SetScrollHereY(1.0f);

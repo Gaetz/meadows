@@ -10,6 +10,9 @@ namespace game {
 // with zero per-type code, and anything that is not a command is Lua (the
 // shared VM). Edits go through the EditSession, so console tweaks export
 // to a plugin exactly like GameDB edits.
+// Clipboard: Ctrl+V pastes into the input even when it is unfocused;
+// `copy` puts the last command and its answer on the clipboard (`copy
+// all` the whole log); a click on a log line copies that line.
 //
 // HOW TO FILL: world commands (spawn/tp/tgm) need a live
 // world — register extra commands from the scene that owns one via
@@ -48,6 +51,8 @@ private:
 
     vector<str> lines { "Console ready. `help` lists commands; anything "
                         "else runs as Lua." };
+    // Where the last command's echo sits in `lines`: what `copy` takes.
+    size_t lastCommandLine { 0 };
     char input[512] {};
     bool scrollToBottom { false };
     bool focusRequested { false };
