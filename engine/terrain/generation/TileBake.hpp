@@ -88,9 +88,10 @@ struct TileBakeParams {
     f32 hydroTexel { 8.0f };
     // The map-line lock (MapLine.hpp, docs/BATI.md seam journal): the
     // map hydrology cuts nothing within overlapMargin of the map's
-    // lines. Not reflected, so not in the bake key: a bench switch
-    // until the line rule is delivered whole.
-    bool lineLocks { false };
+    // lines, and the lines themselves are read above the maps (ring,
+    // fine lines, held line lakes). Not reflected, so not in the bake
+    // key: flipping the default needs a kTileBakeVersion bump.
+    bool lineLocks { true };
     f32 hydroTexelResolved() const {
         return hydroTexel > 0.0f ? hydroTexel : macroTexel;
     }
@@ -385,7 +386,7 @@ bool lakeReachesPoint(const vector<Lake>& lakes, f32 x, f32 z);
 // stale caches keep the old landscape. The map cache key also hashes
 // the generation pupitre (game::mapBakeKey): an edited parameter is a
 // new map on its own; a changed C++ DEFAULT still needs this bump.
-constexpr u32 kTileBakeVersion = 155;
+constexpr u32 kTileBakeVersion = 156;
 
 // The production stage-1 apron of a map (game::bakeMap): the ring past
 // the map rect that the erosion simulates and the rim basins resolve

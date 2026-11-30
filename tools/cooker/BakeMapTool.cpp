@@ -146,7 +146,7 @@ struct BakeMapArgs {
     bool stages { false };   // with --pair: the seam after each stage
     f32 band { 0.0f };       // --stages over +-band m instead of the overlap
     bool gates { false };    // with --pair: the line's own hydrology
-    bool lineLocks { false }; // bake with TileBakeParams::lineLocks
+    bool lineLocks { true }; // TileBakeParams::lineLocks (--no-line-locks)
     bool ring { false };      // with --pair: a neighbour slice's ground
                               //   computed outside its own map
 };
@@ -187,6 +187,8 @@ bool parseArgs(char** argv, int argc, BakeMapArgs& args) {
             args.keep = true;
         } else if (std::strcmp(argv[i], "--line-locks") == 0) {
             args.lineLocks = true;
+        } else if (std::strcmp(argv[i], "--no-line-locks") == 0) {
+            args.lineLocks = false;
         } else if (std::strcmp(argv[i], "--ring") == 0) {
             args.ring = true;
         } else if (std::strcmp(argv[i], "--gates") == 0) {

@@ -1271,3 +1271,12 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   ne gardait que les lacs de la dernière tranche. Le « aucune des deux
   cartes ne le publie » de la brique 3 venait de là : (0,−1) publiait
   bien ce lac (96 ha à 573,1 m), seule (0,0) ne l'avait pas.
+- **Brique 7 (la bascule allumée, pour le verdict en jeu) (30/11)** :
+  `TileBakeParams::lineLocks` vaut `true` par défaut, bake v156 ; le
+  cooker garde l'A/B par `bake-map --no-line-locks`. Caches livrés :
+  Release (0,0), (0,−1), (1,0), (−1,0), (−1,−1) ; Debug (0,0), (0,−1),
+  (1,0). Cuisson sans cache 40 à 57 s par carte (anneau 14-15 s, lignes
+  6-15 s). Le jeu Release lit le cache (4 tranches publiées en 4 s,
+  aucune recuisson). Lacs de ligne publiés : (0,0) et (0,−1) à 574,2 m ;
+  (1,0) à 368,0 / 369,9 / 395,8 / 935,0 m. Verdict du dev en jeu
+  attendu ; non commité.
