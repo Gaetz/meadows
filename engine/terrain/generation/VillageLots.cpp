@@ -207,16 +207,19 @@ i32 drawKind(const vector<LotKind>& kinds, u32 role, f32 roll, i32 avoid) {
 
 vector<VillageState> villageStates(const vector<Village>& villages) {
     vector<VillageState> states(villages.size());
-    vector<u32> order(villages.size());
-    for (u32 i = 0; i < order.size(); ++i) {
-        order[i] = i;
+    // The villages draw who is lived in among themselves.
+    vector<u32> order;
+    for (u32 i = 0; i < villages.size(); ++i) {
+        if (!villages[i].hamlet) {
+            order.push_back(i);
+        }
     }
     std::sort(order.begin(), order.end(), [&](u32 a, u32 b) {
         const u32 ha = core::hashU32(villages[a].hash ^ kSaltState);
         const u32 hb = core::hashU32(villages[b].hash ^ kSaltState);
         return ha < hb || (ha == hb && a < b);
     });
-    const size_t lived = villages.empty() ? 0 : (villages.size() >= 6 ? 2 : 1);
+    const size_t lived = order.empty() ? 0 : (order.size() >= 6 ? 2 : 1);
     for (size_t rank = 0; rank < order.size(); ++rank) {
         const Village& v = villages[order[rank]];
         VillageState& state = states[order[rank]];
@@ -237,6 +240,9 @@ VillagePlan placeBuildings(const vector<Village>& villages,
     const vector<VillageState> states = villageStates(villages);
     for (u32 index = 0; index < villages.size(); ++index) {
         const Village& v = villages[index];
+        if (v.hamlet) {
+            continue;
+        }
         const VillageState& state = states[index];
         const u32 h = v.hash ^ kSaltLot;
         const Vec2 heart { v.x, v.z };

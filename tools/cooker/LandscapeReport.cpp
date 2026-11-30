@@ -2357,6 +2357,75 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
         vector<Village> villages;
         vector<render::terraingen::MapPath> villagePaths;
         game::readMapSettlements(view.mapDir, villages, villagePaths);
+        // The hamlets come after the villages in the sidecar: read
+        // apart, on the published ground as it is.
+        vector<Village> hamlets;
+        while (!villages.empty() && villages.back().hamlet) {
+            hamlets.insert(hamlets.begin(), villages.back());
+            villages.pop_back();
+        }
+        {
+            vector<f32> slopes, toCourse, toHamlet, toVillage;
+            u32 wetSites = 0, twoLevels = 0;
+            for (const Village& site : hamlets) {
+                f64 slope = 0.0;
+                u32 cells = 0, wet = 0;
+                for (f32 z = site.z - site.radius; z <= site.z + site.radius; z += 4.0f) {
+                    for (f32 x = site.x - site.radius; x <= site.x + site.radius; x += 4.0f) {
+                        if (render::terraingen::villageTerraceAt(site, x, z) < 0) {
+                            continue;
+                        }
+                        const f32 hx = view.height(x + 4.0f, z) - view.height(x - 4.0f, z);
+                        const f32 hz = view.height(x, z + 4.0f) - view.height(x, z - 4.0f);
+                        slope += std::atan(std::sqrt(hx * hx + hz * hz) / 8.0f) * 57.29578;
+                        ++cells;
+                        wet += view.wet(x, z);
+                    }
+                }
+                f32 course = 1.0e9f;
+                for (const auto& river : view.rivers) {
+                    for (const auto& p : river.points) {
+                        if (p.halfWidth >= 0.5f) {
+                            course = glm::min(course,
+                                              std::hypot(p.x - site.x, p.z - site.z) -
+                                                  p.halfWidth);
+                        }
+                    }
+                }
+                f32 hamlet = 1.0e9f, village = 1.0e9f;
+                for (const Village& o : hamlets) {
+                    if (&o != &site) {
+                        hamlet = glm::min(hamlet, std::hypot(o.x - site.x, o.z - site.z));
+                    }
+                }
+                for (const Village& o : villages) {
+                    village = glm::min(village, std::hypot(o.x - site.x, o.z - site.z));
+                }
+                slopes.push_back(static_cast<f32>(slope / glm::max(cells, 1u)));
+                toCourse.push_back(course - site.radius);
+                toHamlet.push_back(hamlet);
+                toVillage.push_back(village);
+                wetSites += wet > 0;
+                twoLevels += site.levels > 1;
+                LOG_INFO("    hamlet at ({:.0f}, {:.0f}): half-depth {:.0f} m, {} "
+                         "level(s) at {:.0f} m, the ground {:.1f} deg, the nearest "
+                         "course {:.0f} m from its edge, the nearest village "
+                         "{:.1f} km{}",
+                         site.x, site.z, site.radius, site.levels, site.level[0],
+                         slopes.back(), course - site.radius, village * 0.001f,
+                         wet ? fmt::format(" ({} wet cells)", wet) : str {});
+            }
+            LOG_INFO("  settlements, the hamlets: {} on the map (nearest hamlet "
+                     "median {:.1f} km, nearest village median {:.1f} km); the "
+                     "ground under one median {:.1f} deg, worst {:.1f}; {} on two "
+                     "levels; the nearest course from the edge median {:.0f} m; "
+                     "{} with water on the footprint",
+                     hamlets.size(), median(toHamlet) * 0.001f,
+                     median(toVillage) * 0.001f, median(slopes),
+                     slopes.empty() ? 0.0f
+                                    : *std::max_element(slopes.begin(), slopes.end()),
+                     twoLevels, median(toCourse), wetSites);
+        }
         u32 flatTerraces = 0, terraces = 0;
         vector<f32> gaps, banks;
         for (const Village& site : villages) {

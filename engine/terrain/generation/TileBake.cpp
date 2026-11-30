@@ -1079,6 +1079,13 @@ MapHydrology extractMapHydrology(
     out.paths = routeVillagePaths(out.window, out.ground, out.hydro,
                                   params.macro.seaLevel, mapMinX, mapMinZ,
                                   mapSize, out.villages, params.finalize);
+    {
+        const vector<Village> hamlets = placeHamlets(
+            out.window, out.ground, out.hydro, params.macro.seaLevel, mapMinX,
+            mapMinZ, mapSize, out.villages, out.paths, params.finalize,
+            params.worldSeed);
+        out.villages.insert(out.villages.end(), hamlets.begin(), hamlets.end());
+    }
     // A path crosses a rivière at a FORD: the crossing joins the fords
     // of the nearest rivière course, the water pass caps its bed there.
     for (const MapPath& path : out.paths) {

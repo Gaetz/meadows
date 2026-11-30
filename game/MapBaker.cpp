@@ -951,7 +951,7 @@ bool writeMapSettlements(const std::filesystem::path& mapDir,
     std::ofstream file { mapDir / kMapSettlementsFile, std::ios::trunc };
     file << std::setprecision(9);
     for (const auto& v : villages) {
-        file << "village " << v.x << " " << v.z << " " << v.theta << " "
+        file << (v.hamlet ? "hamlet " : "village ") << v.x << " " << v.z << " " << v.theta << " "
              << v.radius << " " << (v.mound ? 1 : 0) << " " << v.levels;
         for (u32 k = 0; k < v.levels; ++k) {
             file << " " << v.level[k];
@@ -984,8 +984,9 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
     }
     str kind;
     while (file >> kind) {
-        if (kind == "village") {
+        if (kind == "village" || kind == "hamlet") {
             render::terraingen::Village v;
+            v.hamlet = kind == "hamlet";
             int mound = 0;
             file >> v.x >> v.z >> v.theta >> v.radius >> mound >> v.levels;
             v.levels = glm::clamp(

@@ -32,6 +32,8 @@ constexpr f32 kWarp = 14.0f;
 constexpr f32 kWarpWavelength = 110.0f;
 constexpr f32 kRadiusMin = 50.0f;
 constexpr f32 kRadiusMax = 68.0f;
+constexpr f32 kHamletRadiusMin = 26.0f;
+constexpr f32 kHamletRadiusMax = 34.0f;
 // A stair follows its slope: one terrace per few meters the ground
 // rises across the footprint (the rise drawn per village), none
 // shallower than a street and its houses.
@@ -48,6 +50,7 @@ constexpr f32 kSpineSlantMin = 0.25f;
 constexpr f32 kSpineSlantMax = 0.8f;
 constexpr f32 kSurveyTexel = 16.0f;
 constexpr u32 kSaltVillage = 0x51be0001u;
+constexpr u32 kSaltHamlet = 0x51be0002u;
 
 f32 ss(f32 lo, f32 hi, f32 x) { return noise::smoothstep01(lo, hi, x); }
 
@@ -223,9 +226,11 @@ bool fitVillage(const GridSpec& window, const vector<f32>& ground, f32 cutMax,
             slope * 2.0f * v.radius /
             glm::mix(kRiseLow, kRiseHigh, roll01(v.hash, 3)))),
         1,
-        glm::min(static_cast<i32>(Village::kMaxLevels),
-                 static_cast<i32>(2.0f * v.radius / kTerraceDepthMin))));
-    v.mound = wanted == 1 && roll01(v.hash, 4) < 0.5f;
+        v.hamlet ? 2
+                 : glm::min(static_cast<i32>(Village::kMaxLevels),
+                            static_cast<i32>(2.0f * v.radius /
+                                             kTerraceDepthMin))));
+    v.mound = !v.hamlet && wanted == 1 && roll01(v.hash, 4) < 0.5f;
     if (v.mound) {
         v.theta = roll01(v.hash, 1) * core::kTau;
         // Two levels: a ring deep enough for a lane and its houses, the
@@ -369,6 +374,9 @@ f32 villageGroundAt(const Village& village, f32 x, f32 z, f32& weight) {
 void stampVillages(const GridSpec& fine, vector<f32>& height,
                    const vector<Village>& villages) {
     for (const Village& v : villages) {
+        if (v.hamlet) {
+            continue; // stands on the ground as it is
+        }
         const f32 reach = kSkirt * kAspect * v.radius;
         const GridSpec::CellRange range =
             fine.cellRange(v.x - reach, v.z - reach, v.x + reach, v.z + reach);
@@ -390,12 +398,18 @@ void stampVillages(const GridSpec& fine, vector<f32>& height,
     }
 }
 
-vector<Village> placeVillages(const GridSpec& window, const vector<f32>& ground,
-                              const HydrologyResult& hydro, f32 seaLevel,
-                              f32 minX, f32 minZ, f32 size,
-                              const FinalizeParams& params, u32 seed) {
+namespace {
+
+// The sites of one tier (villages, or hamlets among `settled` and
+// `paths`), on the survey of the window.
+vector<Village> placeSites(const GridSpec& window, const vector<f32>& ground,
+                           const HydrologyResult& hydro, f32 seaLevel,
+                           f32 minX, f32 minZ, f32 size,
+                           const FinalizeParams& params, u32 seed,
+                           bool hamlets, const vector<Village>& settled,
+                           const vector<MapPath>& paths) {
     vector<Village> out;
-    if (params.villageSpacing <= 0.0f || window.n < 8) {
+    if (window.n < 8) {
         return out;
     }
     // The survey grid: the window at 16 m.
@@ -473,79 +487,191 @@ vector<Village> placeVillages(const GridSpec& window, const vector<f32>& ground,
         f32 radius;
         u32 hash;
     };
-    vector<Candidate> candidates;
-    const f32 inset = kSkirt * kAspect * kRadiusMax + 32.0f;
-    for (u32 r = 0; r < n; r += 2) {
-        for (u32 c = 0; c < n; c += 2) {
-            const f32 x = gx(c);
-            const f32 z = gz(r);
-            if (x < minX + inset || x > minX + size - inset || z < minZ + inset ||
-                z > minZ + size - inset) {
-                continue;
+    struct Tier {
+        bool hamlet;
+        u32 salt;
+        f32 radiusMin, radiusMax;
+        f32 spacing, slopeMax, waterReach, cutMax;
+        u32 most;
+    };
+    const auto place = [&](const Tier& tier) {
+        vector<Candidate> candidates;
+        const f32 inset = kSkirt * kAspect * tier.radiusMax + 32.0f;
+        for (u32 r = 0; r < n; r += 2) {
+            for (u32 c = 0; c < n; c += 2) {
+                const f32 x = gx(c);
+                const f32 z = gz(r);
+                if (x < minX + inset || x > minX + size - inset ||
+                    z < minZ + inset || z > minZ + size - inset) {
+                    continue;
+                }
+                const u32 hash = core::hashU32(
+                    seed ^ tier.salt ^
+                    core::hashU32(
+                        static_cast<u32>(static_cast<i32>(std::lround(x))) ^
+                        (static_cast<u32>(static_cast<i32>(std::lround(z))) *
+                         0x85ebca6bu)));
+                const f32 radius =
+                    glm::mix(tier.radiusMin, tier.radiusMax, roll01(hash, 0));
+                const u32 half =
+                    static_cast<u32>(std::ceil(kAspect * radius / step)) + 1;
+                if (r < half || c < half || r + half + 1 > n ||
+                    c + half + 1 > n) {
+                    continue;
+                }
+                const u32 r0 = r - half, c0 = c - half, r1 = r + half + 1,
+                          c1 = c + half + 1;
+                if (wetSat.sum(r0, c0, r1, c1) > 0.0) {
+                    continue;
+                }
+                const f32 mean = static_cast<f32>(
+                    slopeSat.sum(r0, c0, r1, c1) /
+                    (static_cast<f64>(r1 - r0) * (c1 - c0)));
+                const size_t i = static_cast<size_t>(r) * n + c;
+                const f32 toWater = glm::max(dWet[i] - kAspect * radius, 0.0f);
+                if (mean > tier.slopeMax || toWater > tier.waterReach) {
+                    continue;
+                }
+                const f32 water = (1.0f - toWater / tier.waterReach) *
+                                  (dMajor[i] <= dWet[i] + 64.0f ? 1.0f : 0.7f);
+                candidates.push_back(
+                    { 0.5f * (1.0f - mean / tier.slopeMax) + 0.5f * water, r, c,
+                      radius, hash });
             }
-            const u32 hash = core::hashU32(
-                seed ^ kSaltVillage ^
-                core::hashU32(static_cast<u32>(static_cast<i32>(std::lround(x))) ^
-                              (static_cast<u32>(static_cast<i32>(std::lround(z))) *
-                               0x85ebca6bu)));
-            const f32 radius = glm::mix(kRadiusMin, kRadiusMax, roll01(hash, 0));
-            const u32 half = static_cast<u32>(std::ceil(kAspect * radius / step)) + 1;
-            if (r < half || c < half || r + half + 1 > n || c + half + 1 > n) {
-                continue;
-            }
-            const u32 r0 = r - half, c0 = c - half, r1 = r + half + 1, c1 = c + half + 1;
-            if (wetSat.sum(r0, c0, r1, c1) > 0.0) {
-                continue;
-            }
-            const f32 mean = static_cast<f32>(
-                slopeSat.sum(r0, c0, r1, c1) /
-                (static_cast<f64>(r1 - r0) * (c1 - c0)));
-            const size_t i = static_cast<size_t>(r) * n + c;
-            const f32 toWater = glm::max(dWet[i] - kAspect * radius, 0.0f);
-            if (mean > params.villageSlopeMax ||
-                toWater > params.villageWaterReach) {
-                continue;
-            }
-            const f32 water = (1.0f - toWater / params.villageWaterReach) *
-                              (dMajor[i] <= dWet[i] + 64.0f ? 1.0f : 0.7f);
-            candidates.push_back(
-                { 0.5f * (1.0f - mean / params.villageSlopeMax) + 0.5f * water, r,
-                  c, radius, hash });
         }
+        std::sort(candidates.begin(), candidates.end(),
+                  [](const Candidate& a, const Candidate& b) {
+                      return a.score > b.score ||
+                             (a.score == b.score &&
+                              (a.row < b.row ||
+                               (a.row == b.row && a.col < b.col)));
+                  });
+        u32 placed = 0, refused = 0;
+        const auto siteOf = [&](const Candidate& cand) {
+            Village v;
+            v.x = gx(cand.col);
+            v.z = gz(cand.row);
+            v.radius = cand.radius;
+            v.hash = cand.hash;
+            v.hamlet = tier.hamlet;
+            return v;
+        };
+        if (!tier.hamlet) {
+            // The best sites first, spaced.
+            for (const Candidate& cand : candidates) {
+                Village v = siteOf(cand);
+                bool free = true;
+                for (const Village& other : out) {
+                    if (std::hypot(other.x - v.x, other.z - v.z) < tier.spacing) {
+                        free = false;
+                        break;
+                    }
+                }
+                if (!free) {
+                    continue;
+                }
+                if (!fitVillage(window, ground, tier.cutMax, v)) {
+                    ++refused;
+                    continue;
+                }
+                out.push_back(v);
+                ++placed;
+            }
+        } else {
+            // The emptiest site first: how far a candidate stands from
+            // everything already there. A path and a map line count
+            // double (a hamlet may stand nearer to a path than to a
+            // village; past the line the neighbour map draws its own).
+            vector<f32> open(candidates.size());
+            for (size_t i = 0; i < candidates.size(); ++i) {
+                const f32 x = gx(candidates[i].col);
+                const f32 z = gz(candidates[i].row);
+                f32 d = 2.0f * glm::min(glm::min(x - minX, minX + size - x),
+                                        glm::min(z - minZ, minZ + size - z));
+                for (const Village& other : settled) {
+                    d = glm::min(d, std::hypot(other.x - x, other.z - z));
+                }
+                for (const MapPath& path : paths) {
+                    for (size_t k = 0; k < path.points.size(); k += 4) {
+                        d = glm::min(d, 2.0f * std::hypot(path.points[k].x - x,
+                                                          path.points[k].z - z));
+                    }
+                }
+                open[i] = d;
+            }
+            while (placed < tier.most) {
+                size_t pick = candidates.size();
+                f32 best = 0.0f;
+                for (size_t i = 0; i < candidates.size(); ++i) {
+                    // The site's own worth tips the choice between two
+                    // equally empty ones.
+                    const f32 worth =
+                        open[i] * (0.75f + 0.25f * candidates[i].score);
+                    if (open[i] >= tier.spacing && worth > best) {
+                        best = worth;
+                        pick = i;
+                    }
+                }
+                if (pick == candidates.size()) {
+                    break;
+                }
+                Village v = siteOf(candidates[pick]);
+                open[pick] = -1.0f;
+                if (!fitVillage(window, ground, tier.cutMax, v)) {
+                    ++refused;
+                    continue;
+                }
+                for (size_t i = 0; i < candidates.size(); ++i) {
+                    open[i] = glm::min(open[i],
+                                       std::hypot(gx(candidates[i].col) - v.x,
+                                                  gz(candidates[i].row) - v.z));
+                }
+                out.push_back(v);
+                ++placed;
+            }
+        }
+        LOG_INFO("{}: {} placed out of {} candidate positions ({} fits "
+                 "refused: a cut over {:.0f} m)",
+                 tier.hamlet ? "hamlets" : "villages", placed,
+                 candidates.size(), refused, tier.cutMax);
+    };
+    if (hamlets) {
+        place({ true, kSaltHamlet, kHamletRadiusMin, kHamletRadiusMax,
+                params.hamletSpacing, params.hamletSlopeMax,
+                params.hamletWaterReach, params.hamletCutMax,
+                params.hamletMax });
+    } else {
+        place({ false, kSaltVillage, kRadiusMin, kRadiusMax,
+                params.villageSpacing, params.villageSlopeMax,
+                params.villageWaterReach, params.villageCutMax, 0xffffffffu });
     }
-    std::sort(candidates.begin(), candidates.end(),
-              [](const Candidate& a, const Candidate& b) {
-                  return a.score > b.score ||
-                         (a.score == b.score &&
-                          (a.row < b.row || (a.row == b.row && a.col < b.col)));
-              });
-    u32 refused = 0;
-    for (const Candidate& cand : candidates) {
-        Village v;
-        v.x = gx(cand.col);
-        v.z = gz(cand.row);
-        v.radius = cand.radius;
-        v.hash = cand.hash;
-        bool free = true;
-        for (const Village& other : out) {
-            if (std::hypot(other.x - v.x, other.z - v.z) < params.villageSpacing) {
-                free = false;
-                break;
-            }
-        }
-        if (!free) {
-            continue;
-        }
-        if (!fitVillage(window, ground, params.villageCutMax, v)) {
-            ++refused;
-            continue;
-        }
-        out.push_back(v);
-    }
-    LOG_INFO("villages: {} placed out of {} candidate positions ({} fits "
-             "refused: a cut over {:.0f} m)",
-             out.size(), candidates.size(), refused, params.villageCutMax);
     return out;
+}
+
+} // namespace
+
+vector<Village> placeVillages(const GridSpec& window, const vector<f32>& ground,
+                              const HydrologyResult& hydro, f32 seaLevel,
+                              f32 minX, f32 minZ, f32 size,
+                              const FinalizeParams& params, u32 seed) {
+    if (params.villageSpacing <= 0.0f) {
+        return {};
+    }
+    return placeSites(window, ground, hydro, seaLevel, minX, minZ, size, params,
+                      seed, false, {}, {});
+}
+
+vector<Village> placeHamlets(const GridSpec& window, const vector<f32>& ground,
+                             const HydrologyResult& hydro, f32 seaLevel,
+                             f32 minX, f32 minZ, f32 size,
+                             const vector<Village>& villages,
+                             const vector<MapPath>& paths,
+                             const FinalizeParams& params, u32 seed) {
+    if (params.hamletSpacing <= 0.0f || params.hamletMax == 0) {
+        return {};
+    }
+    return placeSites(window, ground, hydro, seaLevel, minX, minZ, size, params,
+                      seed, true, villages, paths);
 }
 
 namespace {
@@ -893,17 +1019,19 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
         return std::hypot(villages[a].x - villages[b].x,
                           villages[a].z - villages[b].z);
     };
-    // The links, in the order the paths come out.
+    // The links, in the order the paths come out: village to village.
     vector<std::pair<size_t, size_t>> links;
     for (size_t a = 0; a < villages.size(); ++a) {
         for (size_t b = a + 1; b < villages.size(); ++b) {
             const f32 d = dist(a, b);
-            if (d > params.villagePathReach) {
+            if (d > params.villagePathReach || villages[a].hamlet ||
+                villages[b].hamlet) {
                 continue;
             }
             bool between = false;
             for (size_t k = 0; k < villages.size() && !between; ++k) {
-                between = k != a && k != b && dist(a, k) < d && dist(b, k) < d;
+                between = k != a && k != b && !villages[k].hamlet &&
+                          dist(a, k) < d && dist(b, k) < d;
             }
             if (!between) {
                 links.push_back({ a, b });
@@ -992,6 +1120,9 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             f32 h = bilinearWorld(window, ground, p.x, p.y);
             bool onVillage = false;
             for (const Village& v : villages) {
+                if (v.hamlet) {
+                    continue;
+                }
                 f32 weight = 0.0f;
                 const f32 target = villageGroundAt(v, p.x, p.y, weight);
                 h = glm::mix(h, target, weight);

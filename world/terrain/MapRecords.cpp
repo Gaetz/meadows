@@ -181,11 +181,11 @@ MapSettlementStage stageMapSettlements(
             const render::terraingen::Village& v = villages[i];
             const core::Guid guid = derived(mapGuid, kSettlementBase + i);
             char editorId[64];
-            std::snprintf(editorId, sizeof(editorId), "%s_Village%zu",
-                          mapName.c_str(), i);
+            std::snprintf(editorId, sizeof(editorId), "%s_%s%zu",
+                          mapName.c_str(), v.hamlet ? "Hamlet" : "Village", i);
             st.ensure(type, guid, editorId);
             st.set(type, guid, "worldspace", mapGuid);
-            st.set(type, guid, "kind", str { "village" });
+            st.set(type, guid, "kind", str { v.hamlet ? "hamlet" : "village" });
             st.set(type, guid, "position", Vec3 { v.x, v.level[0], v.z });
             st.set(type, guid, "heading", v.theta);
             st.set(type, guid, "radius", v.radius);

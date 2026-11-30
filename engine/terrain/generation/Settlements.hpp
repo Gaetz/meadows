@@ -30,6 +30,9 @@ struct Village {
     // axis for a stair, from the rim inward for a mound.
     f32 level[kMaxLevels] {};
     bool mound { false };
+    // A hamlet: the same site at a few houses' size — one or two
+    // terraces, never a mound, no street of its own.
+    bool hamlet { false };
     u32 hash { 0 };
 };
 
@@ -41,6 +44,19 @@ vector<Village> placeVillages(const GridSpec& window, const vector<f32>& ground,
                               const HydrologyResult& hydro, f32 seaLevel,
                               f32 minX, f32 minZ, f32 size,
                               const FinalizeParams& params, u32 seed);
+
+struct MapPath;
+
+// The hamlets of a map, drawn once its villages stand and their paths
+// are routed: each takes the emptiest site left, so they people the
+// land the villages and the paths leave alone. The caller appends them
+// AFTER the villages: a village's index never depends on them.
+vector<Village> placeHamlets(const GridSpec& window, const vector<f32>& ground,
+                             const HydrologyResult& hydro, f32 seaLevel,
+                             f32 minX, f32 minZ, f32 size,
+                             const vector<Village>& villages,
+                             const vector<MapPath>& paths,
+                             const FinalizeParams& params, u32 seed);
 
 // The terrace of a village under (x, z): 0 = the lowest, -1 = outside
 // the footprint.

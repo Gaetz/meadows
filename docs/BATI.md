@@ -1472,3 +1472,63 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   `MEADOWS_BOOT_CONSOLE` accepte `wait <secondes>` entre deux
   commandes. La durée de cuisson : docs/CPU-PERF.md §Z4 (51 -> 26 s,
   bit-exact).
+- **Hameaux, brique H1 (les sites) (30/11)** : reste de Z5 jamais
+  repris (les hameaux étaient hors périmètre du plan ci-dessus). Plan
+  dev : 12 à 15 hameaux par carte, sentiers creusés ; trois briques —
+  H1 les sites (donnée seule), H2 les sentiers et le replat (change le
+  sol), H3 les bâtiments et l'export. H1 : un hameau est un `Village`
+  à la taille de quelques maisons (`Village::hamlet`, demi-profondeur
+  26-34 m, une ou deux terrasses, jamais de butte), tiré par
+  `placeVillages` APRÈS les villages par le même relevé (replat sec,
+  eau à portée, coupe bornée) ; il suit les villages dans la liste,
+  l'indice d'un village n'en dépend pas. Réglages
+  `FinalizeParams::hamletSpacing` 1 000 m (moitié de cet écart à un
+  village), `hamletMax` 15, `hamletSlopeMax` 8°, `hamletWaterReach`
+  250 m, `hamletCutMax` 4 m. Pour l'instant rien ne le lit que la
+  donnée : pas taillé (`stampVillages` le saute), pas relié, pas bâti ;
+  `settlements.txt` gagne les lignes `hamlet`, l'export le `kind`
+  « hamlet », le rapport sa section. Premier réglage (1 600 m, 6°,
+  200 m) : 8 et 5 hameaux, trop peu ; sans plafond au réglage retenu :
+  11 à 25 selon la carte.
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | hameaux | 15 | 14 | 12 | 15 | 11 |
+  | hameau voisin, médiane | 1,3 km | 1,6 km | | | |
+  | sol sous le hameau (publié, 4 m), médiane / pire | 5,0 / 10,7° | 5,3 / 9,4° | | | |
+  | cours le plus proche du bord, médiane | 92 m | 160 m | | | |
+  | sur deux niveaux | 3 | 3 | | | |
+
+  Le sol est identique à l'octet (9 fichiers de carte sur 11 ; seuls le
+  manifeste et `settlements.txt` changent) mais les réglages réfléchis
+  déplacent la clé de carte : caches relivrés (Release 5 cartes, Debug
+  3). Suite rapide 766/766, le jeu démarre sans recuire. L'écran de
+  carte montre les hameaux avec la marque des villages (à distinguer
+  en H3). Non commité.
+- **Hameaux, H1 reprise (la répartition) (30/11)** : retour dev « ils
+  sont proches du chemin existant, pas moyen de mieux les répartir ? ».
+  Cause : le tirage « meilleur site d'abord » note le replat et l'eau,
+  c'est-à-dire les fonds de vallée que les chemins suivent déjà. Règle
+  nouvelle : `placeHamlets` passe APRÈS `routeVillagePaths` et chaque
+  hameau prend le site LE PLUS VIDE restant — le plus loin de tout
+  village, de tout hameau, de tout chemin et de la ligne de carte
+  (chemin et ligne comptés double) —, la note du site ne départageant
+  que deux sites également vides ; arrêt à `hamletMax` ou quand plus
+  aucun site n'est à `hamletSpacing` (700 m) de tout le reste. Les
+  sites admissibles manquaient dans les vides (grappes au premier
+  essai) : critères élargis à `hamletSlopeMax` 12°, `hamletWaterReach`
+  400 m, `hamletCutMax` 5 m (1 200 à 3 200 positions candidates par
+  carte au lieu de 300 à 700). Remplace le réglage du paragraphe
+  précédent.
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | hameaux | 15 | 15 | 15 | 15 | 15 |
+  | hameau -> chemin, médiane | 1 109 m (661 avant) | 777 m (564) | 911 m | 766 m | 913 m |
+  | hameaux à moins de 300 m d'un chemin | 0 (4 avant) | 0 (4) | 0 | 0 | 0 |
+  | carte à plus de 1,5 km de tout habitat | 7 % (13 avant) | 6 % (9) | 15 % | 4 % | 23 % |
+  | sol sous le hameau, médiane / pire | 8,2 / 14,1° | 7,0 / 17,9° | | | |
+
+  Prix : des sites plus pentus (5 -> 7-8° en médiane, 5 à 7 hameaux sur
+  deux niveaux) — le replat de H2 devient nécessaire partout. Sol
+  toujours identique à l'octet. Suite rapide 766/766.

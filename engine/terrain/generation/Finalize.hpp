@@ -91,6 +91,17 @@ struct FinalizeParams {
     f32 villageSlopeMax { 10.0f };
     f32 villageWaterReach { 250.0f };
     f32 villageCutMax { 15.0f };
+    // The hamlets (Settlements.hpp): a few houses on a small level spot
+    // by a brook, drawn after the villages and their paths. Each takes
+    // the EMPTIEST site left — the one furthest from every village,
+    // hamlet, path and map line — until hamletMax stand on the map or
+    // no site is left further than hamletSpacing from all of them (0 =
+    // none); the same three tests as a village, at a hamlet's size.
+    f32 hamletSpacing { 700.0f };
+    u32 hamletMax { 15 };
+    f32 hamletSlopeMax { 12.0f };
+    f32 hamletWaterReach { 400.0f };
+    f32 hamletCutMax { 5.0f };
     // The paths between the villages (routeVillagePaths): two villages
     // closer than this are linked when no third stands between them
     // (0 = no path).
@@ -186,6 +197,11 @@ struct FinalizeParams {
         REFLECT_FIELD(villageSlopeMax)
         REFLECT_FIELD(villageWaterReach)
         REFLECT_FIELD(villageCutMax)
+        REFLECT_FIELD(hamletSpacing)
+        REFLECT_FIELD(hamletMax)
+        REFLECT_FIELD(hamletSlopeMax)
+        REFLECT_FIELD(hamletWaterReach)
+        REFLECT_FIELD(hamletCutMax)
         REFLECT_FIELD(villagePathReach)
         REFLECT_FIELD(pathGradeMax)
         REFLECT_FIELD(pathHalfWidth)
