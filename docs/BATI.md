@@ -1435,3 +1435,27 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   en jeu, la suite complète, l'effet du nouveau sol de fenêtre sur les
   lacs et les cours près des bords (pas de `landscape-report`). Non
   commité, verdict dev attendu.
+- **Brique 12 (les tranches de la voisine chargées avant la ligne)
+  (30/11)** : retour dev à (6480, 57) = l'eau cuite laissée affichée
+  au-delà de la carte active (brique 8) ne tient pas : la sim remplit un
+  lit fin, le ruban cuit de la voisine est posé sur son sol à 64 m, les
+  deux ne se raccordent pas. Cause : avant un franchissement le jeu ne
+  tenait de la voisine que l'aperçu à 64 m et son eau cuite. Règle
+  (sans recuisson) : `TerrainBakeStreamer` lit aussi les tranches d'une
+  carte VOISINE à portée de préchargement (1 408 m) dès qu'elle est
+  cuite (`neighbourBaked`, jamais de cuisson lancée d'ici : le
+  préchargement d'approche s'en charge) ; chaque tranche porte les lacs
+  de sa carte qui l'atteignent ; `publishTiles` les ajoute une fois
+  chacun ; les tranches gardées à un franchissement sont déclarées au
+  nouveau streamer (`markPublished`, sinon il les relisait en double).
+  `updateSimOwnerRect` : le rect dont la sim possède l'eau = la carte
+  active, agrandie d'une tranche au-delà de chaque ligne dont les
+  tranches autour du joueur sont résidentes — la voisine devant, la
+  carte précédente derrière. L'eau cuite ne reste affichée que là où
+  rien n'est chargé (voisine non cuite). Contrôle au journal du jeu,
+  téléporté à (6480, 57) : 1 tranche de (0,−1) publiée (38 -> 46 lacs,
+  215 -> 261 cours), « the sim owns x 0..8192, z -4096..8192 », 35 s
+  sans erreur. Non contrôlé : l'image, le franchissement lui-même (les
+  tranches de la nouvelle carte déjà chargées sont encore lâchées puis
+  relues), le coût mémoire (une à trois tranches de plus près d'un
+  bord). Suite rapide 766/766. Non commité, verdict dev attendu.

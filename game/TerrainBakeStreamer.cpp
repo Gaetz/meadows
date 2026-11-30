@@ -221,6 +221,24 @@ TerrainBakeStreamer::TerrainBakeStreamer(
     }
 }
 
+bool TerrainBakeStreamer::neighbourBaked(i32 mapX, i32 mapZ) {
+    const u64 key = keyOf(mapX, mapZ);
+    if (bakedNeighbours.count(key)) {
+        return true;
+    }
+    u32& wait = neighbourRecheck[key];
+    if (wait > 0) {
+        --wait;
+        return false;
+    }
+    if (mapBakedAndValid(cacheDir, mapX, mapZ, map.tilesPerSide, &params)) {
+        bakedNeighbours.insert(key);
+        return true;
+    }
+    wait = 240;
+    return false;
+}
+
 void TerrainBakeStreamer::request(i32 tx, i32 tz) {
     // Slices come from the map cache; a request into an unbaked map
     // defers the tile and kicks ONE background map bake.
@@ -228,9 +246,92 @@ void TerrainBakeStreamer::request(i32 tx, i32 tz) {
         const auto floorDiv = [](i32 a, i32 b) {
             return a >= 0 ? a / b : -((-a + b - 1) / b);
         };
-        if (floorDiv(tx, tps) != map.mapX ||
-            floorDiv(tz, tps) != map.mapZ) {
-            return; // beyond the map rect: nothing exists there
+        const i32 ownerX = floorDiv(tx, tps);
+        const i32 ownerZ = floorDiv(tz, tps);
+        const bool own = ownerX == map.mapX && ownerZ == map.mapZ;
+        if (!own) {
+            // A neighbour's slice: read once its map is baked, never
+            // baked from here (the approach prefetch owns that).
+            if (std::abs(ownerX - map.mapX) > 1 ||
+                std::abs(ownerZ - map.mapZ) > 1 ||
+                !neighbourBaked(ownerX, ownerZ)) {
+                return;
+            }
+            pending.insert(keyOf(tx, tz));
+            const f32 mapSizeOf = params.tileSize * static_cast<f32>(tps);
+            const auto work =
+                [dir = mapCacheDir(cacheDir, ownerX, ownerZ), tx, tz, tps,
+                 ownerX, ownerZ, queue = built, jobsRef = jobs, mapSizeOf,
+                 tileSize = params.tileSize, margin = params.overlapMargin,
+                 detailAmp = render::terraingen::kRegionDetailAmplitude,
+                 detailWave = render::terraingen::kRegionDetailWavelength,
+                 detailOct = render::terraingen::kRegionDetailOctaves] {
+                    if (jobsRef && jobsRef->isStopping()) {
+                        return;
+                    }
+                    const auto stemOf = [](i32 sx, i32 sz) {
+                        return "tile_" + std::to_string(sx) + "_" +
+                               std::to_string(sz) + "_v" +
+                               std::to_string(
+                                   render::terraingen::kTileBakeVersion);
+                    };
+                    PublishedTile tile;
+                    tile.tx = tx;
+                    tile.tz = tz;
+                    auto slice =
+                        world::readTrgFile(dir / (stemOf(tx, tz) + ".trg"));
+                    vector<render::terraingen::Lake> own;
+                    if (!slice ||
+                        !readWaterFile(dir / (stemOf(tx, tz) + ".twb"), own,
+                                       tile.rivers)) {
+                        LOG_ERROR("Map cache: neighbour slice ({}, {}) "
+                                  "unreadable in {}",
+                                  tx, tz, dir.string());
+                        return;
+                    }
+                    // A lake lives in ONE slice's .twb (its bbox centre):
+                    // this slice carries every lake of its map that
+                    // reaches it, whichever slice holds it.
+                    const f32 minX = static_cast<f32>(tx) * tileSize - margin;
+                    const f32 minZ = static_cast<f32>(tz) * tileSize - margin;
+                    const f32 maxX = minX + tileSize + 2.0f * margin;
+                    const f32 maxZ = minZ + tileSize + 2.0f * margin;
+                    for (i32 sz = ownerZ * tps; sz < (ownerZ + 1) * tps; ++sz) {
+                        for (i32 sx = ownerX * tps; sx < (ownerX + 1) * tps;
+                             ++sx) {
+                            vector<render::terraingen::Lake> lakes;
+                            vector<render::terraingen::River> rivers;
+                            if (sx == tx && sz == tz) {
+                                lakes = own;
+                            } else if (!readWaterFile(
+                                           dir / (stemOf(sx, sz) + ".twb"),
+                                           lakes, rivers)) {
+                                continue;
+                            }
+                            for (auto& lake : lakes) {
+                                if (lake.maxX >= minX && lake.minX <= maxX &&
+                                    lake.maxZ >= minZ && lake.minZ <= maxZ) {
+                                    tile.lakes.push_back(std::move(lake));
+                                }
+                            }
+                        }
+                    }
+                    clipLakesToMapRect(tile.lakes,
+                                       static_cast<f32>(ownerX) * mapSizeOf,
+                                       static_cast<f32>(ownerZ) * mapSizeOf,
+                                       mapSizeOf);
+                    tile.region = std::move(*slice);
+                    tile.region.detailAmplitude = detailAmp;
+                    tile.region.detailWavelength = detailWave;
+                    tile.region.detailOctaves = detailOct;
+                    queue->push(std::move(tile));
+                };
+            if (jobs) {
+                jobs->enqueue(work);
+            } else {
+                work();
+            }
+            return;
         }
         if (deferredForMap.count(keyOf(tx, tz))) {
             return; // already parked on the map bake — no fs churn

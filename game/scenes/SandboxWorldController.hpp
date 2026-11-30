@@ -204,6 +204,11 @@ private:
     // (bbox distance, previous-map residents kept). Returns true when
     // membership changed — the caller republishes the water bodies.
     bool refreshLakes(const Vec3& focus);
+    // The rect whose water the sim owns (WaterSystem::setSimOwnerRect):
+    // the active map, grown by a slice past each line whose slices
+    // around `focus` are resident — the neighbour's ahead of a crossing,
+    // the previous map's behind one. Baked water stays drawn past it.
+    void updateSimOwnerRect(const SandboxContext& ctx, const Vec3& focus);
 
     // The active bounded map (saved/restored by the scene).
     i32 mapX_ { 0 };
@@ -237,6 +242,7 @@ private:
     };
     std::optional<PendingTravel> pendingTravel_;
     f32 prefetchCooldown_ { 0.0f };
+    Vec4 simOwnerRect_ { 0.0f };
 };
 
 } // namespace game

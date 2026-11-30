@@ -478,11 +478,13 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
             ctx, mapX, mapZ, sandbox, bakeParams, sandbox->grid,
             ctx.renderer.waterSystem().simConfig().pinRiverHalfWidth));
         const f32 mapSize = sandbox->grid.mapSize;
+        simOwnerRect_ = { static_cast<f32>(mapX) * mapSize,
+                          static_cast<f32>(mapZ) * mapSize,
+                          static_cast<f32>(mapX + 1) * mapSize,
+                          static_cast<f32>(mapZ + 1) * mapSize };
         ctx.renderer.waterSystem().setSimOwnerRect(
-            static_cast<f32>(mapX) * mapSize,
-            static_cast<f32>(mapZ) * mapSize,
-            static_cast<f32>(mapX + 1) * mapSize,
-            static_cast<f32>(mapZ + 1) * mapSize);
+            simOwnerRect_.x, simOwnerRect_.y, simOwnerRect_.z,
+            simOwnerRect_.w);
     }
     // The base: the authored regions, plus -- on a crossing -- the
     // previous map's resident slices and water outside the new rect.
@@ -523,6 +525,14 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
                 }
                 base->regions.push_back(rp);
                 ++kept;
+                if (streamer_) {
+                    const f32 tile = streamer_->tileSize();
+                    streamer_->markPublished(
+                        static_cast<i32>(std::floor(
+                            (r.originX + r.spanX() * 0.5f) / tile)),
+                        static_cast<i32>(std::floor(
+                            (r.originZ + r.spanZ() * 0.5f) / tile)));
+                }
             }
             std::erase_if(lakes_, [&](const render::terraingen::Lake& lake) {
                 return inNewRect((lake.minX + lake.maxX) * 0.5f,
@@ -746,6 +756,109 @@ void SandboxWorldController::update(const SandboxContext& ctx,
         ctx.renderer.requestRescatter(scatterKeys);
         ctx.renderer.requestRemesh(scatterKeys);
     }
+    updateSimOwnerRect(ctx, focus);
+}
+
+void SandboxWorldController::updateSimOwnerRect(const SandboxContext& ctx,
+                                                const Vec3& focus) {
+    const auto& sandbox = ctx.terrainParams.sandbox;
+    if (!streamer_ || !sandbox || !sandbox->grid.valid || !ctx.terrainBase) {
+        return;
+    }
+    const f32 tile = streamer_->tileSize();
+    const f32 size = sandbox->grid.mapSize;
+    const i32 tps = static_cast<i32>(std::lround(size / tile));
+    // The resident slices (a slice's region is its tile plus the overlap
+    // margin on every side).
+    vector<std::pair<i32, i32>> resident;
+    for (const auto& rp : ctx.terrainBase->regions) {
+        const render::TerrainRegion& r = *rp;
+        if (std::abs(r.spanX() - r.spanZ()) < 1.0f && r.spanX() >= tile &&
+            r.spanX() < tile * 1.25f) {
+            resident.push_back(
+                { static_cast<i32>(std::floor(
+                      (r.originX + r.spanX() * 0.5f) / tile)),
+                  static_cast<i32>(std::floor(
+                      (r.originZ + r.spanZ() * 0.5f) / tile)) });
+        }
+    }
+    const auto held = [&](i32 tx, i32 tz) {
+        for (const auto& t : resident) {
+            if (t.first == tx && t.second == tz) {
+                return true;
+            }
+        }
+        return false;
+    };
+    // What the live window and its frozen neighbours can reach.
+    constexpr f32 kReach = 640.0f;
+    const i32 fx0 = static_cast<i32>(std::floor((focus.x - kReach) / tile));
+    const i32 fx1 = static_cast<i32>(std::floor((focus.x + kReach) / tile));
+    const i32 fz0 = static_cast<i32>(std::floor((focus.z - kReach) / tile));
+    const i32 fz1 = static_cast<i32>(std::floor((focus.z + kReach) / tile));
+    const i32 ax0 = mapX_ * tps;
+    const i32 ax1 = ax0 + tps - 1;
+    const i32 az0 = mapZ_ * tps;
+    const i32 az1 = az0 + tps - 1;
+    // A side grows when every slice past it that the reach touches is
+    // resident.
+    const auto sideX = [&](i32 tx) {
+        if (tx < fx0 || tx > fx1) {
+            return false;
+        }
+        bool any = false;
+        for (i32 tz = glm::max(fz0, az0); tz <= glm::min(fz1, az1); ++tz) {
+            if (!held(tx, tz)) {
+                return false;
+            }
+            any = true;
+        }
+        return any;
+    };
+    const auto sideZ = [&](i32 tz) {
+        if (tz < fz0 || tz > fz1) {
+            return false;
+        }
+        bool any = false;
+        for (i32 tx = glm::max(fx0, ax0); tx <= glm::min(fx1, ax1); ++tx) {
+            if (!held(tx, tz)) {
+                return false;
+            }
+            any = true;
+        }
+        return any;
+    };
+    bool west = sideX(ax0 - 1);
+    bool east = sideX(ax1 + 1);
+    bool north = sideZ(az0 - 1);
+    bool south = sideZ(az1 + 1);
+    // A corner: both sides grown put the diagonal slice in the rect; if
+    // it is not resident, only the side nearer the focus grows.
+    const auto corner = [&](bool& sideA, i32 tx, f32 lineX, bool& sideB,
+                            i32 tz, f32 lineZ) {
+        if (sideA && sideB && !held(tx, tz)) {
+            (std::abs(focus.x - lineX) <= std::abs(focus.z - lineZ) ? sideB
+                                                                    : sideA) =
+                false;
+        }
+    };
+    const f32 minX = static_cast<f32>(mapX_) * size;
+    const f32 minZ = static_cast<f32>(mapZ_) * size;
+    corner(west, ax0 - 1, minX, north, az0 - 1, minZ);
+    corner(east, ax1 + 1, minX + size, north, az0 - 1, minZ);
+    corner(west, ax0 - 1, minX, south, az1 + 1, minZ + size);
+    corner(east, ax1 + 1, minX + size, south, az1 + 1, minZ + size);
+    const Vec4 rect { minX - (west ? tile : 0.0f), minZ - (north ? tile : 0.0f),
+                      minX + size + (east ? tile : 0.0f),
+                      minZ + size + (south ? tile : 0.0f) };
+    if (rect != simOwnerRect_) {
+        simOwnerRect_ = rect;
+        ctx.renderer.waterSystem().setSimOwnerRect(rect.x, rect.y, rect.z,
+                                                   rect.w);
+        LOG_INFO("Sandbox water: the sim owns x {:.0f}..{:.0f}, z "
+                 "{:.0f}..{:.0f}",
+                 rect.x, rect.z, rect.y, rect.w);
+    }
 }
 
 void SandboxWorldController::publishTiles(
@@ -819,7 +932,27 @@ void SandboxWorldController::publishTiles(
     for (TerrainBakeStreamer::PublishedTile& tile : tiles) {
         next->regions.emplace_back(std::make_shared<render::TerrainRegion>(
             std::move(tile.region)));
-        if (!mapLakesValid_) {
+        const i32 tps = kMapTilesPerSide;
+        const auto mapOf = [tps](i32 t) {
+            return t >= 0 ? t / tps : -((-t + tps - 1) / tps);
+        };
+        if (mapOf(tile.tx) != mapX_ || mapOf(tile.tz) != mapZ_) {
+            // A neighbour's slice: its lakes are in no registry of this
+            // map. Each once (a lake reaches several slices, and a slice
+            // comes back after an eviction).
+            for (render::terraingen::Lake& lake : tile.lakes) {
+                bool known = false;
+                for (const render::terraingen::Lake& have : lakes_) {
+                    known = known ||
+                            (have.level == lake.level &&
+                             have.minX == lake.minX && have.minZ == lake.minZ &&
+                             have.maxX == lake.maxX && have.maxZ == lake.maxZ);
+                }
+                if (!known) {
+                    lakes_.push_back(std::move(lake));
+                }
+            }
+        } else if (!mapLakesValid_) {
             // Pre-registry fallback only: once the map scan landed,
             // refreshLakes owns lake membership (a tile's lakes are a
             // subset of the registry — inserting them here would

@@ -3,6 +3,7 @@
 #include <atomic>
 #include <filesystem>
 #include <functional>
+#include <unordered_map>
 #include <unordered_set>
 
 #include "engine/core/ConcurrentQueue.hpp"
@@ -91,6 +92,11 @@ struct MapStreamConfig {
 // and kicks ONE background game::bakeMap. Same mailbox pattern as
 // TerrainCollision: workers push, the frame thread drains — the ECS
 // world and the GPU never leave the main thread.
+// Near a map line the slices of the NEIGHBOUR map within reach are read
+// the same way once that map is baked (the approach prefetch bakes it):
+// the ground and the water past the line are then the neighbour's own,
+// resident like the active map's, before the crossing. An unbaked
+// neighbour publishes nothing (its overview and far water stand in).
 class TerrainBakeStreamer {
 public:
     struct PublishedTile {
@@ -147,6 +153,9 @@ public:
     }
     // The scene evicted this tile's region: re-request it on return.
     void forgetTile(i32 tx, i32 tz) { published.erase(keyOf(tx, tz)); }
+    // The scene already holds this tile's region (a slice kept across a
+    // crossing): not read again while it stays.
+    void markPublished(i32 tx, i32 tz) { published.insert(keyOf(tx, tz)); }
 
     // Background-bakes ANOTHER map (the approach prefetch, chantier
     // CARTES M4.3): the player nearing a rim warms the neighbour so the
@@ -160,6 +169,9 @@ private:
                static_cast<u64>(static_cast<u32>(tz));
     }
     void request(i32 tx, i32 tz);
+    // Is neighbour map (mapX, mapZ) baked and valid? A "no" is asked
+    // again only after a pause (a manifest read each).
+    bool neighbourBaked(i32 mapX, i32 mapZ);
 
     render::terraingen::TileBakeParams params;
     std::filesystem::path cacheDir;
@@ -172,6 +184,8 @@ private:
         std::make_shared<std::atomic<bool>>(false)
     };
     u32 manifestCheckCountdown { 0 };
+    std::unordered_set<u64> bakedNeighbours;
+    std::unordered_map<u64, u32> neighbourRecheck; // updates to wait
     f32 prefetchReach { 1408.0f }; // beyond the view ring, before FarTerrain
     Vec3 lastFocus { 0.0f };       // for the heading-biased request order
     // Workers push, the frame thread drains; shared_ptr so in-flight
