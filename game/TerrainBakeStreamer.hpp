@@ -155,7 +155,7 @@ public:
     void forgetTile(i32 tx, i32 tz) { published.erase(keyOf(tx, tz)); }
     // The scene already holds this tile's region (a slice kept across a
     // crossing): not read again while it stays.
-    void markPublished(i32 tx, i32 tz) { published.insert(keyOf(tx, tz)); }
+    void markPublished(i32 tx, i32 tz);
 
     // Background-bakes ANOTHER map (the approach prefetch, chantier
     // CARTES M4.3): the player nearing a rim warms the neighbour so the
@@ -169,6 +169,9 @@ private:
                static_cast<u64>(static_cast<u32>(tz));
     }
     void request(i32 tx, i32 tz);
+    // Reads the active map's lake registry on a worker, once (the map
+    // must be baked).
+    void requestMapLakes();
     // Is neighbour map (mapX, mapZ) baked and valid? A "no" is asked
     // again only after a pause (a manifest read each).
     bool neighbourBaked(i32 mapX, i32 mapZ);

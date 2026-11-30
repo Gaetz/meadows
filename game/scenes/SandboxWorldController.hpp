@@ -100,7 +100,7 @@ public:
     static std::filesystem::path cacheRoot(u32 terrainSeed);
 
     // The map swap. A crossing (a map was already streaming) keeps the
-    // previous map's resident slices and water outside the new rect.
+    // resident slices and their water, the new map's own included.
     // Camera placement and cell snapping stay with the callers.
     void applyMap(const SandboxContext& ctx, i32 mapX, i32 mapZ);
     // Back to the authored layers only (the story world).

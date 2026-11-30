@@ -1356,9 +1356,28 @@ void LandscapeScene::updateCameraFarPlane() {
                  renderer.horizonReach() * 1.1f);
 }
 
+void LandscapeScene::runBootConsole(f32 dt) {
+    bootConsoleWait -= dt;
+    while (!bootConsoleLines.empty() && bootConsoleWait <= 0.0f) {
+        const str line = bootConsoleLines.front();
+        bootConsoleLines.pop_front();
+        std::istringstream in { line };
+        str word;
+        in >> word;
+        if (word == "wait") {
+            in >> bootConsoleWait;
+        } else {
+            sceneConsole.execute(line);
+        }
+    }
+}
+
 void LandscapeScene::update(f32 dt) {
     frameProbe.beginFrame(); // ends in render() — one probe per frame
     timeSeconds += dt;
+    if (!bootConsoleLines.empty()) {
+        runBootConsole(dt);
+    }
     if (bootQuitClock > 0.0f) {
         bootQuitClock -= dt;
         if (bootQuitClock <= 0.0f) {
@@ -2256,8 +2275,9 @@ WarmupContext LandscapeScene::makeWarmupContext() {
                 if (const char* lines = std::getenv("MEADOWS_BOOT_CONSOLE")) {
                     std::istringstream in { lines };
                     for (str line; std::getline(in, line, ';');) {
-                        sceneConsole.execute(line);
+                        bootConsoleLines.push_back(line);
                     }
+                    runBootConsole(0.0f);
                 }
             }
         },

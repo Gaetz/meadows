@@ -2,6 +2,7 @@
 
 // Subsystem map: docs/AUDIT/U4-landscapescene.md
 
+#include <deque>
 #include <unordered_set>
 #include <optional>
 
@@ -658,6 +659,12 @@ private:
     void beginPlay(BootMode boot);
     f32 bootQuitSeconds { 0.0f };
     f32 bootQuitClock { 0.0f };
+    // MEADOWS_BOOT_CONSOLE lines still to run: `wait <seconds>` holds the
+    // ones after it (a scripted session: go somewhere, let the world
+    // load, go on).
+    std::deque<str> bootConsoleLines;
+    f32 bootConsoleWait { 0.0f };
+    void runBootConsole(f32 dt);
 
     // World warmup — the ONE state machine behind every loading veil
     // (boot, sandbox entry, travel, the spectator catch-up) lives in

@@ -221,6 +221,57 @@ TerrainBakeStreamer::TerrainBakeStreamer(
     }
 }
 
+void TerrainBakeStreamer::requestMapLakes() {
+    if (mapLakesRequested) {
+        return;
+    }
+    const i32 tps = map.tilesPerSide;
+    const auto mapDir = mapCacheDir(cacheDir, map.mapX, map.mapZ);
+    // First proof the map cache is whole: read the map-wide
+    // lake registry (headers + masks of every slice's .twb,
+    // rivers skipped) on a worker. See takeMapLakes().
+    mapLakesRequested = true;
+    const auto scan = [mapDir, tps, mx = map.mapX,
+                       mz = map.mapZ, queue = mapLakesBuilt,
+                       jobsRef = jobs,
+                       tileSize = params.tileSize] {
+        if (jobsRef && jobsRef->isStopping()) {
+            return;
+        }
+        vector<render::terraingen::Lake> all;
+        for (i32 sz = mz * tps; sz < (mz + 1) * tps; ++sz) {
+            for (i32 sx = mx * tps; sx < (mx + 1) * tps;
+                 ++sx) {
+                const std::string stem =
+                    "tile_" + std::to_string(sx) + "_" +
+                    std::to_string(sz) + "_v" +
+                    std::to_string(
+                        render::terraingen::kTileBakeVersion);
+                vector<render::terraingen::Lake> lakes;
+                vector<render::terraingen::River> rivers;
+                if (readWaterFile(mapDir / (stem + ".twb"),
+                                  lakes, rivers)) {
+                    all.insert(
+                        all.end(),
+                        std::make_move_iterator(lakes.begin()),
+                        std::make_move_iterator(lakes.end()));
+                }
+            }
+        }
+        const f32 mapSize = tileSize * static_cast<f32>(tps);
+        clipLakesToMapRect(all,
+                           static_cast<f32>(mx) * mapSize,
+                           static_cast<f32>(mz) * mapSize,
+                           mapSize);
+        queue->push(std::move(all));
+    };
+    if (jobs) {
+        jobs->enqueue(scan);
+    } else {
+        scan();
+    }
+}
+
 bool TerrainBakeStreamer::neighbourBaked(i32 mapX, i32 mapZ) {
     const u64 key = keyOf(mapX, mapZ);
     if (bakedNeighbours.count(key)) {
@@ -358,51 +409,7 @@ void TerrainBakeStreamer::request(i32 tx, i32 tz) {
             }
             return;
         }
-        if (!mapLakesRequested) {
-            // First proof the map cache is whole: read the map-wide
-            // lake registry (headers + masks of every slice's .twb,
-            // rivers skipped) on a worker. See takeMapLakes().
-            mapLakesRequested = true;
-            const auto scan = [mapDir, tps, mx = map.mapX,
-                               mz = map.mapZ, queue = mapLakesBuilt,
-                               jobsRef = jobs,
-                               tileSize = params.tileSize] {
-                if (jobsRef && jobsRef->isStopping()) {
-                    return;
-                }
-                vector<render::terraingen::Lake> all;
-                for (i32 sz = mz * tps; sz < (mz + 1) * tps; ++sz) {
-                    for (i32 sx = mx * tps; sx < (mx + 1) * tps;
-                         ++sx) {
-                        const std::string stem =
-                            "tile_" + std::to_string(sx) + "_" +
-                            std::to_string(sz) + "_v" +
-                            std::to_string(
-                                render::terraingen::kTileBakeVersion);
-                        vector<render::terraingen::Lake> lakes;
-                        vector<render::terraingen::River> rivers;
-                        if (readWaterFile(mapDir / (stem + ".twb"),
-                                          lakes, rivers)) {
-                            all.insert(
-                                all.end(),
-                                std::make_move_iterator(lakes.begin()),
-                                std::make_move_iterator(lakes.end()));
-                        }
-                    }
-                }
-                const f32 mapSize = tileSize * static_cast<f32>(tps);
-                clipLakesToMapRect(all,
-                                   static_cast<f32>(mx) * mapSize,
-                                   static_cast<f32>(mz) * mapSize,
-                                   mapSize);
-                queue->push(std::move(all));
-            };
-            if (jobs) {
-                jobs->enqueue(scan);
-            } else {
-                scan();
-            }
-        }
+        requestMapLakes();
         pending.insert(keyOf(tx, tz));
         const f32 mapSizeOf = params.tileSize * static_cast<f32>(tps);
         const auto work = [mapDir, tx, tz, queue = built,
@@ -449,6 +456,19 @@ void TerrainBakeStreamer::request(i32 tx, i32 tz) {
         } else {
             work();
         }
+}
+
+void TerrainBakeStreamer::markPublished(i32 tx, i32 tz) {
+    published.insert(keyOf(tx, tz));
+    const i32 tps = map.tilesPerSide;
+    const auto mapOf = [tps](i32 t) {
+        return t >= 0 ? t / tps : -((-t + tps - 1) / tps);
+    };
+    if (mapOf(tx) == map.mapX && mapOf(tz) == map.mapZ) {
+        // A slice of the active map is resident, so its map is baked:
+        // the registry may be the only read this map ever asks for.
+        requestMapLakes();
+    }
 }
 
 void TerrainBakeStreamer::prefetchMap(i32 mapX, i32 mapZ) {

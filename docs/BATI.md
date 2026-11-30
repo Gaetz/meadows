@@ -1459,3 +1459,16 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   tranches de la nouvelle carte déjà chargées sont encore lâchées puis
   relues), le coût mémoire (une à trois tranches de plus près d'un
   bord). Suite rapide 766/766. Non commité, verdict dev attendu.
+- **Brique 13 (le franchissement garde ce qui est chargé) (30/11)** :
+  `applyMap` gardait les tranches de la carte quittée et lâchait celles
+  du nouveau rect, relues par le streamer neuf. Depuis la brique 12 les
+  tranches de la nouvelle carte sont déjà là avant la ligne : toutes
+  les tranches résidentes et leur eau sont gardées, déclarées au
+  streamer (`markPublished`, qui lance aussi le registre des lacs de la
+  carte active — plus aucune lecture de tranche ne le déclenchait).
+  Contrôle au journal du jeu, (6480, 57) puis (6480, −80) puis retour :
+  « 5 resident slice(s) kept across the line », aucune tranche relue,
+  « the sim owns x 0..8192, z -8192..4096 » puis l'inverse. Outil :
+  `MEADOWS_BOOT_CONSOLE` accepte `wait <secondes>` entre deux
+  commandes. La durée de cuisson : docs/CPU-PERF.md §Z4 (51 -> 26 s,
+  bit-exact).

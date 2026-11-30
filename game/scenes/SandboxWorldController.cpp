@@ -487,21 +487,14 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
             simOwnerRect_.w);
     }
     // The base: the authored regions, plus -- on a crossing -- the
-    // previous map's resident slices and water outside the new rect.
-    // The ground behind the traveler stays the SAME ground (heights,
-    // masks, hence materials and scatter), not the neighbour's 64 m
-    // overview; the distance eviction in publishTiles prunes them like
-    // the active map's own tiles. Slices inside the new rect are
-    // dropped: the fresh streamer republishes them from the cache (its
-    // published set starts empty).
+    // resident slices and their water, whichever map they belong to:
+    // the previous map's behind the traveler, and the new map's own that
+    // the approach already loaded. The ground stays the SAME ground
+    // (heights, masks, hence materials and scatter) through the
+    // crossing; the distance eviction in publishTiles prunes them like
+    // any tile. The fresh streamer is told what it already holds (its
+    // published set starts empty) and reads only the rest.
     {
-        const f32 size = sandbox->grid.mapSize;
-        const f32 minX = static_cast<f32>(mapX) * size;
-        const f32 minZ = static_cast<f32>(mapZ) * size;
-        const auto inNewRect = [&](f32 cx, f32 cz) {
-            return cx >= minX && cx < minX + size && cz >= minZ &&
-                   cz < minZ + size;
-        };
         const sptr<const render::TerrainBase> authored =
             world::buildTerrainBase(ctx.forms, ctx.assetDb);
         auto base = std::make_shared<render::TerrainBase>();
@@ -519,8 +512,7 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
             u32 kept = 0;
             for (const auto& rp : ctx.terrainBase->regions) {
                 const render::TerrainRegion& r = *rp;
-                if (isAuthored(r) || inNewRect(r.originX + r.spanX() * 0.5f,
-                                               r.originZ + r.spanZ() * 0.5f)) {
+                if (isAuthored(r)) {
                     continue;
                 }
                 base->regions.push_back(rp);
@@ -534,21 +526,8 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
                             (r.originZ + r.spanZ() * 0.5f) / tile)));
                 }
             }
-            std::erase_if(lakes_, [&](const render::terraingen::Lake& lake) {
-                return inNewRect((lake.minX + lake.maxX) * 0.5f,
-                                 (lake.minZ + lake.maxZ) * 0.5f);
-            });
-            std::erase_if(rivers_,
-                          [&](const render::terraingen::River& river) {
-                              if (river.points.empty()) {
-                                  return true;
-                              }
-                              const Rect b = riverBounds(river);
-                              return inNewRect((b.minX + b.maxX) * 0.5f,
-                                               (b.minZ + b.maxZ) * 0.5f);
-                          });
-            LOG_INFO("Sandbox terrain: {} slices of the previous map "
-                     "stay resident across the line",
+            LOG_INFO("Sandbox terrain: {} resident slice(s) kept across the "
+                     "line",
                      kept);
         } else {
             lakes_.clear();
