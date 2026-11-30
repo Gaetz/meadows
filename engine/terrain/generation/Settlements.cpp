@@ -1,3 +1,4 @@
+#include "engine/core/ParallelRows.hpp"
 #include "engine/terrain/generation/Settlements.hpp"
 
 #include <algorithm>
@@ -892,8 +893,8 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
         return std::hypot(villages[a].x - villages[b].x,
                           villages[a].z - villages[b].z);
     };
-    f32 total = 0.0f;
-    u32 crossings = 0;
+    // The links, in the order the paths come out.
+    vector<std::pair<size_t, size_t>> links;
     for (size_t a = 0; a < villages.size(); ++a) {
         for (size_t b = a + 1; b < villages.size(); ++b) {
             const f32 d = dist(a, b);
@@ -904,106 +905,124 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             for (size_t k = 0; k < villages.size() && !between; ++k) {
                 between = k != a && k != b && dist(a, k) < d && dist(b, k) < d;
             }
-            if (between) {
-                continue;
+            if (!between) {
+                links.push_back({ a, b });
             }
-            const Village& va = villages[a];
-            const Village& vb = villages[b];
-            constexpr f32 kInset = 32.0f;
-            const vector<u32> cells =
-                routeCells(field, gradeMax, va.x, va.z, vb.x, vb.z,
-                           2.0f * field.step, minX + kInset, minZ + kInset,
-                           minX + size - kInset, minZ + size - kInset);
-            if (cells.size() < 2) {
-                continue;
-            }
-            // The crossings, on the route's own cells (the smoothed line
-            // below grazes the bands' edges): one per wet run, at its
-            // entry, by the highest tier met (a lake alone counts as a
-            // fleuve: no ford).
-            vector<MapPath::Crossing> crossed;
-            {
-                bool inWater = false;
-                for (const u32 cell : cells) {
-                    const u8 w = field.water[cell];
-                    const u32 tier = w == Still ? 2u : static_cast<u32>(w) - 1u;
-                    if (w != Dry && !inWater) {
-                        crossed.push_back({ { field.x(cell % field.n), field.h[cell],
-                                              field.z(cell / field.n) },
-                                            tier });
-                    } else if (w != Dry) {
-                        crossed.back().tier = glm::max(crossed.back().tier, tier);
-                    }
-                    inWater = w != Dry;
-                }
-            }
-            // The cells' staircase smoothed lightly (a switchback keeps
-            // its turn), then a point every route texel; the ends sit
-            // on the two hearts.
-            vector<Vec2> line;
-            line.push_back({ va.x, va.z });
-            for (const u32 cell : cells) {
-                line.push_back({ field.x(cell % field.n), field.z(cell / field.n) });
-            }
-            line.push_back({ vb.x, vb.z });
-            for (u32 pass = 0; pass < 2; ++pass) {
-                vector<Vec2> smooth = line;
-                for (size_t i = 1; i + 1 < line.size(); ++i) {
-                    smooth[i] =
-                        0.25f * line[i - 1] + 0.5f * line[i] + 0.25f * line[i + 1];
-                }
-                line.swap(smooth);
-            }
-            vector<Vec2> points;
-            f32 walked = 0.0f, next = 0.0f;
-            points.push_back(line.front());
-            for (size_t i = 1; i < line.size(); ++i) {
-                const f32 seg = glm::distance(line[i - 1], line[i]);
-                while (seg > 0.0f && next + kRouteTexel <= walked + seg) {
-                    next += kRouteTexel;
-                    points.push_back(
-                        glm::mix(line[i - 1], line[i], (next - walked) / seg));
-                }
-                walked += seg;
-            }
-            points.push_back(line.back());
-
-            MapPath path;
-            path.from = static_cast<u32>(a);
-            path.to = static_cast<u32>(b);
-            path.length = walked;
-            path.crossings = std::move(crossed);
-            // The ground under a point: the villages' terraces where the
-            // path runs on one, the window's ground elsewhere.
-            vector<f32> level(points.size());
-            path.wet.resize(points.size());
-            for (size_t i = 0; i < points.size(); ++i) {
-                const Vec2 p = points[i];
-                f32 h = bilinearWorld(window, ground, p.x, p.y);
-                bool onVillage = false;
-                for (const Village& v : villages) {
-                    f32 weight = 0.0f;
-                    const f32 target = villageGroundAt(v, p.x, p.y, weight);
-                    h = glm::mix(h, target, weight);
-                    onVillage = onVillage || weight > 0.0f;
-                }
-                level[i] = h;
-                // No bench in a rivière, a fleuve or a lake (the water
-                // pass owns that ground) nor on a village (its terraces
-                // are the ground); a brook is bridged by the bench, its
-                // bed cut through it afterwards.
-                const u8 w = field.water[field.cellAt(p.x, p.y)];
-                path.wet[i] = w >= Riviere ? 1 : onVillage ? 2 : 0;
-            }
-            gradeProfile(points, path.wet, gradeMax, params.pathCutMax, level);
-            path.points.reserve(points.size());
-            for (size_t i = 0; i < points.size(); ++i) {
-                path.points.push_back({ points[i].x, level[i], points[i].y });
-            }
-            total += walked;
-            crossings += static_cast<u32>(path.crossings.size());
-            out.push_back(std::move(path));
         }
+    }
+    // Each link is routed on its own (the field is read-only): one per
+    // thread. A link out of reach leaves its slot empty.
+    vector<MapPath> routed(links.size());
+    vector<u8> found(links.size(), 0);
+    core::parallelRows(static_cast<u32>(links.size()), [&](u32 link) {
+        const size_t a = links[link].first;
+        const size_t b = links[link].second;
+        const Village& va = villages[a];
+        const Village& vb = villages[b];
+        constexpr f32 kInset = 32.0f;
+        const vector<u32> cells =
+            routeCells(field, gradeMax, va.x, va.z, vb.x, vb.z,
+                       2.0f * field.step, minX + kInset, minZ + kInset,
+                       minX + size - kInset, minZ + size - kInset);
+        if (cells.size() < 2) {
+            return;
+        }
+        // The crossings, on the route's own cells (the smoothed line
+        // below grazes the bands' edges): one per wet run, at its
+        // entry, by the highest tier met (a lake alone counts as a
+        // fleuve: no ford).
+        vector<MapPath::Crossing> crossed;
+        {
+            bool inWater = false;
+            for (const u32 cell : cells) {
+                const u8 w = field.water[cell];
+                const u32 tier = w == Still ? 2u : static_cast<u32>(w) - 1u;
+                if (w != Dry && !inWater) {
+                    crossed.push_back({ { field.x(cell % field.n), field.h[cell],
+                                          field.z(cell / field.n) },
+                                        tier });
+                } else if (w != Dry) {
+                    crossed.back().tier = glm::max(crossed.back().tier, tier);
+                }
+                inWater = w != Dry;
+            }
+        }
+        // The cells' staircase smoothed lightly (a switchback keeps
+        // its turn), then a point every route texel; the ends sit
+        // on the two hearts.
+        vector<Vec2> line;
+        line.push_back({ va.x, va.z });
+        for (const u32 cell : cells) {
+            line.push_back({ field.x(cell % field.n), field.z(cell / field.n) });
+        }
+        line.push_back({ vb.x, vb.z });
+        for (u32 pass = 0; pass < 2; ++pass) {
+            vector<Vec2> smooth = line;
+            for (size_t i = 1; i + 1 < line.size(); ++i) {
+                smooth[i] =
+                    0.25f * line[i - 1] + 0.5f * line[i] + 0.25f * line[i + 1];
+            }
+            line.swap(smooth);
+        }
+        vector<Vec2> points;
+        f32 walked = 0.0f, next = 0.0f;
+        points.push_back(line.front());
+        for (size_t i = 1; i < line.size(); ++i) {
+            const f32 seg = glm::distance(line[i - 1], line[i]);
+            while (seg > 0.0f && next + kRouteTexel <= walked + seg) {
+                next += kRouteTexel;
+                points.push_back(
+                    glm::mix(line[i - 1], line[i], (next - walked) / seg));
+            }
+            walked += seg;
+        }
+        points.push_back(line.back());
+
+        MapPath path;
+        path.from = static_cast<u32>(a);
+        path.to = static_cast<u32>(b);
+        path.length = walked;
+        path.crossings = std::move(crossed);
+        // The ground under a point: the villages' terraces where the
+        // path runs on one, the window's ground elsewhere.
+        vector<f32> level(points.size());
+        path.wet.resize(points.size());
+        for (size_t i = 0; i < points.size(); ++i) {
+            const Vec2 p = points[i];
+            f32 h = bilinearWorld(window, ground, p.x, p.y);
+            bool onVillage = false;
+            for (const Village& v : villages) {
+                f32 weight = 0.0f;
+                const f32 target = villageGroundAt(v, p.x, p.y, weight);
+                h = glm::mix(h, target, weight);
+                onVillage = onVillage || weight > 0.0f;
+            }
+            level[i] = h;
+            // No bench in a rivière, a fleuve or a lake (the water
+            // pass owns that ground) nor on a village (its terraces
+            // are the ground); a brook is bridged by the bench, its
+            // bed cut through it afterwards.
+            const u8 w = field.water[field.cellAt(p.x, p.y)];
+            path.wet[i] = w >= Riviere ? 1 : onVillage ? 2 : 0;
+        }
+        gradeProfile(points, path.wet, gradeMax, params.pathCutMax, level);
+        path.points.reserve(points.size());
+        for (size_t i = 0; i < points.size(); ++i) {
+            path.points.push_back({ points[i].x, level[i], points[i].y });
+        }
+
+        routed[link] = std::move(path);
+        found[link] = 1;
+    }, 1);
+    f32 total = 0.0f;
+    u32 crossings = 0;
+    for (size_t link = 0; link < links.size(); ++link) {
+        if (!found[link]) {
+            continue;
+        }
+        total += routed[link].length;
+        crossings += static_cast<u32>(routed[link].crossings.size());
+        out.push_back(std::move(routed[link]));
     }
     LOG_INFO("village paths: {} routed, {:.1f} km, {} course crossings",
              out.size(), total * 0.001f, crossings);

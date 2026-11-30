@@ -657,3 +657,65 @@ par pas de soleil (ciel réutilisé)** — −80 % sur le régime permanent.
 | grassScatter, 49 runs, avg | 9 ms | 13 ms | 8 ms |
 | farTerrain, 2 runs, avg | 1 267 ms | 1 189 ms | 322 ms |
 | terrainLightMap, par pas de soleil | ~1 500 ms | ~1 500 ms | ~320 ms |
+
+## Z4 — la cuisson d'une carte (2026-11-30, chantier BÂTI, coutures)
+
+La règle de la ligne (docs/BATI.md) avait porté la cuisson d'une carte
+de 21 s à environ 50 s : l'anneau des voisines et les quatre lignes en
+plus. Mesure d'abord, sur (0,0), au journal de `cooker bake-map` (les
+écarts entre lignes horodatées) :
+
+| Poste, (0,0), Release, 20 cœurs | avant | après |
+|---|---|---|
+| stage-1 de la carte | 4,0 s | 1,5 s |
+| passe de sol (A) | 2,2 s | 2,5 s |
+| anneau : stage-1 large + 12 tranches | 14,4 s, après la passe de sol | 7,7 s, dont 3,4 s après la passe de sol |
+| quatre lignes fines (en parallèle) | 14,1 s | 8,0 s |
+| hydrologie de carte (dont percée) | 9,3 s (8,0) | 5,3 s (4,3) |
+| chemins des villages | 9,3 s | 2,5 s |
+| passe d'eau (C) et écriture | 3 s | 2 s |
+| **total** | **51 s** | **26 s** |
+
+Cinq briques, toutes **bit-exactes** : les quatre cartes recuites
+((0,0), (0,−1), (1,0), (−1,−1)) sont identiques à l'octet près aux
+caches v158 livrés, donc pas de bump. Les autres : 15,7 à 23 s (38 à
+51 s avant).
+
+1. **La synthèse du stage-1 par lignes en parallèle**
+   (`core::parallelRows`, `engine/core/ParallelRows.hpp` : fils courts,
+   deux cœurs laissés au jeu). Les trois boucles de `synthesizeMacro`
+   (treillis de contrôles, plancher + biome + petit par texel, hauteur
+   + côte) sont des fonctions pures de la position, les mémos des
+   contrôles sont par fil. 2,9 s -> 0,5 s et 7,3 s -> 1,0 s (fenêtre
+   large de l'anneau).
+2. **L'anneau à côté du stage-1 et de la passe de sol**
+   (`bakeRing`, lancé par `bakeGlobalStage1` dès que le sol du
+   continent est là, attendu par `readMapLines`) : il ne lit ni l'un
+   ni l'autre. Sans job system (tests) il reste sur le fil de la
+   cuisson.
+3. **Les chemins des villages, un par fil** (`routeVillagePaths`) :
+   chaque lien est un A* indépendant sur un champ en lecture seule ;
+   les chemins sortent dans le même ordre.
+4. **L'aire drainée sans tri** (`routeFlowUnordered`) : l'hydrologie
+   ne lit que les receveurs et l'aire, jamais l'ordre. L'aire d'une
+   cellule est son nombre de cellules amont fois l'aire d'une maille ;
+   quand ce produit est exact en flottant (aire de maille puissance de
+   deux, moins de 2^24 cellules) la somme ne dépend pas de l'ordre de
+   ses termes : on balaie par dépendance (compteur de donneurs) au lieu
+   de trier 2,4 millions de cellules à chaque passe de percée. 0,45 s
+   -> 0,04 s par passe. Hors de cette condition, c'est `routeFlow`.
+   L'érosion garde `routeFlow` (elle lit l'ordre).
+5. **Le tas de l'inondation** (`priorityFloodFill`) : un tas 4-aire de
+   clés (niveau, cellule) tassées dans un entier qui s'ordonne comme la
+   paire — mêmes sorties dans le même ordre. 0,45 s -> 0,34 s par passe
+   sur une fenêtre de ligne. L'érosion passe par le même tas (gain non
+   mesuré à part).
+
+Mesuré et laissé : la percée s'arrête à une passe qui n'abaisse aucune
+cellule (exact, 2 passes gagnées sur une ligne) ; l'hydrologie de carte
+fait ses 16 passes parce que ~88 cuvettes au bord de la bande
+verrouillée rabotent encore 80 à 200 cellules par passe — couper là
+changerait le sol (bump). Restes, dans l'ordre : l'inondation refaite
+entière à chaque passe de percée (0,34 s × 10 à 16 passes par ligne et
+par carte), les 12 tranches de l'anneau (4 à 5 s), le plus long A* des
+chemins (2,5 s).

@@ -16,6 +16,7 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <optional>
 #include <thread>
 
@@ -193,6 +194,9 @@ struct MapBakeRun {
     // The neighbours' fine ground around the map, held from the lines'
     // reading to the hydrology.
     vector<render::terraingen::LineSlice> ring;
+    // The ring bakes beside the map's own stage-1 and ground pass (it
+    // reads neither); readMapLines waits for it. False = cancelled.
+    std::future<bool> ringTask;
     std::chrono::steady_clock::time_point s2Start;
     vector<FinalizeResult> grounds;
     MapHydrology mapHydro;
@@ -324,6 +328,8 @@ bool createMapDir(MapBakeRun& run) {
     return true;
 }
 
+bool bakeRing(MapBakeRun& run);
+
 // The global stage-1: same recipe, map-sized window, the production
 // apron (rim basins resolve inside it; its rim is the base level).
 bool bakeGlobalStage1(MapBakeRun& run) {
@@ -354,6 +360,13 @@ bool bakeGlobalStage1(MapBakeRun& run) {
                      "erosion",
                      run.mapX, run.mapZ);
         }
+    }
+    if (params.lineLocks && coarse) {
+        // Without a job system the bake stays on its one thread: the
+        // ring then runs when readMapLines asks for it.
+        run.ringTask = std::async(run.jobs ? std::launch::async
+                                           : std::launch::deferred,
+                                  [&run] { return bakeRing(run); });
     }
     const auto s1Start = std::chrono::steady_clock::now();
     run.mapS1 = bakeTileStage1(mapParams, run.mapX, run.mapZ,
@@ -396,18 +409,16 @@ void runAll(MapBakeRun& run, const vector<std::function<void()>>& tasks) {
     }
 }
 
-// The map's four lines, read on the fine ground (MapLine.hpp). The RING:
-// the slices of the eight neighbours that touch the map get their phase-A
-// ground here, each exactly as its own map bakes it — the stage-1 fields
-// of one wide window around the map (the same fields as the owner's
-// where the slice reads them) and the drainage field of the OWNER's
-// window, from the continent ground. Measured bit-identical to the
-// owner's own bake (cooker bake-map --ring).
-bool readMapLines(MapBakeRun& run) {
+// The RING (MapLine.hpp): the slices of the eight neighbours that touch
+// the map get their phase-A ground here, each exactly as its own map
+// bakes it — the stage-1 fields of one wide window around the map (the
+// same fields as the owner's where the slice reads them) and the drainage
+// field of the OWNER's window, from the continent ground. Measured
+// bit-identical to the owner's own bake (cooker bake-map --ring). Reads
+// the continent ground and the params only, so it runs beside the map's
+// own stage-1 and ground pass. False = cancelled.
+bool bakeRing(MapBakeRun& run) {
     const TileBakeParams& params = run.params;
-    if (!params.lineLocks || !run.coarse) {
-        return true;
-    }
     const i32 tps = run.tilesPerSide;
     const f32 mapSize = run.mapParams.tileSize;
     const auto ringStart = std::chrono::steady_clock::now();
@@ -422,7 +433,6 @@ bool readMapLines(MapBakeRun& run) {
     const TileStage1 wide =
         bakeTileStage1(run.mapParams, wideSim, run.coarse.get(), run.cancel);
     if (run.cancelled()) {
-        run.stats.cancelled = true;
         return false;
     }
     struct RingSlice {
@@ -453,7 +463,7 @@ bool readMapLines(MapBakeRun& run) {
             }
         }
     }
-    vector<LineSlice> slices(ring.size() + run.grounds.size());
+    run.ring.assign(ring.size(), {});
     vector<std::function<void()>> tasks;
     for (size_t i = 0; i < ring.size(); ++i) {
         tasks.push_back([&, i] {
@@ -464,15 +474,41 @@ bool readMapLines(MapBakeRun& run) {
             const FinalizeResult ground = bakeSliceGround(
                 params, r.tx, r.tz, wide, drainages[r.owner], run.cancel);
             if (!run.cancelled()) {
-                slices[i] = lineSliceOf(params, r.tx, r.tz, ground);
+                run.ring[i] = lineSliceOf(params, r.tx, r.tz, ground);
             }
         });
     }
+    runAll(run, tasks);
+    run.stats.ringSeconds = secondsSince(ringStart);
+    return !run.cancelled();
+}
+
+// The map's four lines, read on the fine ground (MapLine.hpp): the ring
+// and the map's own slices, one slice deep on each side of a line.
+bool readMapLines(MapBakeRun& run) {
+    const TileBakeParams& params = run.params;
+    if (!run.ringTask.valid()) {
+        return true;
+    }
+    const i32 tps = run.tilesPerSide;
+    const f32 mapSize = run.mapParams.tileSize;
+    const auto waitStart = std::chrono::steady_clock::now();
+    if (!run.ringTask.get() || run.cancelled()) {
+        run.stats.cancelled = true;
+        return false;
+    }
+    const f64 waited = secondsSince(waitStart);
+    const size_t ringCount = run.ring.size();
+    vector<LineSlice> slices(ringCount + run.grounds.size());
+    for (size_t i = 0; i < ringCount; ++i) {
+        slices[i] = run.ring[i];
+    }
+    vector<std::function<void()>> tasks;
     for (size_t slot = 0; slot < run.grounds.size(); ++slot) {
         tasks.push_back([&, slot] {
             const i32 tx = run.tx0 + static_cast<i32>(slot) % tps;
             const i32 tz = run.tz0 + static_cast<i32>(slot) / tps;
-            slices[ring.size() + slot] =
+            slices[ringCount + slot] =
                 lineSliceOf(params, tx, tz, run.grounds[slot]);
         });
     }
@@ -481,9 +517,6 @@ bool readMapLines(MapBakeRun& run) {
         run.stats.cancelled = true;
         return false;
     }
-    run.stats.ringSeconds = secondsSince(ringStart);
-    run.ring.assign(slices.begin(),
-                    slices.begin() + static_cast<std::ptrdiff_t>(ring.size()));
 
     const auto lineStart = std::chrono::steady_clock::now();
     run.lines.assign(4, {});
@@ -517,10 +550,10 @@ bool readMapLines(MapBakeRun& run) {
         LOG_ERROR("map bake ({}, {}): {} line slice(s) missing from the ring",
                   run.mapX, run.mapZ, missing);
     }
-    LOG_INFO("map bake ({}, {}): ring of {} slice(s) in {:.1f} s, four fine "
-             "lines in {:.1f} s — {} gate(s), {} lake stretch(es), {} "
-             "basin(s)",
-             run.mapX, run.mapZ, ring.size(), run.stats.ringSeconds,
+    LOG_INFO("map bake ({}, {}): ring of {} slice(s) in {:.1f} s ({:.1f} s "
+             "of it after the ground pass), four fine lines in {:.1f} s — {} "
+             "gate(s), {} lake stretch(es), {} basin(s)",
+             run.mapX, run.mapZ, ringCount, run.stats.ringSeconds, waited,
              run.stats.lineSeconds, gates, lakes, basins);
     run.stats.lines = run.lines;
     return true;

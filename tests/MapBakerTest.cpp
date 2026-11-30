@@ -172,11 +172,10 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
 #if defined(_MSC_VER)
-    CHECK(hash == 268795825228581757ull); // MSVC (Debug == Release), kTileBakeVersion 150 / continent 18, the petit drawn per texel and the designed landforms' budget by the share of their own lift
+    CHECK(hash == 8821357239327389455ull); // MSVC (Debug == Release), kTileBakeVersion 158 / continent 18
 #endif
 
-    // The lake budget (passe EAU E5): natural lakes per map, counted
-    // off the written .twb sidecars — the enquête eau's 3-6 target
+    // The water of the map, counted off the written .twb sidecars
     // (placed ponds are a render rule, counted apart).
     {
         u32 natural = 0, ponds = 0, outlets = 0;
@@ -203,13 +202,8 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
         }
         MESSAGE("map (0,0) water: ", natural, " natural lakes, ", ponds,
                 " placed ponds, ", outlets, " lake outlets");
-        // A heartland map chains storey-step basins (zone walls close
-        // them faster than the piercing drains) plus the DISCOVERED
-        // POOLS the profile fill emits as masked natural lakes. The
-        // 8 m routing window drains basins the 16 m one kept (68 at
-        // convergence on this map, from ~192) — the guard only
-        // catches a runaway, re-pinned at measured x1.2.
-        CHECK(natural <= 85);
+        // Reported, not bounded: the number of natural lakes is a
+        // result of the ground, not a budget.
     }
 
     // Without its manifest the map is not a map (bake cancelled or

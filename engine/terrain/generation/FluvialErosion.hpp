@@ -192,5 +192,16 @@ struct FlowRouting {
 FlowRouting routeFlow(const GridSpec& spec, const vector<f32>& routed,
                       const vector<f32>& trueHeight, f32 seaLevel,
                       const vector<f32>* runoff = nullptr);
+// The same receivers and areas, WITHOUT `order` (left empty): what the
+// hydrology reads. The area of a cell is its count of upstream cells
+// times the cell area; where that product is exact in a float (a
+// power-of-two cell area, fewer than 2^24 cells) the sum does not depend
+// on the order of its terms, so the cells are swept in dependency order
+// (no sort) and the result is routeFlow's, bit for bit. Elsewhere it IS
+// routeFlow.
+FlowRouting routeFlowUnordered(const GridSpec& spec,
+                               const vector<f32>& routed,
+                               const vector<f32>& trueHeight, f32 seaLevel);
+
 
 } // namespace render::terraingen

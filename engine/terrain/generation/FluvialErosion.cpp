@@ -1,8 +1,10 @@
 #include "engine/terrain/generation/FluvialErosion.hpp"
+#include "engine/core/ParallelRows.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <queue>
 
 #include <glm/glm.hpp>
@@ -22,6 +24,74 @@ bool isBaseLevel(const GridSpec& spec, const vector<f32>& height, u32 col,
 
 } // namespace
 
+namespace {
+
+// The flood's open set: a 4-ary min-heap of (level, cell) packed in one
+// integer that orders like the pair — the level's bits made monotone,
+// the cell index below them. Same pops, in the same order, as a
+// priority queue of pairs; a third of its compares and no pointer
+// chasing.
+u64 floodKey(f32 level, u32 cell) {
+    u32 bits = 0;
+    const f32 value = level == 0.0f ? 0.0f : level; // -0 orders as +0
+    std::memcpy(&bits, &value, sizeof(bits));
+    bits = (bits & 0x80000000u) ? ~bits : (bits | 0x80000000u);
+    return (static_cast<u64>(bits) << 32) | cell;
+}
+
+class FloodHeap {
+public:
+    explicit FloodHeap(size_t reserve) { keys.reserve(reserve); }
+    bool empty() const { return keys.empty(); }
+    void push(u64 key) {
+        size_t at = keys.size();
+        keys.push_back(key);
+        while (at > 0) {
+            const size_t parent = (at - 1) / 4;
+            if (keys[parent] <= key) {
+                break;
+            }
+            keys[at] = keys[parent];
+            at = parent;
+        }
+        keys[at] = key;
+    }
+    u64 pop() {
+        const u64 top = keys.front();
+        const u64 last = keys.back();
+        keys.pop_back();
+        const size_t count = keys.size();
+        if (count > 0) {
+            size_t at = 0;
+            for (;;) {
+                const size_t first = 4 * at + 1;
+                if (first >= count) {
+                    break;
+                }
+                size_t least = first;
+                const size_t end = std::min(first + 4, count);
+                for (size_t child = first + 1; child < end; ++child) {
+                    if (keys[child] < keys[least]) {
+                        least = child;
+                    }
+                }
+                if (last <= keys[least]) {
+                    break;
+                }
+                keys[at] = keys[least];
+                at = least;
+            }
+            keys[at] = last;
+        }
+        return top;
+    }
+
+private:
+    vector<u64> keys;
+};
+
+} // namespace
+
 vector<f32> priorityFloodFill(const GridSpec& spec,
                               const vector<f32>& height, f32 seaLevel,
                               f32 minSlope,
@@ -30,21 +100,20 @@ vector<f32> priorityFloodFill(const GridSpec& spec,
     const f32 eps = minSlope * spec.texelSize;
     vector<f32> filled(height.size());
     vector<u8> visited(height.size(), 0);
-    using Entry = std::pair<f32, u32>; // (filled height, index)
-    std::priority_queue<Entry, vector<Entry>, std::greater<Entry>> open;
+    FloodHeap open { height.size() / 8 + 4 * static_cast<size_t>(spec.n) };
     for (u32 row = 0; row < spec.n; ++row) {
         for (u32 col = 0; col < spec.n; ++col) {
             const size_t i = static_cast<size_t>(row) * spec.n + col;
             if (isBaseLevel(spec, height, col, row, seaLevel)) {
                 filled[i] = height[i];
                 visited[i] = 1;
-                open.emplace(filled[i], static_cast<u32>(i));
+                open.push(floodKey(filled[i], static_cast<u32>(i)));
             }
         }
     }
     while (!open.empty()) {
-        const auto [level, iu] = open.top();
-        open.pop();
+        const u32 iu = static_cast<u32>(open.pop() & 0xffffffffull);
+        const f32 level = filled[iu]; // the level it was pushed at
         const i32 cx = static_cast<i32>(iu % spec.n);
         const i32 cz = static_cast<i32>(iu / spec.n);
         for (const Neighbour& nb : kNeighbours8) {
@@ -62,7 +131,7 @@ vector<f32> priorityFloodFill(const GridSpec& spec,
             const f32 cellEps =
                 epsScale ? eps * (*epsScale)[p] : eps;
             filled[p] = glm::max(height[p], level + cellEps);
-            open.emplace(filled[p], static_cast<u32>(p));
+            open.push(floodKey(filled[p], static_cast<u32>(p)));
         }
     }
     return filled;
@@ -128,6 +197,85 @@ FlowRouting routeFlow(const GridSpec& spec, const vector<f32>& routed,
         const u32 i = flow.order[k];
         if (flow.receiver[i] != i) {
             flow.area[flow.receiver[i]] += flow.area[i];
+        }
+    }
+    return flow;
+}
+
+FlowRouting routeFlowUnordered(const GridSpec& spec,
+                               const vector<f32>& routed,
+                               const vector<f32>& trueHeight, f32 seaLevel) {
+    const size_t cells = spec.cells();
+    const f32 cellArea = spec.texelSize * spec.texelSize;
+    int exponent = 0;
+    const bool exact = cells < (size_t { 1 } << 24) && cellArea > 0.0f &&
+                       std::frexp(cellArea, &exponent) == 0.5f;
+    if (!exact) {
+        FlowRouting flow = routeFlow(spec, routed, trueHeight, seaLevel);
+        flow.order = {};
+        return flow;
+    }
+    const i32 n = static_cast<i32>(spec.n);
+    FlowRouting flow;
+    flow.receiver.resize(cells);
+    flow.recvDist.resize(cells);
+    flow.area.assign(cells, cellArea);
+    // Steepest-descent receivers on the routed surface (routeFlow's
+    // loop, a row at a time: a cell reads its neighbours' routed level
+    // and writes itself).
+    core::parallelRows(spec.n, [&](u32 row) {
+        const i32 cz = static_cast<i32>(row);
+        for (i32 cx = 0; cx < n; ++cx) {
+            const size_t i = static_cast<size_t>(cz) * spec.n + cx;
+            flow.receiver[i] = static_cast<u32>(i);
+            flow.recvDist[i] = spec.texelSize;
+            if (isBaseLevel(spec, trueHeight, static_cast<u32>(cx),
+                            static_cast<u32>(cz), seaLevel)) {
+                continue;
+            }
+            f32 best = 0.0f;
+            for (const Neighbour& nb : kNeighbours8) {
+                const i32 px = cx + nb.dx;
+                const i32 pz = cz + nb.dz;
+                if (px < 0 || pz < 0 || px >= n || pz >= n) {
+                    continue;
+                }
+                const size_t p = static_cast<size_t>(pz) * spec.n +
+                                 static_cast<size_t>(px);
+                const f32 dist = nb.dist * spec.texelSize;
+                const f32 slope = (routed[i] - routed[p]) / dist;
+                if (slope > best) {
+                    best = slope;
+                    flow.receiver[i] = static_cast<u32>(p);
+                    flow.recvDist[i] = dist;
+                }
+            }
+        }
+    });
+    // Donors into receivers, a cell once all its own donors are in (a
+    // receiver is strictly lower on the routed surface: no cycle).
+    vector<u8> waiting(cells, 0);
+    for (size_t i = 0; i < cells; ++i) {
+        if (flow.receiver[i] != i) {
+            ++waiting[flow.receiver[i]];
+        }
+    }
+    vector<u32> ready;
+    ready.reserve(cells / 4);
+    for (size_t i = 0; i < cells; ++i) {
+        if (waiting[i] == 0) {
+            ready.push_back(static_cast<u32>(i));
+        }
+    }
+    while (!ready.empty()) {
+        const u32 i = ready.back();
+        ready.pop_back();
+        const u32 r = flow.receiver[i];
+        if (r != i) {
+            flow.area[r] += flow.area[i];
+            if (--waiting[r] == 0) {
+                ready.push_back(r);
+            }
         }
     }
     return flow;

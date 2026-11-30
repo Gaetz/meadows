@@ -641,7 +641,8 @@ u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
     const auto start = std::chrono::steady_clock::now();
     const vector<f32> filled = priorityFloodFill(
         spec, ground, params.seaLevel, params.minSlope, &epsScale);
-    const FlowRouting flow = routeFlow(spec, filled, ground, params.seaLevel);
+    const FlowRouting flow =
+        routeFlowUnordered(spec, filled, ground, params.seaLevel);
     const u32 maxSteps = static_cast<u32>(std::lround(kWalk / spec.texelSize));
     const vector<NeckCand> cands =
         findThinNecks(spec, ground, filled, flow, params, maxSteps);
@@ -768,7 +769,8 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
             if (passArea.empty()) {
                 const auto t0 = std::chrono::steady_clock::now();
                 passArea =
-                    routeFlow(spec, filled, passGround, params.seaLevel)
+                    routeFlowUnordered(spec, filled, passGround,
+                                       params.seaLevel)
                         .area;
                 routeSec += std::chrono::duration<f64>(
                                 std::chrono::steady_clock::now() - t0)
@@ -1061,12 +1063,22 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                 rampSlopeSum += rampSlope;
             }
         }
-        LOG_INFO("pierce pass {}: {} basins, {} pierced ({} gorges, "
+        // What the pass actually lowered. A pass that lowered nothing
+        // leaves the next one the same ground, hence the same flood, the
+        // same basins and the same refused cuts (a basin whose notch the
+        // line lock forbids pierces forever): the loop is over.
+        u32 lowered = 0;
+        for (size_t i = 0; i < cells; ++i) {
+            lowered += ground[i] != passGround[i];
+        }
+        LOG_INFO("pierce pass {}: {} basins, {} pierced, {} cell(s) lowered "
+                 "({} gorges, "
                  "deepest lock {:.0f} m), ramps {} (mean {:.0f} m, longest "
                  "{:.0f} m, slope mean {:.1f} %) | ridges: {} ramps, {} "
                  "cells, deepest {:.0f} m, {} flank cells left | flood "
                  "{:.2f} s, route {:.2f} s",
-                 pass, nextLabel, pierced, gorges, deepestLock, rampsRun,
+                 pass, nextLabel, pierced, lowered, gorges, deepestLock,
+                 rampsRun,
                  rampsRun ? static_cast<f32>(rampStepsAll) * spec.texelSize /
                                 static_cast<f32>(rampsRun)
                           : 0.0f,
@@ -1076,7 +1088,7 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                  std::chrono::duration<f64>(floodEnd - passStart)
                      .count(),
                  routeSec);
-        if (pierced == 0) {
+        if (pierced == 0 || lowered == 0) {
             break;
         }
         if (pass == 15) {
@@ -1095,7 +1107,7 @@ vector<f32> drainageArea(const GridSpec& spec,
     const vector<f32> epsScale = hydroEpsScale(spec);
     const vector<f32> filled = priorityFloodFill(
         spec, height, params.seaLevel, params.minSlope, &epsScale);
-    return routeFlow(spec, filled, height, params.seaLevel).area;
+    return routeFlowUnordered(spec, filled, height, params.seaLevel).area;
 }
 
 HydrologyResult extractHydrology(const GridSpec& spec,
@@ -1107,7 +1119,7 @@ HydrologyResult extractHydrology(const GridSpec& spec,
     out.filled = priorityFloodFill(spec, height, params.seaLevel,
                                    params.minSlope, &epsScale);
     const FlowRouting flow =
-        routeFlow(spec, out.filled, height, params.seaLevel);
+        routeFlowUnordered(spec, out.filled, height, params.seaLevel);
     out.area = flow.area;
     out.lakes =
         extractLakes(spec, height, out.filled, params, &out.lakeDepth);

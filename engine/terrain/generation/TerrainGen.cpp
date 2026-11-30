@@ -1,5 +1,6 @@
 #include <chrono>
 
+#include "engine/core/ParallelRows.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Math.hpp"
 #include "engine/core/Log.hpp"
@@ -535,14 +536,16 @@ MacroResult synthesizeMacro(const ControlSource& controls,
                          : 1u;
     const u32 coarseN = (spec.n + step - 1) / step + 1;
     vector<ControlSample> coarse(static_cast<size_t>(coarseN) * coarseN);
-    for (u32 row = 0; row < coarseN; ++row) {
+    // Every loop below is row-parallel: a texel is a pure function of
+    // its coordinates (the controls' memos are per thread).
+    core::parallelRows(coarseN, [&](u32 row) {
         for (u32 col = 0; col < coarseN; ++col) {
             coarse[static_cast<size_t>(row) * coarseN + col] =
                 controls.at(
                     spec.x(glm::min(col * step, spec.n - 1)),
                     spec.z(glm::min(row * step, spec.n - 1)));
         }
-    }
+    });
     const auto lerpSample = [&](u32 col, u32 row) {
         if (step == 1) {
             return coarse[static_cast<size_t>(row) * coarseN + col];
@@ -611,7 +614,7 @@ MacroResult synthesizeMacro(const ControlSource& controls,
         return out;
     };
     lapTo(latticeSec);
-    for (u32 row = 0; row < spec.n; ++row) {
+    core::parallelRows(spec.n, [&](u32 row) {
         for (u32 col = 0; col < spec.n; ++col) {
             const size_t i = static_cast<size_t>(row) * spec.n + col;
             ControlSample s = lerpSample(col, row);
@@ -652,10 +655,10 @@ MacroResult synthesizeMacro(const ControlSource& controls,
             out.cut[i] = s.sea ? 0.0f : s.erosionCut;
             out.landform[i] = s.sea ? 0.0f : s.landform;
         }
-    }
+    });
     lapTo(texelSec);
     out.seaDist = signedSeaDistance(spec, seaMask);
-    for (u32 row = 0; row < spec.n; ++row) {
+    core::parallelRows(spec.n, [&](u32 row) {
         for (u32 col = 0; col < spec.n; ++col) {
             const size_t i = static_cast<size_t>(row) * spec.n + col;
             const f32 land = recurveLand(
@@ -667,7 +670,7 @@ MacroResult synthesizeMacro(const ControlSource& controls,
                 coastProfile(params, land, samples[i].tier,
                              out.seaDist[i], samples[i].hardness);
         }
-    }
+    });
     lapTo(heightSec);
     LOG_INFO("synthesis {}x{} (lattice step {}): controls {:.2f} s | "
              "per-texel floor+biome {:.2f} s | landHeight+coast {:.2f} s",
