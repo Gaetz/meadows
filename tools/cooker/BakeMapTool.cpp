@@ -1182,8 +1182,115 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
             char stem[64];
             std::snprintf(stem, sizeof(stem), "tile_%d_%d_v%u.twb", tx, tz,
                           render::terraingen::kTileBakeVersion);
+            // readWaterFile replaces its outputs: one slice at a time.
+            vector<render::terraingen::Lake> sliceLakes;
             vector<render::terraingen::River> rivers;
-            game::readWaterFile(dir / stem, lakes[m], rivers);
+            game::readWaterFile(dir / stem, sliceLakes, rivers);
+            lakes[m].insert(lakes[m].end(), sliceLakes.begin(),
+                            sliceLakes.end());
+        }
+    }
+    // Each basin the bakes held, against what each map publishes under
+    // it: the lake of that level, and the published ground under its
+    // footprint inside the map's rect (a sheet wants its bed below it).
+    if (bakedLines[0].size() == 4) {
+        const bool mainLow = vertical ? args.mapX < args.pairX
+                                      : args.mapZ < args.pairZ;
+        const MapLine& held =
+            bakedLines[0][(vertical ? 0 : 2) + (mainLow ? 1 : 0)];
+        for (const render::terraingen::Lake& basin : held.basins) {
+            for (u32 m = 0; m < 2; ++m) {
+                const i32 mx = m == 0 ? args.mapX : args.pairX;
+                const i32 mz = m == 0 ? args.mapZ : args.pairZ;
+                const f32 rectX = static_cast<f32>(mx) * mapSize;
+                const f32 rectZ = static_cast<f32>(mz) * mapSize;
+                const bool high = m == 0 ? !mainLow : mainLow;
+                const auto dir = game::mapCacheDir(ctx.cacheDir, mx, mz);
+                vector<render::TerrainRegion> regions;
+                for (i32 k = 0; k < tilesPerSide; ++k) {
+                    const i32 edge = high ? 0 : tilesPerSide - 1;
+                    if (auto region = readSlice(
+                            dir, mx * tilesPerSide + (vertical ? edge : k),
+                            mz * tilesPerSide + (vertical ? k : edge))) {
+                        regions.push_back(std::move(*region));
+                    }
+                }
+                const render::terraingen::Lake* published = nullptr;
+                for (const auto& l : lakes[m]) {
+                    if (!l.dug && std::abs(l.level - basin.level) < 0.01f &&
+                        l.minX <= basin.maxX && basin.minX <= l.maxX &&
+                        l.minZ <= basin.maxZ && basin.minZ <= l.maxZ) {
+                        published = &l;
+                    }
+                }
+                u32 cells = 0, wet = 0, dry = 0, uncovered = 0;
+                f32 deepest = 0.0f, highest = 0.0f;
+                for (u32 mr = 0; mr < basin.maskHeight; ++mr) {
+                    for (u32 mc = 0; mc < basin.maskWidth; ++mc) {
+                        if (!basin.mask[static_cast<size_t>(mr) *
+                                            basin.maskWidth +
+                                        mc]) {
+                            continue;
+                        }
+                        const f32 x =
+                            basin.minX + static_cast<f32>(mc) * basin.maskTexel;
+                        const f32 z =
+                            basin.minZ + static_cast<f32>(mr) * basin.maskTexel;
+                        if (x < rectX || x >= rectX + mapSize || z < rectZ ||
+                            z >= rectZ + mapSize) {
+                            continue;
+                        }
+                        const render::TerrainRegion* under = nullptr;
+                        for (const auto& region : regions) {
+                            const i32 tx = static_cast<i32>(
+                                std::floor(x / params.tileSize));
+                            const i32 tz = static_cast<i32>(
+                                std::floor(z / params.tileSize));
+                            const f32 cx = region.originX +
+                                           0.5f * static_cast<f32>(
+                                                      region.width - 1) *
+                                               region.texelSize;
+                            const f32 cz = region.originZ +
+                                           0.5f * static_cast<f32>(
+                                                      region.height - 1) *
+                                               region.texelSize;
+                            if (static_cast<i32>(
+                                    std::floor(cx / params.tileSize)) == tx &&
+                                static_cast<i32>(
+                                    std::floor(cz / params.tileSize)) == tz) {
+                                under = &region;
+                            }
+                        }
+                        if (!under) {
+                            continue;
+                        }
+                        ++cells;
+                        const f32 ground =
+                            render::terrain::baseHeight(*under, x, z);
+                        if (ground <= basin.level) {
+                            ++wet;
+                            deepest = glm::max(deepest, basin.level - ground);
+                        } else if (ground > basin.level + 0.3f) {
+                            ++dry;
+                            highest = glm::max(highest, ground - basin.level);
+                        }
+                        uncovered += !(published && published->covers(x, z));
+                    }
+                }
+                const f32 ha = basin.maskTexel * basin.maskTexel / 10000.0f;
+                LOG_INFO("bake-map: held lake {:.1f} m in map ({}, {}): {} — "
+                         "{:.1f} ha of its footprint in the rect, {:.1f} ha "
+                         "under water (deepest {:.1f} m), {:.1f} ha of ground "
+                         "over the level + 0.3 m (highest +{:.1f} m), {:.1f} "
+                         "ha the published lake does not cover",
+                         basin.level, mx, mz,
+                         published ? "published at that level"
+                                   : "NOT published",
+                         static_cast<f32>(cells) * ha,
+                         static_cast<f32>(wet) * ha, deepest,
+                         static_cast<f32>(dry) * ha, highest,
+                         static_cast<f32>(uncovered) * ha);
+            }
         }
     }
     {

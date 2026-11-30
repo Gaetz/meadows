@@ -801,8 +801,51 @@ MapHydrology extractMapHydrology(
             }
         }
     }
+    // The line lakes are held, not read again: their basins stand full
+    // through the piercing (nothing to drain, nothing cut under the
+    // sheet) and come back as they were for the extraction.
+    vector<u32> heldCells;
+    if (params.lineLocks && !lines.empty()) {
+        const i32 last = static_cast<i32>(out.window.n) - 1;
+        for (const Lake& basin : lineBasins(lines)) {
+            Lake held = holdLineBasin(params, basin, out.window, preGround,
+                                      mapMinX, mapMinZ, mapSize);
+            if (held.cells == 0) {
+                continue;
+            }
+            const GridSpec::CellRange range = out.window.cellRange(
+                basin.minX, basin.minZ, basin.maxX, basin.maxZ);
+            for (i32 row = glm::max(range.r0, 0);
+                 row <= glm::min(range.r1, last); ++row) {
+                for (i32 col = glm::max(range.c0, 0);
+                     col <= glm::min(range.c1, last); ++col) {
+                    if (!basin.covers(out.window.x(static_cast<u32>(col)),
+                                      out.window.z(static_cast<u32>(row)))) {
+                        continue;
+                    }
+                    const size_t i = static_cast<size_t>(row) * out.window.n +
+                                     static_cast<size_t>(col);
+                    out.cutFloor[i] = glm::max(out.cutFloor[i], basin.level);
+                    if (out.ground[i] < basin.level) {
+                        out.ground[i] = basin.level;
+                        heldCells.push_back(static_cast<u32>(i));
+                    }
+                }
+            }
+            LOG_INFO("map hydrology: line lake held at {:.1f} m — {:.1f} ha "
+                     "on the window, x {:.0f}..{:.0f}, z {:.0f}..{:.0f}",
+                     held.level,
+                     static_cast<f32>(held.cells) * out.window.texelSize *
+                         out.window.texelSize / 10000.0f,
+                     held.minX, held.maxX, held.minZ, held.maxZ);
+            out.lineLakes.push_back(std::move(held));
+        }
+    }
     pierceLakeOutlets(out.window, out.ground, hydrology,
                       out.cutFloor.empty() ? nullptr : &out.cutFloor);
+    for (const u32 i : heldCells) {
+        out.ground[i] = preGround[i];
+    }
     out.pierceDelta.resize(out.ground.size());
     for (size_t i = 0; i < out.ground.size(); ++i) {
         out.pierceDelta[i] = out.ground[i] - preGround[i];
@@ -810,6 +853,46 @@ MapHydrology extractMapHydrology(
     lap("pierce");
     out.hydro = extractHydrology(out.window, out.ground, hydrology);
     out.hydro.widthLaw = hydrology.widthLaw();
+    if (!out.lineLakes.empty()) {
+        // The map's own reading of a held basin gives way to the line's.
+        const auto overHeld = [&](const Lake& own) {
+            for (const Lake& held : out.lineLakes) {
+                if (own.minX > held.maxX || held.minX > own.maxX ||
+                    own.minZ > held.maxZ || held.minZ > own.maxZ) {
+                    continue;
+                }
+                for (u32 mr = 0; mr < own.maskHeight; ++mr) {
+                    for (u32 mc = 0; mc < own.maskWidth; ++mc) {
+                        if (own.mask[static_cast<size_t>(mr) * own.maskWidth +
+                                     mc] &&
+                            held.covers(
+                                own.minX + static_cast<f32>(mc) * own.maskTexel,
+                                own.minZ +
+                                    static_cast<f32>(mr) * own.maskTexel)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        };
+        size_t replaced = 0;
+        for (size_t l = out.hydro.lakes.size(); l-- > 0;) {
+            if (overHeld(out.hydro.lakes[l])) {
+                LOG_INFO("map hydrology: the map's own lake at {:.1f} m "
+                         "({} cells) gives way to a line lake",
+                         out.hydro.lakes[l].level, out.hydro.lakes[l].cells);
+                out.hydro.lakes.erase(out.hydro.lakes.begin() +
+                                      static_cast<std::ptrdiff_t>(l));
+                ++replaced;
+            }
+        }
+        out.hydro.lakes.insert(out.hydro.lakes.end(), out.lineLakes.begin(),
+                               out.lineLakes.end());
+        LOG_INFO("map hydrology: {} line lake(s) held, {} own lake(s) "
+                 "replaced",
+                 out.lineLakes.size(), replaced);
+    }
     lap("extract");
     classifyMapRivers(params, hydrology, out);
     flareRiverMouths(hydrology, params.macro.seaLevel, out.hydro.rivers);
@@ -1244,6 +1327,13 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
             continue;
         }
         out.lakes.push_back(lake);
+        if (mapHydro.holdsLineLake(lake)) {
+            LOG_INFO("slice ({}, {}): publishes the line lake at {:.1f} m "
+                     "({:.1f} ha on the window)",
+                     tx, tz, lake.level,
+                     static_cast<f32>(lake.cells) * lake.maskTexel *
+                         lake.maskTexel / 10000.0f);
+        }
     }
     // No re-validation pass any more: the hydrology ran ON the final
     // ground (two-phase bake) — its lakes ARE the published truth.

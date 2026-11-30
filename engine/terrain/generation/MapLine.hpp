@@ -91,4 +91,18 @@ vector<GateStamp> buildGateStamps(const TileBakeParams& params,
                                   const vector<MapLine>& lines,
                                   const std::function<f32(f32, f32)>& fineAt);
 
+// The basins of a map's lines, each once: a lake two lines both read
+// (a corner) is kept from the reading with the lower level.
+vector<Lake> lineBasins(const vector<MapLine>& lines);
+
+// A line basin as the map (mapMinX, mapMinZ, mapSize) holds it on its
+// hydrology `window`: the line's level, and a footprint on the window's
+// lattice. In the band of the map's lines and past the map's rect the
+// footprint is the line's own (what both neighbours publish); inside,
+// it sheds the cells the map's ground lifts over the level. Empty mask
+// when the basin has no water on the window.
+Lake holdLineBasin(const TileBakeParams& params, const Lake& basin,
+                   const GridSpec& window, const vector<f32>& ground,
+                   f32 mapMinX, f32 mapMinZ, f32 mapSize);
+
 } // namespace render::terraingen

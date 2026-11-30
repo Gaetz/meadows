@@ -288,6 +288,20 @@ struct MapHydrology {
     // (MapLine.hpp): stamped on the window before the piercing and on
     // every slice's fine ground in phase C.
     vector<GateStamp> gateStamps;
+    // The lakes of the map's lines as this map holds them (MapLine.hpp,
+    // holdLineBasin): level and band footprint are the line's, so no
+    // pass re-reads them on the map's own ground. Also in hydro.lakes.
+    vector<Lake> lineLakes;
+    bool holdsLineLake(const Lake& lake) const {
+        for (const Lake& held : lineLakes) {
+            if (held.level == lake.level && held.minX == lake.minX &&
+                held.minZ == lake.minZ && held.maxX == lake.maxX &&
+                held.maxZ == lake.maxZ) {
+                return true;
+            }
+        }
+        return false;
+    }
     HydrologyResult hydro;
     // The villages chosen on this ground and this water (placeVillages);
     // every slice cuts their terraces before its water carves.

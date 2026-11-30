@@ -1239,3 +1239,35 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   bande, (0,−1) 96 ha à 573,1 m. Reste : tenir le lac de ligne, le test
   de garde (anneau = sol de la propriétaire), le cache des tranches
   d'anneau et des lignes, les portes de coin.
+- **Brique 6 (le lac de ligne tenu, sous `lineLocks`) (30/11)** : le
+  mécanisme de l'essai non livré, reposé sur les lignes fines.
+  `lineBasins` (les lacs des quatre lignes, une fois chacun),
+  `holdLineBasin` (le lac tel que la carte le tient sur sa fenêtre :
+  niveau de la ligne, contour de la ligne dans la bande et au-delà du
+  rect), `MapHydrology::lineLakes`. Dans `extractMapHydrology` : la
+  cuvette est tenue pleine pendant la percée (plancher de coupe au
+  niveau), le sol revient pour l'extraction, les lacs propres de la
+  carte qui la recouvrent cèdent la place ; `reseatWindowLakes` ne
+  relit pas un lac de ligne ; `buildGateStamps` ne pose pas d'entaille
+  sous un lac de ligne.
+
+  | Lac de la ligne nord de (0,0), 574,2 m, 98,7 ha | (0,0) | (0,−1) |
+  |---|---|---|
+  | Lecture propre de la carte, remplacée | 545,1 m (3 ha) et trois flaques | 564,4 m (76 ha) |
+  | Publié à 574,2 m | oui | oui |
+  | Part du contour dans le rect | 9,3 ha | 89,4 ha |
+  | Sol publié au-dessus du niveau sous le contour | 0 ha | 0 ha |
+  | Tronçon noyé sur la ligne | 3856..3960 | 3856..3960 |
+
+  Sol publié sur la ligne nord inchangé (RMS 0,01 m, max 0,23 m). Le
+  lac de 119 ha à 560,2 m de (0,0) reste : ce sont deux lacs en cascade.
+  (1,0) tient quatre lacs de ligne sur ses autres lignes (935,0 / 368,0
+  / 395,8 / 369,9 m), non contrôlés contre leurs voisines. Non
+  contrôlé : le cours de sortie du lac tenu, les points de cours sous
+  sa nappe, l'aspect en jeu.
+
+  Correction d'instrument : `readWaterFile` remplace ses sorties, et le
+  rapport `--gates` l'appelait en boucle sur les tranches de bord — il
+  ne gardait que les lacs de la dernière tranche. Le « aucune des deux
+  cartes ne le publie » de la brique 3 venait de là : (0,−1) publiait
+  bien ce lac (96 ha à 573,1 m), seule (0,0) ne l'avait pas.

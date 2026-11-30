@@ -784,8 +784,8 @@ void HydroReleveling::reseatWindowLakes() {
     constexpr f32 kLakeReach = 320.0f;
     for (Lake& lake : out.hydro.lakes) {
         if (lake.dug || lake.mask.empty() ||
-            lake.maskWidth < 2) {
-            continue;
+            lake.maskWidth < 2 || out.holdsLineLake(lake)) {
+            continue; // a line lake's level is the line's
         }
         const i32 gx0 = static_cast<i32>(std::floor(
             (lake.minX - kLakeReach) / kLakeTexel));

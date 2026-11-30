@@ -387,6 +387,14 @@ vector<GateStamp> buildGateStamps(const TileBakeParams& params,
                 gate.along > line.alongMin + line.length - cornerClear) {
                 continue;
             }
+            // No notch under a line lake: the band there is held full.
+            bool underLake = false;
+            for (const Lake& basin : line.basins) {
+                underLake = underLake || basin.covers(gate.x, gate.z);
+            }
+            if (underLake) {
+                continue;
+            }
             // The talweg: the lowest fine ground on the line near the
             // crossing; its place is the centroid of the samples within
             // half a metre of it (continuous in the ground, so two
@@ -425,6 +433,119 @@ vector<GateStamp> buildGateStamps(const TileBakeParams& params,
         }
     }
     return stamps;
+}
+
+namespace {
+
+bool basinsOverlap(const Lake& a, const Lake& b) {
+    if (a.minX > b.maxX || b.minX > a.maxX || a.minZ > b.maxZ ||
+        b.minZ > a.maxZ) {
+        return false;
+    }
+    for (u32 mr = 0; mr < a.maskHeight; ++mr) {
+        for (u32 mc = 0; mc < a.maskWidth; ++mc) {
+            if (a.mask[static_cast<size_t>(mr) * a.maskWidth + mc] &&
+                b.covers(a.minX + static_cast<f32>(mc) * a.maskTexel,
+                         a.minZ + static_cast<f32>(mr) * a.maskTexel)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+vector<Lake> lineBasins(const vector<MapLine>& lines) {
+    vector<Lake> basins;
+    for (const MapLine& line : lines) {
+        for (const Lake& basin : line.basins) {
+            bool merged = false;
+            for (Lake& kept : basins) {
+                if (!basinsOverlap(kept, basin)) {
+                    continue;
+                }
+                merged = true;
+                if (std::abs(kept.level - basin.level) > 0.05f) {
+                    LOG_WARN("map lines: a basin read at {:.2f} m by one "
+                             "line and {:.2f} m by another, near ({:.0f}, "
+                             "{:.0f})",
+                             kept.level, basin.level, basin.minX, basin.minZ);
+                }
+                if (basin.level < kept.level) {
+                    kept = basin;
+                }
+                break;
+            }
+            if (!merged) {
+                basins.push_back(basin);
+            }
+        }
+    }
+    return basins;
+}
+
+Lake holdLineBasin(const TileBakeParams& params, const Lake& basin,
+                   const GridSpec& window, const vector<f32>& ground,
+                   f32 mapMinX, f32 mapMinZ, f32 mapSize) {
+    Lake held;
+    held.level = basin.level;
+    held.catchment = basin.catchment;
+    held.maskTexel = window.texelSize;
+    const GridSpec::CellRange range =
+        window.cellRange(basin.minX, basin.minZ, basin.maxX, basin.maxZ);
+    const i32 last = static_cast<i32>(window.n) - 1;
+    const i32 r0 = glm::max(range.r0, 0), r1 = glm::min(range.r1, last);
+    const i32 c0 = glm::max(range.c0, 0), c1 = glm::min(range.c1, last);
+    if (r0 > r1 || c0 > c1) {
+        return held;
+    }
+    const auto wet = [&](i32 row, i32 col) {
+        const f32 x = window.x(static_cast<u32>(col));
+        const f32 z = window.z(static_cast<u32>(row));
+        if (!basin.covers(x, z)) {
+            return false;
+        }
+        const f32 inside =
+            glm::min(glm::min(x - mapMinX, mapMinX + mapSize - x),
+                     glm::min(z - mapMinZ, mapMinZ + mapSize - z));
+        if (inside <= params.overlapMargin) {
+            return true; // the band and beyond: the line's footprint
+        }
+        return ground[static_cast<size_t>(row) * window.n +
+                      static_cast<size_t>(col)] <= basin.level + 0.5f;
+    };
+    i32 wr0 = r1 + 1, wr1 = r0 - 1, wc0 = c1 + 1, wc1 = c0 - 1;
+    for (i32 row = r0; row <= r1; ++row) {
+        for (i32 col = c0; col <= c1; ++col) {
+            if (wet(row, col)) {
+                wr0 = glm::min(wr0, row);
+                wr1 = glm::max(wr1, row);
+                wc0 = glm::min(wc0, col);
+                wc1 = glm::max(wc1, col);
+            }
+        }
+    }
+    if (wr0 > wr1) {
+        return held;
+    }
+    held.minX = window.x(static_cast<u32>(wc0));
+    held.maxX = window.x(static_cast<u32>(wc1));
+    held.minZ = window.z(static_cast<u32>(wr0));
+    held.maxZ = window.z(static_cast<u32>(wr1));
+    held.maskWidth = static_cast<u32>(wc1 - wc0 + 1);
+    held.maskHeight = static_cast<u32>(wr1 - wr0 + 1);
+    held.mask.assign(static_cast<size_t>(held.maskWidth) * held.maskHeight, 0);
+    for (i32 row = wr0; row <= wr1; ++row) {
+        for (i32 col = wc0; col <= wc1; ++col) {
+            if (wet(row, col)) {
+                held.mask[static_cast<size_t>(row - wr0) * held.maskWidth +
+                          static_cast<size_t>(col - wc0)] = 1;
+                ++held.cells;
+            }
+        }
+    }
+    return held;
 }
 
 } // namespace render::terraingen
