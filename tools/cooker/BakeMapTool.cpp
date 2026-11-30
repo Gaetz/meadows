@@ -96,6 +96,53 @@ void collectLinePoints(const std::filesystem::path& mapDir, i32 tx,
     }
 }
 
+// `--pair --dump <along>`: what a map's slice publishes within `reach`
+// of one place of the line — its lakes and every course point, the
+// ones that publish no ribbon (half-width 0) included.
+void dumpLineWater(const std::filesystem::path& mapDir, i32 tx, i32 tz,
+                   bool vertical, f32 lineAt, f32 along) {
+    constexpr f32 kReach = 220.0f;
+    char stem[64];
+    std::snprintf(stem, sizeof(stem), "tile_%d_%d_v%u", tx, tz,
+                  render::terraingen::kTileBakeVersion);
+    vector<render::terraingen::Lake> lakes;
+    vector<render::terraingen::River> rivers;
+    if (!game::readWaterFile(mapDir / (str { stem } + ".twb"), lakes,
+                             rivers)) {
+        return;
+    }
+    const str map = mapDir.filename().string();
+    for (const auto& lake : lakes) {
+        const f32 lo = vertical ? lake.minZ : lake.minX;
+        const f32 hi = vertical ? lake.maxZ : lake.maxX;
+        const f32 clo = vertical ? lake.minX : lake.minZ;
+        const f32 chi = vertical ? lake.maxX : lake.maxZ;
+        if (hi > along - kReach && lo < along + kReach &&
+            chi > lineAt - kReach && clo < lineAt + kReach) {
+            LOG_INFO("bake-map: dump {} slice ({}, {}) lake at {:.2f} m, {} "
+                     "cell(s), dug {}, x {:.0f}..{:.0f}, z {:.0f}..{:.0f}",
+                     map, tx, tz, lake.level, lake.cells,
+                     static_cast<i32>(lake.dug), lake.minX, lake.maxX,
+                     lake.minZ, lake.maxZ);
+        }
+    }
+    u32 index = 0;
+    for (const auto& river : rivers) {
+        ++index;
+        for (size_t i = 0; i < river.points.size(); ++i) {
+            const auto& pt = river.points[i];
+            if (std::abs((vertical ? pt.z : pt.x) - along) < kReach &&
+                std::abs((vertical ? pt.x : pt.z) - lineAt) < kReach) {
+                LOG_INFO("bake-map: dump {} slice ({}, {}) course {} point "
+                         "{}/{}: ({:.1f}, {:.1f}) level {:.2f} m, half {:.1f} "
+                         "m, tier {}",
+                         map, tx, tz, index, i, river.points.size(), pt.x,
+                         pt.z, pt.surface, pt.halfWidth, pt.tier);
+            }
+        }
+    }
+}
+
 PairWater pairWater(const vector<render::terraingen::RiverPoint>& a,
                     const vector<render::terraingen::RiverPoint>& b) {
     PairWater out;
@@ -117,8 +164,8 @@ PairWater pairWater(const vector<render::terraingen::RiverPoint>& a,
                 out.orphanWidestHalf =
                     glm::max(out.orphanWidestHalf, p.halfWidth);
             } else {
-                out.surfaceDeltaMax = glm::max(
-                    out.surfaceDeltaMax, std::abs(p.surface - surface));
+                const f32 delta = std::abs(p.surface - surface);
+                out.surfaceDeltaMax = glm::max(out.surfaceDeltaMax, delta);
             }
         }
     };
@@ -145,6 +192,8 @@ struct BakeMapArgs {
     bool keep { false };     // a valid cached map is read, not rebaked
     bool stages { false };   // with --pair: the seam after each stage
     f32 band { 0.0f };       // --stages over +-band m instead of the overlap
+    bool dump { false };     // with --pair: the water near one place of the line
+    f32 dumpAlong { 0.0f };
     bool gates { false };    // with --pair: the line's own hydrology
     bool lineLocks { true }; // TileBakeParams::lineLocks (--no-line-locks)
     bool ring { false };      // with --pair: a neighbour slice's ground
@@ -197,6 +246,9 @@ bool parseArgs(char** argv, int argc, BakeMapArgs& args) {
             args.stages = true;
         } else if (std::strcmp(argv[i], "--band") == 0 && i + 1 < argc) {
             args.band = static_cast<f32>(std::atof(argv[++i]));
+        } else if (std::strcmp(argv[i], "--dump") == 0 && i + 1 < argc) {
+            args.dump = true;
+            args.dumpAlong = static_cast<f32>(std::atof(argv[++i]));
         } else if (std::strcmp(argv[i], "--pair") == 0 && i + 2 < argc) {
             args.pair = true;
             args.pairX = std::atoi(argv[++i]);
@@ -576,6 +628,11 @@ bool reportPairSeam(const BakeMapContext& ctx, core::JobSystem& jobs) {
                           ptsA);
         collectLinePoints(mapDirB, tbX, tbZ, vertical, lineAt,
                           margin, ptsB);
+        if (args.dump) {
+            dumpLineWater(mapDir, taX, taZ, vertical, lineAt, args.dumpAlong);
+            dumpLineWater(mapDirB, tbX, tbZ, vertical, lineAt,
+                          args.dumpAlong);
+        }
     }
     const PairWater water = pairWater(ptsA, ptsB);
     const render::terraingen::ProceduralControls styleControls { [&] {
@@ -610,6 +667,30 @@ bool reportPairSeam(const BakeMapContext& ctx, core::JobSystem& jobs) {
              worstPair, nSamples, water.pointsA, water.pointsB,
              water.orphans, water.orphanWidestHalf,
              water.surfaceDeltaMax);
+    if (const auto seam = game::measureMapSeam(
+            params, cacheDir, tilesPerSide, mapX, mapZ, pairX, pairZ)) {
+        const auto lone = [](const char* who,
+                             const vector<game::MapSeamCrossing>& list) {
+            for (const game::MapSeamCrossing& c : list) {
+                LOG_INFO("bake-map: crossing at {:6.0f} on the {} map only — "
+                         "tier {}, half {:.1f} m, level {:.1f} m",
+                         c.along, who, c.tier, c.halfWidth, c.surface);
+            }
+        };
+        LOG_INFO("bake-map: pair ({}, {})/({}, {}) ground of the band — RMS "
+                 "{:.2f} m, worst {:.2f} m at ({:.0f}, {:.0f})",
+                 mapX, mapZ, pairX, pairZ, seam->groundRms, seam->groundWorst,
+                 seam->groundWorstX, seam->groundWorstZ);
+        lone("first", seam->loneFirst);
+        lone("second", seam->loneSecond);
+        LOG_INFO("bake-map: pair ({}, {})/({}, {}) crossings of the line — {} "
+                 "on both maps (place {:.1f} m apart at worst, level {:.2f} m "
+                 "on average, {:.2f} at worst, half-width {:.1f} m at worst), "
+                 "{} on one map only",
+                 mapX, mapZ, pairX, pairZ, seam->paired, seam->placeWorst,
+                 seam->levelMean, seam->levelWorst, seam->widthWorst,
+                 seam->loneFirst.size() + seam->loneSecond.size());
+    }
     return true;
 }
 
@@ -1465,9 +1546,6 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
         }
         if (b) {
             seatPub.add(seat[1] - b->surface);
-        }
-        if (gate.tier < 1) {
-            continue;
         }
         LOG_INFO("bake-map: gate at {:6.0f}: tier {} {:6.2f} km2 half "
                  "{:5.1f} | line surface {:7.1f} | seat {:7.1f} / {:7.1f} "

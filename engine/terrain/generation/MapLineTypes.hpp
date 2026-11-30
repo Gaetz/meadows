@@ -46,6 +46,16 @@ struct MapLine {
     u32 missingSlices { 0 };
 };
 
+// One slice's fine ground (phase A, before any water) at the routing
+// texel: its rect, both edges included. A slice's fine ground is the one
+// its OWN map bakes, whoever computes it (the ring of game::bakeMap).
+struct LineSlice {
+    i32 tx { 0 };
+    i32 tz { 0 };
+    GridSpec spec;
+    vector<f32> height;
+};
+
 // The cut a gate opens through the band of its line: a straight notch
 // across the line, the same for the two maps the line separates (its
 // place and level come from the line and from the fine ground ON the
@@ -61,7 +71,8 @@ struct GateStamp {
     f32 bandHalf { 0.0f };   // half the notch floor's width
     // No cell loses more than this, fading at the flank slope past the
     // band (boundedCut): the notch opens a sill, it never carves the
-    // wall a course runs along.
+    // wall a course runs along. 0 = no notch at all: the gate only
+    // places the course (a gate near a segment's end).
     f32 maxCut { 0.0f };
     f32 surface { 0.0f };    // the water level the gate imposes
     f32 halfWidth { 0.0f };

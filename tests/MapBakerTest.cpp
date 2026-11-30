@@ -4,6 +4,8 @@
 #include <filesystem>
 
 #include "MapWorldFixture.hpp"
+#include "engine/core/Jobs.hpp"
+#include "engine/terrain/generation/MasterNetwork.hpp"
 #include "game/MapBaker.hpp"
 #include "game/TerrainBakeStreamer.hpp"
 
@@ -217,6 +219,71 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
                             ec);
     CHECK_FALSE(game::mapBakedAndValid(root, 0, 0, kTps, &params));
     std::filesystem::remove_all(root.parent_path(), ec);
+}
+
+// The seam guard (the line rule, docs/BATI.md): two neighbour maps,
+// each baked on its own against the continent ground, publish the same
+// ground in the band of their shared line and the same courses across
+// it — every crossing on both maps, at the same place, level and width.
+// The production recipe: continent ground on, so the maps read their
+// lines. The continent ground (minutes to erode) stays in the temp
+// cache between runs, keyed like the game's; the maps are baked afresh.
+TEST_CASE("map seam: two neighbour maps publish the same line") {
+    TileBakeParams params = maptest::gameLikeParams(1337);
+    params.continent.enabled = true;
+    const auto root = std::filesystem::temp_directory_path() /
+                      "meadows-mapseam-test" / "1337";
+    std::error_code ec;
+    std::filesystem::create_directories(root, ec);
+    for (const i32 mapX : { 0, 1 }) {
+        std::filesystem::remove_all(game::mapCacheDir(root, mapX, 0), ec);
+    }
+    // The continent ground and the master network cache where the game
+    // caches them: next to the maps.
+    const auto cacheBefore = masterNetworkCacheDir();
+    setMasterNetworkCacheDir(root);
+    core::JobSystem jobs;
+    for (const i32 mapX : { 0, 1 }) {
+        const game::MapBakeStats stats =
+            game::bakeMap(params, mapX, 0, root, &jobs, kTps);
+        REQUIRE_FALSE(stats.cancelled);
+        REQUIRE(stats.slicesWritten == 4);
+        REQUIRE(stats.lines.size() == 4);
+        MESSAGE("map (", mapX, ", 0): continent ", stats.continentSeconds,
+                " s, stage-1 ", stats.stage1Seconds, " s, ring ",
+                stats.ringSeconds, " s, lines ", stats.lineSeconds,
+                " s, slices ", stats.sliceSeconds, " s");
+    }
+    setMasterNetworkCacheDir(cacheBefore);
+    const auto seam = game::measureMapSeam(params, root, kTps, 0, 0, 1, 0);
+    REQUIRE(seam.has_value());
+    MESSAGE("seam (0,0)/(1,0): ground RMS ", seam->groundRms, " m, worst ",
+            seam->groundWorst, " m at (", seam->groundWorstX, ", ",
+            seam->groundWorstZ, "); ", seam->paired,
+            " crossings on both maps (place ", seam->placeWorst, " m, level ",
+            seam->levelWorst, " m, half-width ", seam->widthWorst,
+            " m at worst), ", seam->loneFirst.size() + seam->loneSecond.size(),
+            " on one map only");
+    for (const auto& c : seam->loneFirst) {
+        MESSAGE("crossing on the first map only at ", c.along, ": tier ",
+                c.tier, ", level ", c.surface, " m, half ", c.halfWidth);
+    }
+    for (const auto& c : seam->loneSecond) {
+        MESSAGE("crossing on the second map only at ", c.along, ": tier ",
+                c.tier, ", level ", c.surface, " m, half ", c.halfWidth);
+    }
+    CHECK(seam->vertical);
+    // The fine erosion's own residual at the band's edge (the ground
+    // pass, before any water): centimetres on average, a spot under a
+    // metre.
+    CHECK(seam->groundRms < 0.05f);
+    CHECK(seam->groundWorst < 2.0f);
+    CHECK(seam->paired >= 3);
+    CHECK(seam->loneFirst.empty());
+    CHECK(seam->loneSecond.empty());
+    CHECK(seam->placeWorst < 0.5f);
+    CHECK(seam->levelWorst < 0.05f);
+    CHECK(seam->widthWorst < 0.5f);
 }
 
 TEST_SUITE_END();

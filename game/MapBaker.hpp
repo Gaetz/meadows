@@ -127,4 +127,43 @@ bool mapBakedAndValid(const std::filesystem::path& cacheDir, i32 mapX,
                       const render::terraingen::TileBakeParams* params =
                           nullptr);
 
+// The SEAM of two adjacent baked maps, read off their caches (the
+// line rule's measure, docs/BATI.md): what the two maps a line separates
+// must publish alike. The ground is compared over the band both carry
+// (+-overlapMargin); the water where a published course crosses the line
+// itself — beside the line each map draws its own side alone.
+struct MapSeamCrossing {
+    f32 along { 0.0f }; // world coordinate along the line
+    f32 surface { 0.0f };
+    f32 halfWidth { 0.0f };
+    u32 tier { 0 };
+};
+struct MapSeam {
+    bool vertical { false }; // the line is x = lineAt (else z = lineAt)
+    f32 lineAt { 0.0f };
+    f32 groundRms { 0.0f };
+    f32 groundWorst { 0.0f };
+    f32 groundWorstX { 0.0f }; // where
+    f32 groundWorstZ { 0.0f };
+    u64 groundSamples { 0 };
+    // Crossings both maps publish within kMapSeamCrossingMatch of each
+    // other, and what separates them at worst.
+    u32 paired { 0 };
+    f32 placeWorst { 0.0f };
+    f32 levelWorst { 0.0f };
+    f32 levelMean { 0.0f };
+    f32 widthWorst { 0.0f };
+    // Crossings one map publishes with no ribbon of the other within
+    // kMapSeamCrossingMatch: a course cut at the line.
+    vector<MapSeamCrossing> loneFirst;
+    vector<MapSeamCrossing> loneSecond;
+};
+constexpr f32 kMapSeamCrossingMatch = 24.0f;
+// nullopt when the maps are not neighbours across one line or a facing
+// slice cannot be read.
+std::optional<MapSeam> measureMapSeam(
+    const render::terraingen::TileBakeParams& params,
+    const std::filesystem::path& cacheDir, i32 tilesPerSide, i32 mapX,
+    i32 mapZ, i32 pairX, i32 pairZ);
+
 } // namespace game

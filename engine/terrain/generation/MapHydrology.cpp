@@ -13,6 +13,22 @@
 
 namespace render::terraingen {
 
+const LineSlice* MapGroundSampler::ringSliceAt(f32 x, f32 z) const {
+    if (!ring) {
+        return nullptr;
+    }
+    for (const LineSlice& slice : *ring) {
+        const GridSpec& rs = slice.spec;
+        const f32 span = static_cast<f32>(rs.n - 1) * rs.texelSize;
+        if (!slice.height.empty() && x >= rs.originX &&
+            x <= rs.originX + span && z >= rs.originZ &&
+            z <= rs.originZ + span) {
+            return &slice;
+        }
+    }
+    return nullptr;
+}
+
 f32 MapGroundSampler::at(f32 x, f32 z) const {
     const f32 s1 = bilinearWorld(mapS1.sim, mapS1.eroded, x, z);
     // Among the covering slices, the one holding the point
@@ -51,6 +67,16 @@ f32 MapGroundSampler::at(f32 x, f32 z) const {
         glm::max(mapMinZ - z, z - (mapMinZ + mapSize)));
     if (dOut <= 0.0f) {
         return inner;
+    }
+    if (const LineSlice* slice = ringSliceAt(x, z)) {
+        // The neighbour's ground from the rect on; the map's own slice
+        // hands over within a routing texel of the line, where the two
+        // agree.
+        const f32 outer = bilinearWorld(slice->spec, slice->height, x, z);
+        return best ? glm::mix(inner, outer,
+                               glm::smoothstep(0.0f, slice->spec.texelSize,
+                                               dOut))
+                    : outer;
     }
     if (!best) {
         return s1;

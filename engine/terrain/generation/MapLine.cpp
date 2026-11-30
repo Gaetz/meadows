@@ -376,17 +376,17 @@ vector<GateStamp> buildGateStamps(const TileBakeParams& params,
     // What a notch may open over its talweg: a sill of the fine ground
     // inside the band, not a wall.
     constexpr f32 kSillAllowance = 8.0f;
-    // No gate near a segment's ends: there the band of the crossing
+    // No notch near a segment's ends: there the band of the crossing
     // line is shared with the maps of the next segment, which do not
-    // carry this line's gates. The course passes on the natural ground.
+    // carry this line's gates. The course passes on the natural ground,
+    // at the place and the level the gate still gives both neighbours.
     const f32 cornerClear = 2.0f * params.overlapMargin + 64.0f;
     vector<GateStamp> stamps;
     for (const MapLine& line : lines) {
         for (const LineGate& gate : line.gates) {
-            if (gate.along < line.alongMin + cornerClear ||
-                gate.along > line.alongMin + line.length - cornerClear) {
-                continue;
-            }
+            const bool nearEnd =
+                gate.along < line.alongMin + cornerClear ||
+                gate.along > line.alongMin + line.length - cornerClear;
             // No notch under a line lake: the band there is held full.
             bool underLake = false;
             for (const Lake& basin : line.basins) {
@@ -426,7 +426,11 @@ vector<GateStamp> buildGateStamps(const TileBakeParams& params,
             stamp.bed = stamp.surface - kBedUnder;
             stamp.halfWidth = gate.halfWidth;
             stamp.bandHalf = glm::clamp(gate.halfWidth * 1.6f, 6.0f, 48.0f);
-            stamp.maxCut = floor - stamp.bed + kSillAllowance;
+            stamp.maxCut =
+                nearEnd ? 0.0f : floor - stamp.bed + kSillAllowance;
+            if (nearEnd) {
+                stamp.surface = floor + kSeatDepth;
+            }
             stamp.area = gate.area;
             stamp.tier = gate.tier;
             stamps.push_back(stamp);

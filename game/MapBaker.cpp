@@ -1,11 +1,13 @@
 #include "game/MapBaker.hpp"
 
+#include "engine/terrain/TerrainBase.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 #include "engine/terrain/generation/MapLine.hpp"
 
 #include "game/TerrainGenTuning.hpp"
 
 #include <iomanip>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -188,6 +190,9 @@ struct MapBakeRun {
     sptr<const ContinentGround> coarse; // stage 0 bis, when enabled
     TileStage1 mapS1;
     vector<render::terraingen::MapLine> lines; // the map's four, when locked
+    // The neighbours' fine ground around the map, held from the lines'
+    // reading to the hydrology.
+    vector<render::terraingen::LineSlice> ring;
     std::chrono::steady_clock::time_point s2Start;
     vector<FinalizeResult> grounds;
     MapHydrology mapHydro;
@@ -477,6 +482,8 @@ bool readMapLines(MapBakeRun& run) {
         return false;
     }
     run.stats.ringSeconds = secondsSince(ringStart);
+    run.ring.assign(slices.begin(),
+                    slices.begin() + static_cast<std::ptrdiff_t>(ring.size()));
 
     const auto lineStart = std::chrono::steady_clock::now();
     run.lines.assign(4, {});
@@ -609,7 +616,8 @@ bool extractHydrology(MapBakeRun& run) {
     }
     run.mapHydro = extractMapHydrology(
         run.params, run.mapS1, run.mapX, run.mapZ, run.tilesPerSide,
-        groundPtrs, run.cancel, run.lines);
+        groundPtrs, run.cancel, run.lines, run.ring);
+    run.ring = {};
     if (run.cancelled()) {
         run.stats.cancelled = true;
         return false;
@@ -1005,6 +1013,195 @@ MapBakeStats bakeMap(const TileBakeParams& params, i32 mapX, i32 mapZ,
         }
     }
     return run.stats;
+}
+
+namespace {
+
+void collectSeamCrossings(const std::filesystem::path& mapDir, i32 tx, i32 tz,
+                          bool vertical, f32 lineAt, f32 alongMin,
+                          f32 alongMax, f32 band,
+                          vector<MapSeamCrossing>& out, vector<Vec2>& ribbon) {
+    char stem[64];
+    std::snprintf(stem, sizeof(stem), "tile_%d_%d_v%u.twb", tx, tz,
+                  render::terraingen::kTileBakeVersion);
+    vector<render::terraingen::Lake> lakes;
+    vector<render::terraingen::River> rivers;
+    if (!readWaterFile(mapDir / stem, lakes, rivers)) {
+        return;
+    }
+    // A course that comes to the line and turns back within kTouch of
+    // where it came crosses nothing.
+    constexpr f32 kTouch = 16.0f;
+    for (const auto& river : rivers) {
+        for (const auto& pt : river.points) {
+            if (pt.halfWidth > 0.0f &&
+                std::abs((vertical ? pt.x : pt.z) - lineAt) <= band) {
+                ribbon.push_back({ pt.x, pt.z });
+            }
+        }
+        const size_t first = out.size();
+        bool lastForward = false;
+        for (size_t i = 0; i + 1 < river.points.size(); ++i) {
+            const auto& a = river.points[i];
+            const auto& b = river.points[i + 1];
+            // A point that publishes no ribbon crosses nothing.
+            if (a.halfWidth <= 0.0f || b.halfWidth <= 0.0f) {
+                continue;
+            }
+            const f32 da = (vertical ? a.x : a.z) - lineAt;
+            const f32 db = (vertical ? b.x : b.z) - lineAt;
+            if ((da < 0.0f) == (db < 0.0f)) {
+                continue;
+            }
+            const f32 t = da / (da - db);
+            const f32 along =
+                glm::mix(vertical ? a.z : a.x, vertical ? b.z : b.x, t);
+            if (along < alongMin || along >= alongMax) {
+                continue;
+            }
+            const bool forward = da < 0.0f;
+            if (out.size() > first && forward != lastForward &&
+                std::abs(out.back().along - along) <= kTouch) {
+                out.pop_back();
+                lastForward = !forward;
+                continue;
+            }
+            lastForward = forward;
+            out.push_back({ along, glm::mix(a.surface, b.surface, t),
+                            glm::mix(a.halfWidth, b.halfWidth, t),
+                            glm::max(a.tier, b.tier) });
+        }
+    }
+}
+
+} // namespace
+
+std::optional<MapSeam> measureMapSeam(
+    const render::terraingen::TileBakeParams& params,
+    const std::filesystem::path& cacheDir, i32 tilesPerSide, i32 mapX,
+    i32 mapZ, i32 pairX, i32 pairZ) {
+    if (std::abs(pairX - mapX) + std::abs(pairZ - mapZ) != 1) {
+        return std::nullopt;
+    }
+    const f32 tileSize = params.tileSize;
+    const f32 margin = params.overlapMargin;
+    const auto dirA = mapCacheDir(cacheDir, mapX, mapZ);
+    const auto dirB = mapCacheDir(cacheDir, pairX, pairZ);
+    const auto readSlice = [](const std::filesystem::path& dir, i32 tx,
+                              i32 tz) {
+        char stem[64];
+        std::snprintf(stem, sizeof(stem), "tile_%d_%d_v%u.trg", tx, tz,
+                      render::terraingen::kTileBakeVersion);
+        return world::readTrgFile(dir / stem);
+    };
+    MapSeam seam;
+    seam.vertical = pairX != mapX;
+    const f32 mapSize = tileSize * static_cast<f32>(tilesPerSide);
+    seam.lineAt = static_cast<f32>(seam.vertical ? glm::max(mapX, pairX)
+                                                 : glm::max(mapZ, pairZ)) *
+                  mapSize;
+    // The facing slices: the first map's edge column (or row) against
+    // the second's.
+    const bool pairAfter = seam.vertical ? pairX > mapX : pairZ > mapZ;
+    const i32 edgeA = pairAfter ? tilesPerSide - 1 : 0;
+    const i32 edgeB = pairAfter ? 0 : tilesPerSide - 1;
+    f64 sum2 = 0.0;
+    vector<MapSeamCrossing> crossA, crossB;
+    vector<Vec2> ribbonA, ribbonB; // the ribbon points of the band
+    for (i32 k = 0; k < tilesPerSide; ++k) {
+        const i32 taX = mapX * tilesPerSide + (seam.vertical ? edgeA : k);
+        const i32 taZ = mapZ * tilesPerSide + (seam.vertical ? k : edgeA);
+        const i32 tbX = pairX * tilesPerSide + (seam.vertical ? edgeB : k);
+        const i32 tbZ = pairZ * tilesPerSide + (seam.vertical ? k : edgeB);
+        const auto a = readSlice(dirA, taX, taZ);
+        const auto b = readSlice(dirB, tbX, tbZ);
+        if (!a || !b) {
+            return std::nullopt;
+        }
+        const f32 alongMin =
+            static_cast<f32>(seam.vertical ? taZ : taX) * tileSize;
+        for (f32 d = -margin + 2.0f; d <= margin - 2.0f; d += 4.0f) {
+            for (f32 along = alongMin + 2.0f; along < alongMin + tileSize;
+                 along += 4.0f) {
+                const f32 x = seam.vertical ? seam.lineAt + d : along;
+                const f32 z = seam.vertical ? along : seam.lineAt + d;
+                const f32 delta = render::terrain::baseHeight(*a, x, z) -
+                                  render::terrain::baseHeight(*b, x, z);
+                sum2 += static_cast<f64>(delta) * static_cast<f64>(delta);
+                ++seam.groundSamples;
+                if (std::abs(delta) > seam.groundWorst) {
+                    seam.groundWorst = std::abs(delta);
+                    seam.groundWorstX = x;
+                    seam.groundWorstZ = z;
+                }
+            }
+        }
+        collectSeamCrossings(dirA, taX, taZ, seam.vertical, seam.lineAt,
+                             alongMin, alongMin + tileSize, margin, crossA,
+                             ribbonA);
+        collectSeamCrossings(dirB, tbX, tbZ, seam.vertical, seam.lineAt,
+                             alongMin, alongMin + tileSize, margin, crossB,
+                             ribbonB);
+    }
+    seam.groundRms = seam.groundSamples > 0
+                         ? static_cast<f32>(std::sqrt(
+                               sum2 / static_cast<f64>(seam.groundSamples)))
+                         : 0.0f;
+    const auto byAlong = [](const MapSeamCrossing& l, const MapSeamCrossing& r) {
+        return l.along < r.along;
+    };
+    std::sort(crossA.begin(), crossA.end(), byAlong);
+    std::sort(crossB.begin(), crossB.end(), byAlong);
+    // An unpaired crossing is a course CUT at the line when the other
+    // map draws no ribbon within reach of it (each map draws its courses
+    // up to overlapMargin past the line; a ribbon that only starts or
+    // joins a few metres off is the same water).
+    const auto cut = [&](const MapSeamCrossing& c, const vector<Vec2>& other) {
+        const f32 x = seam.vertical ? seam.lineAt : c.along;
+        const f32 z = seam.vertical ? c.along : seam.lineAt;
+        for (const Vec2& p : other) {
+            if (std::hypot(p.x - x, p.y - z) <= kMapSeamCrossingMatch) {
+                return false;
+            }
+        }
+        return true;
+    };
+    vector<u8> taken(crossB.size(), 0);
+    f64 levelSum = 0.0;
+    for (const MapSeamCrossing& ca : crossA) {
+        size_t best = crossB.size();
+        f32 bestD = kMapSeamCrossingMatch;
+        for (size_t j = 0; j < crossB.size(); ++j) {
+            const f32 d = std::abs(crossB[j].along - ca.along);
+            if (!taken[j] && d <= bestD) {
+                bestD = d;
+                best = j;
+            }
+        }
+        if (best == crossB.size()) {
+            if (cut(ca, ribbonB)) {
+                seam.loneFirst.push_back(ca);
+            }
+            continue;
+        }
+        taken[best] = 1;
+        const f32 level = std::abs(ca.surface - crossB[best].surface);
+        ++seam.paired;
+        seam.placeWorst = glm::max(seam.placeWorst, bestD);
+        seam.levelWorst = glm::max(seam.levelWorst, level);
+        seam.widthWorst =
+            glm::max(seam.widthWorst,
+                     std::abs(ca.halfWidth - crossB[best].halfWidth));
+        levelSum += level;
+    }
+    for (size_t j = 0; j < crossB.size(); ++j) {
+        if (!taken[j] && cut(crossB[j], ribbonA)) {
+            seam.loneSecond.push_back(crossB[j]);
+        }
+    }
+    seam.levelMean =
+        seam.paired ? static_cast<f32>(levelSum / seam.paired) : 0.0f;
+    return seam;
 }
 
 } // namespace game

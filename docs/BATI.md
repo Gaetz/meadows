@@ -1341,3 +1341,97 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   l'aspect en jeu, l'effet sur le relief des autres lacs traversés par
   un cours (pas de `landscape-report`). Non commité, verdict dev
   attendu.
+- **Brique 10 (le cache des lignes), essayée et RETIRÉE (30/11)** :
+  mesure sur (0,0) sans cache : sol large de l'anneau 9,3 s, drainages
+  des propriétaires 0,7 s, douze tranches 3,6 s, quatre lignes 12,6 s.
+  Un cache d'un fichier par ligne ne rapporte que si les quatre lignes
+  d'une carte sont connues (49 s -> 23 s, sortie identique à l'octet) ;
+  une carte de front, cas du joueur qui explore, paie toujours l'anneau
+  (37 s contre 38 s). Retiré sur décision dev : le but est un système
+  de cartes qui marche, pas le temps de recuisson. Code récupérable :
+  `patch_linecache.py` de la session, non commité.
+- **Brique 11 (l'eau des deux côtés de la ligne) (30/11)** : demande
+  dev = finir la continuité entre cartes. Instrument d'abord :
+  `game::measureMapSeam` (dans `MapBaker`, lu par `cooker bake-map
+  --pair` et par le test) compare ce que deux cartes voisines publient
+  — le sol de la bande, et chaque CROISEMENT de la ligne par un cours
+  publié (place, niveau, demi-largeur). Un croisement sans pareil est
+  une coupure quand l'autre carte ne dessine aucun ruban à moins de
+  24 m. L'ancien compte « points orphelins dans la bande » comparait
+  des points à 60 m de la ligne, que chaque carte dessine seule : bruit.
+  `--pair --dump <le long>` liste lacs et points de cours autour d'un
+  endroit de la ligne.
+
+  État mesuré avant (v157), trois coutures de (0,0) : 18 croisements
+  communs, 6 d'un seul côté, niveau jusqu'à 10,1 m d'écart (les deux
+  portes de coin de la ligne est), place jusqu'à 13 m.
+
+  Causes et règles (toutes sous `lineLocks`, bake v158) :
+  1. **La fenêtre d'eau lisait un sol grossier au-delà du rect** (le
+     stage-1, fondu sur 192 m), alors que la cuisson calcule déjà le sol
+     fin des voisines (l'anneau). D'où des lacs fantômes de l'autre côté
+     de la ligne et des rubans arrêtés avant elle. Règle :
+     `MapGroundSampler` lit l'anneau au-delà du rect
+     (`extractMapHydrology(..., ring)`, `MapBakeRun::ring`) ; les deux
+     cartes d'une ligne posent leur eau sur le même sol des deux côtés.
+  2. **Portes de coin** (à moins de 192 m d'un bout de segment) : elles
+     n'avaient ni entaille ni rappel, chaque carte y publiait son propre
+     niveau. Règle : la porte ne creuse toujours rien (`maxCut` 0) mais
+     place le cours, au niveau du talweg naturel + 0,3 m.
+  3. **Rappel sur la porte** : chaque point de cours répond à sa porte
+     la PLUS PROCHE seulement, parmi celles de SON segment de ligne (la
+     ligne de grille la plus proche, la cellule de carte le long d'elle),
+     et un point tenu en plein n'est plus retouché par la remise en
+     monotonie. Avant : toutes les portes à 128 m tiraient tour à tour,
+     dans l'ordre des cours.
+  4. **Mare dans l'entaille** : le verrou interdit la percée dans la
+     bande, donc l'entaille d'une porte pouvait garder une mare sur une
+     carte et pas sur l'autre, qui coupait le ruban. Règle : un lac
+     propre contenu tout entier dans l'entaille d'une porte (+ 16 m)
+     cède au cours (2 à 6 par carte). Essai écarté : vider de tout lac
+     propre la bande entière — il coupait aussi de vrais lacs à cheval
+     (jusqu'à 30 ha sur le second monde).
+  Au passage : `dropLake` remet d'aplomb `River::sourceLake` quand un
+  lac quitte la liste (le remplacement par un lac de ligne décalait les
+  indices).
+
+  | Couture (monde du jeu, v158) | Croisements communs | Place / niveau / demi-largeur, au pire | Coupés | Sol de la bande, RMS / pire |
+  |---|---|---|---|---|
+  | (0,0) / (0,−1) | 7 | 1,6 m / 0,15 m / 1,3 m | 0 | 0,01 / 0,27 m |
+  | (0,0) / (1,0) | 10 | 0 / 0 / 0 | 1 | 0,00 / 0,05 m |
+  | (0,0) / (−1,0) | 6 | 0 / 0 / 0 | 0 | 0,00 / 1,08 m |
+  | (1,−1) / (0,−1) | 9 | 1,4 m / 0,44 m / 0,1 m | 0 | 0,00 / 0,02 m |
+  | (1,−1) / (1,0) | 5 | 0 / 0 / 0 | 0 | 0,03 / 4,66 m |
+  | (−1,−1) / (0,−1) | 2 | 0 / 0 / 0 | 0 | 0,00 / 0,01 m |
+  | (−1,−1) / (−1,0) | 6 | 0 / 0 / 0 | 0 | 0,00 / 0,01 m |
+
+  Résidus, tous nommés : (a) les trois lignes non nulles sont dans la
+  zone d'un COIN — quatre cartes s'y touchent et chacune ne connaît que
+  deux des quatre segments ; le « coupé » de la ligne est (à 49 m du
+  coin) est une rivière que (0,0) fait passer par la porte et que (1,0)
+  raccorde 27 m plus loin, dessinée en continu par (0,0). Réglage exact
+  = lire aussi les portes des segments voisins près des coins (un
+  anneau plus large), non fait. (b) Le pire écart de sol (4,66 m en un
+  point, à 62 m de la ligne) naît dans la passe de sol, avant toute eau
+  (`--stages` : « slice ground ») ; sur la ligne même le pire est
+  0,34 m. (c) Lac tenu de (1,0)/(1,−1) : même niveau 935,0 m des deux
+  côtés, mais (1,−1) n'en couvre que 6,1 ha sur 10,3 (le sol de la
+  carte dépasse le niveau sous le contour lu par la ligne) ; cohérent à
+  la couture, lac plus petit que la lecture. (d) Le cours de sortie
+  d'un lac tenu : non contrôlé.
+
+  Second monde (réglages par défaut du code, graine 1337, continent
+  allumé) = le test de garde `map seam: two neighbour maps publish the
+  same line` (suite « slow ») : 10 croisements communs à 0,006 m /
+  0,0001 m / 0 m, 0 coupé, sol RMS 0,005 m, pire 0,70 m. Il cuit deux
+  cartes voisines et échoue si un croisement manque d'un côté ou
+  s'écarte. Coût : 1 min 47 s en Release, plus 4 min 40 s la première
+  fois pour le sol du continent, gardé ensuite dans le dossier
+  temporaire du test.
+
+  Caches v158 livrés : Release (0,0), (0,−1), (1,0), (−1,0), (−1,−1) ;
+  Debug (0,0), (0,−1), (1,0). Le jeu Release démarre sur le cache (4
+  tuiles publiées en 5 s). Suite rapide 766/766. Non contrôlé : l'aspect
+  en jeu, la suite complète, l'effet du nouveau sol de fenêtre sur les
+  lacs et les cours près des bords (pas de `landscape-report`). Non
+  commité, verdict dev attendu.

@@ -52,14 +52,8 @@ MapLine computeMapLineOn(const TileBakeParams& params,
 // game::bakeMap), so the two maps a line separates still read the same
 // line by construction.
 
-// One slice's fine ground on the lines' lattice: its rect, both edges
-// included, at the routing texel.
-struct LineSlice {
-    i32 tx { 0 };
-    i32 tz { 0 };
-    GridSpec spec;
-    vector<f32> height;
-};
+// One slice's fine ground on the lines' lattice (LineSlice,
+// MapLineTypes.hpp).
 LineSlice lineSliceOf(const TileBakeParams& params, i32 tx, i32 tz,
                       const FinalizeResult& ground);
 
@@ -86,7 +80,10 @@ vector<MapLine> computeMapLines(const TileBakeParams& params,
 // (before any water); it is read ON the lines only, where the two
 // neighbours' fine grounds agree, so both build the same stamps. A
 // gate sits in the talweg nearest its crossing and imposes the lower
-// of the line's water level and the talweg's own.
+// of the line's water level and the talweg's own. Near a segment's end
+// a gate cuts no notch (the band of the crossing line belongs to maps
+// that do not carry this line): it still places the course, on the
+// natural talweg.
 vector<GateStamp> buildGateStamps(const TileBakeParams& params,
                                   const vector<MapLine>& lines,
                                   const std::function<f32(f32, f32)>& fineAt);

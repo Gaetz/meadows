@@ -350,16 +350,19 @@ FinalizeResult bakeSliceGround(const TileBakeParams& params, i32 tx,
 void applyPierceDelta(FinalizeResult& fine, const MapHydrology& hydro);
 
 // Phase B — `groundSlices` are the phase-A results (any order); the
-// window samples them where covered. Past the map rect it falls back
-// to the stage-1 (blended over ~192 m); it reads no other map's bake,
-// so the result does not depend on the bake order. `mapS1.sim` must
-// cover `window` (production apron kMapApron >= waterMargin).
+// window samples them where covered. Past the map rect it reads the
+// `ring` (the neighbours' fine ground, computed by this bake) and,
+// where no ring slice covers, falls back to the stage-1 (blended over
+// ~192 m); it reads no other map's bake, so the result does not depend
+// on the bake order. `mapS1.sim` must cover `window` (production apron
+// kMapApron >= waterMargin).
 MapHydrology extractMapHydrology(
     const TileBakeParams& params, const TileStage1& mapS1, i32 mapX,
     i32 mapZ, i32 tilesPerSide,
     const vector<const FinalizeResult*>& groundSlices,
     const std::atomic<bool>* cancel = nullptr,
-    const vector<MapLine>& lines = {});
+    const vector<MapLine>& lines = {},
+    const vector<LineSlice>& ring = {});
 
 // Phase C — water carves + masks + region crop + water sidecar
 // content for ONE slice, consuming its phase-A ground. Lake ownership
@@ -386,7 +389,7 @@ bool lakeReachesPoint(const vector<Lake>& lakes, f32 x, f32 z);
 // stale caches keep the old landscape. The map cache key also hashes
 // the generation pupitre (game::mapBakeKey): an edited parameter is a
 // new map on its own; a changed C++ DEFAULT still needs this bump.
-constexpr u32 kTileBakeVersion = 157;
+constexpr u32 kTileBakeVersion = 158;
 
 // The production stage-1 apron of a map (game::bakeMap): the ring past
 // the map rect that the erosion simulates and the rim basins resolve

@@ -663,7 +663,8 @@ MapHydrology extractMapHydrology(
     const TileBakeParams& params, const TileStage1& mapS1, i32 mapX,
     i32 mapZ, i32 tilesPerSide,
     const vector<const FinalizeResult*>& groundSlices,
-    const std::atomic<bool>* cancel, const vector<MapLine>& lines) {
+    const std::atomic<bool>* cancel, const vector<MapLine>& lines,
+    const vector<LineSlice>& ring) {
     MapHydrology out;
     // Phase clock (docs/CPU-PERF.md): one line per map with the seconds
     // of each hydrology pass plus the corrective-pass activity counters
@@ -705,7 +706,8 @@ MapHydrology extractMapHydrology(
     const f32 mapMinX = static_cast<f32>(mapX) * mapSize;
     const f32 mapMinZ = static_cast<f32>(mapZ) * mapSize;
     const MapGroundSampler ground { mapS1, groundSlices, mapMinX,
-                                    mapMinZ, mapSize };
+                                    mapMinZ, mapSize,
+                                    ring.empty() ? nullptr : &ring };
     out.ground.resize(out.window.cells());
     for (u32 row = 0; row < out.window.n; ++row) {
         for (u32 col = 0; col < out.window.n; ++col) {
@@ -725,8 +727,11 @@ MapHydrology extractMapHydrology(
             const f32 z = out.window.z(row);
             for (u32 col = 0; col < out.window.n; ++col) {
                 const f32 x = out.window.x(col);
-                if (x < mapMinX || x > mapMinX + mapSize || z < mapMinZ ||
-                    z > mapMinZ + mapSize) {
+                // A ring slice's ground is fine ground: it keeps its own
+                // channels.
+                if ((x < mapMinX || x > mapMinX + mapSize || z < mapMinZ ||
+                     z > mapMinZ + mapSize) &&
+                    !ground.ringSliceAt(x, z)) {
                     const size_t i =
                         static_cast<size_t>(row) * out.window.n + col;
                     out.ground[i] = carved[i];
@@ -853,6 +858,20 @@ MapHydrology extractMapHydrology(
     lap("pierce");
     out.hydro = extractHydrology(out.window, out.ground, hydrology);
     out.hydro.widthLaw = hydrology.widthLaw();
+    // A lake leaves the list: the courses that name a lake by its index
+    // follow.
+    const auto dropLake = [&](size_t l) {
+        out.hydro.lakes.erase(out.hydro.lakes.begin() +
+                              static_cast<std::ptrdiff_t>(l));
+        for (River& river : out.hydro.rivers) {
+            if (river.sourceLake == static_cast<i32>(l)) {
+                river.sourceLake = -1;
+                river.lakeFed = 0;
+            } else if (river.sourceLake > static_cast<i32>(l)) {
+                --river.sourceLake;
+            }
+        }
+    };
     if (!out.lineLakes.empty()) {
         // The map's own reading of a held basin gives way to the line's.
         const auto overHeld = [&](const Lake& own) {
@@ -882,8 +901,7 @@ MapHydrology extractMapHydrology(
                 LOG_INFO("map hydrology: the map's own lake at {:.1f} m "
                          "({} cells) gives way to a line lake",
                          out.hydro.lakes[l].level, out.hydro.lakes[l].cells);
-                out.hydro.lakes.erase(out.hydro.lakes.begin() +
-                                      static_cast<std::ptrdiff_t>(l));
+                dropLake(l);
                 ++replaced;
             }
         }
@@ -927,49 +945,133 @@ MapHydrology extractMapHydrology(
         // over the same distance again.
         const f32 whole = params.overlapMargin;
         u32 pinned = 0;
-        for (const GateStamp& stamp : out.gateStamps) {
-            const f32 gateHalf = stamp.bandHalf / 1.6f;
-            for (River& river : out.hydro.rivers) {
-                size_t nearest = river.points.size();
+        for (River& river : out.hydro.rivers) {
+            // Each point answers to its NEAREST gate alone, and a point
+            // a gate holds whole is never moved again: two gates close
+            // to each other, or a place two courses share, give the
+            // same water whatever the order of the courses. And only to
+            // a gate of ITS line segment — the nearest grid line, the
+            // map cell along it: near a corner a map carries gates of
+            // two lines, and the neighbour across one of them knows
+            // nothing of the other's.
+            vector<u8> held(river.points.size(), 0);
+            for (size_t i = 0; i < river.points.size(); ++i) {
+                RiverPoint& pt = river.points[i];
+                const f32 lineX = std::round(pt.x / mapSize) * mapSize;
+                const f32 lineZ = std::round(pt.z / mapSize) * mapSize;
+                const bool ptVertical =
+                    std::abs(pt.x - lineX) <= std::abs(pt.z - lineZ);
+                const f32 ptLine = ptVertical ? lineX : lineZ;
+                const f32 ptCell =
+                    std::floor((ptVertical ? pt.z : pt.x) / mapSize);
+                const GateStamp* gate = nullptr;
                 f32 nearestD = 2.0f * whole;
-                for (size_t i = 0; i < river.points.size(); ++i) {
-                    RiverPoint& pt = river.points[i];
-                    const f32 px = pt.x - stamp.x;
-                    const f32 pz = pt.z - stamp.z;
-                    const f32 d = std::hypot(px, pz);
-                    if (d >= 2.0f * whole) {
+                for (const GateStamp& stamp : out.gateStamps) {
+                    const bool vertical = stamp.dirX != 0.0f;
+                    if (vertical != ptVertical ||
+                        std::abs((vertical ? stamp.x : stamp.z) - ptLine) >
+                            0.5f ||
+                        std::floor((vertical ? stamp.z : stamp.x) / mapSize) !=
+                            ptCell) {
                         continue;
                     }
+                    const f32 d = std::hypot(pt.x - stamp.x, pt.z - stamp.z);
                     if (d < nearestD) {
                         nearestD = d;
-                        nearest = i;
+                        gate = &stamp;
                     }
-                    const f32 w = 1.0f - glm::smoothstep(whole, 2.0f * whole, d);
-                    // Onto the gate's axis (the offset across it fades).
-                    const f32 q = px * stamp.dirZ - pz * stamp.dirX;
-                    pt.x -= w * q * stamp.dirZ;
-                    pt.z += w * q * stamp.dirX;
-                    pt.surface = glm::mix(pt.surface, stamp.surface, w);
-                    pt.halfWidth = glm::mix(pt.halfWidth, gateHalf, w);
-                    ++pinned;
                 }
-                if (nearest >= river.points.size()) {
+                if (!gate) {
                     continue;
                 }
-                // The profile stays monotone around the gate: nothing
-                // downstream above it, nothing upstream under it.
-                for (size_t i = nearest + 1; i < river.points.size(); ++i) {
+                const f32 w =
+                    1.0f - glm::smoothstep(whole, 2.0f * whole, nearestD);
+                // Onto the gate's axis (the offset across it fades).
+                const f32 px = pt.x - gate->x;
+                const f32 pz = pt.z - gate->z;
+                const f32 q = px * gate->dirZ - pz * gate->dirX;
+                pt.x -= w * q * gate->dirZ;
+                pt.z += w * q * gate->dirX;
+                pt.surface = glm::mix(pt.surface, gate->surface, w);
+                pt.halfWidth =
+                    glm::mix(pt.halfWidth, gate->bandHalf / 1.6f, w);
+                held[i] = nearestD <= whole;
+                ++pinned;
+            }
+            // The profile stays monotone between the held points:
+            // nothing downstream above its upstream, nothing upstream
+            // under its downstream.
+            for (size_t i = 1; i < river.points.size(); ++i) {
+                if (!held[i]) {
                     river.points[i].surface = glm::min(
                         river.points[i].surface, river.points[i - 1].surface);
                 }
-                for (size_t i = nearest; i-- > 0;) {
-                    river.points[i].surface = glm::max(
-                        river.points[i].surface, river.points[i + 1].surface);
+            }
+            for (size_t i = river.points.size(); i-- > 1;) {
+                if (!held[i - 1]) {
+                    river.points[i - 1].surface = glm::max(
+                        river.points[i - 1].surface, river.points[i].surface);
                 }
             }
         }
         LOG_INFO("map hydrology: {} course point(s) drawn onto their gate",
                  pinned);
+    }
+    if (!out.gateStamps.empty()) {
+        // A gate's notch is a course, by the line's word: a pool the
+        // map's own reading leaves standing in it (the lock keeps the
+        // piercing out of the band) would cover the ribbon on this map
+        // and not on its neighbour. A lake that lies whole inside a
+        // notch goes; a lake that reaches past it is a lake.
+        constexpr f32 kNotchRim = 16.0f;
+        u32 dropped = 0;
+        for (size_t l = out.hydro.lakes.size(); l-- > 0;) {
+            const Lake& lake = out.hydro.lakes[l];
+            if (lake.mask.empty() || out.holdsLineLake(lake)) {
+                continue;
+            }
+            bool inNotch = false;
+            for (const GateStamp& stamp : out.gateStamps) {
+                if (stamp.maxCut <= 0.0f) {
+                    continue;
+                }
+                bool whole = true;
+                for (u32 mr = 0; mr < lake.maskHeight && whole; ++mr) {
+                    for (u32 mc = 0; mc < lake.maskWidth; ++mc) {
+                        if (!lake.mask[static_cast<size_t>(mr) * lake.maskWidth +
+                                       mc]) {
+                            continue;
+                        }
+                        const f32 px = lake.minX +
+                                       static_cast<f32>(mc) * lake.maskTexel -
+                                       stamp.x;
+                        const f32 pz = lake.minZ +
+                                       static_cast<f32>(mr) * lake.maskTexel -
+                                       stamp.z;
+                        if (std::abs(px * stamp.dirX + pz * stamp.dirZ) >
+                                stamp.halfLength + kNotchRim ||
+                            std::abs(px * stamp.dirZ - pz * stamp.dirX) >
+                                stamp.bandHalf + kNotchRim) {
+                            whole = false;
+                            break;
+                        }
+                    }
+                }
+                if (whole) {
+                    inNotch = true;
+                    break;
+                }
+            }
+            if (inNotch) {
+                LOG_INFO("map hydrology: a pool at {:.1f} m ({} cells) in a "
+                         "gate's notch gives way to the course",
+                         lake.level, lake.cells);
+                dropLake(l);
+                ++dropped;
+            }
+        }
+        LOG_INFO("map hydrology: {} pool(s) dropped from the gates' notches",
+                 dropped);
     }
     out.villages = placeVillages(out.window, out.ground, out.hydro,
                                  params.macro.seaLevel, mapMinX, mapMinZ,

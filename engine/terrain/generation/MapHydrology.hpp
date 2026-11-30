@@ -23,16 +23,24 @@ namespace render::terraingen {
 // ground where a slice covers the point (the slice holding it DEEPEST
 // inside wins — the outer kFineErosionHalo ring is edge-effect
 // territory), blended to the stage-1 over ~192 m past the map rect so
-// the flood sees no step along the coverage edge. Pure: reads only the
-// referenced inputs, which must outlive the sampler. It never reads
-// another map's bake: a map is a function of the seed and the params
-// alone, whatever was baked before it (docs/BATI.md, seam measures).
+// the flood sees no step along the coverage edge. Where a `ring` slice
+// covers a point past the rect, the ground there is that slice's (the
+// neighbour's own fine ground, MapLine.hpp): the two maps a line
+// separates then place their water on the same ground on both sides of
+// it. Pure: reads only the referenced inputs, which must outlive the
+// sampler. It never reads another map's bake: a map is a function of the
+// seed and the params alone, whatever was baked before it (docs/BATI.md,
+// seam measures).
 struct MapGroundSampler {
     const TileStage1& mapS1;
     const vector<const FinalizeResult*>& groundSlices;
     f32 mapMinX; // map rect origin (world)
     f32 mapMinZ;
     f32 mapSize; // map rect side (world)
+    const vector<LineSlice>* ring { nullptr };
+
+    // The ring slice covering (x, z), or null.
+    const LineSlice* ringSliceAt(f32 x, f32 z) const;
 
     f32 at(f32 x, f32 z) const;
 };
