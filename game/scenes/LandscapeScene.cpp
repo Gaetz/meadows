@@ -4875,6 +4875,16 @@ void LandscapeScene::drawUi() {
     const Vec3 p = flyCamera.camera.position;
     ImGui::SameLine();
     ImGui::TextDisabled("| %.0f %.0f %.0f", p.x, p.y, p.z);
+    // A click on the position puts the console command that comes back
+    // here on the clipboard.
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("click: copy \"tp %.0f %.0f\"", p.x, p.z);
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            char command[64];
+            std::snprintf(command, sizeof(command), "tp %.0f %.0f", p.x, p.z);
+            ImGui::SetClipboardText(command);
+        }
+    }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(130.0f);
     ImGui::SliderFloat("##flyspeed", &flyCamera.moveSpeed, 2.0f, 150.0f,
