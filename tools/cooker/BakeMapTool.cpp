@@ -993,6 +993,8 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
     // read on the fine ground of both maps would see.
     render::terraingen::GridSpec rectSpec[2];
     vector<f32> rectGround[2];
+    // Under --line-locks: the four lines each bake read.
+    vector<MapLine> bakedLines[2];
     const auto bake = [&](i32 mx, i32 mz, vector<f32>& fineOut) {
         const u32 slot = &fineOut == &fine[0] ? 0u : 1u;
         const game::MapBakeStats stats = game::bakeMap(
@@ -1021,6 +1023,13 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
                     }
                 }
             });
+        bakedLines[slot] = stats.lines;
+        if (params.lineLocks) {
+            LOG_INFO("bake-map: gates — map ({}, {}): ring {:.1f} s, lines "
+                     "{:.1f} s, slices {:.1f} s, stage-1 {:.1f} s",
+                     mx, mz, stats.ringSeconds, stats.lineSeconds,
+                     stats.sliceSeconds, stats.stage1Seconds);
+        }
         return stats.slicesWritten == static_cast<u32>(tilesPerSide) *
                                           static_cast<u32>(tilesPerSide);
     };
@@ -1028,6 +1037,40 @@ bool reportLineGates(const BakeMapContext& ctx, core::JobSystem& jobs) {
         !bake(args.pairX, args.pairZ, fine[1])) {
         LOG_ERROR("bake-map: incomplete bake under --gates");
         return false;
+    }
+    if (bakedLines[0].size() == 4 && bakedLines[1].size() == 4) {
+        // The shared line as each of the two bakes read it (west, east,
+        // north, south): the rule of the lines says the same line.
+        const bool mainLow = vertical ? args.mapX < args.pairX
+                                      : args.mapZ < args.pairZ;
+        const size_t base = vertical ? 0 : 2;
+        const MapLine& mine = bakedLines[0][base + (mainLow ? 1 : 0)];
+        const MapLine& theirs = bakedLines[1][base + (mainLow ? 0 : 1)];
+        str what;
+        const bool same = render::terraingen::sameMapLine(mine, theirs, what);
+        f32 worstLevel = 0.0f, worstPlace = 0.0f;
+        for (size_t i = 0;
+             i < glm::min(mine.gates.size(), theirs.gates.size()); ++i) {
+            worstLevel = glm::max(worstLevel,
+                                  std::abs(mine.gates[i].surface -
+                                           theirs.gates[i].surface));
+            worstPlace = glm::max(worstPlace, std::abs(mine.gates[i].along -
+                                                       theirs.gates[i].along));
+        }
+        LOG_INFO("bake-map: gates — the shared line as the two bakes read "
+                 "it: {} ({} / {} gate(s), {} / {} lake stretch(es), {} / {} "
+                 "basin(s), gates apart {:.3f} m in place, {:.3f} m in "
+                 "level{}{})",
+                 same ? "IDENTICAL" : "DIFFERENT", mine.gates.size(),
+                 theirs.gates.size(), mine.lakes.size(), theirs.lakes.size(),
+                 mine.basins.size(), theirs.basins.size(), worstPlace,
+                 worstLevel, same ? "" : " — first difference: ", what);
+        for (const auto& basin : mine.basins) {
+            LOG_INFO("bake-map: gates — line basin at {:.1f} m, {:.1f} ha",
+                     basin.level,
+                     static_cast<f32>(basin.cells) * basin.maskTexel *
+                         basin.maskTexel / 10000.0f);
+        }
     }
 
     const f32 cx = (static_cast<f32>(args.mapX) + 0.5f) * mapSize;

@@ -42,6 +42,8 @@ struct MapLine {
     vector<Lake> basins;
     // Window nodes the continent ground does not cover (read as sea).
     u32 offContinent { 0 };
+    // Slices a fine reading needed and was not given (read as continent).
+    u32 missingSlices { 0 };
 };
 
 // The cut a gate opens through the band of its line: a straight notch

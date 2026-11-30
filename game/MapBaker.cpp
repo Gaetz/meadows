@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <optional>
 #include <thread>
 
@@ -361,25 +362,160 @@ bool bakeGlobalStage1(MapBakeRun& run) {
              run.mapX, run.mapZ, run.mapS1.sim.n, run.mapS1.sim.n,
              run.stats.stage1Seconds);
     probeStage1(run);
-    if (params.lineLocks && coarse) {
-        const auto lStart = std::chrono::steady_clock::now();
-        run.lines = render::terraingen::computeMapLines(
-            params, *coarse, mapParams.tileSize, run.mapX, run.mapZ);
-        size_t gates = 0, lakes = 0;
-        for (const auto& line : run.lines) {
-            gates += line.gates.size();
-            lakes += line.lakes.size();
-            for (const auto& lake : line.lakes) {
-                LOG_INFO("map bake ({}, {}): line {} = {:.0f} floods "
-                         "{:.0f}..{:.0f} at {:.1f} m",
-                         run.mapX, run.mapZ, line.vertical ? "x" : "z",
-                         line.lineAt, lake.from, lake.to, lake.level);
+    return true;
+}
+
+// Runs every task on the job system (in place without one) and returns
+// when all have landed.
+void runAll(MapBakeRun& run, const vector<std::function<void()>>& tasks) {
+    if (!run.jobs) {
+        for (const auto& task : tasks) {
+            task();
+        }
+        return;
+    }
+    core::ConcurrentQueue<i32> done;
+    for (const auto& task : tasks) {
+        run.jobs->enqueue([&done, &task] {
+            task();
+            done.push(1);
+        });
+    }
+    for (size_t landed = 0; landed < tasks.size();) {
+        i32 ok = 0;
+        if (done.tryPop(ok)) {
+            ++landed;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+}
+
+// The map's four lines, read on the fine ground (MapLine.hpp). The RING:
+// the slices of the eight neighbours that touch the map get their phase-A
+// ground here, each exactly as its own map bakes it — the stage-1 fields
+// of one wide window around the map (the same fields as the owner's
+// where the slice reads them) and the drainage field of the OWNER's
+// window, from the continent ground. Measured bit-identical to the
+// owner's own bake (cooker bake-map --ring).
+bool readMapLines(MapBakeRun& run) {
+    const TileBakeParams& params = run.params;
+    if (!params.lineLocks || !run.coarse) {
+        return true;
+    }
+    const i32 tps = run.tilesPerSide;
+    const f32 mapSize = run.mapParams.tileSize;
+    const auto ringStart = std::chrono::steady_clock::now();
+    GridSpec wideSim;
+    const f32 reach = params.tileSize + kMapApron;
+    wideSim.texelSize = params.macroTexel;
+    wideSim.originX = static_cast<f32>(run.mapX) * mapSize - reach;
+    wideSim.originZ = static_cast<f32>(run.mapZ) * mapSize - reach;
+    wideSim.n = static_cast<u32>(std::lround((mapSize + 2.0f * reach) /
+                                             params.macroTexel)) +
+                1;
+    const TileStage1 wide =
+        bakeTileStage1(run.mapParams, wideSim, run.coarse.get(), run.cancel);
+    if (run.cancelled()) {
+        run.stats.cancelled = true;
+        return false;
+    }
+    struct RingSlice {
+        i32 tx;
+        i32 tz;
+        size_t owner; // into `drainages`
+    };
+    vector<MapDrainage> drainages;
+    vector<RingSlice> ring;
+    for (i32 dz = -1; dz <= 1; ++dz) {
+        for (i32 dx = -1; dx <= 1; ++dx) {
+            if (dx == 0 && dz == 0) {
+                continue;
+            }
+            const i32 nx = run.mapX + dx;
+            const i32 nz = run.mapZ + dz;
+            drainages.push_back(computeMapDrainage(
+                params, run.coarse->grid, run.coarse->height, nx, nz, tps));
+            for (i32 sz = 0; sz < tps; ++sz) {
+                for (i32 sx = 0; sx < tps; ++sx) {
+                    const bool touchesX = dx == 0 || sx == (dx < 0 ? tps - 1 : 0);
+                    const bool touchesZ = dz == 0 || sz == (dz < 0 ? tps - 1 : 0);
+                    if (touchesX && touchesZ) {
+                        ring.push_back({ nx * tps + sx, nz * tps + sz,
+                                         drainages.size() - 1 });
+                    }
+                }
             }
         }
-        LOG_INFO("map bake ({}, {}): four lines in {:.1f} s — {} gate(s), "
-                 "{} lake stretch(es)",
-                 run.mapX, run.mapZ, secondsSince(lStart), gates, lakes);
     }
+    vector<LineSlice> slices(ring.size() + run.grounds.size());
+    vector<std::function<void()>> tasks;
+    for (size_t i = 0; i < ring.size(); ++i) {
+        tasks.push_back([&, i] {
+            if (run.cancelled()) {
+                return;
+            }
+            const RingSlice& r = ring[i];
+            const FinalizeResult ground = bakeSliceGround(
+                params, r.tx, r.tz, wide, drainages[r.owner], run.cancel);
+            if (!run.cancelled()) {
+                slices[i] = lineSliceOf(params, r.tx, r.tz, ground);
+            }
+        });
+    }
+    for (size_t slot = 0; slot < run.grounds.size(); ++slot) {
+        tasks.push_back([&, slot] {
+            const i32 tx = run.tx0 + static_cast<i32>(slot) % tps;
+            const i32 tz = run.tz0 + static_cast<i32>(slot) / tps;
+            slices[ring.size() + slot] =
+                lineSliceOf(params, tx, tz, run.grounds[slot]);
+        });
+    }
+    runAll(run, tasks);
+    if (run.cancelled()) {
+        run.stats.cancelled = true;
+        return false;
+    }
+    run.stats.ringSeconds = secondsSince(ringStart);
+
+    const auto lineStart = std::chrono::steady_clock::now();
+    run.lines.assign(4, {});
+    tasks.clear();
+    for (i32 k = 0; k < 4; ++k) {
+        tasks.push_back([&, k] {
+            const bool vertical = k < 2;
+            const i32 lineIndex = (vertical ? run.mapX : run.mapZ) + (k & 1);
+            run.lines[static_cast<size_t>(k)] = computeFineMapLine(
+                params, *run.coarse, slices, mapSize, tps, lineIndex,
+                vertical ? run.mapZ : run.mapX, vertical);
+        });
+    }
+    runAll(run, tasks);
+    run.stats.lineSeconds = secondsSince(lineStart);
+    size_t gates = 0, lakes = 0, basins = 0;
+    u32 missing = 0;
+    for (const auto& line : run.lines) {
+        gates += line.gates.size();
+        lakes += line.lakes.size();
+        basins += line.basins.size();
+        missing += line.missingSlices;
+        for (const auto& lake : line.lakes) {
+            LOG_INFO("map bake ({}, {}): line {} = {:.0f} floods "
+                     "{:.0f}..{:.0f} at {:.1f} m",
+                     run.mapX, run.mapZ, line.vertical ? "x" : "z",
+                     line.lineAt, lake.from, lake.to, lake.level);
+        }
+    }
+    if (missing > 0) {
+        LOG_ERROR("map bake ({}, {}): {} line slice(s) missing from the ring",
+                  run.mapX, run.mapZ, missing);
+    }
+    LOG_INFO("map bake ({}, {}): ring of {} slice(s) in {:.1f} s, four fine "
+             "lines in {:.1f} s — {} gate(s), {} lake stretch(es), {} "
+             "basin(s)",
+             run.mapX, run.mapZ, ring.size(), run.stats.ringSeconds,
+             run.stats.lineSeconds, gates, lakes, basins);
+    run.stats.lines = run.lines;
     return true;
 }
 
@@ -859,9 +995,9 @@ MapBakeStats bakeMap(const TileBakeParams& params, i32 mapX, i32 mapZ,
     // stops (cancelled or failed) leaves `stats` saying how far it got.
     using Stage = bool (*)(MapBakeRun&);
     constexpr Stage kStages[] = {
-        createMapDir,        bakeGlobalStage1, bakeSliceGrounds,
-        extractHydrology,    carveSlicesAndWrite, writeOverview,
-        writeManifest,
+        createMapDir,     bakeGlobalStage1,    bakeSliceGrounds,
+        readMapLines,     extractHydrology,    carveSlicesAndWrite,
+        writeOverview,    writeManifest,
     };
     for (const Stage stage : kStages) {
         if (!stage(run)) {

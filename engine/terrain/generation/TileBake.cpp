@@ -956,6 +956,14 @@ void applyPierceDelta(FinalizeResult& fine, const MapHydrology& hydro) {
 MapDrainage computeMapDrainage(const TileBakeParams& params,
                                const TileStage1& mapS1, i32 mapX,
                                i32 mapZ, i32 tilesPerSide) {
+    return computeMapDrainage(params, mapS1.sim, mapS1.eroded, mapX, mapZ,
+                              tilesPerSide);
+}
+
+MapDrainage computeMapDrainage(const TileBakeParams& params,
+                               const GridSpec& groundSpec,
+                               const vector<f32>& stage1Ground, i32 mapX,
+                               i32 mapZ, i32 tilesPerSide) {
     MapDrainage out;
     const f32 mapSize =
         params.tileSize * static_cast<f32>(tilesPerSide);
@@ -974,7 +982,7 @@ MapDrainage computeMapDrainage(const TileBakeParams& params,
     for (u32 row = 0; row < out.window.n; ++row) {
         for (u32 col = 0; col < out.window.n; ++col) {
             ground[static_cast<size_t>(row) * out.window.n + col] =
-                bilinearWorld(mapS1.sim, mapS1.eroded,
+                bilinearWorld(groundSpec, stage1Ground,
                               out.window.x(col), out.window.z(row));
         }
     }

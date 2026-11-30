@@ -1210,3 +1210,32 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   large 9,9 s (contre 3,9 s par carte, soit 31 s pour huit voisines),
   drainage 0,1 s par voisine, sol 1,9 s de calcul par tranche (12
   tranches d'anneau, en parallèle).
+- **Brique 5 (l'anneau dans la cuisson, sous `lineLocks`) (29/11)** :
+  nouvelle étape `readMapLines` de `game::bakeMap`, entre la passe de
+  sol et l'hydrologie. Elle cuit l'anneau (les 12 tranches des huit
+  voisines qui touchent la carte : stage-1 d'une fenêtre large, drainage
+  de la carte propriétaire tiré du continent par la nouvelle surcharge
+  de `computeMapDrainage`), réduit chaque tranche à la maille de routage
+  (`LineSlice`, `lineSliceOf`), puis lit les quatre lignes sur le sol
+  fin (`computeFineMapLine` : une tranche de profondeur de chaque côté,
+  une au-delà de chaque bout, le continent au-delà, fondu sur 192 m ;
+  fenêtre de 12 km à 8 m). Les lignes lues sur le continent ne servent
+  plus à la cuisson (`computeMapLines` reste, pour le rapport `--gates`
+  et son test). `sameMapLine` compare deux lectures ; `MapBakeStats`
+  rend les lignes et les temps ; `bake-map --gates --line-locks`
+  compare la ligne partagée telle que chacune des deux cuissons l'a lue.
+
+  | Couture de (0,0) | Ligne lue par les deux cuissons | Sol publié sur la ligne (RMS / max) |
+  |---|---|---|
+  | nord (0,−1) | identique : 8 portes, 1 lac (574,2 m, 98,7 ha) | 0,01 / 0,14 m |
+  | est (1,0) | identique : 14 portes, aucun lac | 0,00 / 0,01 m |
+  | ouest (−1,0) | identique : 6 portes, aucun lac | 0,00 / 0,01 m |
+
+  Identique au bit près (places, niveaux, largeurs, aires, contours des
+  lacs), et la ligne nord retrouve le lac de la lecture de référence à
+  16 km. Coût par carte : anneau 13 à 14 s, quatre lignes 6 à 16 s, soit
+  une cuisson de 21 s portée à 47-52 s (rien en cache). Le lac de ligne
+  n'est pas encore TENU : (0,0) publie 119 ha à 560,2 m derrière la
+  bande, (0,−1) 96 ha à 573,1 m. Reste : tenir le lac de ligne, le test
+  de garde (anneau = sol de la propriétaire), le cache des tranches
+  d'anneau et des lignes, les portes de coin.

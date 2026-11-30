@@ -44,6 +44,38 @@ MapLine computeMapLineOn(const TileBakeParams& params,
                          f32 mapSize, i32 lineIndex, i32 cellCross,
                          bool vertical, f32 texel, f32 depth);
 
+// --- The line read on the FINE ground. A line is read on the fine
+// ground (phase A, before any water) of the slices that touch it: one
+// slice deep on each side, one slice past each end of the segment; the
+// continent ground beyond, blended over kFineErosionHalo. A slice's fine
+// ground is the one its OWN map bakes, whoever computes it (the ring of
+// game::bakeMap), so the two maps a line separates still read the same
+// line by construction.
+
+// One slice's fine ground on the lines' lattice: its rect, both edges
+// included, at the routing texel.
+struct LineSlice {
+    i32 tx { 0 };
+    i32 tz { 0 };
+    GridSpec spec;
+    vector<f32> height;
+};
+LineSlice lineSliceOf(const TileBakeParams& params, i32 tx, i32 tz,
+                      const FinalizeResult& ground);
+
+// `slices` in any order; a slice the line needs and does not find reads
+// as continent ground (counted in MapLine::missingSlices — the two
+// neighbours would then disagree).
+MapLine computeFineMapLine(const TileBakeParams& params,
+                           const ContinentGround& continent,
+                           const vector<LineSlice>& slices, f32 mapSize,
+                           i32 tilesPerSide, i32 lineIndex, i32 cellCross,
+                           bool vertical);
+
+// Are two readings of one line the same line (gates, lake stretches,
+// basins)? `what` names the first difference.
+bool sameMapLine(const MapLine& a, const MapLine& b, str& what);
+
 // The four lines of map (mapX, mapZ): west, east, north (low z), south —
 // read at the continent's own texel.
 vector<MapLine> computeMapLines(const TileBakeParams& params,

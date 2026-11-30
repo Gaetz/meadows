@@ -36,6 +36,11 @@ struct MapBakeStats {
     f64 sliceSeconds { 0.0 };
     u32 slicesWritten { 0 };
     bool cancelled { false };
+    // Under lineLocks: the ring and the four lines (west, east, north,
+    // south) the map baked against.
+    f64 ringSeconds { 0.0 };
+    f64 lineSeconds { 0.0 };
+    vector<render::terraingen::MapLine> lines;
 };
 
 // Diagnostic tap on the map pipeline (the seam instrument of `cooker

@@ -51,6 +51,131 @@ MapLine computeMapLineOn(const TileBakeParams& params,
     return line;
 }
 
+LineSlice lineSliceOf(const TileBakeParams& params, i32 tx, i32 tz,
+                      const FinalizeResult& ground) {
+    LineSlice out;
+    out.tx = tx;
+    out.tz = tz;
+    out.spec.texelSize = params.hydroTexelResolved();
+    out.spec.originX = static_cast<f32>(tx) * params.tileSize;
+    out.spec.originZ = static_cast<f32>(tz) * params.tileSize;
+    out.spec.n =
+        static_cast<u32>(std::lround(params.tileSize / out.spec.texelSize)) +
+        1;
+    out.height.resize(out.spec.cells());
+    for (u32 row = 0; row < out.spec.n; ++row) {
+        for (u32 col = 0; col < out.spec.n; ++col) {
+            out.height[static_cast<size_t>(row) * out.spec.n + col] =
+                bilinearWorld(ground.fineSpec, ground.height, out.spec.x(col),
+                              out.spec.z(row));
+        }
+    }
+    return out;
+}
+
+MapLine computeFineMapLine(const TileBakeParams& params,
+                           const ContinentGround& continent,
+                           const vector<LineSlice>& slices, f32 mapSize,
+                           i32 tilesPerSide, i32 lineIndex, i32 cellCross,
+                           bool vertical) {
+    const f32 tile = params.tileSize;
+    // The slices the line reads: two across (one each side), the
+    // segment's own along plus one past each end.
+    const i32 crossFirst = lineIndex * tilesPerSide - 1;
+    const i32 alongFirst = cellCross * tilesPerSide - 1;
+    const i32 alongCount = tilesPerSide + 2;
+    vector<const LineSlice*> table(static_cast<size_t>(2 * alongCount),
+                                   nullptr);
+    for (const LineSlice& slice : slices) {
+        const i32 c = (vertical ? slice.tx : slice.tz) - crossFirst;
+        const i32 a = (vertical ? slice.tz : slice.tx) - alongFirst;
+        if (c >= 0 && c < 2 && a >= 0 && a < alongCount) {
+            table[static_cast<size_t>(c * alongCount + a)] = &slice;
+        }
+    }
+    u32 missing = 0;
+    for (const LineSlice* slice : table) {
+        missing += slice == nullptr;
+    }
+    const f32 crossMin = static_cast<f32>(crossFirst) * tile;
+    const f32 crossMax = crossMin + 2.0f * tile;
+    const f32 alongLo = static_cast<f32>(alongFirst) * tile;
+    const f32 alongHi = alongLo + static_cast<f32>(alongCount) * tile;
+    const f32 sea = params.macro.seaLevel - 50.0f;
+    const auto groundAt = [&](f32 x, f32 z) {
+        const f32 cross = vertical ? x : z;
+        const f32 along = vertical ? z : x;
+        const f32 inside = glm::min(glm::min(cross - crossMin, crossMax - cross),
+                                    glm::min(along - alongLo, alongHi - along));
+        const LineSlice* slice = nullptr;
+        if (inside > 0.0f) {
+            const i32 c = glm::clamp(
+                static_cast<i32>(std::floor(cross / tile)) - crossFirst, 0, 1);
+            const i32 a = glm::clamp(
+                static_cast<i32>(std::floor(along / tile)) - alongFirst, 0,
+                alongCount - 1);
+            slice = table[static_cast<size_t>(c * alongCount + a)];
+        }
+        const f32 w = slice ? glm::smoothstep(0.0f, kFineErosionHalo, inside)
+                            : 0.0f;
+        f32 coarse = sea;
+        if (w < 1.0f) {
+            continent.heightAt(x, z, coarse);
+        }
+        return slice ? glm::mix(coarse,
+                                bilinearWorld(slice->spec, slice->height, x, z),
+                                w)
+                     : coarse;
+    };
+    MapLine line =
+        computeMapLineOn(params, groundAt, mapSize, lineIndex, cellCross,
+                         vertical, params.hydroTexelResolved(), 0.5f * tile);
+    line.missingSlices = missing;
+    return line;
+}
+
+bool sameMapLine(const MapLine& a, const MapLine& b, str& what) {
+    if (a.gates.size() != b.gates.size()) {
+        what = "gate count";
+        return false;
+    }
+    for (size_t i = 0; i < a.gates.size(); ++i) {
+        const LineGate& ga = a.gates[i];
+        const LineGate& gb = b.gates[i];
+        if (ga.along != gb.along || ga.surface != gb.surface ||
+            ga.halfWidth != gb.halfWidth || ga.area != gb.area ||
+            ga.tier != gb.tier) {
+            what = "a gate";
+            return false;
+        }
+    }
+    if (a.lakes.size() != b.lakes.size()) {
+        what = "lake stretch count";
+        return false;
+    }
+    for (size_t i = 0; i < a.lakes.size(); ++i) {
+        if (a.lakes[i].from != b.lakes[i].from ||
+            a.lakes[i].to != b.lakes[i].to ||
+            a.lakes[i].level != b.lakes[i].level) {
+            what = "a lake stretch";
+            return false;
+        }
+    }
+    if (a.basins.size() != b.basins.size()) {
+        what = "basin count";
+        return false;
+    }
+    for (size_t i = 0; i < a.basins.size(); ++i) {
+        if (a.basins[i].level != b.basins[i].level ||
+            a.basins[i].cells != b.basins[i].cells ||
+            a.basins[i].mask != b.basins[i].mask) {
+            what = "a basin";
+            return false;
+        }
+    }
+    return true;
+}
+
 MapLine computeMapLine(const TileBakeParams& params,
                        const ContinentGround& continent, f32 mapSize,
                        i32 lineIndex, i32 cellCross, bool vertical,

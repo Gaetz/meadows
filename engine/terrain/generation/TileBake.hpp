@@ -315,6 +315,13 @@ struct MapDrainage {
 MapDrainage computeMapDrainage(const TileBakeParams& params,
                                const TileStage1& mapS1, i32 mapX,
                                i32 mapZ, i32 tilesPerSide);
+// The same field from any grid holding the stage-1 ground over the
+// map's hydrology window (the continent ground: a map's stage-1 is its
+// crop, node for node) — the drainage of a map another map's bake needs.
+MapDrainage computeMapDrainage(const TileBakeParams& params,
+                               const GridSpec& groundSpec,
+                               const vector<f32>& stage1Ground, i32 mapX,
+                               i32 mapZ, i32 tilesPerSide);
 
 // Phase A — one slice's final ground, no water.
 FinalizeResult bakeSliceGround(const TileBakeParams& params, i32 tx,
