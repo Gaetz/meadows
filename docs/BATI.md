@@ -1280,3 +1280,18 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   aucune recuisson). Lacs de ligne publiés : (0,0) et (0,−1) à 574,2 m ;
   (1,0) à 368,0 / 369,9 / 395,8 / 935,0 m. Verdict du dev en jeu
   attendu ; non commité.
+- **Brique 8 (l'eau cuite des cartes voisines reste dans la fenêtre
+  de la sim) (30/11)** : verdict dev sur la brique 7 = la transition du
+  lac entre les cartes est bonne, mais en approchant la nappe lointaine
+  de la voisine s'efface et laisse un trou. Cause : l'eau cuite (proche
+  et lointaine, même pipeline) cède à la sim sur toute la fenêtre vive
+  et les fenêtres figées, or la sim n'est nourrie que par les plans
+  d'eau de la carte active. Règle : l'eau cuite ne cède qu'à l'intérieur
+  du rect dont la sim possède l'eau (`WaterSystem::setSimOwnerRect`,
+  posé par `SandboxWorldController` = la carte active ; lane
+  `uWaterSimOwnerRect` ajoutée en fin de FrameUbo, 2304 -> 2320 octets),
+  avec une bande de 4 texels en dedans de la ligne. A/B au panneau :
+  `SimConfig::bakedKeepsOtherMaps` (« Neighbour maps' baked water in
+  the sim window »), non persistée. Sans recuisson. Vaut pour les lacs
+  et pour les rubans des voisines. Non contrôlé à l'image par moi ;
+  verdict dev attendu, non commité.

@@ -71,6 +71,12 @@ public:
         // taken when the sim under-fed them. Off: the sim is the only
         // water in the window, brooks included.
         bool brookRibbonsNear { false };
+        // Baked water past the sim's owner rect (WaterSystem::
+        // setSimOwnerRect - the neighbour maps' lakes and ribbons)
+        // stays drawn inside the live and frozen windows: the sim
+        // carries no body there. Off: the windows cut it like any
+        // baked water (the hole at a shared lake).
+        bool bakedKeepsOtherMaps { true };
         // Rain puddles — under an active storm the still films in
         // terrain dips publish at reduced thresholds (and the kernel
         // rain is storm-boosted). Off = the anti-flicker fallback.

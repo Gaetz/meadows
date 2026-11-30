@@ -191,6 +191,8 @@ struct FrameComposerInputs {
     // Generated buildings (BuildingLook).
     Vec4 buildingLook { 2.4f, 0.0f, 0.0f, 0.0f };
     Vec4 buildingLook2 { 0.0f, 0.0f, 0.0f, 1.0f };
+    // WaterSystem::simOwnerRect() (empty = the whole sim window).
+    Vec4 waterSimOwnerRect { 0.0f, 0.0f, 0.0f, 0.0f };
 };
 
 // The volumetric fog's reach (froxel far AND cluster grid far — the two

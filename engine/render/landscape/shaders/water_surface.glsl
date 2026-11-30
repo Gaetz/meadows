@@ -228,7 +228,21 @@ void main() {
         // land a hair under it.
         bool brook = uWaterDebugInfo.z > 0.5 && vInfo.x > 0.001 &&
                      vInfo.x < uWaterDebugInfo.y - 0.05;
-        if (uWaterSimMapInfo.w > 0.5 && simMode != 1 && !brook) {
+        // Past the sim's owner rect (uWaterSimOwnerRect - the active
+        // map) the sim carries no body: a neighbour map's lake or
+        // ribbon has no sim twin, so it never yields to a window, or
+        // the window opens a hole in it. The 4-texel band inside the
+        // rect keeps the baked sheet drawn up to the line (coplanar
+        // with the sim's, the depth test resolves).
+        float ownerBandM = 4.0 * max(uWaterSimTuneInfo.w, 0.5);
+        bool foreign =
+            uWaterSimOwnerRect.z > uWaterSimOwnerRect.x &&
+            (any(lessThan(vWorldPos.xz,
+                          uWaterSimOwnerRect.xy + ownerBandM)) ||
+             any(greaterThan(vWorldPos.xz,
+                             uWaterSimOwnerRect.zw - ownerBandM)));
+        if (uWaterSimMapInfo.w > 0.5 && simMode != 1 && !brook &&
+            !foreign) {
             vec2 rel = (vWorldPos.xz - uWaterSimMapInfo.xy) *
                        uWaterSimMapInfo.z;
             if (all(greaterThan(rel, vec2(0.0))) &&
@@ -254,7 +268,7 @@ void main() {
         // that survived them are the ring and the ribbons' half-band
         // — the frozen mesh covers both). Entries are zeroed by the
         // CPU in force-baked mode, so no gating needed here.
-        if (simMode != 1 && !brook) {
+        if (simMode != 1 && !brook && !foreign) {
             // 4-texel overlap: yield only clearly INSIDE a frozen
             // rect, so no parallax slit opens at its outer edge (the
             // frozen mesh and the baked bodies both draw in the band;

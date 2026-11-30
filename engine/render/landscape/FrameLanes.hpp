@@ -389,7 +389,13 @@ using FrameVec4x8 = Vec4[8];
       "w = moss.") \
     X(Vec4, buildingLook2, (), vec4, uBuildingLook2, 0, \
       "x = the relief's own shadow, y = water stains, z = feed the\n" \
-      "screen-space displacement (0 / 1), w = normal map strength.")
+      "screen-space displacement (0 / 1), w = normal map strength.") \
+    X(Vec4, waterSimOwnerRect, (0.0f, 0.0f, 0.0f, 0.0f), vec4, \
+      uWaterSimOwnerRect, 0, \
+      "The rect whose water the sim owns (the active map): xy = min corner,\n" \
+      "zw = max corner (world m). Baked water yields to the sim windows\n" \
+      "only inside it - past it the sim carries no body. Empty (z <= x) =\n" \
+      "the sim owns its whole window.")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

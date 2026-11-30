@@ -346,6 +346,11 @@ layout(std140, binding = 0) uniform FrameUbo {
     // x = the relief's own shadow, y = water stains, z = feed the
     // screen-space displacement (0 / 1), w = normal map strength.
     vec4 uBuildingLook2;
+    // The rect whose water the sim owns (the active map): xy = min corner,
+    // zw = max corner (world m). Baked water yields to the sim windows
+    // only inside it - past it the sim carries no body. Empty (z <= x) =
+    // the sim owns its whole window.
+    vec4 uWaterSimOwnerRect;
 };
 
 #endif

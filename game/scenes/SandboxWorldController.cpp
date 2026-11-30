@@ -477,6 +477,12 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
         ctx.renderer.waterSystem().setFarWater(makeFarWaterProvider(
             ctx, mapX, mapZ, sandbox, bakeParams, sandbox->grid,
             ctx.renderer.waterSystem().simConfig().pinRiverHalfWidth));
+        const f32 mapSize = sandbox->grid.mapSize;
+        ctx.renderer.waterSystem().setSimOwnerRect(
+            static_cast<f32>(mapX) * mapSize,
+            static_cast<f32>(mapZ) * mapSize,
+            static_cast<f32>(mapX + 1) * mapSize,
+            static_cast<f32>(mapZ + 1) * mapSize);
     }
     // The base: the authored regions, plus -- on a crossing -- the
     // previous map's resident slices and water outside the new rect.

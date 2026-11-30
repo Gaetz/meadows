@@ -106,6 +106,16 @@ public:
         return sim.simSnapshot();
     }
     Vec4 simMapInfo() const { return sim.simMapInfo(); }
+    // The rect whose water bodies feed the sim (the active map of a
+    // generated world): baked water yields to the sim windows only
+    // inside it. Never set = the sim owns its whole window.
+    void setSimOwnerRect(f32 minX, f32 minZ, f32 maxX, f32 maxZ) {
+        ownerRect = { minX, minZ, maxX, maxZ };
+    }
+    Vec4 simOwnerRect() const {
+        return sim.simConfig().bakedKeepsOtherMaps ? ownerRect
+                                                   : Vec4 { 0.0f };
+    }
     std::array<Vec4, 4> simFrozenInfo() const {
         return gpu.simFrozenInfo(sim.simConfig().debugMode);
     }
@@ -122,6 +132,7 @@ public:
 private:
     terrain::WaterSimControl sim;
     WaterRenderer gpu;
+    Vec4 ownerRect { 0.0f };
 };
 
 } // namespace render

@@ -2508,6 +2508,7 @@ FrameComposerInputs WorldRenderer::composerInputs(
                            buildingMaterials.look.damp,
                            buildingMaterials.look.screenRelief ? 1.0f : 0.0f,
                            buildingMaterials.look.normalStrength },
+        .waterSimOwnerRect = water.simOwnerRect(),
     };
 }
 

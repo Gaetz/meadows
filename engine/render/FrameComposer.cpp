@@ -241,6 +241,7 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
     resolved.pathLook2 = in.pathLook2;
     resolved.buildingLook = in.buildingLook;
     resolved.buildingLook2 = in.buildingLook2;
+    resolved.waterSimOwnerRect = in.waterSimOwnerRect;
     // Volumetric sky clouds ride RESOLVED only: the reflection pass has
     // no clouds composite, so it keeps the 2D dome layer (cloudVolInfo.x
     // stays 0 in base and applyClouds draws there).

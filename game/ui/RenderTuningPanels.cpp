@@ -839,6 +839,8 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
             "Pin rivers >= half-width (m)", sim.pinRiverHalfWidth);
         ImGui::Checkbox("Brook ribbons in the sim window",
                         &sim.brookRibbonsNear);
+        ImGui::Checkbox("Neighbour maps' baked water in the sim window",
+                        &sim.bakedKeepsOtherMaps);
         rangedSlider<&Tuning::waterSimReservoirOutflow>(
             "Reservoir outflow (m3/s/cell)", sim.params.reservoirOutflow);
         // Baked inflow multiplier at the window's entries (1 = the true

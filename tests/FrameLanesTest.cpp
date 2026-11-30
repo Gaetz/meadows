@@ -68,7 +68,7 @@ TEST_CASE("frame lanes: shaders/frame_ubo.glsl is the generator's output") {
 
 TEST_CASE("frame lanes: std140 layout — contiguous vec4/mat4 lanes") {
     const auto lanes = render::frameLanes();
-    CHECK(lanes.size() == 84);
+    CHECK(lanes.size() == 85);
     u32 running = 0;
     for (const render::FrameLaneInfo& lane : lanes) {
         INFO("lane ", lane.cppName);
@@ -77,7 +77,7 @@ TEST_CASE("frame lanes: std140 layout — contiguous vec4/mat4 lanes") {
         running += lane.size;
     }
     CHECK(running == sizeof(render::FrameUniforms));
-    CHECK(sizeof(render::FrameUniforms) == 2304);
+    CHECK(sizeof(render::FrameUniforms) == 2320);
 
     // Spot checks of the pinned offsets, through the descriptors.
     const auto offsetOf = [&](const char* name) -> u32 {
