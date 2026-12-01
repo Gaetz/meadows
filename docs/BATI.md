@@ -1532,3 +1532,97 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   Prix : des sites plus pentus (5 -> 7-8° en médiane, 5 à 7 hameaux sur
   deux niveaux) — le replat de H2 devient nécessaire partout. Sol
   toujours identique à l'octet. Suite rapide 766/766.
+
+- **Hameaux, brique H2 (le replat et les sentiers) (30/11)** : le
+  hameau est taillé comme un village (`stampVillages` ne le saute
+  plus : une ou deux terrasses et leur rue, coupe bornée à
+  `hamletCutMax`) et relié par un SENTIER (`MapPath::tier` 0).
+  `placeHamlets` rend maintenant les hameaux ET leurs sentiers
+  (`HamletPlan`) : tirage « site le plus vide » inchangé, puis
+  raccordement du plus proche du réseau au plus lointain, chaque hameau
+  vers le point le moins coûteux de ce qui est déjà relié — cœur de
+  village, chemin, sentier d'un autre hameau (A* à buts multiples :
+  l'heuristique est la distance au réseau, `routeCells` devenu gabarit
+  sur l'heuristique) —, donc un hameau lointain passe par son voisin.
+  Le sentier arrive AU NIVEAU du chemin qu'il rejoint (`tracePath`,
+  `endLevel`), `to == from` quand il rejoint un chemin en route et non
+  un cœur. Banc plus étroit et coupe moindre (`sentierHalfWidth`
+  1,5 m, `sentierCutMax` 3 m, creux d'usure à l'échelle), peint plus
+  étroit et rompu (`PathRun::presence` 0,55, sans fondu à la jonction).
+  Bake v159, caches livrés.
+  Leçons mesurées : (1) le plus proche à vol d'oiseau n'est pas le
+  plus proche à pied — sans garde, des sentiers de 9 à 11,5 km pour
+  1,3 km (descente à la mer et remontée, 900 m de dénivelé) ; règle :
+  un site dont le sentier marche plus de `sentierDetourMax` (3) fois la
+  ligne droite cède au site le plus vide suivant (`barred`, ses voisins
+  à moins d'un demi-écart avec lui), re-tirage jusqu'à ce que tous
+  tiennent (1 à 4 tours). (2) Vérifier l'atteinte PENDANT le tirage
+  (le plus isolé d'abord, donc sans relais) vidait un quart de carte :
+  on tire d'abord, on relie ensuite du proche au lointain, et un refusé
+  attend que le réseau se soit rapproché avant d'être barré. (3) Une
+  borne d'effort du marcheur (2,5 par mètre) refusait tout un massif :
+  sur sol raide un sentier de 2 km coûte 20 à 60 km au marcheur —
+  retirée, le bon ordre ne laisse que 1 à 5 refus par carte. (4)
+  Interdire le franchissement d'un fleuve vidait la rive d'en face : le
+  sentier s'arrête à l'eau comme un chemin (site de pont).
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | hameaux / sentiers | 15 / 15 | 15 / 15 | 15 / 15 | 15 / 15 | 15 / 15 |
+  | sites refusés (détour) | 1 | 3 | 0 | 5 | 2 |
+  | sentiers, total | 28,8 km | 33,6 km | 21,3 km | 22,0 km | 20,3 km |
+  | sentier médian / le plus long | 1,7 / 4,3 km | 1,9 / 4,7 km | 1,3 / 3,0 km | 1,2 / 3,3 km | 1,2 / 3,1 km |
+  | sentier / ligne droite, médiane | x1,52 | x1,67 | x1,37 | x1,30 | x1,20 |
+  | part au-dessus de 16,5 %, médiane / pire | 8 / 32 % | 20 / 55 % | 6 / 23 % | 5 / 28 % | 5 / 23 % |
+  | franchissements ruisseau / rivière / fleuve | 12 / 3 / 2 | 17 / 5 / 0 | 9 / 2 / 0 | 12 / 1 / 0 | 6 / 4 / 0 |
+  | sol sous le hameau, médiane / pire | 4,1 / 7,0° | 1,6 / 7,6° | 4,3 / 7,3° | 1,8 / 6,8° | 1,6 / 7,1° |
+  | carte à plus de 1,5 km de tout habitat | 6 % | 7 % | 15 % | 10 % | 31 % |
+  | cuisson | 25,5 s | 24,1 s | 17,5 s | 25,2 s | 16,6 s |
+
+  Le sol sous un hameau à deux niveaux compte son talus (d'où 4° en
+  médiane là où ils dominent). Restes : les deux franchissements de
+  fleuve de (0,0) sont des sites de pont (rien de bâti) ; sentiers
+  raides sur (1,0) (coupe bornée à 3 m) ; sur l'écran de carte un
+  sentier a le trait d'un chemin et un hameau la marque d'un village
+  (H3).
+
+- **Hameaux, les lacets des sentiers** (retour dev : « des lacets pour
+  éviter qu'un sentier soit trop raide ») — instrument d'abord (trois
+  lectures par tracé : pente des pas du marcheur, pente du vrai sol
+  sous la ligne, pente du profil en long) : le marcheur prenait déjà
+  la pente en lacets (9 % de pas trop raides), mais le sol SOUS la
+  ligne était deux à trois fois plus raide que ce qu'il avait lu (il
+  lit ses pentes sur le sol lissé à 24 m ; sur un versant, quelques
+  mètres d'écart latéral valent la pente fois cet écart), et le profil
+  butait sur la borne de coupe de 3 m (33 % de la longueur). Trois
+  règles, pour les sentiers seuls (les chemins des villages sont
+  identiques) : (1) un marcheur à pied — `Walker { gradeMax,
+  overGrade, turnCost }` passé à `routeCells` : pente
+  `sentierGradeMax` 20 %, tenue deux fois plus durement qu'un
+  charretier (`kFootOverGrade` 0,2) ; (2) la ligne cherche son niveau
+  sur le vrai sol (`tracePath`, `settle` = un texel de route, 8 m de
+  part et d'autre : chaque point glisse en travers de la pente vers le
+  profil tenu à la pente, décalages lissés, trois passes) — c'est elle
+  qui fait l'essentiel, sans coupe de plus ; (3) le détour d'un site
+  est jugé contre le plus long de la ligne droite et du chemin que sa
+  montée demande à la pente (dénivelé / 20 %) : des lacets ne sont pas
+  un détour. Essayés et écartés : baisser le prix du virage (zigzags
+  serrés, profil pire), relever la borne de coupe à 6 ou 10 m (marche,
+  mais ce n'est plus un sentier). Bake v160, caches livrés.
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | sites refusés (détour) | 0 | 1 | 0 | 5 | 0 |
+  | sentiers, total | 24,9 km | 33,4 km | 20,0 km | 20,1 km | 27,1 km |
+  | sentier médian / le plus long | 1,4 / 3,5 km | 2,0 / 4,3 km | 1,2 / 2,2 km | 1,2 / 2,6 km | 1,4 / 8,5 km |
+  | sentier / ligne droite, médiane | x1,35 | x1,95 | x1,32 | x1,24 | x1,26 |
+  | part au-dessus de 22 %, médiane / pire | 4 / 14 % | 5 / 36 % | 2 / 8 % | 2 / 9 % | 3 / 9 % |
+  | carte à plus de 1,5 km de tout habitat | 7 % | 6 % | 15 % | 10 % | 23 % |
+  | cuisson | 26,8 s | 25,2 s | 18,8 s | 27,9 s | 17,5 s |
+
+  Sur (1,0) à réglages de tracé égaux (pente 20 %), la part trop raide
+  passe de 13 à 5 % en médiane par la seule ligne calée. Restes : le
+  pire sentier de (1,0) (36 %) grimpe un massif à plus de 30° où aucun
+  des seize caps du marcheur ne tient la pente en travers ; le sentier
+  de 8,5 km de (−1,−1) relie un hameau du bord de mer au plateau
+  (914 m de montée pour 1,4 km à vol d'oiseau), admis par la règle (3).

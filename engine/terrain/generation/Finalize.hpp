@@ -96,7 +96,8 @@ struct FinalizeParams {
     // the EMPTIEST site left — the one furthest from every village,
     // hamlet, path and map line — until hamletMax stand on the map or
     // no site is left further than hamletSpacing from all of them (0 =
-    // none); the same three tests as a village, at a hamlet's size.
+    // none); the same three tests as a village, at a hamlet's size. A
+    // site no sentier can reach gives way to the next emptiest.
     f32 hamletSpacing { 700.0f };
     u32 hamletMax { 15 };
     f32 hamletSlopeMax { 12.0f };
@@ -118,6 +119,16 @@ struct FinalizeParams {
     // The hollow feet wear into the bench (m at its deepest; 0 = a flat
     // bench): uneven along the way, deepest on the line.
     f32 pathHollow { 0.4f };
+    // A hamlet's sentier (placeHamlets): a walker on foot — a steeper
+    // grade (sentierGradeMax) held harder, taken in switchbacks —, on a
+    // narrower bench that moves the ground less. A site whose sentier
+    // would walk more than sentierDetourMax times the crow's line to
+    // what it joins, or the way its climb needs at that grade, is no
+    // place for a hamlet.
+    f32 sentierGradeMax { 0.20f };
+    f32 sentierHalfWidth { 1.5f };
+    f32 sentierCutMax { 3.0f };
+    f32 sentierDetourMax { 3.0f };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -205,6 +216,10 @@ struct FinalizeParams {
         REFLECT_FIELD(villagePathReach)
         REFLECT_FIELD(pathGradeMax)
         REFLECT_FIELD(pathHalfWidth)
+        REFLECT_FIELD(sentierGradeMax)
+        REFLECT_FIELD(sentierHalfWidth)
+        REFLECT_FIELD(sentierCutMax)
+        REFLECT_FIELD(sentierDetourMax)
         REFLECT_FIELD(pathCutMax)
         REFLECT_FIELD(pathHollow)
         REFLECT_FIELD(seaLevel)

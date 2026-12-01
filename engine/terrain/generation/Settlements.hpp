@@ -31,7 +31,7 @@ struct Village {
     f32 level[kMaxLevels] {};
     bool mound { false };
     // A hamlet: the same site at a few houses' size — one or two
-    // terraces, never a mound, no street of its own.
+    // terraces, never a mound.
     bool hamlet { false };
     u32 hash { 0 };
 };
@@ -44,19 +44,6 @@ vector<Village> placeVillages(const GridSpec& window, const vector<f32>& ground,
                               const HydrologyResult& hydro, f32 seaLevel,
                               f32 minX, f32 minZ, f32 size,
                               const FinalizeParams& params, u32 seed);
-
-struct MapPath;
-
-// The hamlets of a map, drawn once its villages stand and their paths
-// are routed: each takes the emptiest site left, so they people the
-// land the villages and the paths leave alone. The caller appends them
-// AFTER the villages: a village's index never depends on them.
-vector<Village> placeHamlets(const GridSpec& window, const vector<f32>& ground,
-                             const HydrologyResult& hydro, f32 seaLevel,
-                             f32 minX, f32 minZ, f32 size,
-                             const vector<Village>& villages,
-                             const vector<MapPath>& paths,
-                             const FinalizeParams& params, u32 seed);
 
 // The terrace of a village under (x, z): 0 = the lowest, -1 = outside
 // the footprint.
@@ -105,7 +92,9 @@ struct MapPath {
         Vec3 at { 0.0f };
         u32 tier { 0 }; // 0 brook, 1 rivière, 2 fleuve
     };
-    u32 from { 0 }; // indices into the map's villages
+    // Indices into the map's villages. A sentier that joins another
+    // path on its way (not a settlement's heart) has to == from.
+    u32 from { 0 };
     u32 to { 0 };
     u32 tier { 1 }; // 0 sentier, 1 chemin, 2 route
     f32 length { 0.0f };
@@ -126,9 +115,31 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                                   const vector<Village>& villages,
                                   const FinalizeParams& params);
 
-// Cuts the paths' benches into a fine ground: pathHalfWidth of level
-// ground along each line, banked back into the slope, the cut bounded
-// by pathCutMax; nothing where the path is in the water.
+// The hamlets of a map and their sentiers, drawn once its villages
+// stand and their paths are routed. Each hamlet takes the emptiest site
+// left, so they people the land the villages and the paths leave
+// alone; they are then linked from the nearest outward, each to what
+// is already linked — a village, a path of `paths`, a hamlet's sentier
+// —, so a remote hamlet is walked to through its neighbour's. A site
+// no sentier reaches (one that walks no more than
+// params.sentierDetourMax times the crow's line to what it joins, or
+// the way its climb needs at params.sentierGradeMax) is given up for
+// the next emptiest. Like a path, a sentier stops at a
+// fleuve it has to cross: a bridge site.
+// The caller appends the hamlets AFTER the villages and the sentiers
+// AFTER the paths (a village's or a path's index never depends on
+// them): a sentier's `from` is villages.size() + its hamlet's rank,
+// its tier 0.
+struct HamletPlan {
+    vector<Village> hamlets;
+    vector<MapPath> sentiers;
+};
+HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
+                        const HydrologyResult& hydro, f32 seaLevel, f32 minX,
+                        f32 minZ, f32 size, const vector<Village>& villages,
+                        const vector<MapPath>& paths,
+                        const FinalizeParams& params, u32 seed);
+
 // The stretches of the paths that show on the ground, for the path
 // field the renderer and the scatter read (PathField): a path is cut
 // where it runs on a village's terraces and where it meets a bridge
@@ -136,6 +147,10 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
 // ford is walked through, so the stretch carries on across it.
 vector<PathRun> pathRunsOf(const vector<MapPath>& paths);
 
+// Cuts the paths' benches into a fine ground: pathHalfWidth of level
+// ground along each line (sentierHalfWidth along a sentier), banked
+// back into the slope, the cut bounded by pathCutMax (sentierCutMax);
+// nothing where the path is in the water.
 void carvePaths(const GridSpec& fine, vector<f32>& height,
                 const vector<MapPath>& paths, const FinalizeParams& params);
 

@@ -12,11 +12,14 @@ inline constexpr f32 kPathClearance = 2.4f;
 // One painted stretch of a path: its centre line in world (x, z), dense
 // enough to read as a curve. An end is a real end — the path fades in
 // over PathField::kEndLength from it — unless it joins another run
-// (fadeStart / fadeEnd false): a junction is trodden whole.
+// (fadeStart / fadeEnd false): a junction is trodden whole. `presence`
+// caps the run's strength: under 1 for a way few feet take (a sentier),
+// which the ground then paints narrower and broken.
 struct PathRun {
     vector<Vec2> points;
     bool fadeStart { true };
     bool fadeEnd { true };
+    f32 presence { 1.0f };
 };
 
 // The trodden paths of the active map as a distance field: how far a

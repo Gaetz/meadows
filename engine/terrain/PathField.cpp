@@ -35,7 +35,7 @@ sptr<const PathField> PathField::build(const vector<PathRun>& runs) {
             const f32 fromEnd =
                 glm::min(run.fadeStart ? along[i] : PathField::kEndLength,
                          run.fadeEnd ? total - along[i] : PathField::kEndLength);
-            return glm::smoothstep(0.0f, kEndLength, fromEnd);
+            return run.presence * glm::smoothstep(0.0f, kEndLength, fromEnd);
         };
         for (size_t i = 0; i + 1 < run.points.size(); ++i) {
             const Vec2 a = run.points[i];

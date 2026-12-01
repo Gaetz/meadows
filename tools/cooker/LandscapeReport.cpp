@@ -2358,7 +2358,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
         vector<render::terraingen::MapPath> villagePaths;
         game::readMapSettlements(view.mapDir, villages, villagePaths);
         // The hamlets come after the villages in the sidecar: read
-        // apart, on the published ground as it is.
+        // apart, on the published ground.
         vector<Village> hamlets;
         while (!villages.empty() && villages.back().hamlet) {
             hamlets.insert(hamlets.begin(), villages.back());
@@ -2570,8 +2570,8 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
         u32 crossed[3] = {};
         vector<str> bridgeSites;
         for (const auto& path : villagePaths) {
-            if (path.points.size() < 4 || path.from >= villages.size() ||
-                path.to >= villages.size()) {
+            if (path.tier == 0 || path.points.size() < 4 ||
+                path.from >= villages.size() || path.to >= villages.size()) {
                 continue;
             }
             const Village& a = villages[path.from];
@@ -2630,6 +2630,76 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                  "(a ford cut at each), {} fleuves (bridge sites{}{})",
                  crossed[0], crossed[1], crossed[2], sites.empty() ? "" : ": ",
                  sites);
+        // The hamlets' sentiers (routeHamletPaths), read the same way:
+        // what each one joins, and its narrower bench (1 m to each side).
+        {
+            vector<f32> sLengths, sDetours, sOver, sAcross, sDrift;
+            f32 sKm = 0.0f;
+            u32 toVillage = 0, toHamlet = 0, toPath = 0, sCrossed[3] = {};
+            const size_t sites = villages.size() + hamlets.size();
+            for (const auto& path : villagePaths) {
+                if (path.tier != 0 || path.points.size() < 4) {
+                    continue;
+                }
+                f32 steep = 0.0f, dry = 0.0f;
+                for (size_t p = 2; p < path.points.size(); ++p) {
+                    if (path.wet[p] || path.wet[p - 2]) {
+                        continue;
+                    }
+                    const Vec3& from = path.points[p - 2];
+                    const Vec3& to = path.points[p];
+                    const f32 run =
+                        glm::max(std::hypot(to.x - from.x, to.z - from.z), 0.1f);
+                    dry += 1.0f;
+                    steep += std::abs(view.height(to.x, to.z) -
+                                      view.height(from.x, from.z)) /
+                                 run >
+                             0.22f;
+                    const Vec3& mid = path.points[p - 1];
+                    const f32 nx = -(to.z - from.z) / run, nz = (to.x - from.x) / run;
+                    const f32 axis = view.height(mid.x, mid.z);
+                    sAcross.push_back(glm::max(
+                        std::abs(view.height(mid.x + nx, mid.z + nz) - axis),
+                        std::abs(view.height(mid.x - nx, mid.z - nz) - axis)));
+                    sDrift.push_back(std::abs(axis - mid.y));
+                }
+                const Vec3& first = path.points.front();
+                const Vec3& last = path.points.back();
+                sLengths.push_back(path.length);
+                sDetours.push_back(
+                    path.length /
+                    glm::max(std::hypot(last.x - first.x, last.z - first.z), 1.0f));
+                sOver.push_back(100.0f * steep / glm::max(dry, 1.0f));
+                sKm += path.length * 0.001f;
+                if (path.to == path.from || path.to >= sites) {
+                    ++toPath;
+                } else if (path.to < villages.size()) {
+                    ++toVillage;
+                } else {
+                    ++toHamlet;
+                }
+                for (const auto& crossing : path.crossings) {
+                    ++sCrossed[glm::min<u32>(crossing.tier, 2)];
+                }
+            }
+            LOG_INFO("  settlements, the hamlets' sentiers: {} for {} hamlets, "
+                     "{:.1f} km, median {:.0f} m, longest {:.0f} m, sentier / crow "
+                     "line median x{:.2f}; {} join a path, {} a village's heart, "
+                     "{} a hamlet's; on the published ground — share over the "
+                     "grade (22 %) median {:.0f} %, worst {:.0f} %; the bench "
+                     "across the line median {:.1f} m, p90 {:.1f} m; the ground "
+                     "off the sentier's level median {:.1f} m; crossings: {} "
+                     "brooks, {} rivieres, {} fleuves or lakes",
+                     sLengths.size(), hamlets.size(), sKm, median(sLengths),
+                     sLengths.empty()
+                         ? 0.0f
+                         : *std::max_element(sLengths.begin(), sLengths.end()),
+                     median(sDetours), toPath, toVillage, toHamlet, median(sOver),
+                     sOver.empty() ? 0.0f
+                                   : *std::max_element(sOver.begin(), sOver.end()),
+                     median(sAcross), percentile(sAcross, 90), median(sDrift),
+                     sCrossed[0], sCrossed[1], sCrossed[2]);
+        }
     }
 
     // The villages' buildings (world::planVillageBuildings, the plan the
