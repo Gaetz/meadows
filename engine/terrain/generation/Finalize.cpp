@@ -661,8 +661,17 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
             // influence the whole segment skips the per-texel test.
             f32 fordX = 0.0f;
             f32 fordZ = 0.0f;
+            // The course's heading at the ford: the ford is a BAND
+            // across it. Measured from each segment's own projection,
+            // the far segments' round ends dug the band back out over
+            // a half-width — nothing on a rivière, most of a fleuve's
+            // ford.
+            f32 fordTx = 0.0f;
+            f32 fordTz = 0.0f;
             f32 fordNear = 1.0e30f;
-            const f32 fordFade = params.fordRadius * 2.0f;
+            const f32 fordCore = fordCoreRadius(
+                params, glm::min(a.tier, b.tier), glm::min(a.halfWidth, b.halfWidth));
+            const f32 fordFade = fordCore * 2.0f;
             for (const Vec2& ford : river.fords) {
                 const f32 mx = (a.x + b.x) * 0.5f - ford.x;
                 const f32 mz = (a.z + b.z) * 0.5f - ford.y;
@@ -675,6 +684,38 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
             }
             const bool fordHere =
                 fordNear < (fordFade + 40.0f) * (fordFade + 40.0f);
+            if (fordHere) {
+                size_t nearest = 0;
+                f32 best = 1.0e30f;
+                for (size_t k = 0; k < river.points.size(); ++k) {
+                    const f32 dx = river.points[k].x - fordX;
+                    const f32 dz = river.points[k].z - fordZ;
+                    if (dx * dx + dz * dz < best) {
+                        best = dx * dx + dz * dz;
+                        nearest = k;
+                    }
+                }
+                // Over the ford's own core: a point-to-point heading
+                // follows every kink of the course.
+                size_t from = nearest, to = nearest;
+                while (from > 0 &&
+                       std::hypot(river.points[from].x - fordX,
+                                  river.points[from].z - fordZ) < fordCore) {
+                    --from;
+                }
+                while (to + 1 < river.points.size() &&
+                       std::hypot(river.points[to].x - fordX,
+                                  river.points[to].z - fordZ) < fordCore) {
+                    ++to;
+                }
+                const f32 tx = river.points[to].x - river.points[from].x;
+                const f32 tz = river.points[to].z - river.points[from].z;
+                const f32 len = std::sqrt(tx * tx + tz * tz);
+                if (len > 0.01f) {
+                    fordTx = tx / len;
+                    fordTz = tz / len;
+                }
+            }
             const f32 minX = glm::min(a.x, b.x) - reach;
             const f32 maxX = glm::max(a.x, b.x) + reach;
             const f32 minZ = glm::min(a.z, b.z) - reach;
@@ -814,13 +855,15 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
                     if (fordHere) {
                         // The ford: the bed rises to wading depth over
                         // the spot, blending back to the channel.
-                        const f32 fd = std::sqrt(
-                            (px - fordX) * (px - fordX) +
-                            (pz - fordZ) * (pz - fordZ));
+                        const f32 fd =
+                            fordTx == 0.0f && fordTz == 0.0f
+                                ? std::sqrt((px - fordX) * (px - fordX) +
+                                            (pz - fordZ) * (pz - fordZ))
+                                : std::abs((x - fordX) * fordTx +
+                                           (z - fordZ) * fordTz);
                         depth = glm::mix(
                             glm::min(depth, params.fordDepth), depth,
-                            noise::smoothstep01(params.fordRadius,
-                                                fordFade, fd));
+                            noise::smoothstep01(fordCore, fordFade, fd));
                     }
                     const size_t i =
                         static_cast<size_t>(row) * out.fineSpec.n +
@@ -878,12 +921,20 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
                                                 ns);
                         const f32 cap =
                             glm::mix(surface, out.height[i], blend);
+                        // A path's bench outside the ribbon stands: the
+                        // shoulder cut it again, metres under its level,
+                        // and left a wall where the shoulder ends.
+                        const f32 bench =
+                            out.pathFloor.empty()
+                                ? -1.0e30f
+                                : glm::min(out.pathFloor[i], out.height[i]);
                         out.height[i] = glm::max(
-                            glm::min(out.height[i],
-                                     glm::max(glm::min(out.height[i],
-                                                       glm::max(cap, surface)),
-                                              floorCut)),
-                            preCarve[i] - params.shoulderCutMax);
+                            bench,
+                            glm::max(glm::min(out.height[i],
+                                              glm::max(glm::min(out.height[i],
+                                                                glm::max(cap, surface)),
+                                                       floorCut)),
+                                     preCarve[i] - params.shoulderCutMax));
                     }
                 }
             }

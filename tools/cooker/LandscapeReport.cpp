@@ -2561,6 +2561,102 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                  median(gaps));
         ctxVillages = villages;
         ctxPaths = villagePaths;
+        // The walls across the paths, on the PUBLISHED ground: a stretch
+        // a walker cannot climb (over 100 % read every 4 m along the
+        // line, dry points only), one per 40 m of path, placed.
+        {
+            // By cause: the path's own level is that steep there (the
+            // profile gave up its grade), or the ground left the level
+            // (cut again after the bench: over 1.5 m off).
+            u32 walls[2] = {};
+            u32 ownLevel[2] = {}, offLevel[2] = {};
+            str spots[2];
+            for (const auto& path : villagePaths) {
+                const u32 kind = path.tier == 0 ? 1u : 0u;
+                f32 since = 1.0e9f;
+                for (size_t p = 1; p < path.points.size(); ++p) {
+                    const Vec3& from = path.points[p - 1];
+                    const Vec3& to = path.points[p];
+                    const f32 run = std::hypot(to.x - from.x, to.z - from.z);
+                    since += run;
+                    if (path.wet[p] || path.wet[p - 1] || run < 0.5f) {
+                        continue;
+                    }
+                    const u32 steps =
+                        glm::max(1u, static_cast<u32>(std::lround(run / 4.0f)));
+                    f32 steepest = 0.0f;
+                    f32 before = view.height(from.x, from.z);
+                    for (u32 s = 1; s <= steps; ++s) {
+                        const f32 t = static_cast<f32>(s) / static_cast<f32>(steps);
+                        const f32 here = view.height(glm::mix(from.x, to.x, t),
+                                                     glm::mix(from.z, to.z, t));
+                        steepest = glm::max(
+                            steepest, std::abs(here - before) /
+                                          (run / static_cast<f32>(steps)));
+                        before = here;
+                    }
+                    if (steepest > 1.0f && since > 40.0f) {
+                        since = 0.0f;
+                        ++walls[kind];
+                        const f32 off =
+                            glm::max(std::abs(view.height(to.x, to.z) - to.y),
+                                     std::abs(view.height(from.x, from.z) - from.y));
+                        const bool own = std::abs(to.y - from.y) / run > 0.6f;
+                        ownLevel[kind] += own && off <= 1.5f;
+                        offLevel[kind] += off > 1.5f;
+                        spots[kind] += fmt::format("{}({:.0f}, {:.0f}) {:.0f} %",
+                                                   spots[kind].empty() ? "" : ", ",
+                                                   to.x, to.z, 100.0f * steepest);
+                    }
+                }
+            }
+            LOG_INFO("  settlements, the walls across the paths (over 100 % on "
+                     "the published ground): {} on chemins ({} in the path's own "
+                     "level, {} where the ground left the level){}{}; {} on "
+                     "sentiers ({}, {}){}{}",
+                     walls[0], ownLevel[0], offLevel[0],
+                     spots[0].empty() ? "" : ": ", spots[0], walls[1], ownLevel[1],
+                     offLevel[1], spots[1].empty() ? "" : ": ", spots[1]);
+        }
+        // --at: the profile of every path passing within 150 m — the
+        // published ground under each point against the path's own
+        // level, the grade walked from the point before.
+        if (ctx.zoomAt) {
+            for (size_t i = 0; i < villagePaths.size(); ++i) {
+                const auto& path = villagePaths[i];
+                bool near = false;
+                for (const Vec3& p : path.points) {
+                    near = near || std::hypot(p.x - ctx.zoomAt->x,
+                                              p.z - ctx.zoomAt->y) < 150.0f;
+                }
+                if (!near) {
+                    continue;
+                }
+                LOG_INFO("  profile of path {} (tier {}, {} points) near ({:.0f}, "
+                         "{:.0f}):",
+                         i, path.tier, path.points.size(), ctx.zoomAt->x,
+                         ctx.zoomAt->y);
+                for (size_t p = 1; p < path.points.size(); ++p) {
+                    const Vec3& to = path.points[p];
+                    const Vec3& from = path.points[p - 1];
+                    if (std::hypot(to.x - ctx.zoomAt->x, to.z - ctx.zoomAt->y) >
+                        250.0f) {
+                        continue;
+                    }
+                    const f32 run =
+                        glm::max(std::hypot(to.x - from.x, to.z - from.z), 0.1f);
+                    const f32 ground = view.height(to.x, to.z);
+                    const f32 nx = -(to.z - from.z) / run, nz = (to.x - from.x) / run;
+                    LOG_INFO("    #{} ({:.0f}, {:.0f}) run {:.1f} ground {:.1f} level "
+                             "{:.1f} grade {:+.0f} % sides {:+.1f} {:+.1f}{}",
+                             p, to.x, to.z, run, ground, to.y,
+                             100.0f * (ground - view.height(from.x, from.z)) / run,
+                             view.height(to.x + nx * 3.0f, to.z + nz * 3.0f) - ground,
+                             view.height(to.x - nx * 3.0f, to.z - nz * 3.0f) - ground,
+                             path.wet[p] ? " wet" : "");
+                }
+            }
+        }
         // The paths between the villages (routeVillagePaths, carvePaths)
         // on the PUBLISHED ground: the grade walked over 16 m of path,
         // the bench across the line (the ground 2 m to each side
@@ -2630,6 +2726,77 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                  "(a ford cut at each), {} fleuves (bridge sites{}{})",
                  crossed[0], crossed[1], crossed[2], sites.empty() ? "" : ": ",
                  sites);
+        // The fords the paths and the sentiers walk (a crossing of tier
+        // 1), on the PUBLISHED ground: the water's depth across the
+        // course at the ford — the deepest texel of the section through
+        // the course's nearest point, over its half-width. A fleuve's
+        // ford is named: it is the one a walker has to trust.
+        {
+            vector<f32> riviereDepth;
+            str fleuves;
+            u32 fleuveCount = 0;
+            for (const auto& path : villagePaths) {
+                for (const auto& crossing : path.crossings) {
+                    if (crossing.tier != 1) {
+                        continue;
+                    }
+                    const render::terraingen::River* course = nullptr;
+                    size_t at = 0;
+                    f32 nearest = 80.0f;
+                    for (const auto& river : view.rivers) {
+                        for (size_t k = 1; k + 1 < river.points.size(); ++k) {
+                            const auto& pt = river.points[k];
+                            const f32 d = std::hypot(pt.x - crossing.at.x,
+                                                     pt.z - crossing.at.z);
+                            if (pt.tier >= 1 && d < nearest) {
+                                nearest = d;
+                                course = &river;
+                                at = k;
+                            }
+                        }
+                    }
+                    if (course == nullptr) {
+                        continue;
+                    }
+                    const auto& pt = course->points[at];
+                    const auto& up = course->points[at - 1];
+                    const auto& down = course->points[at + 1];
+                    const f32 len =
+                        glm::max(std::hypot(down.x - up.x, down.z - up.z), 0.1f);
+                    const f32 nx = -(down.z - up.z) / len, nz = (down.x - up.x) / len;
+                    f32 deepest = 0.0f, sum = 0.0f, count = 0.0f;
+                    for (f32 across = -pt.halfWidth; across <= pt.halfWidth;
+                         across += 2.0f) {
+                        const f32 depth =
+                            pt.surface -
+                            view.height(pt.x + nx * across, pt.z + nz * across);
+                        deepest = glm::max(deepest, depth);
+                        sum += glm::max(depth, 0.0f);
+                        count += 1.0f;
+                    }
+                    if (pt.tier >= 2) {
+                        ++fleuveCount;
+                        fleuves += fmt::format(
+                            "{}({:.0f}, {:.0f}) {} {:.0f} m wide, deepest {:.1f} m, "
+                            "mean {:.1f} m",
+                            fleuves.empty() ? "" : "; ", pt.x, pt.z,
+                            path.tier == 0 ? "sentier" : "chemin",
+                            2.0f * pt.halfWidth, deepest,
+                            sum / glm::max(count, 1.0f));
+                    } else {
+                        riviereDepth.push_back(deepest);
+                    }
+                }
+            }
+            LOG_INFO("  settlements, the fords walked: {} on rivieres (deepest "
+                     "water across the course median {:.1f} m, worst {:.1f} m), {} "
+                     "on fleuves{}{}",
+                     riviereDepth.size(), median(riviereDepth),
+                     riviereDepth.empty() ? 0.0f
+                                          : *std::max_element(riviereDepth.begin(),
+                                                              riviereDepth.end()),
+                     fleuveCount, fleuves.empty() ? "" : ": ", fleuves);
+        }
         // The hamlets' sentiers (routeHamletPaths), read the same way:
         // what each one joins, and its narrower bench (1 m to each side).
         {

@@ -194,9 +194,10 @@ struct River {
     // match, so its width rides the TRUE drainage area the tile window
     // truncates). 0 = legacy for every caller that never classifies.
     u8 tier { 0 };
-    // Ford spots on tier-1 rivers (world XZ): a jittered world grid
-    // anchors them (tile-independent by construction), the carve caps
-    // its depth there — a ford is TERRAIN, not a gameplay marker.
+    // Ford spots (world XZ): on the tier-1 reaches a jittered world
+    // grid anchors them (tile-independent by construction), and a map's
+    // paths add theirs — a fleuve's too (TileBake); the carve caps its
+    // depth there — a ford is TERRAIN, not a gameplay marker.
     vector<Vec2> fords;
     // Max drainage area seen along the trace (m²) — classification
     // input, serialized since TWB4 (a cache reload reclassifies the

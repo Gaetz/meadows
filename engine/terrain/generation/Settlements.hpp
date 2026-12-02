@@ -86,11 +86,13 @@ f32 villageGroundAt(const Village& village, f32 x, f32 z, f32& weight);
 // the points with no bench: 1 in a rivière, a fleuve or a lake, 2 on a
 // village's terraces; `crossings` are where the path enters the water,
 // one per wet run, by the highest tier met (0 = a brook the bench
-// bridges, 1 = a ford the bake cuts, 2 = a bridge site).
+// bridges, 1 = a ford the bake cuts — a rivière's where the path
+// enters it, a fleuve's on its ford site, a point of the course —,
+// 2 = a bridge site).
 struct MapPath {
     struct Crossing {
         Vec3 at { 0.0f };
-        u32 tier { 0 }; // 0 brook, 1 rivière, 2 fleuve
+        u32 tier { 0 }; // 0 brook, 1 ford (rivière or fleuve), 2 bridge site
     };
     // Indices into the map's villages. A sentier that joins another
     // path on its way (not a settlement's heart) has to == from.
@@ -149,10 +151,14 @@ vector<PathRun> pathRunsOf(const vector<MapPath>& paths);
 
 // Cuts the paths' benches into a fine ground: pathHalfWidth of level
 // ground along each line (sentierHalfWidth along a sentier), banked
-// back into the slope, the cut bounded by pathCutMax (sentierCutMax);
-// nothing where the path is in the water.
+// back into the slope, the cut bounded by pathCutMax (sentierCutMax)
+// but where the profile cut deeper to stay walkable (pathSteepMax);
+// nothing where the path is in the water, the bench runs down to the
+// water's edge. `floor`, when given, receives the benches' ground
+// (FinalizeResult::pathFloor).
 void carvePaths(const GridSpec& fine, vector<f32>& height,
-                const vector<MapPath>& paths, const FinalizeParams& params);
+                const vector<MapPath>& paths, const FinalizeParams& params,
+                vector<f32>* floor = nullptr);
 
 // Cuts the villages into a fine ground.
 void stampVillages(const GridSpec& fine, vector<f32>& height,

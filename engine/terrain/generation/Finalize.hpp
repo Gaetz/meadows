@@ -25,8 +25,8 @@ struct FinalizeParams {
     // Per-tier caps (River::tier): the ruisseau stays wadeable
     // everywhere, the rivière entrenches (riverDepth* above), the
     // fleuve is the swim obstacle with a wide shoulder. Ford spots
-    // (River::fords) cap the rivière's bed locally — a ford is
-    // TERRAIN, crossable on foot, not a gameplay marker.
+    // (River::fords) cap the bed locally, in a band across the course
+    // — a ford is TERRAIN, crossable on foot, not a gameplay marker.
     f32 streamDepthMax { 0.5f };
     f32 fleuveDepthMax { 7.0f };
     // Wide shoulder = the alluvial floor: the shoulder cap pulls the
@@ -35,6 +35,10 @@ struct FinalizeParams {
     f32 fleuveBankShoulder { 3.2f };
     f32 fordDepth { 0.4f };
     f32 fordRadius { 9.0f }; // full-cap core; the cap fades out by 2x
+    // A fleuve's ford (a path's crossing, TileBake) is as long as the
+    // fleuve is wide: its core is this share of the local half-width,
+    // never under twice fordRadius.
+    f32 fleuveFordSpan { 0.75f };
     // A water carve (bed, bank shoulder, lake bed) never lowers a texel
     // by more than its depth plus this bank: ground standing well
     // above the waterline is a hillside or a cliff the ribbon clips,
@@ -111,11 +115,14 @@ struct FinalizeParams {
     // route pays dearly for any step over pathGradeMax (it takes the
     // slope in switchbacks instead), its long profile is then held
     // under that grade, and a bench pathHalfWidth wide is cut along it
-    // — never moving the ground by more than pathCutMax (past it the
-    // stretch stays a steep passage).
+    // — never moving the ground by more than pathCutMax, except to
+    // stay walkable: past pathSteepMax the profile cuts as deep as it
+    // takes (a sunken lane through a ledge, a ramp down a bank to the
+    // water; cut only, never a fill; 0 = the stretch stays steep).
     f32 pathGradeMax { 0.15f };
     f32 pathHalfWidth { 3.0f };
     f32 pathCutMax { 6.0f };
+    f32 pathSteepMax { 0.50f };
     // The hollow feet wear into the bench (m at its deepest; 0 = a flat
     // bench): uneven along the way, deepest on the line.
     f32 pathHollow { 0.4f };
@@ -128,6 +135,7 @@ struct FinalizeParams {
     f32 sentierGradeMax { 0.20f };
     f32 sentierHalfWidth { 1.5f };
     f32 sentierCutMax { 3.0f };
+    f32 sentierSteepMax { 0.60f };
     f32 sentierDetourMax { 3.0f };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
@@ -197,6 +205,7 @@ struct FinalizeParams {
         REFLECT_FIELD(fleuveBankShoulder)
         REFLECT_FIELD(fordDepth)
         REFLECT_FIELD(fordRadius)
+        REFLECT_FIELD(fleuveFordSpan)
         REFLECT_FIELD(bankMaxCut)
         REFLECT_FIELD(shoulderCutMax)
         REFLECT_FIELD(bedCutMax)
@@ -221,6 +230,8 @@ struct FinalizeParams {
         REFLECT_FIELD(sentierCutMax)
         REFLECT_FIELD(sentierDetourMax)
         REFLECT_FIELD(pathCutMax)
+        REFLECT_FIELD(pathSteepMax)
+        REFLECT_FIELD(sentierSteepMax)
         REFLECT_FIELD(pathHollow)
         REFLECT_FIELD(seaLevel)
         REFLECT_FIELD(beachBand)
@@ -265,6 +276,13 @@ void bridgeCoarseRidges(const GridSpec& coarse, const vector<f32>& eroded,
                         const GridSpec& target, vector<f32>& grid,
                         f32 half);
 
+// The full-cap core of a ford on a course of `tier` and `halfWidth`.
+inline f32 fordCoreRadius(const FinalizeParams& params, u32 tier, f32 halfWidth) {
+    return tier >= 2 ? glm::max(2.0f * params.fordRadius,
+                                params.fleuveFordSpan * halfWidth)
+                     : params.fordRadius;
+}
+
 struct FinalizeResult {
     GridSpec fineSpec;
     vector<f32> height; // fine grid
@@ -278,6 +296,10 @@ struct FinalizeResult {
     // norm [0,1] from the ground pass — the water pass's S6 masks read
     // it (wetness up, detail down in fresh ravines).
     vector<f32> incisionNorm;
+    // Bake-internal, never serialized: the paths' benches on the fine
+    // grid (carvePaths; under -1e29 = no bench) — the water pass's bank
+    // shoulders leave them standing.
+    vector<f32> pathFloor;
 };
 
 // THE two-phase finalize (restructuration eau 2026-10-12, PAYSAGE

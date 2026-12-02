@@ -1626,3 +1626,111 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   des seize caps du marcheur ne tient la pente en travers ; le sentier
   de 8,5 km de (−1,−1) relie un hameau du bord de mer au plateau
   (914 m de montée pour 1,4 km à vol d'oiseau), admis par la règle (3).
+
+- **Les gués des fleuves** (retour dev : « des gués à certains endroits
+  pour la traversée des fleuves, que les sentiers rejoindraient » ;
+  les chemins aussi) — un fleuve n'avait aucun gué : toute traversée
+  était un « site de pont » où rien n'est bâti. Règle : `routeField`
+  choisit les SITES avant tout tracé — au plus un par kilomètre de
+  cours (`kFleuveFordSpacing`), la section aux berges les plus basses
+  parmi celles qui coulent calme (pente sous 2 % lue sur 64 m), hors
+  lac, et dont le fond naturel est déjà à moins de 0,4 m sous l'eau
+  (un gué borne le creusement, il ne remblaie jamais) ; le marcheur y
+  entre à bas prix (`kFleuveFordEnter`, traînée d'une rivière), les
+  chemins et les sentiers y convergent d'eux-mêmes ; seuls les gués
+  EMPRUNTÉS sont taillés (`TileBake` : le franchissement, de tier 1,
+  est posé sur le point du cours ; `River::fords`). Le gué d'un fleuve
+  est long à la mesure de sa largeur (`fordCoreRadius` : cœur =
+  `fleuveFordSpan` 0,75 × demi-largeur, jamais moins de 18 m). Bake
+  v161, caches livrés.
+  Leçons mesurées : (1) exiger des berges basses ne laissait aucun
+  site : un fleuve coule presque partout dans une vallée (berge à 16 m
+  du bord : 14 à 31 m au-dessus de l'eau en médiane sur (0,0)) — c'est
+  le marcheur qui juge la descente, pas le choix du site. (2) 38 % des
+  sections de fleuve de (0,0) sont sous un lac : pas de gué là, les
+  traversées de lac restent des sites de pont. (3) Le marcheur entrait
+  GRATIS dans un fleuve depuis la bande d'un ruisseau (le prix d'entrée
+  ne se payait que depuis le sec) — corrigé ; et à 3 000 m le prix du
+  fleuve hors gué ne valait pas 1,5 km de détour : porté à 10 000
+  (`kEnter`), sites tous les 1 000 m. (4) Le haut-fond était bien plus
+  court que son cœur : la distance au gué se mesurait depuis la
+  projection de chaque segment, et les bouts ronds des segments voisins
+  recreusaient la bande sur une demi-largeur (rien sur une rivière,
+  l'essentiel sur un fleuve de 70 m) — le gué est maintenant une BANDE
+  en travers du cours (distance le long du cap du cours au gué,
+  `carveRiverBeds`). (5) Banc d'eau au gué de (5260, 7483) : niveau
+  épinglé identique en amont et en aval (540,45 m), aucun effet de
+  barrage ; 0,3 à 0,4 m d'eau sur l'axe, 7,5 m de part et d'autre.
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | sites de gué proposés | 37 | 25 | 13 | 25 | 7 |
+  | gués de fleuve taillés (chemin / sentier) | 1 / 2 | 1 / 0 | 0 | 0 | 0 |
+  | eau au plus profond de la section | 0,6 à 1,0 m | 1,1 m | — | — | — |
+  | sites de pont restants, chemins (avant) | 3 (4) | 1 (2) | 0 (0) | 2 (2) | 0 (1) |
+  | sites de pont restants, sentiers (avant) | 0 (2) | 0 (0) | 0 (0) | 0 (0) | 0 (0) |
+  | chemins, total (avant) | 43,8 (43,7) km | 66,9 (67,3) km | 35,8 (35,8) km | 48,1 (48,0) km | 27,8 (28,3) km |
+
+  Le nageur ne nage qu'à partir de la tête sous l'eau
+  (`swimSubmergeDepth`) : un gué à 1 m se passe à pied. Restes : les
+  sites de pont qui demeurent sont des traversées de lac ou des
+  fleuves sans gué à portée ((0,0) : (2376, 3648), (3008, 3432) qui
+  frôle un gué sans le suivre, (3720, 2976) sur un lac) ; l'instrument
+  « fords walked » lit les gués de rivière à l'entrée du chemin et non
+  sur le gué (son « pire » de 4 à 7 m n'est pas fiable).
+
+- **Les murs en travers des chemins** (retour dev : « il y a des
+  chemins inempruntables, comme (5190, 7445) : une soudaine montée, le
+  joueur ne peut monter de telles pentes » ; le personnage cale à 50°,
+  119 %) — instrument d'abord (`landscape-report` : ligne « the walls
+  across the paths », plus de 100 % lu tous les 4 m sur le sol publié,
+  par cause ; `--at x z` donne le profil de tout chemin à 150 m : sol,
+  niveau, pente, talus). Le défaut n'était pas propre au gué : 9 à 47
+  murs par carte sur les chemins, déjà là avant. Trois causes, trois
+  règles, bake v162, caches livrés.
+  (1) **Le profil renonçait à sa pente** : `gradeProfile` tenait le
+  niveau à ± `pathCutMax` du sol, et au-delà le tronçon restait raide
+  (un ressaut de 16 m en 16 m, la berge d'un fleuve). Règle : passé
+  `pathSteepMax` (50 %, sentiers `sentierSteepMax` 60 % ; 0 = ancienne
+  règle), le profil ENTAILLE — jamais de remblai — jusqu'à ce qu'aucun
+  pas ne monte plus vite (le plus haut profil sous lui à cette pente),
+  l'eau et les terrasses étant des points fixes : un ressaut est
+  coupé en chemin creux, une berge devient une rampe jusqu'à l'eau.
+  L'entaille est bornée (`kSteepCutMax` 15 m). Dans l'eau le chemin est
+  AU niveau de l'eau (`RouteField::surface`) : le sol de la fenêtre au
+  bord d'un ruban est encore la berge. Le banc descend jusqu'au bord de
+  l'eau (`carvePaths` taille aussi le segment qui y entre).
+  (2) **La passe d'eau recreusait le banc** : l'épaulement de berge
+  d'un fleuve (1,4 demi-largeur au-delà du ruban, 45 m ici) retaillait
+  le chemin 12 m sous son niveau et laissait un mur où il finit — la
+  montée du dev. Règle : `carvePaths` rend le sol de ses bancs
+  (`FinalizeResult::pathFloor`), l'épaulement les laisse debout
+  (`carveRiverBeds`) ; le ruban, lui, reste à l'eau.
+  (3) **Le banc enjambait les ruisseaux en remblai** (jusqu'à 6 m), et
+  le lit, retaillé à travers, laissait une fente de 7 m en travers du
+  chemin. Règle : pas de remblai sur la bande d'un ruisseau
+  (`kBrookFill` 0,5 m) — le chemin descend au ruisseau.
+  Leçons mesurées : à 30 % la règle (1) ouvrait des tranchées de 20 à
+  38 m sur des centaines de mètres là où le tracé grimpe en lacets
+  serrés (les seize caps de la route ne tiennent pas 15 % sur un
+  versant à 100 %, le niveau y monte à 30-45 %) — la pente dure ne doit
+  traiter que les murs, d'où 50 %. Resserrer `kFleuveFordBank` à 15 m
+  coûtait 2 gués de fleuve sur 4 sans rien régler : laissé à 30.
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | murs sur les chemins (avant) | 2 (15) | 10 (47) | 2 (21) | 10 (37) | 2 (9) |
+  | murs sur les sentiers (avant) | 0 (9) | 5 (21) | 2 (4) | 1 (1) | 2 (4) |
+  | chemins et sentiers entaillés au-delà de la borne | 6 | 9 | 5 | 4 | 4 |
+  | longueur entaillée / plus profond | 435 m / 14 m | 1 556 m / 15 m | 390 m / 12 m | 1 101 m / 15 m | 213 m / 12 m |
+  | gués de fleuve (inchangés) | 3 | 1 | 0 | 0 | 0 |
+
+  Longueurs des chemins et des sentiers inchangées (le tracé ne bouge
+  pas, seul le profil). Au gué de (5260, 7483) : rampe à 50 % au plus
+  sur 35 m rive est et 70 m rive ouest. Restes : les murs qui
+  demeurent sont des LACETS EMPILÉS — deux jambes d'une épingle à 4-8 m
+  l'une de l'autre en plan pour 10-15 m d'écart de niveau, sur un
+  versant à 100 % ((1,0) : (15065, 4240), (15718, 4176) ; (−1,0) :
+  (−5357, 4039) et ses voisins, (−2119, 952)) ; aucun profil ne les
+  règle, c'est au tracé d'espacer ses jambes à la mesure de leur
+  dénivelé (brique à part).

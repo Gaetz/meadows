@@ -1092,6 +1092,8 @@ MapHydrology extractMapHydrology(
     }
     // A path crosses a rivière at a FORD: the crossing joins the fords
     // of the nearest rivière course, the water pass caps its bed there.
+    // A fleuve's ford sits ON a point of its course (the route's site).
+    u32 riviereFords = 0, fleuveFords = 0;
     for (const MapPath& path : out.paths) {
         for (const MapPath::Crossing& crossing : path.crossings) {
             if (crossing.tier != 1) {
@@ -1099,11 +1101,16 @@ MapHydrology extractMapHydrology(
             }
             River* nearest = nullptr;
             f32 best = 60.0f;
+            bool onFleuve = false;
             for (River& river : out.hydro.rivers) {
                 for (const RiverPoint& p : river.points) {
                     const f32 d = std::hypot(p.x - crossing.at.x,
                                              p.z - crossing.at.z);
-                    if (p.tier == 1 && d < best) {
+                    if (p.tier == 2 && d < 0.5f) {
+                        best = -1.0f;
+                        nearest = &river;
+                        onFleuve = true;
+                    } else if (p.tier == 1 && d < best) {
                         best = d;
                         nearest = &river;
                     }
@@ -1111,9 +1118,17 @@ MapHydrology extractMapHydrology(
             }
             if (nearest) {
                 nearest->fords.push_back({ crossing.at.x, crossing.at.z });
+                ++(onFleuve ? fleuveFords : riviereFords);
+                if (onFleuve) {
+                    LOG_INFO("paths: a fleuve forded at ({:.0f}, {:.0f}) by a "
+                             "tier {} path",
+                             crossing.at.x, crossing.at.z, path.tier);
+                }
             }
         }
     }
+    LOG_INFO("paths: {} ford(s) cut on rivieres, {} on fleuves", riviereFords,
+             fleuveFords);
     return out;
 }
 
@@ -1323,7 +1338,8 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
     // The villages' terraces are terrain too, cut before the water
     // carves and the masks read the ground.
     stampVillages(fine.fineSpec, fine.height, mapHydro.villages);
-    carvePaths(fine.fineSpec, fine.height, mapHydro.paths, params.finalize);
+    carvePaths(fine.fineSpec, fine.height, mapHydro.paths, params.finalize,
+               &fine.pathFloor);
     MacroResult macroFields;
     macroFields.spec = sim;
     macroFields.seaDist = self.seaDist;
@@ -1336,6 +1352,7 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
     finalizeWater(fine, sim, self.eroded, macroFields, hydro, window,
                   finalize, params.worldSeed,
                   self.deposit.empty() ? nullptr : &self.deposit);
+    fine.pathFloor = {};
     if (!lineBand.empty()) {
         const f32 mapMinX = window.originX + params.waterMargin;
         const f32 mapMinZ = window.originZ + params.waterMargin;
