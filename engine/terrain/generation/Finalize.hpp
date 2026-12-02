@@ -123,6 +123,11 @@ struct FinalizeParams {
     f32 pathHalfWidth { 3.0f };
     f32 pathCutMax { 6.0f };
     f32 pathSteepMax { 0.50f };
+    // The meters of route a path's or a sentier's grade is read over
+    // when it is routed: the bench averages the ground along the line,
+    // so a short steep step between level ones is a gentle traverse
+    // (0 = each move of the route pays its own grade).
+    f32 routeGradeBaseline { 48.0f };
     // The hollow feet wear into the bench (m at its deepest; 0 = a flat
     // bench): uneven along the way, deepest on the line.
     f32 pathHollow { 0.4f };
@@ -231,6 +236,7 @@ struct FinalizeParams {
         REFLECT_FIELD(sentierDetourMax)
         REFLECT_FIELD(pathCutMax)
         REFLECT_FIELD(pathSteepMax)
+        REFLECT_FIELD(routeGradeBaseline)
         REFLECT_FIELD(sentierSteepMax)
         REFLECT_FIELD(pathHollow)
         REFLECT_FIELD(seaLevel)

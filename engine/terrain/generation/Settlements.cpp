@@ -700,12 +700,15 @@ constexpr f32 kSwimMul = 40.0f;
 constexpr f32 kRouteMargin = 1500.0f;
 constexpr f32 kRouteTexel = 8.0f;
 // Who walks the route: the grade held, the share of it that triples the
-// excess price, the meters of walk a radian of turn costs. A cart wants
-// long legs; a walker turns short and holds the grade harder.
+// excess price, the meters of walk a radian of turn costs, the meters
+// of route its grade is read over (FinalizeParams::routeGradeBaseline).
+// A cart wants long legs; a walker turns short and holds the grade
+// harder.
 struct Walker {
     f32 gradeMax;
     f32 overGrade;
     f32 turnCost;
+    f32 baseline;
 };
 constexpr f32 kCartOverGrade = 0.4f, kCartTurnCost = 40.0f;
 // The deepest a profile cuts to stay walkable (gradeProfile's steepMax,
@@ -713,6 +716,8 @@ constexpr f32 kCartOverGrade = 0.4f, kCartTurnCost = 40.0f;
 // wrong there — legs stacked up a wall — and the stretch stays steep.
 constexpr f32 kSteepCutMax = 15.0f;
 constexpr f32 kFootOverGrade = 0.2f, kFootTurnCost = 40.0f;
+// The meters of walk a full turn back costs (hand-tuned).
+constexpr f32 kHairpinCost = 2500.0f;
 enum WaterClass : u8 { Dry = 0, Brook = 1, Riviere = 2, Fleuve = 3, Still = 4 };
 
 // The sixteen moves of the route: the eight neighbours and the eight
@@ -970,10 +975,11 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
     return f;
 }
 
+// The price of a move walked at `grade` (the grade the route holds
+// there, routeCells).
 f32 moveCost(const RouteField& f, const Walker& walker, u32 from, u32 to,
-             f32 run) {
+             f32 run, f32 grade) {
     const f32 gradeMax = walker.gradeMax;
-    const f32 grade = std::abs(f.smooth[to] - f.smooth[from]) / run;
     f32 mul = 1.0f + (grade / gradeMax) * (grade / gradeMax);
     if (grade > gradeMax) {
         const f32 over = (grade - gradeMax) / (walker.overGrade * gradeMax);
@@ -1031,13 +1037,23 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
     // costs kTurnCost meters per radian, so the route takes a slope in
     // LONG switchback legs — free turns gave zigzags a few cells long,
     // which the line's smoothing flattened into a straight climb.
+    // The grade a move is priced at is the one the BENCH will hold: the
+    // route's grade read over the walker's baseline (a running mean of
+    // the moves' own grades, carried along the best way to each state).
+    // Sixteen headings leave no gentle move across a steep hillside —
+    // a contour along an axis has nothing between level and 45 % of
+    // the slope — but a level move and a climbing one in turn ARE a
+    // gentle traverse once the line is smoothed and benched; priced
+    // move by move, the route stacked short climbing legs up the face.
     constexpr u32 kHeadings = 16;
-    f32 heading[kHeadings], run[kHeadings];
+    f32 heading[kHeadings], run[kHeadings], keep[kHeadings];
     for (u32 m = 0; m < kHeadings; ++m) {
         heading[m] = std::atan2(static_cast<f32>(kMoves[m][1]),
                                 static_cast<f32>(kMoves[m][0]));
         run[m] = f.step * std::hypot(static_cast<f32>(kMoves[m][0]),
                                      static_cast<f32>(kMoves[m][1]));
+        keep[m] = walker.baseline > 0.0f ? std::exp(-run[m] / walker.baseline)
+                                         : 0.0f;
     }
     f32 turn[kHeadings][kHeadings];
     for (u32 i = 0; i < kHeadings; ++i) {
@@ -1045,11 +1061,21 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
             f32 delta = std::abs(heading[i] - heading[j]);
             delta = glm::min(delta, core::kTau - delta);
             turn[i][j] = walker.turnCost * delta;
+            // Read over a baseline, a grade is diluted by any level
+            // walk: a spur out and back between two steep moves would
+            // pay for a climb the line, folded on itself, cannot hold.
+            // A turn back is a hairpin — a platform to cut — and is
+            // priced as one: the route takes a face in few long legs.
+            if (walker.baseline > 0.0f && delta > core::kPi * 0.5f) {
+                const f32 back = (delta - core::kPi * 0.5f) / (core::kPi * 0.5f);
+                turn[i][j] += kHairpinCost * back * back;
+            }
         }
     }
     const size_t windowCells = static_cast<size_t>(w) * hgt;
     vector<f32> best(windowCells * kHeadings, 1.0e30f);
     vector<u32> parent(best.size(), 0xffffffffu);
+    vector<f32> held(best.size(), 0.0f); // the grade held on arrival
     using Entry = std::pair<f32, u32>; // f-score, state
     std::priority_queue<Entry, vector<Entry>, std::greater<Entry>> open;
     const i32 sc = cellOf(ax, f.originX);
@@ -1083,11 +1109,15 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
             }
             const u32 next =
                 static_cast<u32>((nr - r0) * w + (nc - c0)) * kHeadings + m;
+            const u32 to = static_cast<u32>(nr * n + nc);
+            const f32 grade =
+                glm::mix(std::abs(f.smooth[to] - f.smooth[from]) / run[m],
+                         held[state], keep[m]);
             const f32 g = best[state] + turn[dir][m] +
-                          moveCost(f, walker, from,
-                                   static_cast<u32>(nr * n + nc), run[m]);
+                          moveCost(f, walker, from, to, run[m], grade);
             if (g < best[next]) {
                 best[next] = g;
+                held[next] = grade;
                 parent[next] = state;
                 open.push({ g + heuristic(nr, nc), next });
             }
@@ -1458,7 +1488,8 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
         // The two ends' window grown by the margin, kept inside the rect.
         const f32 goalRadius = 2.0f * field.step;
         const vector<u32> cells = routeCells(
-            field, Walker { gradeMax, kCartOverGrade, kCartTurnCost }, va.x, va.z,
+            field, Walker { gradeMax, kCartOverGrade, kCartTurnCost,
+                           params.routeGradeBaseline }, va.x, va.z,
             glm::max(glm::min(va.x, vb.x) - kRouteMargin, minX + kInset),
             glm::max(glm::min(va.z, vb.z) - kRouteMargin, minZ + kInset),
             glm::min(glm::max(va.x, vb.x) + kRouteMargin, minX + size - kInset),
@@ -1509,7 +1540,8 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
     }
     const RouteField field = routeField(window, ground, hydro, seaLevel, params);
     const f32 gradeMax = glm::max(params.sentierGradeMax, 0.02f);
-    const Walker walker { gradeMax, kFootOverGrade, kFootTurnCost };
+    const Walker walker { gradeMax, kFootOverGrade, kFootTurnCost,
+                          params.routeGradeBaseline };
     constexpr u32 kNone = 0xffffffffu;
     constexpr f32 kInset = 32.0f;
     // How far past its goal's distance a sentier may look for its way.

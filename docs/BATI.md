@@ -1734,3 +1734,50 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   (−5357, 4039) et ses voisins, (−2119, 952)) ; aucun profil ne les
   règle, c'est au tracé d'espacer ses jambes à la mesure de leur
   dénivelé (brique à part).
+
+- **Les lacets empilés** (dev : « passe aux lacets empilés ») —
+  instrument d'abord : chaque mur du rapport dit son saut de niveau,
+  l'écart du sol au niveau et la jambe la plus proche (autre tronçon
+  ou autre chemin, distance en plan et écart de niveau). Le reste
+  annoncé plus haut était mal lu : sur 36 murs, 6 ou 7 seulement
+  étaient des jambes empilées ; les autres étaient deux chemins côte à
+  côte à des niveaux différents, des lames de rocher traversées (le
+  sol lissé de la route les cache), ou un sol recoupé après le banc.
+  Cause des jambes empilées : la route payait la pente PAS À PAS. Seize
+  caps ne laissent aucun pas doux en travers d'un versant raide (une
+  courbe de niveau le long d'un axe n'a rien entre le plat et 45 % de
+  la pente) : toute montée y coûtait le même prix énorme quel que soit
+  le cap, et la route montait en zigzags de 3 ou 4 cellules, jambes
+  les unes sur les autres. Deux règles, bake v163, caches livrés.
+  (1) **La pente se lit sur la ligne, pas sur le pas**
+  (`routeGradeBaseline` 48 m, 0 = l'ancienne règle) : un pas est payé
+  à la pente moyenne tenue sur les 48 derniers mètres de route
+  (moyenne glissante portée par l'état de l'A*) — un pas à plat et un
+  pas montant en alternance SONT une traverse douce une fois la ligne
+  lissée et le banc taillé.
+  (2) **Un demi-tour est une épingle** (`kHairpinCost` 2 500 m pour un
+  tour complet, croît au carré passé le quart de tour) : seule, la
+  règle (1) se laissait tromper — un aller-retour à plat entre deux pas
+  raides diluait la moyenne, la ligne repliée sur elle-même ne tenait
+  rien (chemins 13 à 21 % plus courts, autant de murs). Une épingle se
+  paie : le versant se prend en peu de longues jambes.
+  Coût : le routage passe de 6 à 8-13 s par carte (l'heuristique pèse
+  moins face au prix des épingles).
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | murs, chemins + sentiers (avant) | 3 + 0 (2 + 0) | 7 + 3 (10 + 5) | 4 + 1 (2 + 2) | 6 + 0 (10 + 1) | 1 + 3 (2 + 2) |
+  | chemins, total (avant) | 40,1 (43,8) km | 58,1 (66,9) km | 30,3 (35,8) km | 43,0 (48,1) km | 26,5 (27,8) km |
+  | part d'un chemin au-dessus de 16,5 %, médiane (avant) | 11 (12) % | 13 (18) % | 9 (19) % | 12 (20) % | 9 (14) % |
+  | le pire chemin (avant) | 16 (25) % | 15 (28) % | 17 (28) % | 18 (24) % | 17 (15) % |
+  | sentiers, total (avant) | 24,0 (24,8) km | 27,6 (33,9) km | 18,4 (20,0) km | 19,5 (20,1) km | 25,0 (26,5) km |
+  | longueur entaillée au-delà de la borne (avant) | 412 (435) m | 537 (1 556) m | 128 (390) m | 336 (1 101) m | 80 (213) m |
+  | gués de fleuve (avant) | 2 (3) | 1 (1) | 0 (0) | 2 (0) | 0 (0) |
+
+  Restes, par cause mesurée (28 murs sur cinq cartes) : 1 jambe
+  empilée ((1,0) : (15547, 4110)) ; 9 où deux chemins se longent ou se
+  croisent à des niveaux différents (jambe à moins de 8 m, 3 à 9 m
+  d'écart — chaque chemin est nivelé seul : (1,0) autour de
+  (10240, 4400) et (9940, 4460)) ; 14 où le sol a quitté le niveau du
+  chemin de 2,5 à 5 m sans autre chemin à côté (qui recoupe : à
+  mesurer) ; 4 dans le niveau même du chemin.

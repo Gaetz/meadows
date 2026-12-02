@@ -2604,9 +2604,32 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                         const bool own = std::abs(to.y - from.y) / run > 0.6f;
                         ownLevel[kind] += own && off <= 1.5f;
                         offLevel[kind] += off > 1.5f;
-                        spots[kind] += fmt::format("{}({:.0f}, {:.0f}) {:.0f} %",
-                                                   spots[kind].empty() ? "" : ", ",
-                                                   to.x, to.z, 100.0f * steepest);
+                        // The nearest other leg: a point of any path
+                        // that is not this stretch of this one.
+                        f32 legAway = 1.0e9f, legLevel = 0.0f;
+                        for (const auto& other : villagePaths) {
+                            for (size_t q = 0; q < other.points.size(); ++q) {
+                                if (&other == &path &&
+                                    q + 6 >= p && q <= p + 6) {
+                                    continue;
+                                }
+                                const f32 away = std::hypot(other.points[q].x - to.x,
+                                                            other.points[q].z - to.z);
+                                if (away < legAway) {
+                                    legAway = away;
+                                    legLevel = other.points[q].y - to.y;
+                                }
+                            }
+                        }
+                        spots[kind] += fmt::format(
+                            "{}({:.0f}, {:.0f}) {:.0f} % [level {:+.1f} m, ground off "
+                            "{:.1f} m{}]",
+                            spots[kind].empty() ? "" : ", ", to.x, to.z,
+                            100.0f * steepest, to.y - from.y, off,
+                            legAway < 20.0f
+                                ? fmt::format(", a leg {:.0f} m away {:+.1f} m", legAway,
+                                              legLevel)
+                                : str {});
                     }
                 }
             }
