@@ -1,5 +1,6 @@
 #include "LandscapeReport.hpp"
 
+#include <tuple>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -2571,6 +2572,9 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
             u32 walls[2] = {};
             u32 ownLevel[2] = {}, offLevel[2] = {};
             str spots[2];
+            // A stretch several paths walk (the same points) is read once.
+            std::set<std::array<f32, 4>> walked;
+            f32 sharedKm = 0.0f;
             for (const auto& path : villagePaths) {
                 const u32 kind = path.tier == 0 ? 1u : 0u;
                 f32 since = 1.0e9f;
@@ -2579,6 +2583,13 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                     const Vec3& to = path.points[p];
                     const f32 run = std::hypot(to.x - from.x, to.z - from.z);
                     since += run;
+                    const bool forward = std::tie(from.x, from.z) < std::tie(to.x, to.z);
+                    const Vec3& lo = forward ? from : to;
+                    const Vec3& hi = forward ? to : from;
+                    if (!walked.insert({ lo.x, lo.z, hi.x, hi.z }).second) {
+                        sharedKm += run * 0.001f;
+                        continue;
+                    }
                     if (path.wet[p] || path.wet[p - 1] || run < 0.5f) {
                         continue;
                     }
@@ -2615,6 +2626,10 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                                 }
                                 const f32 away = std::hypot(other.points[q].x - to.x,
                                                             other.points[q].z - to.z);
+                                if (away < 0.01f &&
+                                    std::abs(other.points[q].y - to.y) < 0.01f) {
+                                    continue; // the same point, walked by both
+                                }
                                 if (away < legAway) {
                                     legAway = away;
                                     legLevel = other.points[q].y - to.y;
@@ -2636,10 +2651,11 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
             LOG_INFO("  settlements, the walls across the paths (over 100 % on "
                      "the published ground): {} on chemins ({} in the path's own "
                      "level, {} where the ground left the level){}{}; {} on "
-                     "sentiers ({}, {}){}{}",
+                     "sentiers ({}, {}){}{}; {:.1f} km walked by more than one "
+                     "path, read once",
                      walls[0], ownLevel[0], offLevel[0],
                      spots[0].empty() ? "" : ": ", spots[0], walls[1], ownLevel[1],
-                     offLevel[1], spots[1].empty() ? "" : ": ", spots[1]);
+                     offLevel[1], spots[1].empty() ? "" : ": ", spots[1], sharedKm);
         }
         // --at: the profile of every path passing within 150 m — the
         // published ground under each point against the path's own

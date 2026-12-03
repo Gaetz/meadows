@@ -128,6 +128,20 @@ struct FinalizeParams {
     // so a short steep step between level ones is a gentle traverse
     // (0 = each move of the route pays its own grade).
     f32 routeGradeBaseline { 48.0f };
+    // The network is one: the links are routed in turn and each walks
+    // the paths already laid where they serve it, on the same line at
+    // the same level. A meter of laid path costs the next route this
+    // many meters of flat walk (0 = each link is routed on its own).
+    f32 pathLaidCost { 0.8f };
+    // A path fords a brook: where its line crosses one, the bench comes
+    // down to the brook's water and climbs out again (off = the bench
+    // bridges the brook at its own level and the bed is cut through it).
+    bool pathFordsBrooks { true };
+    // The steepest the ground may step under one move of a route, rise
+    // over run: past it the move is priced as a fleuve off its fords and
+    // the route goes round. 0 = any step at its grade's price — the
+    // detours measured as many new walls as they removed (docs/BATI.md).
+    f32 routeStepMax { 0.0f };
     // The hollow feet wear into the bench (m at its deepest; 0 = a flat
     // bench): uneven along the way, deepest on the line.
     f32 pathHollow { 0.4f };
@@ -237,6 +251,9 @@ struct FinalizeParams {
         REFLECT_FIELD(pathCutMax)
         REFLECT_FIELD(pathSteepMax)
         REFLECT_FIELD(routeGradeBaseline)
+        REFLECT_FIELD(pathLaidCost)
+        REFLECT_FIELD(pathFordsBrooks)
+        REFLECT_FIELD(routeStepMax)
         REFLECT_FIELD(sentierSteepMax)
         REFLECT_FIELD(pathHollow)
         REFLECT_FIELD(seaLevel)

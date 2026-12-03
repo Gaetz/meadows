@@ -1781,3 +1781,130 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   (10240, 4400) et (9940, 4460)) ; 14 où le sol a quitté le niveau du
   chemin de 2,5 à 5 m sans autre chemin à côté (qui recoupe : à
   mesurer) ; 4 dans le niveau même du chemin.
+
+- **Les chemins qui se longent** (dev : « passe aux chemins qui se
+  longent ») — cause mesurée au profil (`--at`) : les liaisons de
+  villages étaient tracées chacune pour soi, en parallèle. Deux
+  liaisons qui prennent le même couloir y posaient deux lignes à 0-8 m
+  l'une de l'autre, chacune nivelée seule ((1,0), chemins 3 et 5 :
+  tressés sur 500 m, 0 à 5 m d'écart de niveau) ; `carvePaths` donne
+  chaque texel au segment le plus proche, donc une marche à chaque
+  croisement de la tresse. Règle, bake v164, caches livrés : **le
+  réseau est un** (`pathLaidCost` 0,8 ; 0 = chaque liaison pour soi,
+  l'ancienne règle). Les liaisons sont tracées l'une après l'autre, la
+  plus courte d'abord ; un pas qui suit un chemin déjà posé coûte sa
+  longueur × 0,8 et rien d'autre (sa pente est celle du banc, son gué
+  existe, son épingle est taillée) — une liaison prend donc un chemin
+  posé dès que le sien coûterait un quart de plus. Là où elle le suit,
+  elle EST ce chemin : mêmes points, même niveau (copiés) ; là où elle
+  le quitte ou le rejoint, son tronçon propre part et arrive SUR le
+  point du chemin, à son niveau (`gradeProfile` tient les bouts,
+  `pinFront` / `pinBack` — le bout d'un sentier sur son chemin aussi).
+  Un croisement est un tronçon partagé d'un point. Les gués et sites
+  de pont d'un tronçon partagé ne sont comptés qu'au premier chemin.
+  Le rapport lit une fois un tronçon marché par plusieurs chemins.
+  Coût : les liaisons ne se tracent plus en parallèle, routage des
+  chemins 3-5 s → 6-10 s, cuisson + 1 à 3 s.
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | murs, chemins + sentiers (avant) | 3 + 0 (3 + 0) | 3 + 3 (7 + 3) | 4 + 1 (4 + 1) | 4 + 0 (6 + 0) | 1 + 2 (1 + 3) |
+  | tronc partagé | 2,0 km | 13,6 km | 2,0 km | 11,0 km | 1,1 km |
+  | chemins, liaisons bout à bout (avant) | 40,3 (40,1) km | 57,9 (58,1) km | 30,5 (30,3) km | 45,4 (43,0) km | 26,3 (26,5) km |
+  | longueur entaillée au-delà de la borne (avant) | 339 (412) m | 490 (537) m | 109 (128) m | 296 (336) m | 87 (80) m |
+  | gués de fleuve (avant) | 2 (2) | 1 (1) | 0 (0) | 1 (2) | 0 (0) |
+
+  Murs 28 → 21 ; plus aucun entre deux chemins différents.
+
+- **Ce qui fait les 21 murs restants** (dev : « mesure ce qui fait les
+  17 murs ») — sonde temporaire dans `bakeTile` (retirée) : le sol sous
+  chaque segment de chemin lu à quatre étapes (A avant terrasses et
+  bancs, B après `carvePaths`, C après `finalizeWater`, D publié), la
+  pente la plus forte et l'écart au niveau du chemin à chaque étape, le
+  cours d'eau le plus proche. Trois lectures annoncées plus haut
+  étaient fausses : deux des « chemins repliés sur eux-mêmes » sont des
+  falaises (la jambe voisine en est la conséquence). Par cause :
+  - **12 — la passe d'eau recoupe le banc** (B marchable à 3-59 %, C un
+    mur ; C = D partout, le verrou des lignes n'y est pour rien).
+    10 sont un RUISSEAU (tier 0, demi-largeur 2,5 à 10 m, à 1-16 m du
+    mur) dont l'eau est 3 à 9 m sous le niveau du chemin : le banc
+    passe par-dessus à niveau, le lit est retaillé à travers ensuite
+    (fente de 3 à 8 m). La garde « pas de remblai sur la bande d'un
+    ruisseau » ne suffit pas : dans la moitié des cas le sol naturel
+    est AU niveau du chemin (écart A de −1 à +2 m) — c'est le lit que
+    taille `finalizeWater` qui est profond, et ni la route ni le profil
+    ne le connaissent (le sol de la fenêtre ne le porte pas). 2 sont un
+    banc REMBLAYÉ de 4 à 6 m au bord d'une rivière ou d'un fleuve
+    (à 14-26 m), remblai que la passe d'eau retire ((0,0) (2192, 4112),
+    (−1,0) (−5482, 3807)).
+  - **7 — une falaise sous la ligne** (sol naturel à 150-440 % sous le
+    segment : une marche de 10 à 20 m en 8 m). Le banc entaille au plus
+    15 m (+ 2 de pied) ou remblaie au plus 6 : il reste 2,5 à 4 m. Dans
+    5 cas la marche est dans le sol de la fenêtre lui-même (75 à 210 %
+    d'un point au suivant) : la route l'a franchie en connaissance de
+    cause, en un ou deux pas — la pente lue sur 48 m dilue une marche
+    courte, et le prix « falaise » (× 4) reste fini. (0,0) (5574, 6878)
+    et (2254, 4459) ; (1,0) (12053, 6047), (14383, 7348), (15547, 4110) ;
+    (−1,0) (−2132, 5364), (−5222, 3961).
+  - **1 — un chemin replié sur lui-même** : (0,−1) (5637, −2528), sol
+    naturel plat (7 %), mur fait par la taille (l'autre jambe de
+    l'épingle à 3 m, 5,5 m plus haut).
+  - **1 — une fourche** qui quitte son tronc par-dessus une corniche de
+    9 m au bord d'un ruisseau : (1,0) (13073, 1447).
+
+- **Le chemin passe le ruisseau à gué** (dev : « fais les deux l'un
+  après l'autre ») — bake v166, caches livrés, A/B
+  `pathFordsBrooks` (off = le banc enjambe le ruisseau, l'ancienne
+  règle et sa garde « pas de remblai sur la bande »). `RouteField`
+  porte les cours des ruisseaux segment par segment (`brooks`, le
+  segment le plus proche par cellule) ; un point de la ligne dans le
+  ruban d'un ruisseau, ou à moins de 5 m de sa ligne (un point tous
+  les 8 m : une ligne qui traverse en a toujours un), est un GUÉ :
+  point fixe du profil, au niveau de l'eau du ruisseau (`brookAt`,
+  `gradeProfile` `brookHeld`). Il reste un point SEC pour tout le
+  reste (banc taillé jusqu'à lui, chemin peint, lu par le rapport) :
+  seul le lit, 0,3 à 1 m, est retaillé en travers. La descente au gué
+  est une rampe à la moitié de la pente la plus raide du profil
+  (`kFordGrade` 0,5 × `pathSteepMax`, soit 25 % ; sentiers 30 %) : à
+  la pente la plus raide (50 %) la rampe se lisait elle-même comme un
+  mur (premier essai : 21 → 19, 7 murs neufs de 102 à 125 % sur les
+  rampes).
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | murs, chemins + sentiers (avant) | 3 + 0 (3 + 0) | 2 + 2 (3 + 3) | 1 + 0 (4 + 1) | 4 + 0 (4 + 0) | 0 + 0 (1 + 2) |
+  | longueur entaillée au-delà de la borne (avant) | 371 (339) m | 562 (490) m | 228 (109) m | 384 (296) m | 144 (87) m |
+  | pire chemin au-dessus de 16,5 % (avant) | 18 (16) % | 16 (15) % | 20 (17) % | 18 (18) % | 16 (16) % |
+
+  Murs 21 → 12, plus aucun sur un ruisseau ; tracés, longueurs et gués
+  de fleuve inchangés. Prix : les rampes de gué entaillent (+ 362 m
+  de coupe profonde sur cinq cartes). Restent : 7 falaises, les 2
+  bancs remblayés au bord d'une rivière ou d'un fleuve, le repli de
+  (0,−1), la fourche de (1,0), et (−1,0) (−5173, 4002) (8 m en un pas
+  au pied de la falaise de (−5222, 3961)).
+
+- **Les falaises : la règle de tracé essayée, non retenue** — idée :
+  une marche du sol que le banc ne peut pas tailler ne doit plus être
+  franchie (la pente lue sur 48 m dilue une marche prise en un pas).
+  `routeStepMax` (réfléchi, 0 = éteint, la valeur livrée) : un pas dont
+  le sol brut de la fenêtre monte plus raide que le seuil, de bout en
+  bout ou jusqu'au milieu d'un pas de cavalier. Trois variantes
+  mesurées sur les cinq cartes, à partir des 12 murs ci-dessus :
+
+  | variante | murs | effets |
+  |---|---|---|
+  | infranchissable, seuil 57,7 % | 10 (0, 3, 4, 0, 3) | 2 liaisons de villages perdues ((1,0) 7 → 6, (−1,0) 6 → 5) |
+  | au prix d'un fleuve sans gué (10 000 m), 57,7 % | 13 (0, 3, 4, 3, 3) | liaisons gardées, chemins (1,0) 57,9 → 62,6 km, (0,−1) 30,5 → 36,9 km |
+  | au prix d'un fleuve, 100 % | 12 (1, 7, 0, 3, 1) | liaisons gardées |
+
+  Les anciens murs de falaise disparaissent, d'autres naissent sur le
+  détour : (0,0) et (−1,0) se vident quand (0,−1) et (−1,−1) passent
+  de 1 et 0 à 4 et 3. Le mur n'est pas fait par le tracé : il naît en
+  aval, partout où un chemin tient un versant raide — profil borné
+  (coupe 15 m, remblai 6 m) qui lâche le niveau, jambes d'une épingle
+  à 5-8 m l'une de l'autre et 10 à 18 m d'écart de niveau (sentier
+  (−1,−1) (−2112, −5515)), sol fin plus raide que le sol de la fenêtre
+  (150-440 % contre 33-210 %). Le code reste, éteint (variante au
+  prix d'un fleuve). Pistes : le chemin connaît sa propre trace (une
+  jambe à distance de banc de l'autre), et la falaise lue sur le sol
+  fin plutôt que sur la fenêtre.
