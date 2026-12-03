@@ -1,6 +1,7 @@
 #include <chrono>
 #include <cstdio>
 
+#include "engine/core/ParallelRows.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/terrain/generation/TileBake.hpp"
 #include "engine/terrain/generation/MapHydrology.hpp"
@@ -1076,14 +1077,50 @@ MapHydrology extractMapHydrology(
     out.villages = placeVillages(out.window, out.ground, out.hydro,
                                  params.macro.seaLevel, mapMinX, mapMinZ,
                                  mapSize, params.finalize, params.worldSeed);
+    // The ground the slices cut the benches in: theirs, pierced — held
+    // over the map rect at their texel (the paths read it point by
+    // point, millions of times), the sampler past it.
+    GridSpec fineSpec;
+    vector<f32> fineHeights;
+    const auto piercedAt = [&](f32 x, f32 z) {
+        const f32 pierced = out.pierceDelta.empty()
+                                ? 0.0f
+                                : bilinearWorld(out.window, out.pierceDelta, x, z);
+        return ground.at(x, z) + (pierced < -0.01f ? pierced : 0.0f);
+    };
+    if (params.finalize.pathReadsFineGround) {
+        fineSpec.texelSize =
+            mapS1.sim.texelSize /
+            static_cast<f32>(glm::max(params.finalize.upsampleFactor, 1u));
+        fineSpec.originX = mapMinX;
+        fineSpec.originZ = mapMinZ;
+        fineSpec.n = texels(mapSize, fineSpec.texelSize) + 1;
+        fineHeights.resize(fineSpec.cells());
+        core::parallelRows(fineSpec.n, [&](u32 row) {
+            for (u32 col = 0; col < fineSpec.n; ++col) {
+                fineHeights[static_cast<size_t>(row) * fineSpec.n + col] =
+                    piercedAt(fineSpec.x(col), fineSpec.z(row));
+            }
+        });
+    }
+    const GroundRead fineGround =
+        params.finalize.pathReadsFineGround
+            ? GroundRead { [&](f32 x, f32 z) {
+                  return x >= mapMinX && z >= mapMinZ && x <= mapMinX + mapSize &&
+                                 z <= mapMinZ + mapSize
+                             ? bilinearWorld(fineSpec, fineHeights, x, z)
+                             : piercedAt(x, z);
+              } }
+            : GroundRead {};
     out.paths = routeVillagePaths(out.window, out.ground, out.hydro,
                                   params.macro.seaLevel, mapMinX, mapMinZ,
-                                  mapSize, out.villages, params.finalize);
+                                  mapSize, out.villages, params.finalize,
+                                  fineGround);
     {
         HamletPlan plan = placeHamlets(
             out.window, out.ground, out.hydro, params.macro.seaLevel, mapMinX,
             mapMinZ, mapSize, out.villages, out.paths, params.finalize,
-            params.worldSeed);
+            params.worldSeed, fineGround);
         out.villages.insert(out.villages.end(), plan.hamlets.begin(),
                             plan.hamlets.end());
         out.paths.insert(out.paths.end(),

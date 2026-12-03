@@ -137,11 +137,15 @@ struct FinalizeParams {
     // down to the brook's water and climbs out again (off = the bench
     // bridges the brook at its own level and the bed is cut through it).
     bool pathFordsBrooks { true };
-    // The steepest the ground may step under one move of a route, rise
-    // over run: past it the move is priced as a fleuve off its fords and
-    // the route goes round. 0 = any step at its grade's price — the
-    // detours measured as many new walls as they removed (docs/BATI.md).
-    f32 routeStepMax { 0.0f };
+    // A path reads the fine ground its bench is cut in: its profile is
+    // surveyed on it and its route prices the relief of it under each
+    // move (off = both read the routing window's ground, one point of
+    // the fine ground every routing texel).
+    bool pathReadsFineGround { true };
+    // A path keeps clear of the stretches it does not walk — another
+    // path's, or its own further along: where its bench would overlap
+    // one at another level, the link is routed again round the spot.
+    bool pathKeepsClear { true };
     // The hollow feet wear into the bench (m at its deepest; 0 = a flat
     // bench): uneven along the way, deepest on the line.
     f32 pathHollow { 0.4f };
@@ -253,7 +257,8 @@ struct FinalizeParams {
         REFLECT_FIELD(routeGradeBaseline)
         REFLECT_FIELD(pathLaidCost)
         REFLECT_FIELD(pathFordsBrooks)
-        REFLECT_FIELD(routeStepMax)
+        REFLECT_FIELD(pathReadsFineGround)
+        REFLECT_FIELD(pathKeepsClear)
         REFLECT_FIELD(sentierSteepMax)
         REFLECT_FIELD(pathHollow)
         REFLECT_FIELD(seaLevel)

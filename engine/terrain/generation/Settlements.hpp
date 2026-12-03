@@ -6,6 +6,8 @@
 #include "engine/terrain/generation/Hydrology.hpp"
 #include "engine/terrain/generation/TerrainGen.hpp"
 
+#include <functional>
+
 // The SETTLEMENT SITES (docs/PAYSAGE.md §7.10): a village is chosen on
 // the ground and the water the map really has — after the erosion, the
 // piercing and the routing — and its terraces are then cut into that
@@ -105,17 +107,25 @@ struct MapPath {
     vector<Crossing> crossings;
 };
 
+// The ground the benches are cut in, at a world point: the slices' fine
+// ground, pierced. The window's ground holds one point of it per routing
+// texel — a ravine or a ledge between two of them is not in it. Empty =
+// the window's ground.
+using GroundRead = std::function<f32(f32 x, f32 z)>;
+
 // The paths of a map: its villages linked to their neighbours (two
 // villages within params.villagePathReach with no third nearer to
 // both), each link routed on the window's ground.
 // The routes stay inside the map rect (minX, minZ, size): the benches
-// are cut in this map's slices only.
+// are cut in this map's slices only. A path's profile is surveyed on
+// `fine` when given.
 vector<MapPath> routeVillagePaths(const GridSpec& window,
                                   const vector<f32>& ground,
                                   const HydrologyResult& hydro, f32 seaLevel,
                                   f32 minX, f32 minZ, f32 size,
                                   const vector<Village>& villages,
-                                  const FinalizeParams& params);
+                                  const FinalizeParams& params,
+                                  const GroundRead& fine = {});
 
 // The hamlets of a map and their sentiers, drawn once its villages
 // stand and their paths are routed. Each hamlet takes the emptiest site
@@ -140,7 +150,8 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
                         const HydrologyResult& hydro, f32 seaLevel, f32 minX,
                         f32 minZ, f32 size, const vector<Village>& villages,
                         const vector<MapPath>& paths,
-                        const FinalizeParams& params, u32 seed);
+                        const FinalizeParams& params, u32 seed,
+                        const GroundRead& fine = {});
 
 // The stretches of the paths that show on the ground, for the path
 // field the renderer and the scatter read (PathField): a path is cut

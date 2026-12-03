@@ -1904,7 +1904,68 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   (coupe 15 m, remblai 6 m) qui lâche le niveau, jambes d'une épingle
   à 5-8 m l'une de l'autre et 10 à 18 m d'écart de niveau (sentier
   (−1,−1) (−2112, −5515)), sol fin plus raide que le sol de la fenêtre
-  (150-440 % contre 33-210 %). Le code reste, éteint (variante au
-  prix d'un fleuve). Pistes : le chemin connaît sa propre trace (une
+  (150-440 % contre 33-210 %). `routeStepMax` a été retiré à la brique
+  suivante, qui lit le relief sur le sol fin. Pistes : le chemin connaît sa propre trace (une
   jambe à distance de banc de l'autre), et la falaise lue sur le sol
   fin plutôt que sur la fenêtre.
+
+- **Le chemin lit le sol fin et connaît sa trace** (dev : « passe au
+  chemin qui connaît sa propre trace, et il faut en effet lire sur le
+  sol fin, sinon on arrive à rien ») — bake v167, caches livrés. Le
+  sol de la fenêtre du tracé est UN point du sol fin tous les 8 m : une
+  ravine ou une corniche entre deux points n'y est pas. Trois pièces,
+  chacune mesurée seule puis ensemble (aucune ne suffit seule) :
+  - **le profil sur le sol fin** (A/B `pathReadsFineGround`, qui tient
+    aussi la pièce suivante) : `extractMapHydrology` tient le sol des
+    tranches, percé, sur le rectangle de la carte à leur texel
+    (`GroundRead`, 67 Mo le temps du tracé) ; `tracePath` y lit le sol
+    de chaque point et le plus bas / le plus haut sous la ligne à
+    mi-chemin de ses voisins (tous les 2 m) ; `gradeProfile` borne le
+    remblai depuis le plus bas (le profil descend dans une ravine au
+    lieu de la laisser en fente) et la coupe profonde depuis le plus
+    haut. Seule : 12 → 16 murs — les falaises franchies deviennent des
+    sauts de 8 à 26 m DANS le niveau du chemin (lecture honnête de ce
+    que la coupe de 15 m ne tient pas) ;
+  - **le tracé lit le relief fin** : `RouteField::low` / `high`, le
+    plus bas et le plus haut du sol fin sur chaque cellule
+    (`surveyFine`, 16 lectures par cellule). Sous un pas, ce que le
+    relief laisse une fois que le profil a monté tout ce qu'il peut
+    (`steepMax` × longueur) est à tailler : au-delà des bornes du banc
+    (2 × `cutMax`) le pas est une falaise (× 4, comme la pente lissée) ;
+    au-delà de la coupe la plus profonde (15 m + `cutMax`) le profil ne
+    peut pas tenir, le pas vaut un fleuve sans gué (10 000 m) — le
+    tracé fait des kilomètres pour l'éviter et relie quand même ce que
+    rien d'autre ne joint. Remplace `routeStepMax` (retiré : la même
+    idée lue sur la fenêtre, qui déplaçait les murs) ;
+  - **le chemin garde ses distances** (A/B `pathKeepsClear`) : une fois
+    la ligne tracée, `crowdedSpots` cherche ses points à moins d'une
+    largeur de banc (demi-largeurs + 2 m) d'un autre tronçon — un
+    chemin déjà posé, ou le sien plus loin sur la ligne (à plus de 6
+    points) — à un niveau qui s'en écarte de plus de 2,5 m + 0,5 m par
+    mètre entre les lignes : deux bancs qui se recouvrent à des niveaux
+    différents se taillent l'un l'autre. Les endroits trouvés sont
+    renchéris (`Crowd` : 400 m par cellule et par essai, 16 m autour)
+    et la liaison retracée, deux fois au plus ; l'essai qui serre le
+    moins reste. Trois essais ne font pas mieux que deux ; s'arrêter
+    dès qu'un essai n'améliore pas fait 10 murs au lieu de 7.
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | murs, chemins + sentiers (avant) | 1 + 0 (3 + 0) | 3 + 1 (2 + 2) | 0 + 0 (1 + 0) | 1 + 0 (4 + 0) | 0 + 1 (0 + 0) |
+  | chemins, liaisons bout à bout (avant) | 40,7 (40,3) km | 60,4 (57,9) km | 30,0 (30,5) km | 46,8 (45,4) km | 25,5 (26,3) km |
+  | pire chemin au-dessus de 16,5 % (avant) | 18 (18) % | 22 (16) % | 25 (20) % | 20 (18) % | 18 (16) % |
+  | longueur entaillée au-delà de la borne (avant) | 596 (371) m | 1 102 (562) m | 332 (228) m | 492 (384) m | 387 (144) m |
+  | cuisson de la carte (avant) | 44 (32) s | 49 (33) s | 36 (23) s | 66 (37) s | 32 (22) s |
+
+  Murs 12 → 7, liaisons de villages toutes gardées. Prix : la cuisson
+  + 40 à 80 % (un tracé complet par essai : chemins de (−1,0) 18 → 40 s
+  de tracé), la coupe profonde + 1 220 m sur cinq cartes (le profil
+  voit des creux et des bosses qu'il ne voyait pas), les pentes un peu
+  plus fortes sur (1,0) et (0,−1). Restent : (0,0) (2190, 4118), le
+  banc remblayé au bord du fleuve que la passe d'eau retire ; (1,0)
+  (13026, 1427), la fourche qui quitte son tronc par-dessus une
+  corniche, (14360, 7336) et (15031, 4246), sauts de 6 et 10 m dans
+  le niveau, sentier (15655, 3991) ; (−1,0) (−5244, 3958), 20 m en un
+  pas — la falaise au-dessus de la rivière, 52 points serrés
+  restants : rien ne passe ailleurs ; (−1,−1) sentier (−5886, −4039),
+  104 %.
