@@ -1969,3 +1969,53 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   pas — la falaise au-dessus de la rivière, 52 points serrés
   restants : rien ne passe ailleurs ; (−1,−1) sentier (−5886, −4039),
   104 %.
+
+- **Hameaux, brique H3 (les bâtiments et l'écran de carte)** — sans
+  recuisson : le placement est une fonction pure du fichier des sites.
+  `placeBuildings` ne saute plus les hameaux :
+  - **2 à 5 bâtisses** par hameau (tirage par hameau ; le camp de
+    berger compte pour un hameau), fermes d'abord (4 sur 10). Premier
+    réglage 3 à 8, ramené sur retour dev.
+  - **Le long du chemin ou autour d'une cour** (un hameau sur deux,
+    tirage par hameau). Les rangées le long des ruelles ne suffisent
+    pas sur un replat de 26 à 34 m (0 à 2 bâtisses sur un hameau sur
+    trois au premier essai) : ce que les ruelles laissent libre — tout,
+    dans un hameau à cour — se pose AUTOUR DU CŒUR, façade vers lui, le
+    sol libre le plus proche d'abord (anneaux de 2,5 m, 14 directions),
+    le type tiré cédant aux plus petits. La cour : 6,5 m dégagés et un
+    anneau de sol battu. Embouchure des ruelles 5 m, cœur 4,5 m (14 et
+    7 m dans un village), ruelles foulées à 0,55.
+  - **L'état** (`villageStates`) : chaque hameau tire son propre sort
+    (retour dev : la catastrophe a frappé chaque lieu pour lui-même) —
+    habité 1 fois sur 4, sinon ruine tirée de 0,22 à 0,95 comme un
+    village. Premier essai, le sort du village le plus proche : retiré.
+    Les villages gardent leur règle (1 ou 2 habités par carte).
+  - **Les sentiers moins tenus** (retour dev) : présence d'un sentier
+    0,55 -> 0,35 (`pathRunsOf`, lu au chargement, sans recuisson) — la
+    bande nue à 0,6 de celle d'un chemin au lieu de 0,8, rompue en
+    plaques par l'herbe. Le banc taillé reste à `sentierHalfWidth`
+    1,5 m (le changer est une recuisson).
+  - **L'export** : rien à ajouter, les enregistrements de bâtiments
+    sortent du même plan ; les lots des villages gardent leurs indices
+    (les hameaux suivent les villages).
+  - **L'écran de carte** : un hameau est un carré plus petit au nom
+    plus discret (`ui.map.hamlet`), un sentier un trait à 0,6 de celui
+    d'un chemin (`MapOverlay::sentiers`, `Site::hamlet`).
+  - **Le rapport** : ligne par hameau et total à part.
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | bâtisses des hameaux | 47 | 48 | 48 | 56 | 48 |
+  | par hameau, de … à | 2 à 5 | 2 à 5 | 2 à 5 | 2 à 5 | 2 à 5 |
+  | hameaux habités sur 15 | 7 | 3 | 4 | 2 | 2 |
+  | bâtisses de la carte (villages inchangés) | 148 | 147 | 115 | 127 | 100 |
+  | sol sous un lot, écart au niveau, pire | 0,33 m | 0,58 m | 0,35 m | 0,39 m | 0,31 m |
+
+  Restes : les types sont tirés dans toute la bibliothèque (un hameau
+  peut mêler trois familles de maisons) ; pas de muret autour de la
+  cour ; la LOD lointaine est celle des villages. À faire, demandé par
+  le dev : les chemins vers les villages des cartes voisines (un
+  village près d'un bord relié au village proche de la carte
+  mitoyenne) — piste : une porte de chemin sur la ligne de carte, que
+  les deux cartes calculent à l'identique comme les portes des cours
+  (`MapLine`, `LineGate`).

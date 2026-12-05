@@ -1030,6 +1030,63 @@ TEST_CASE("village: its buildings stand level, apart and off the path") {
     CHECK((states[0].inhabited != states[1].inhabited));
 }
 
+TEST_CASE("hamlet: two to five buildings on its replat, its own fate") {
+    const TestKinds library;
+    vector<tg::Village> sites { stairVillage() };
+    for (u32 n = 0; n < 24; ++n) {
+        tg::Village h;
+        h.hamlet = true;
+        h.x = 1200.0f + 300.0f * static_cast<f32>(n);
+        h.z = -400.0f;
+        h.theta = 0.7f * static_cast<f32>(n);
+        h.radius = 26.0f + 0.35f * static_cast<f32>(n);
+        h.levels = 1 + n % 2;
+        h.level[0] = 80.0f;
+        h.level[1] = 82.5f;
+        h.hash = 0x51ed270bu * (n + 1);
+        sites.push_back(h);
+    }
+    const tg::VillagePlan plan =
+        tg::placeBuildings(sites, {}, library.kinds, library.boxOf, 3.0f);
+    const vector<tg::VillageState> states = tg::villageStates(sites);
+    REQUIRE(states.size() == sites.size());
+    CHECK(states[0].inhabited);
+    vector<u32> count(sites.size(), 0);
+    for (const tg::BuildingLot& lot : plan.lots) {
+        REQUIRE(lot.village < sites.size());
+        ++count[lot.village];
+        const tg::Village& v = sites[lot.village];
+        const Vec2 ex { std::cos(lot.yaw), -std::sin(lot.yaw) };
+        const Vec2 ez { std::sin(lot.yaw), std::cos(lot.yaw) };
+        for (const f32 x : { lot.box.minX, lot.box.maxX }) {
+            for (const f32 z : { -lot.box.front, lot.box.back }) {
+                const Vec2 p = Vec2 { lot.position.x, lot.position.z } + ex * x +
+                               ez * z;
+                f32 weight = 0.0f;
+                const f32 ground = tg::villageGroundAt(v, p.x, p.y, weight);
+                CHECK(weight > 0.99f);
+                CHECK(std::abs(ground - v.level[lot.terrace]) < 0.4f);
+            }
+        }
+        if (v.hamlet && states[lot.village].inhabited) {
+            CHECK(lot.ruin <= 0.9f);
+        } else if (v.hamlet) {
+            CHECK(lot.ruin > 0.0f);
+        }
+    }
+    u32 lived = 0;
+    for (size_t i = 1; i < sites.size(); ++i) {
+        CHECK(count[i] >= 2);
+        CHECK(count[i] <= 5);
+        CHECK((states[i].inhabited || states[i].decay >= 0.2f));
+        lived += states[i].inhabited ? 1 : 0;
+    }
+    // Each on its own draw: some lived in beside the lived-in village,
+    // most not.
+    CHECK(lived >= 1);
+    CHECK(lived < 16);
+}
+
 // Not a test: writes every village of a settlements sidecar (the file
 // MEADOWS_SETTLEMENTS names) as <dir>/village_<n>.obj — its terraces,
 // its paths and its buildings — for the offline preview.

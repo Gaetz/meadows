@@ -50,6 +50,8 @@ MapOverlay MapController::gatherOverlay(const MapContext& ctx,
     const str fallbackName =
         ctx.texts ? str { ctx.texts->get("ui.map.village") }
                   : str { "Village" };
+    const str hamletName =
+        ctx.texts ? str { ctx.texts->get("ui.map.hamlet") } : str { "Hamlet" };
 
     // The records first: an exported or authored map names its own
     // settlements and a mod may have moved them. A sandbox map shares
@@ -59,10 +61,12 @@ MapOverlay MapController::gatherOverlay(const MapContext& ctx,
         data::forEach<world::SettlementForm>(
             ctx.forms, [&](const world::SettlementForm& site) {
                 if (site.worldspace == space.id) {
+                    const bool hamlet = site.kind == "hamlet";
                     overlay.sites.push_back(
-                        { site.displayName.empty() ? fallbackName
-                                                   : site.displayName,
-                          site.position.x, site.position.z });
+                        { site.displayName.empty()
+                              ? (hamlet ? hamletName : fallbackName)
+                              : site.displayName,
+                          site.position.x, site.position.z, hamlet });
                 }
             });
         data::forEach<world::PathForm>(
@@ -81,7 +85,8 @@ MapOverlay MapController::gatherOverlay(const MapContext& ctx,
                 for (const world::PathPointForm* point : points) {
                     line.push_back({ point->position.x, point->position.z });
                 }
-                overlay.paths.push_back(std::move(line));
+                (path.tier == 0 ? overlay.sentiers : overlay.paths)
+                    .push_back(std::move(line));
             });
         if (!overlay.empty()) {
             return overlay;
@@ -96,7 +101,8 @@ MapOverlay MapController::gatherOverlay(const MapContext& ctx,
         return overlay;
     }
     for (const render::terraingen::Village& village : villages) {
-        overlay.sites.push_back({ fallbackName, village.x, village.z });
+        overlay.sites.push_back({ village.hamlet ? hamletName : fallbackName,
+                                  village.x, village.z, village.hamlet });
     }
     for (const render::terraingen::MapPath& path : paths) {
         vector<Vec2> line;
@@ -104,7 +110,8 @@ MapOverlay MapController::gatherOverlay(const MapContext& ctx,
         for (const Vec3& point : path.points) {
             line.push_back({ point.x, point.z });
         }
-        overlay.paths.push_back(std::move(line));
+        (path.tier == 0 ? overlay.sentiers : overlay.paths)
+            .push_back(std::move(line));
         for (const auto& crossing : path.crossings) {
             if (crossing.tier >= 1) { // a brook is stepped over
                 overlay.crossings.push_back(
@@ -301,7 +308,7 @@ void MapController::open(const MapContext& ctx) {
         row.c0 = site.name;
         row.c1 = pct(uv.x);
         row.c2 = pct(uv.y);
-        row.tag = "village";
+        row.tag = site.hamlet ? "hamlet" : "village";
         rows.push_back(std::move(row));
     }
     ctx.ui.setRows("map", std::move(rows));

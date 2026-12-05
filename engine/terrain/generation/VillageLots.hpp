@@ -44,7 +44,8 @@ struct VillageState {
 };
 
 // One or two villages of a map are lived in (two from six villages up),
-// the others abandoned to a degree drawn per village.
+// the others abandoned to a degree drawn per village. A hamlet draws
+// its own fate, whatever its neighbours'.
 vector<VillageState> villageStates(const vector<Village>& villages);
 
 struct BuildingLot {
@@ -67,7 +68,9 @@ struct VillagePlan {
 };
 
 // `pathHalfWidth` is the paths' bench (FinalizeParams::pathHalfWidth).
-// No lot without a dwelling kind.
+// No lot without a dwelling kind. A hamlet holds two to five buildings
+// (a shepherd's camp is one), farms first, along its way or round a
+// yard.
 VillagePlan placeBuildings(const vector<Village>& villages,
                            const vector<MapPath>& paths,
                            const vector<LotKind>& kinds, const LotBoxFn& boxOf,

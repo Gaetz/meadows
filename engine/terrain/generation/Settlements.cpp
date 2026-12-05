@@ -2384,8 +2384,9 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
 }
 
 vector<PathRun> pathRunsOf(const vector<MapPath>& paths) {
-    // A sentier is trodden by few.
-    constexpr f32 kSentierPresence = 0.55f;
+    // A sentier is trodden by few and kept by no one: a thin strip
+    // the grass breaks into patches.
+    constexpr f32 kSentierPresence = 0.35f;
     // A wet run with no crossing near it (a pool the route skirted
     // through) is judged by its length: a ford is a few steps wide.
     constexpr f32 kCrossingReach = 24.0f;

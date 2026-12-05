@@ -1056,6 +1056,15 @@ type = 'LocStringForm'
     text = 'Village'
 
 [[records]]
+form = '89b42baf-2942-40c2-92a2-2e18d27d108a'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.map.hamlet'
+    text = 'Hamlet'
+
+[[records]]
 form = '3d027de9-c5f3-41ac-b5e8-1093ea815f60'
 new = true
 type = 'LocStringForm'

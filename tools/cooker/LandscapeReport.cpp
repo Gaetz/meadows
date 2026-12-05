@@ -2169,6 +2169,7 @@ struct Site {
 void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
     using namespace sites;
     vector<render::terraingen::Village> ctxVillages; // the bake's, for the png
+    vector<render::terraingen::Village> ctxHamlets; // after the villages
     vector<render::terraingen::MapPath> ctxPaths;
     const game::MapView& view = *ctx.view;
     const paths::Field field = paths::buildField(view, r);
@@ -2561,6 +2562,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                  banks.empty() ? 0.0f : *std::max_element(banks.begin(), banks.end()),
                  median(gaps));
         ctxVillages = villages;
+        ctxHamlets = hamlets;
         ctxPaths = villagePaths;
         // The walls across the paths, on the PUBLISHED ground: a stretch
         // a walker cannot climb (over 100 % read every 4 m along the
@@ -2913,12 +2915,15 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
     // what they cost, and how far the published ground under each one
     // lies from the terrace level it was set on.
     if (ctx.forms != nullptr && !ctxVillages.empty()) {
+        vector<render::terraingen::Village> sites = ctxVillages;
+        sites.insert(sites.end(), ctxHamlets.begin(), ctxHamlets.end());
         const world::VillageBuildingPlan plan = world::planVillageBuildings(
-            *ctx.forms, ctxVillages, ctxPaths,
-            ctx.params.finalize.pathHalfWidth);
+            *ctx.forms, sites, ctxPaths, ctx.params.finalize.pathHalfWidth);
         u32 lived = 0, total = 0, totalTriangles = 0, offGround = 0;
+        u32 hamletLived = 0, hamletTotal = 0, hamletFewest = ~0u, hamletMost = 0;
         f32 worstGap = 0.0f;
-        for (size_t i = 0; i < ctxVillages.size(); ++i) {
+        for (size_t i = 0; i < sites.size(); ++i) {
+            const bool hamlet = sites[i].hamlet;
             u32 count = 0, triangles = 0, ruins = 0;
             f32 gap = 0.0f;
             std::map<str, u32> census;
@@ -2953,23 +2958,33 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                 kinds += (kinds.empty() ? "" : ", ") + name + " x" +
                          std::to_string(number);
             }
-            lived += plan.states[i].inhabited ? 1 : 0;
+            if (hamlet) {
+                hamletLived += plan.states[i].inhabited ? 1 : 0;
+                hamletTotal += count;
+                hamletFewest = glm::min(hamletFewest, count);
+                hamletMost = glm::max(hamletMost, count);
+            } else {
+                lived += plan.states[i].inhabited ? 1 : 0;
+            }
             total += count;
             totalTriangles += triangles;
             worstGap = glm::max(worstGap, gap);
-            LOG_INFO("  buildings, village {} at ({:.0f}, {:.0f}): {} ({} in "
+            LOG_INFO("  buildings, {} {} at ({:.0f}, {:.0f}): {} ({} in "
                      "ruin), {} triangles, {} (decay {:.2f}), ground within "
                      "{:.2f} m of the lots — {}",
-                     i, ctxVillages[i].x, ctxVillages[i].z, count, ruins,
-                     triangles,
+                     hamlet ? "hamlet" : "village", i, sites[i].x, sites[i].z,
+                     count, ruins, triangles,
                      plan.states[i].inhabited ? "lived in" : "abandoned",
                      plan.states[i].decay, gap, kinds);
         }
-        LOG_INFO("  buildings: {} in {} villages ({} lived in), {} triangles "
+        LOG_INFO("  buildings: {} in {} villages ({} lived in) and {} hamlets "
+                 "({} lived in; {} buildings, {} to {} each), {} triangles "
                  "in all, {} streets; the ground under a lot at most {:.2f} m "
                  "from its level, {} lot points over 1 m off",
-                 total, ctxVillages.size(), lived, totalTriangles,
-                 plan.plan.streets.size(), worstGap, offGround);
+                 total, ctxVillages.size(), lived, ctxHamlets.size(),
+                 hamletLived, hamletTotal,
+                 ctxHamlets.empty() ? 0u : hamletFewest, hamletMost,
+                 totalTriangles, plan.plan.streets.size(), worstGap, offGround);
     }
 
     const f64 landKm2 = static_cast<f64>(land) * r.step * r.step * 1.0e-6;

@@ -58,6 +58,23 @@
 			left: 8dp;
 			font-effect: outline(1dp #14161a);
 		}
+		/* A hamlet: the same square, smaller, its name fainter. */
+		.poi.hamlet .dot {
+			left: -2dp;
+			top: -2dp;
+			width: 4dp;
+			height: 4dp;
+			border-radius: 1dp;
+			background-color: #f0ede4;
+			border: 1dp #14161a;
+		}
+		.poi.hamlet .poiname {
+			left: 6dp;
+			top: -7dp;
+			font-size: 10dp;
+			color: #c9c5ba;
+			font-effect: outline(1dp #14161a);
+		}
 		#player {
 			position: absolute;
 			width: 0;
@@ -100,7 +117,7 @@
 			     load (never retried). The scene also pre-pushes a
 			     placeholder so that class of failure cannot happen. -->
 			<img src="runtime://map" width="512" height="512"/>
-			<div class="poi" data-for="d : rows" data-class-village="d.tag == 'village'" data-style-left="d.c1 + '%'" data-style-top="d.c2 + '%'">
+			<div class="poi" data-for="d : rows" data-class-village="d.tag == 'village'" data-class-hamlet="d.tag == 'hamlet'" data-style-left="d.c1 + '%'" data-style-top="d.c2 + '%'">
 				<div class="dot"/>
 				<div class="poiname">{{ d.c0 }}</div>
 			</div>

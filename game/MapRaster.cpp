@@ -245,6 +245,7 @@ constexpr Vec3 kPathInk { 0.27f, 0.17f, 0.10f };
 constexpr f32 kPathCasingHalf = 1.6f;
 constexpr f32 kPathInkHalf = 0.7f;
 constexpr f32 kPathCasingAlpha = 0.55f;
+constexpr f32 kSentierHalf = 0.6f; // of a path's line
 constexpr Vec3 kFordInk { 0.80f, 0.93f, 1.0f };
 constexpr Vec3 kBridgeInk { 0.95f, 0.72f, 0.25f };
 constexpr f32 kCrossingRadius = 2.2f;
@@ -329,6 +330,14 @@ void drawMapOverlay(vector<u8>& pixels, const MapRasterDesc& desc,
                 strokeSegment(mask, size,
                               texelOf(path[i - 1].x, path[i - 1].y),
                               texelOf(path[i].x, path[i].y), pass.half);
+            }
+        }
+        for (const vector<Vec2>& path : overlay.sentiers) {
+            for (size_t i = 1; i < path.size(); ++i) {
+                strokeSegment(mask, size,
+                              texelOf(path[i - 1].x, path[i - 1].y),
+                              texelOf(path[i].x, path[i].y),
+                              pass.half * kSentierHalf);
             }
         }
         composite(pixels, mask, pass.ink, pass.alpha);

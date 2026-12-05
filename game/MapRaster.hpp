@@ -59,6 +59,7 @@ struct MapOverlay {
         str name;
         f32 x { 0.0f };
         f32 z { 0.0f };
+        bool hamlet { false }; // a smaller marker
     };
     // A path meeting a course: tier 1 = a ford, 2 and over = a bridge
     // site (nothing built — the path stops at the water).
@@ -69,10 +70,12 @@ struct MapOverlay {
     };
     vector<Site> sites;
     vector<vector<Vec2>> paths; // world (x, z) polylines
+    vector<vector<Vec2>> sentiers; // the hamlets' ways: a thinner line
     vector<Crossing> crossings;
 
     bool empty() const {
-        return sites.empty() && paths.empty() && crossings.empty();
+        return sites.empty() && paths.empty() && sentiers.empty() &&
+               crossings.empty();
     }
 };
 

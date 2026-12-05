@@ -22,6 +22,14 @@ constexpr f32 kLevelTolerance = 0.35f;
 constexpr f32 kSampleStep = 2.0f;
 constexpr f32 kLaneGiveUp = 26.0f; // m of a lane with no room: it ends there
 constexpr f32 kHeartClear = 7.0f; // the place kept open at the village's heart
+// A hamlet: a few houses along its way or round a yard, its ways
+// trodden by few.
+constexpr f32 kHamletMouth = 5.0f;
+constexpr f32 kHamletHeartClear = 4.5f;
+constexpr f32 kHamletPresence = 0.55f;
+constexpr f32 kHamletLives = 0.25f; // of the hamlets, each on its own draw
+constexpr f32 kHamletYard = 0.5f;   // of the hamlets stand round a yard
+constexpr f32 kYardRadius = 6.5f;
 constexpr u32 kSaltState = 0x0b17d001u;
 constexpr u32 kSaltLot = 0x0b17d002u;
 
@@ -229,6 +237,20 @@ vector<VillageState> villageStates(const vector<Village>& villages) {
             state.inhabited ? 0.0f : glm::mix(0.22f, 0.95f, roll01(h, 1));
         state.age = glm::mix(0.45f, 0.9f, roll01(h, 2));
     }
+    // A hamlet draws its own fate: what emptied the country struck
+    // each place on its own.
+    for (size_t i = 0; i < villages.size(); ++i) {
+        const Village& v = villages[i];
+        if (!v.hamlet) {
+            continue;
+        }
+        VillageState& state = states[i];
+        const u32 h = v.hash ^ kSaltState;
+        state.inhabited = roll01(h, 0) < kHamletLives;
+        state.decay =
+            state.inhabited ? 0.0f : glm::mix(0.22f, 0.95f, roll01(h, 1));
+        state.age = glm::mix(0.45f, 0.9f, roll01(h, 2));
+    }
     return states;
 }
 
@@ -240,10 +262,13 @@ VillagePlan placeBuildings(const vector<Village>& villages,
     const vector<VillageState> states = villageStates(villages);
     for (u32 index = 0; index < villages.size(); ++index) {
         const Village& v = villages[index];
-        if (v.hamlet) {
-            continue;
-        }
         const VillageState& state = states[index];
+        // A hamlet's houses stand along its way, or all round a yard.
+        const bool yard = v.hamlet && roll01(v.hash ^ kSaltLot, 6) < kHamletYard;
+        const f32 mouth = v.hamlet ? kHamletMouth : kMouth;
+        const f32 heartClear =
+            yard ? kYardRadius : v.hamlet ? kHamletHeartClear : kHeartClear;
+        const size_t firstRun = plan.streets.size();
         const u32 h = v.hash ^ kSaltLot;
         const Vec2 heart { v.x, v.z };
 
@@ -294,7 +319,7 @@ VillagePlan placeBuildings(const vector<Village>& villages,
         for (i32 k = 0; k < 12; ++k) {
             const f32 a = core::kTau * static_cast<f32>(k) / 12.0f;
             trodden.push_back(heart + Vec2 { std::cos(a), std::sin(a) } *
-                                          (kHeartClear - pathHalfWidth));
+                                          (heartClear - pathHalfWidth));
         }
 
         // The lanes: each terrace's, two lines walked outward from where
@@ -375,7 +400,7 @@ VillagePlan placeBuildings(const vector<Village>& villages,
                 line.close();
                 line.street = true;
                 // Its mouth on the main street stays open.
-                for (size_t i = 0; i < line.points.size() && line.along[i] < kMouth;
+                for (size_t i = 0; i < line.points.size() && line.along[i] < mouth;
                      ++i) {
                     trodden.push_back(line.points[i]);
                 }
@@ -465,13 +490,14 @@ VillagePlan placeBuildings(const vector<Village>& villages,
 
         // How many buildings the village holds, by its size.
         const f32 scale = (v.radius / 58.0f) * (v.radius / 58.0f);
-        const u32 cap = static_cast<u32>(
-            std::lround(glm::mix(10.0f, 20.0f, roll01(h, 5)) * scale));
+        const u32 cap = static_cast<u32>(std::lround(
+            v.hamlet ? glm::mix(2.0f, 5.0f, roll01(h, 5))
+                     : glm::mix(10.0f, 20.0f, roll01(h, 5)) * scale));
         const size_t first = plan.lots.size();
         vector<Rect> taken;
         u32 drawn = 0;
-        for (size_t l = 0; l < lanes.size() && plan.lots.size() - first < cap;
-             ++l) {
+        for (size_t l = 0;
+             !yard && l < lanes.size() && plan.lots.size() - first < cap; ++l) {
             const Lane& lane = lanes[l];
             Line& line = lines[lane.line];
             const u32 left = cap - static_cast<u32>(plan.lots.size() - first);
@@ -493,7 +519,9 @@ VillagePlan placeBuildings(const vector<Village>& villages,
                     const f32 far = glm::clamp(
                         glm::distance(here, heart) / v.radius, 0.0f, 1.0f);
                     const f32 r = roll01(lh, 1);
-                    const f32 pFarm = glm::mix(0.03f, 0.3f, far);
+                    // A hamlet is farms first.
+                    const f32 pFarm =
+                        v.hamlet ? 0.4f : glm::mix(0.03f, 0.3f, far);
                     lot = {};
                     lot.village = index;
                     lot.kind = static_cast<u32>(
@@ -566,6 +594,69 @@ VillagePlan placeBuildings(const vector<Village>& villages,
             }
         }
 
+        // A hamlet's replat is too small for rows to fill it: what its
+        // way left unbuilt — everything, round a yard — stands about the
+        // heart and faces it, the nearest free ground first.
+        if (v.hamlet) {
+            constexpr f32 kRingStep = 2.5f;
+            constexpr u32 kAround = 14;
+            u32 ring = 0;
+            for (f32 r = heartClear + 1.5f;
+                 r < 1.3f * v.radius && plan.lots.size() - first < cap;
+                 r += kRingStep, ++ring) {
+                for (u32 k = 0; k < kAround && plan.lots.size() - first < cap;
+                     ++k) {
+                    const f32 a = core::kTau *
+                                  (static_cast<f32>(k) + roll01(h, 300 + ring)) /
+                                  static_cast<f32>(kAround);
+                    const Vec2 normal { std::cos(a), std::sin(a) };
+                    const u32 lh = core::hashU32(h ^ (++drawn * 0x85ebca6bu));
+                    const f32 roll = roll01(lh, 1);
+                    // The kind drawn, then the smaller ones it may give
+                    // way to.
+                    const i32 wanted =
+                        roll < 0.4f ? farm : roll < 0.6f ? outbuilding : house;
+                    for (const i32 kind : { wanted, house, second, outbuilding }) {
+                        BuildingLot lot;
+                        lot.village = index;
+                        lot.kind = static_cast<u32>(kind);
+                        lot.seed = lh;
+                        lot.box = boxOf(lot.kind, lot.seed);
+                        lot.age = glm::clamp(
+                            state.age + (roll01(lh, 2) - 0.5f) * 0.2f, 0.2f, 1.0f);
+                        lot.ruin = state.inhabited
+                                       ? (roll01(lh, 3) < 0.12f
+                                              ? glm::mix(0.35f, 0.9f, roll01(lh, 4))
+                                              : 0.0f)
+                                       : glm::clamp(state.decay +
+                                                        (roll01(lh, 3) - 0.5f) * 0.5f,
+                                                    0.05f, 1.0f);
+                        lot.yaw = std::atan2(normal.x, normal.y) +
+                                  glm::radians(12.0f) *
+                                      (roll01(lot.seed, 5) * 2.0f - 1.0f);
+                        const Vec2 ex { std::cos(lot.yaw), -std::sin(lot.yaw) };
+                        const Vec2 at = heart + normal * (r + lot.box.front) -
+                                        ex * (0.5f * (lot.box.minX + lot.box.maxX));
+                        lot.position = { at.x, 0.0f, at.y };
+                        if (!onOneTerrace(v, lot) ||
+                            !offThePaths(lot, trodden, pathHalfWidth)) {
+                            continue;
+                        }
+                        const Rect rect = rectOf(lot, 0.5f * kLotGap);
+                        bool free = true;
+                        for (const Rect& other : taken) {
+                            free = free && !overlap(rect, other);
+                        }
+                        if (free) {
+                            taken.push_back(rect);
+                            plan.lots.push_back(lot);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
         // The main street whole, heart outward both ways in one run; the
         // lanes as far as they carry houses or lead a path in.
         {
@@ -607,6 +698,24 @@ VillagePlan placeBuildings(const vector<Village>& villages,
             }
             if (run.points.size() >= 6) {
                 plan.streets.push_back(std::move(run));
+            }
+        }
+        if (yard) {
+            // The yard's beaten ground: a ring the doors open on.
+            PathRun ring;
+            ring.fadeStart = ring.fadeEnd = false;
+            constexpr i32 kSteps = 20;
+            for (i32 k = 0; k <= kSteps; ++k) {
+                const f32 a = core::kTau * static_cast<f32>(k) /
+                              static_cast<f32>(kSteps);
+                ring.points.push_back(heart + Vec2 { std::cos(a), std::sin(a) } *
+                                                  (0.55f * kYardRadius));
+            }
+            plan.streets.push_back(std::move(ring));
+        }
+        if (v.hamlet) {
+            for (size_t k = firstRun; k < plan.streets.size(); ++k) {
+                plan.streets[k].presence = kHamletPresence;
             }
         }
     }
