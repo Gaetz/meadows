@@ -2286,3 +2286,24 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   Non relu ligne à ligne : `MapHydrology.cpp`, `Hydrology.cpp` hors
   percement, `Finalize.cpp`, `PoiPlan`, `ZonePlan`, `MasterNetwork`,
   `VillageLots`.
+- **Les trois postes « qui changent le sol », regardés de près** —
+  consigne dev : ne pas rendre les lacs et l'eau instables.
+  Percement des lacs : diagnostic posé puis retiré (la porte, le
+  verrou, le fond et la rampe de chaque bassin percé aux passes
+  tardives). Les passes tardives ne tournent pas à vide : sur le
+  continent, les passes 10 à 15 creusent UN bassin vers (-4 750,
+  10 850), carte (-1, 1), dont le fond descend de 288,6 à 273,0 m,
+  2,5 à 5 m par passe — la bande de la rampe est bornée par le verrou
+  du bassin + 2 m, une crête en travers se ronge passe après passe et
+  le plafond de 16 l'arrête en route ; même mécanique aux lignes d'une
+  carte (rampes de quelques pas, reprises à chaque passe). L'arrêter
+  plus tôt laisse des cuvettes en plus, donc des mares et des lacs en
+  plus : NON FAIT. Le message « a stable un-drainable set » dit mal
+  la chose (un creusement lent, pas un blocage).
+  Tracé des chemins : l'heuristique de `routeCells` est le coût exact
+  du reste du trajet sur les mêmes mouvements au prix plancher (une
+  recherche arrière sur les cellules seules, tenue à 0,999) ; mêmes
+  tracés à l'octet près, 20,8 -> 18,9 s — le coût est fait des
+  virages et de la pente tenue, que le plancher ignore. Les essais de
+  dégagement (trois recherches par liaison) restent : les supprimer
+  change les tracés validés.

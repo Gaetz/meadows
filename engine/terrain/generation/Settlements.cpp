@@ -1199,7 +1199,7 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
                        f32 lowX, f32 lowZ, f32 highX, f32 highZ,
                        const Heuristic& goalAway, const Laid* laid = nullptr,
                        const vector<f32>* crowd = nullptr) {
-    // The cheapest meter bounds the heuristic.
+    // The cheapest meter a move can cost.
     const f32 cheapest = laid != nullptr ? glm::min(laid->cost, 1.0f) : 1.0f;
     const i32 n = static_cast<i32>(f.n);
     const auto cellOf = [&](f32 v, f32 lo) {
@@ -1253,14 +1253,61 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
         }
     }
     const size_t windowCells = static_cast<size_t>(w) * hgt;
-    // The heuristic of a cell, read once (under 0 = not read yet).
-    vector<f32> away(windowCells, -1.0f);
-    const auto heuristic = [&](i32 row, i32 c) {
-        f32& value = away[static_cast<size_t>(row - r0) * w + (c - c0)];
-        if (value < 0.0f) {
-            value = cheapest * goalAway(row, c);
+    // The heuristic of a cell: the cheapest way left to the goal on the
+    // same moves priced at the least they can cost whatever the route
+    // before them — no turn, no crowd, the grade a move holds when the
+    // way to it was level, a laid path at its price where one runs. One
+    // search back from the goal over the cells alone (no heading); the
+    // route search then opens little past the ways that can still win.
+    // Held a hair under, so the sums' rounding never overshoots it.
+    constexpr f32 kUnder = 0.999f;
+    vector<f32> away(windowCells, 1.0e30f);
+    {
+        FloodHeap back { windowCells };
+        for (i32 row = r0; row <= r1; ++row) {
+            for (i32 c = c0; c <= c1; ++c) {
+                if (goalAway(row, c) <= 0.0f) {
+                    const u32 at = static_cast<u32>((row - r0) * w + (c - c0));
+                    away[at] = 0.0f;
+                    back.push(floodKey(0.0f, at));
+                }
+            }
         }
-        return value;
+        while (!back.empty()) {
+            const u64 top = back.pop();
+            const u32 at = static_cast<u32>(top & 0xffffffffull);
+            if (floodLevel(top) > away[at]) {
+                continue; // a stale entry
+            }
+            const i32 row = r0 + static_cast<i32>(at) / w;
+            const i32 c = c0 + static_cast<i32>(at) % w;
+            const u32 to = static_cast<u32>(row * n + c);
+            for (u32 m = 0; m < kHeadings; ++m) {
+                const i32 pr = row - kMoves[m][1], pc = c - kMoves[m][0];
+                if (pr < r0 || pr > r1 || pc < c0 || pc > c1) {
+                    continue;
+                }
+                const u32 from = static_cast<u32>(pr * n + pc);
+                const f32 grade =
+                    glm::mix(std::abs(f.smooth[to] - f.smooth[from]) / run[m],
+                             0.0f, keep[m]);
+                f32 cost = moveCost(f, walker, from, to, run[m], grade);
+                if (laid != nullptr && laid->walks(from, to)) {
+                    cost = glm::min(cost, laid->cost * run[m]);
+                }
+                const u32 prev = static_cast<u32>((pr - r0) * w + (pc - c0));
+                if (away[at] + cost < away[prev]) {
+                    away[prev] = away[at] + cost;
+                    back.push(floodKey(away[prev], prev));
+                }
+            }
+        }
+        for (f32& value : away) {
+            value *= kUnder;
+        }
+    }
+    const auto heuristic = [&](i32 row, i32 c) {
+        return away[static_cast<size_t>(row - r0) * w + (c - c0)];
     };
     vector<f32> best(windowCells * kHeadings, 1.0e30f);
     vector<u32> parent(best.size(), 0xffffffffu);
