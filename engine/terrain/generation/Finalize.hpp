@@ -76,12 +76,6 @@ struct FinalizeParams {
     // continent key hashes those, and a publication floor never
     // touches the continent ground.
     f32 brookMinHalfWidth { 2.5f };
-    // The ribbon descends into its gorge (map re-leveling pass
-    // `seat`): a course surface hanging over the bed the pierce ramps
-    // and gorge cuts dug is lowered onto that bed plus the carve's
-    // depth law, held up only by the highest downstream sill and by
-    // its receiver at the mouth; the hang gate above deletes what
-    // still hangs.
     // The villages (Settlements.hpp): chosen on the map's final ground
     // and water, their terraces cut into the slices. One at most every
     // villageSpacing meters (0 = none: the ground without them); the

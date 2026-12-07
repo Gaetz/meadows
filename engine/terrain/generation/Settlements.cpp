@@ -1187,8 +1187,8 @@ f32 moveCost(const RouteField& f, const Walker& walker, u32 from, u32 to,
     return cost + run * mul;
 }
 
-// A* from (ax, az) to the first cell where `heuristic(row, col)` — an
-// underestimate of the meters left to the goal — reaches 0, inside the
+// A* from (ax, az) to the first cell where `goalAway(row, col)` is 0 or
+// less (the goal's cells; elsewhere any positive value), inside the
 // rect (lowX, lowZ)-(highX, highZ). The cells of the route, start
 // first; empty when the goal is out of reach. With `laid`, a move that
 // walks a laid path costs its length at the laid cost and nothing else: its
@@ -1273,6 +1273,9 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
                 }
             }
         }
+        if (back.empty()) {
+            return {}; // no goal in the window
+        }
         while (!back.empty()) {
             const u64 top = back.pop();
             const u32 at = static_cast<u32>(top & 0xffffffffull);
@@ -1314,8 +1317,9 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
     vector<f32> held(best.size(), 0.0f); // the grade held on arrival
     // (f-score, state), the cheapest first.
     FloodHeap open { windowCells };
-    const i32 sc = cellOf(ax, f.originX);
-    const i32 sr = cellOf(az, f.originZ);
+    // A start outside the window sets out from its nearest cell.
+    const i32 sc = glm::clamp(cellOf(ax, f.originX), c0, c1);
+    const i32 sr = glm::clamp(cellOf(az, f.originZ), r0, r1);
     const u32 start = static_cast<u32>((sr - r0) * w + (sc - c0));
     for (u32 m = 0; m < kHeadings; ++m) {
         best[static_cast<size_t>(start) * kHeadings + m] = 0.0f;

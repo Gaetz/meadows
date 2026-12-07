@@ -23,12 +23,12 @@ namespace {
 
 vector<f32> hydroEpsScale(const GridSpec& spec) {
     vector<f32> out(spec.cells());
-    for (u32 row = 0; row < spec.n; ++row) {
+    core::parallelRows(spec.n, [&](u32 row) {
         for (u32 col = 0; col < spec.n; ++col) {
             out[static_cast<size_t>(row) * spec.n + col] =
                 fillEpsJitterAt(spec.x(col), spec.z(row));
         }
-    }
+    });
     return out;
 }
 

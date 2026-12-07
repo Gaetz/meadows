@@ -107,7 +107,9 @@ bool readWaterFile(const std::filesystem::path& path, vector<Lake>& lakes,
         read(lake.maskTexel);
         read(lake.dug);
         read(lake.catchment);
-        if (!file || lake.maskWidth > 100000 || lake.maskHeight > 100000) {
+        // A mask no lake holds: a damaged file, not an allocation.
+        if (!file || static_cast<u64>(lake.maskWidth) * lake.maskHeight >
+                         (u64 { 1 } << 26)) {
             return false;
         }
         lake.mask.resize(static_cast<size_t>(lake.maskWidth) *

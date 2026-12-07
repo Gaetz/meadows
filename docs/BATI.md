@@ -2307,3 +2307,48 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   virages et de la pente tenue, que le plancher ignore. Les essais de
   dégagement (trois recherches par liaison) restent : les supprimer
   change les tracés validés.
+- **Relecture intégrale de la génération** (demande dev) — quatre
+  lectures indépendantes ligne à ligne (eau et érosion ; cuisson et
+  cache ; sites et chemins ; plan du monde), constats vérifiés dans le
+  code avant d'être retenus. Les deux réécritures récentes
+  (`erodeFluvial`, `routeCells`) sont relues saines.
+  Corrigé, sorties identiques à l'octet près (continent et cinq
+  cartes) : `routeFlowUnordered` refusait le continent (4097² dépasse
+  2^24 de 8 193 cellules alors que le bord ne donne rien) et retombait
+  sur un tri — borne sur l'intérieur, routage d'une passe de percement
+  0,82 -> 0,15 s, continent 108 -> 89 s ; `hydroEpsScale` par rangées ;
+  le départ d'une recherche de route borné à sa fenêtre (un hameau à
+  moins de 96 m d'une ligne écrivait hors tableau — pas atteint
+  aujourd'hui, le treillis des sites tombe juste) ; sortie immédiate
+  quand la fenêtre ne tient aucun but ; une cuisson retire le
+  manifeste de la cuisson d'avant (il cautionnait un mélange de
+  tranches après une recuisson interrompue) ; comptes bornés à la
+  lecture de `settlements.txt` et des masques de lac ; commentaires
+  remis d'accord avec le code.
+  NON corrigé, change le sol ou l'eau, à arbitrer :
+  - `reseatWindowLakes` et `discoverPools` prennent pour seuil le sol
+    de la première cellule de bord dépilée (le sol 320 m plus loin) au
+    lieu du col franchi : un lac qui fuit par une encoche est vidé
+    jusqu'au niveau du bord de boîte ;
+  - `Finalize.cpp` : l'épaulement de berge lit `params.bankShoulder`
+    au lieu de celui du rang, `fleuveBankShoulder` n'élargit que la
+    boîte visitée — un fleuve a l'épaulement d'une rivière ;
+  - `PoiPlan.cpp` `tierKernelsAt` : le rejet d'empreinte (2,2 rayons)
+    coupe en cercle les formes allongées (crête 2,8 à 4,5 rayons,
+    canyon 3 à 5) ;
+  - égalités de tri sans départage (`findThinNecks`, files de
+    `MapHydrology`) : stable sur un binaire, pas entre compilateurs.
+  NON corrigé, robustesse du jeu à arbitrer : deux cuissons de la même
+  carte peuvent tourner ensemble (le verrou est par streamer, un
+  streamer neuf à chaque entrée de carte) ; une tranche illisible
+  reste « en cours » pour toujours et tient le voile ; une cuisson de
+  fond qui échoue n'est pas relancée ; `bakeMap` attend ses tâches sur
+  le même pool (blocage sur une machine à 2 fils) ; pas d'annulation
+  dans l'hydrologie de carte ni les lignes ; `gMemo` du continent
+  jamais vidé (134 Mo par clé essayée au panneau).
+  Lenteurs relevées, pas faites : `worldSampleAt` appelé deux fois par
+  texel dans la synthèse ; boucles fines de `Finalize` sur un cœur
+  (16 tranches par carte) ; `MapGroundSampler::at` échantillonne
+  l'étage 1 pour rien ; `masterNetworkFor` calculé en double par les
+  fils d'une même synthèse. Code mort : `computeMapLines`,
+  `riverHalfWidthFromArea`, `basinType`, `LineGate::pierce`.

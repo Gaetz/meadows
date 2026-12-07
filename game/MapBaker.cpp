@@ -325,6 +325,9 @@ bool createMapDir(MapBakeRun& run) {
                   ec.message());
         return false;
     }
+    // A bake rewrites the slices in place: the manifest of an earlier
+    // bake would vouch for a mix of the two until this one lands its own.
+    std::filesystem::remove(run.mapDir / "manifest.txt", ec);
     return true;
 }
 
@@ -1010,6 +1013,11 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
             size_t count = 0, crossings = 0;
             file >> path.from >> path.to >> path.tier >> path.length >> count >>
                 crossings;
+            // A count no map holds: a damaged file, not an allocation.
+            constexpr size_t kMostPoints = 1u << 20;
+            if (!file || count > kMostPoints || crossings > kMostPoints) {
+                return false;
+            }
             path.points.resize(count);
             path.wet.resize(count);
             for (size_t i = 0; i < count; ++i) {

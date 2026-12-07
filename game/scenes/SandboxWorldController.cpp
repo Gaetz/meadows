@@ -406,10 +406,9 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
     sandbox->grid.seaLevel = ctx.tuning.seaLevel;
     // The baked map's overview (when the cache holds it): the
     // fallback inside the map becomes the map's own coarse truth.
-    // A cold cache boots on the analytic + rim shape and picks the
-    // overview up on the NEXT session (the background bake writes
-    // it; hot-swapping it mid-session would move the fallback
-    // ground under unbaked chunks).
+    // A cold cache boots on the analytic + rim shape; the map is
+    // entered again the frame its background bake lands
+    // (updatePrefetch), behind the veil, and reads the overview then.
     const auto root = cacheRoot(ctx.tuning.terrainSeed);
     if (const auto overview =
             loadMapOverview(mapCacheDir(root, mapCfg.mapX, mapCfg.mapZ))) {
@@ -422,8 +421,7 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
     }
     // The baked map's trodden paths (its settlements sidecar): what the
     // ground paints and the scatter keeps clear. Same cold-cache rule
-    // as the overview: a map baked this session shows its paths on the
-    // next one.
+    // as the overview.
     params.paths.reset();
     villagePlan_.reset();
     {

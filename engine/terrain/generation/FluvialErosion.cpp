@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <queue>
 
 #include <glm/glm.hpp>
 #include "engine/reflect/Fields.hpp"
@@ -164,7 +163,11 @@ FlowRouting routeFlowUnordered(const GridSpec& spec,
     const size_t cells = spec.cells();
     const f32 cellArea = spec.texelSize * spec.texelSize;
     int exponent = 0;
-    const bool exact = cells < (size_t { 1 } << 24) && cellArea > 0.0f &&
+    // The rim is base level and gives nothing: no cell gathers more
+    // than the interior and itself.
+    const size_t inner = spec.n > 2 ? static_cast<size_t>(spec.n) - 2 : 0;
+    const bool exact = inner * inner + 1 < (size_t { 1 } << 24) &&
+                       cellArea > 0.0f &&
                        std::frexp(cellArea, &exponent) == 0.5f;
     if (!exact) {
         FlowRouting flow = routeFlow(spec, routed, trueHeight, seaLevel);
