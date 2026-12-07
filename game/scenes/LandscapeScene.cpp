@@ -1090,6 +1090,7 @@ void LandscapeScene::setupWorldAndStreaming() {
                 glm::length(loadedWorldState->cameraPosition) > 0.001f
                     ? loadedWorldState->cameraPosition
                     : sandboxWorld.probeSpawn(makeSandboxContext());
+            sandboxWorld.setArrival({ around.x, around.z });
             warmup.arm(makeWarmupContext(), around, false, true);
         }
     }

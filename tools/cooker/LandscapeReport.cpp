@@ -2659,6 +2659,83 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                      spots[0].empty() ? "" : ": ", spots[0], walls[1], ownLevel[1],
                      offLevel[1], spots[1].empty() ? "" : ": ", spots[1], sharedKm);
         }
+        // The grass along the paths: the bench is flat on any slope, and
+        // the ground's rule reads a flat as a meadow. A point every 8 m
+        // of dry path: the grass weight on the bench's two sides against
+        // the ground 12 m off each side.
+        {
+            render::TerrainParams tp = view.tp;
+            tp.biomes = ctx.biomes;
+            tp.snowLine = ctx.snowLine;
+            tp.paths = render::PathField::build(
+                render::terraingen::pathRunsOf(villagePaths));
+            // `ruled`: with the slope the rule reads on a bench.
+            const auto grassAt = [&](f32 x, f32 z, bool ruled) {
+                Vec3 n = render::terrain::normal(tp, x, z);
+                if (ruled) {
+                    n.y = glm::min(
+                        n.y, 1.0f - render::terrain::pathBenchSlope(tp, x, z));
+                }
+                return render::terrain::materialWeightsAt(tp, x, z,
+                                                          view.height(x, z), n)
+                    .grass;
+            };
+            constexpr f32 kGrows = 0.72f; // GrassScatterTuning::materialCutoff
+            constexpr f32 kBare = 0.35f;  // no blade under it
+            u32 read = 0, bareCountry = 0, grownSides = 0, ruledSides = 0;
+            str spots;
+            u32 placed = 0;
+            for (const auto& path : villagePaths) {
+                const f32 half = path.tier == 0 ? ctx.params.finalize.sentierHalfWidth
+                                                : ctx.params.finalize.pathHalfWidth;
+                f32 since = 8.0f;
+                for (size_t p = 1; p + 1 < path.points.size(); ++p) {
+                    const Vec3& at = path.points[p];
+                    since += std::hypot(at.x - path.points[p - 1].x,
+                                        at.z - path.points[p - 1].z);
+                    if (since < 8.0f || path.wet[p]) {
+                        continue;
+                    }
+                    since = 0.0f;
+                    Vec2 along { path.points[p + 1].x - path.points[p - 1].x,
+                                 path.points[p + 1].z - path.points[p - 1].z };
+                    const f32 len = glm::length(along);
+                    if (len < 0.1f) {
+                        continue;
+                    }
+                    const Vec2 across { -along.y / len, along.x / len };
+                    const auto off = [&](f32 d, bool ruled = false) {
+                        return grassAt(at.x + across.x * d, at.z + across.y * d,
+                                       ruled);
+                    };
+                    ++read;
+                    const f32 country = glm::max(off(half + 12.0f), off(-half - 12.0f));
+                    if (country >= kBare) {
+                        continue;
+                    }
+                    ++bareCountry;
+                    const f32 sides = glm::max(off(half * 0.8f), off(-half * 0.8f));
+                    ruledSides += glm::max(off(half * 0.8f, true),
+                                           off(-half * 0.8f, true)) >= kGrows;
+                    if (sides >= kGrows) {
+                        ++grownSides;
+                        if (placed++ < 6) {
+                            spots += fmt::format("{}({:.0f}, {:.0f}) sides {:.2f}, "
+                                                 "country {:.2f}",
+                                                 spots.empty() ? "" : "; ", at.x, at.z,
+                                                 sides, country);
+                        }
+                    }
+                }
+            }
+            LOG_INFO("  settlements, the grass along the paths: {} points read, {} "
+                     "in a country that grows no blade (grass weight under {:.2f} "
+                     "12 m off both sides), {} of them with a bench that grows "
+                     "them (over {:.2f}) by its own slope, {} by the slope the "
+                     "rule reads on a bench{}{}",
+                     read, bareCountry, kBare, grownSides, kGrows, ruledSides,
+                     spots.empty() ? "" : ": ", spots);
+        }
         // --at: the profile of every path passing within 150 m — the
         // published ground under each point against the path's own
         // level, the grade walked from the point before.
@@ -2706,6 +2783,8 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
         f32 totalKm = 0.0f;
         u32 crossed[3] = {};
         vector<str> bridgeSites;
+        str leaving;
+        u32 left = 0;
         for (const auto& path : villagePaths) {
             if (path.tier == 0 || path.points.size() < 4 ||
                 path.from >= villages.size() || path.to >= villages.size()) {
@@ -2735,8 +2814,21 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                 drift.push_back(std::abs(axis - mid.y));
             }
             lengths.push_back(path.length);
-            detours.push_back(path.length /
-                              glm::max(std::hypot(b.x - a.x, b.z - a.z), 1.0f));
+            // A path that leaves the map (to == from) ends on its line:
+            // its crow line runs to its last point.
+            const Vec3& last = path.points.back();
+            const bool leaves = path.to == path.from;
+            if (leaves) {
+                leaving += fmt::format("{}({:.0f}, {:.0f}) {:.1f} km",
+                                       leaving.empty() ? "" : ", ", last.x,
+                                       last.z, path.length * 0.001f);
+                ++left;
+            }
+            detours.push_back(
+                path.length /
+                glm::max(leaves ? std::hypot(last.x - a.x, last.z - a.z)
+                                : std::hypot(b.x - a.x, b.z - a.z),
+                         1.0f));
             over15.push_back(100.0f * steep15 / glm::max(dry, 1.0f));
             over20.push_back(100.0f * steep20 / glm::max(dry, 1.0f));
             totalKm += path.length * 0.001f;
@@ -2759,6 +2851,8 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                  over15.empty() ? 0.0f : *std::max_element(over15.begin(), over15.end()),
                  median(over20), median(across), percentile(across, 90),
                  median(drift));
+        LOG_INFO("  settlements, the paths that leave the map: {} of them{}{}",
+                 left, leaving.empty() ? "" : " — ", leaving);
         str sites;
         for (const str& site : bridgeSites) {
             sites += (sites.empty() ? "" : ", ") + site;

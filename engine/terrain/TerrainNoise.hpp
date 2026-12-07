@@ -258,6 +258,11 @@ inline f32 treeLine(const TerrainParams& params) {
 // metres of (x, z) — the scatter rules keep their props off it.
 bool onPath(const TerrainParams& params, f32 x, f32 z, f32 clearance);
 
+// The slope the ground's rule reads at (x, z) where a path's bench lies:
+// the slope of the hillside the bench was cut in, 0 off every bench
+// (PathField::Sample::benchSlope — pathmap.glsl's pathBenchSlope).
+f32 pathBenchSlope(const TerrainParams& params, f32 x, f32 z);
+
 // True where LOCAL water (params.water: lakes, rivers) covers ground at
 // height `h`; `margin` meters above the waterline still count as wet
 // (shore band for scatter). Always false with no water set — the sea

@@ -5,6 +5,7 @@
 #include <functional>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 #include "engine/core/ConcurrentQueue.hpp"
 #include "engine/core/Defines.hpp"
@@ -151,6 +152,13 @@ public:
     bool takeMapLakes(vector<render::terraingen::Lake>& out) {
         return mapLakesBuilt->tryPop(out);
     }
+    // The active map is not on disk yet: its slices wait for the
+    // background bake.
+    bool activeMapBaking() const { return !deferredForMap.empty(); }
+    // True once, the frame the active map's background bake proved
+    // landed: what a cold map could not be read for at the swap (its
+    // overview, its settlements) is on disk from here on.
+    bool takeMapLanded() { return std::exchange(mapLanded, false); }
     // The scene evicted this tile's region: re-request it on return.
     void forgetTile(i32 tx, i32 tz) { published.erase(keyOf(tx, tz)); }
     // The scene already holds this tile's region (a slice kept across a
@@ -187,6 +195,7 @@ private:
         std::make_shared<std::atomic<bool>>(false)
     };
     u32 manifestCheckCountdown { 0 };
+    bool mapLanded { false };
     std::unordered_set<u64> bakedNeighbours;
     std::unordered_map<u64, u32> neighbourRecheck; // updates to wait
     f32 prefetchReach { 1408.0f }; // beyond the view ring, before FarTerrain

@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/Log.hpp"
 #include "engine/render/MeshCache.hpp"
 #include "engine/render/TextureCache.hpp"
 #include "engine/render/WorldRenderer.hpp"
@@ -147,6 +148,10 @@ void WarmupController::update(const WarmupContext& ctx, f32 rawDt) {
         if (frames_ > 30 && pending == 0 && elapsed_ >= minSeconds_) {
             progress = 1.0f;
             phase_ = WarmupPhase::Reveal;
+            LOG_INFO("World warmup: revealed after {:.1f} s on {} terrain "
+                     "chunk(s)",
+                     elapsed_,
+                     ctx.renderer.terrainSystem().residentCount());
         }
         break;
     }
@@ -191,9 +196,16 @@ void WarmupController::update(const WarmupContext& ctx, f32 rawDt) {
     }
     // Feed the RmlUi loading screen (loading.rml).
     if (ctx.uiCreated && ctx.screenStack.find("loading")) {
-        char label[32];
-        std::snprintf(label, sizeof(label), "%.0f%%",
-                      static_cast<f64>(shownProgress_) * 100.0);
+        char label[64];
+        if (phase_ == WarmupPhase::BakeRing && ctx.bakeStreamer &&
+            ctx.bakeStreamer->activeMapBaking()) {
+            // A map bake has no honest percentage: the wait is told.
+            std::snprintf(label, sizeof(label), "Generating the map... %.0f s",
+                          static_cast<f64>(elapsed_));
+        } else {
+            std::snprintf(label, sizeof(label), "%.0f%%",
+                          static_cast<f64>(shownProgress_) * 100.0);
+        }
         ctx.uiSystem.setNumber("loading", "loadingAlpha", veilAlpha_);
         ctx.uiSystem.setNumber(
             "loading", "loadingBarAlpha",

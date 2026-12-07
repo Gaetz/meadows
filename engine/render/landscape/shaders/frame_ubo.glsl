@@ -326,8 +326,8 @@ layout(std140, binding = 0) uniform FrameUbo {
     // and tonemap.frag to the hue-preserving curve indoors; 0 keeps the
     // exterior byte-identical), z = real-tree fade-out distance (m) - the
     // far impostors fade IN against it (far_tree.vert), w = real-tree
-    // handoff band (m, dither dissolve; < 0 = the legacy scale shrink -
-    // propPresence, prop_encoding.glsl). In BASE:
+    // handoff band (m, dither dissolve - propPresence,
+    // prop_encoding.glsl). In BASE:
     // the reflection pass reads the same flags.
     vec4 uVegInfo;
     // The trodden paths' map (TerrainPathMap::info, pathmap.glsl): xy =

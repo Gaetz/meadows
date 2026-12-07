@@ -786,9 +786,8 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
         f64 rampSlopeSum = 0.0;
         f32 deepestLock = 0.0f;
         // Ridge cells: a course cell cut deeper than the basin's lock
-        // (a ridge across the ramp). With pierceRidgeGorge the band
-        // follows it; bounded by the lock alone it left a one-cell
-        // slot (the flank cells counted as left).
+        // (a ridge across the ramp). The band is bounded by the lock
+        // alone: a one-cell slot (the flank cells counted as left).
         u32 slotCells = 0, slotRamps = 0, slotFlanksSkipped = 0;
         f32 slotDeepest = 0.0f;
         bool rampHadSlot = false;
@@ -906,11 +905,7 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                     rampHadSlot = true;
                     slotDeepest = glm::max(slotDeepest, centreCut);
                 }
-                const f32 flankBound =
-                    (params.pierceRidgeGorge
-                         ? glm::max(lockDepth, centreCut)
-                         : lockDepth) +
-                    2.0f;
+                const f32 flankBound = lockDepth + 2.0f;
                 // The loop reaches where the fading bound daylights.
                 const i32 reachR = static_cast<i32>(std::ceil(
                                        (bandHalf + flankBound / 0.7f) /
@@ -936,9 +931,8 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                             static_cast<size_t>(pz) * spec.n +
                             static_cast<size_t>(px);
                         // The band drains a basin lockDepth deep: no
-                        // cell beside the course loses more than that
-                        // (or more than the course cell itself loses,
-                        // pierceRidgeGorge). Unbounded, the band (up to
+                        // cell beside the course loses more than that.
+                        // Unbounded, the band (up to
                         // 192 m wide) carved every canyon wall its ramp
                         // ran along down to the ramp — 300 m cuts from
                         // 20 m basins, half the cut volume of a map

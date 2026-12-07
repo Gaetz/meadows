@@ -971,6 +971,14 @@ bool writeMapSettlements(const std::filesystem::path& mapDir,
             file << crossing.at.x << " " << crossing.at.y << " "
                  << crossing.at.z << " " << crossing.tier << "\n";
         }
+        // The slope the path was cut in, per point, in thousandths.
+        if (path.country.size() == path.points.size()) {
+            file << "country " << path.country.size();
+            for (const f32 slope : path.country) {
+                file << " " << std::lround(slope * 1000.0f);
+            }
+            file << "\n";
+        }
     }
     return static_cast<bool>(file);
 }
@@ -1016,6 +1024,19 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
                     crossing.tier;
             }
             paths.push_back(std::move(path));
+        } else if (kind == "country" && !paths.empty()) {
+            size_t count = 0;
+            file >> count;
+            if (count != paths.back().points.size()) {
+                return false;
+            }
+            vector<f32>& country = paths.back().country;
+            country.resize(count);
+            for (f32& slope : country) {
+                i32 thousandths = 0;
+                file >> thousandths;
+                slope = static_cast<f32>(thousandths) * 0.001f;
+            }
         } else {
             return false;
         }

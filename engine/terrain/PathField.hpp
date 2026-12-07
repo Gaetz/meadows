@@ -1,5 +1,7 @@
 #pragma once
 
+#include <glm/glm.hpp>
+
 #include "engine/core/Defines.hpp"
 
 namespace render {
@@ -20,6 +22,9 @@ struct PathRun {
     bool fadeStart { true };
     bool fadeEnd { true };
     f32 presence { 1.0f };
+    // Per point, the slope (1 - normal.y) of the ground the path's bench
+    // was cut in; empty = unknown (read as flat).
+    vector<f32> country;
 };
 
 // The trodden paths of the active map as a distance field: how far a
@@ -36,10 +41,25 @@ public:
     static constexpr f32 kReach = 16.0f;
     // The length over which a run's end fades in.
     static constexpr f32 kEndLength = 22.0f;
+    // A path's bench is flat on any hillside: within kBenchIn of the
+    // centre line (fading out to kBenchOut) the ground's rule reads the
+    // hillside's slope, not the bench's. pathmap.glsl mirrors the two.
+    static constexpr f32 kBenchIn = 4.5f;
+    static constexpr f32 kBenchOut = 8.0f;
+    // TerrainPathMap B quantization of that slope.
+    static constexpr f32 kCountrySlopeMax = 0.6f;
 
     struct Sample {
         f32 distance { kReach }; // metres to the centre line, <= kReach
         f32 strength { 0.0f };   // 0 off / at an end .. 1 along a run
+        f32 country { 0.0f };    // the slope the path was cut in there
+        // The slope the ground's rule reads at that distance from the
+        // line: the hillside's on the bench, none past it.
+        f32 benchSlope() const {
+            const f32 t = glm::clamp((distance - kBenchIn) / (kBenchOut - kBenchIn),
+                                     0.0f, 1.0f);
+            return country * (1.0f - t * t * (3.0f - 2.0f * t));
+        }
     };
 
     // Null when no run holds a segment.
@@ -54,6 +74,8 @@ private:
         Vec2 b;
         f32 strengthA { 1.0f };
         f32 strengthB { 1.0f };
+        f32 countryA { 0.0f };
+        f32 countryB { 0.0f };
     };
 
     static constexpr f32 kCell = 32.0f;

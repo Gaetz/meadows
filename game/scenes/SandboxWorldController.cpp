@@ -213,8 +213,8 @@ void SandboxWorldController::travelTo(const SandboxContext& ctx, i32 mapX,
     // Procedural maps share ONE worldspace record (the implicit-cell
     // grid separates their content by coordinates).
     applyMap(ctx, mapX, mapZ);
-    ctx.renderer.setStreamingHold(true);
     if (arrival) {
+        arrival_ = *arrival;
         // Land at the pass's far side, grounded on the map fallback
         // (overview when baked, shaped analytic otherwise); the warmup
         // spawn validation refines it on the real baked ground.
@@ -225,6 +225,11 @@ void SandboxWorldController::travelTo(const SandboxContext& ctx, i32 mapX,
         spawn_ = probeSpawn(ctx);
     }
     spawnValid_ = true;
+    // The rings wait for the arrival's slices (publishTiles releases
+    // them) -- unless the slices kept across the line already cover it:
+    // nothing is left to land, and a hold would never be released.
+    const TerrainBakeStreamer::RingStatus ring = streamer_->ringStatus(spawn_);
+    ctx.renderer.setStreamingHold(ring.published < ring.needed);
     // A crossing must READ as one: hold the veil at least ~1 s even
     // with both maps warm in cache (the instant swap was unreadable at
     // the col). The arrival is an AUTHORED point: the wet-spawn
@@ -288,6 +293,19 @@ void SandboxWorldController::updatePrefetch(const SandboxContext& ctx, f32 dt,
                                             const Vec3& cameraPosition) {
     // Nearing a rim warms the neighbour map in the background — the
     // crossing then costs a fade, not a bake. Cheap check every 2 s.
+    //
+    // The veil lifts on a whole map only: a map that was not on disk
+    // at the swap was read for nothing but its fallback shape, so the
+    // frame its bake lands it is entered again, at the same point --
+    // overview, paths, buildings and spawn all read from the bake.
+    if (ctx.sandboxActive && streamer_ && streamer_->takeMapLanded()) {
+        LOG_INFO("Sandbox terrain: map ({}, {}) baked behind the veil, "
+                 "entered again",
+                 mapX_, mapZ_);
+        pendingTravel_ =
+            PendingTravel { mapX_, mapZ_, arrival_.has_value(),
+                            arrival_ ? *arrival_ : Vec2 { 0.0f, 0.0f } };
+    }
     prefetchCooldown_ -= dt;
     if (!(ctx.sandboxActive && streamer_ && prefetchCooldown_ <= 0.0f)) {
         return;
@@ -364,6 +382,7 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
     // A crossing (a sandbox map was already streaming) keeps the
     // previous map's resident slices and water -- see the base below.
     const bool crossing = ctx.sandboxActive && streamer_ != nullptr;
+    arrival_.reset();
     mapX_ = mapX;
     mapZ_ = mapZ;
     render::TerrainParams& params = ctx.terrainParams;
@@ -429,10 +448,34 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
                          plan->plan.streets.size());
                 villagePlan_ = std::move(plan);
             }
+            // The ground past a line is the neighbour's, shown a slice
+            // deep: its paths go with it, so a path that leaves the map
+            // is seen going on. A neighbour baked later in the session
+            // shows its paths at the next map swap.
+            u32 beyond = 0;
+            for (const auto& [dx, dz] :
+                 { std::pair { -1, 0 }, std::pair { 1, 0 }, std::pair { 0, -1 },
+                   std::pair { 0, 1 } }) {
+                const i32 mx = mapCfg.mapX + dx;
+                const i32 mz = mapCfg.mapZ + dz;
+                vector<render::terraingen::Village> theirVillages;
+                vector<render::terraingen::MapPath> theirPaths;
+                if (mapBakedAndValid(root, mx, mz, kMapTilesPerSide,
+                                     &bakeParams) &&
+                    readMapSettlements(mapCacheDir(root, mx, mz), theirVillages,
+                                       theirPaths)) {
+                    vector<render::PathRun> theirs =
+                        render::terraingen::pathRunsOf(theirPaths);
+                    beyond += static_cast<u32>(theirPaths.size());
+                    runs.insert(runs.end(),
+                                std::make_move_iterator(theirs.begin()),
+                                std::make_move_iterator(theirs.end()));
+                }
+            }
             params.paths = render::PathField::build(runs);
-            LOG_INFO("Sandbox terrain: {} path(s) on the ground ({} "
-                     "segments)",
-                     paths.size(),
+            LOG_INFO("Sandbox terrain: {} path(s) on the ground, {} of the "
+                     "neighbour maps past the lines ({} segments)",
+                     paths.size(), beyond,
                      params.paths ? params.paths->segmentCount() : 0);
         }
     }

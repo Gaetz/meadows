@@ -50,7 +50,7 @@ void shapeMapBorders(const TileBakeParams& params,
     if (!params.mapGrid.valid) {
         return;
     }
-    for (u32 row = 0; row < sim.n; ++row) {
+    core::parallelRows(sim.n, [&](u32 row) {
         for (u32 col = 0; col < sim.n; ++col) {
             f32& h =
                 macro.height[static_cast<size_t>(row) * sim.n +
@@ -59,7 +59,7 @@ void shapeMapBorders(const TileBakeParams& params,
                                   params.mapGrid, sim.x(col),
                                   sim.z(row), h);
         }
-    }
+    });
 }
 
 // Sediment fills the socle's LOCAL closed basins BEFORE the
@@ -105,7 +105,7 @@ void fillCalmDimples(const TileBakeParams& params, const GridSpec& sim,
         depth[i] = glm::clamp(filled[i] - hp[i], 0.0f,
                               params.dimpleFillMax);
     }
-    for (u32 row = 0; row < sim.n; ++row) {
+    core::parallelRows(sim.n, [&](u32 row) {
         for (u32 col = 0; col < sim.n; ++col) {
             const size_t i = static_cast<size_t>(row) * sim.n + col;
             if (macro.height[i] <= params.macro.seaLevel) {
@@ -126,7 +126,7 @@ void fillCalmDimples(const TileBakeParams& params, const GridSpec& sim,
                                  static_cast<f32>(row) /
                                      static_cast<f32>(step));
         }
-    }
+    });
 }
 
 // The fleuve imprint — the "authored -> S1 before erosion" slot: the
@@ -263,32 +263,36 @@ ErosionBounds erosionBounds(const TileBakeParams& params,
     }
     // The ridge factor of the border ranges, kept for the budget.
     vector<f32> ridgeFactor(macro.plateau.size(), 0.0f);
-    for (size_t i = 0; i < macro.plateau.size(); ++i) {
-        // The pieces' lift resists the carve (the summit survives,
-        // the flanks dissect); the socles are protected by the cut
-        // budget instead.
-        keep[i] = glm::min(kPlateauKeepMax,
-                           macro.plateau[i] * kPlateauKeepCoef);
-        if (!crest.empty()) {
-            keep[i] *= glm::mix(1.0f - params.keepCrestFade, 1.0f,
-                                crest[i]);
+    core::parallelRows(sim.n, [&](u32 gridRow) {
+        const size_t rowEnd = glm::min(
+            macro.plateau.size(), (static_cast<size_t>(gridRow) + 1) * sim.n);
+        for (size_t i = static_cast<size_t>(gridRow) * sim.n; i < rowEnd; ++i) {
+            // The pieces' lift resists the carve (the summit survives,
+            // the flanks dissect); the socles are protected by the cut
+            // budget instead.
+            keep[i] = glm::min(kPlateauKeepMax,
+                               macro.plateau[i] * kPlateauKeepCoef);
+            if (!crest.empty()) {
+                keep[i] *= glm::mix(1.0f - params.keepCrestFade, 1.0f,
+                                    crest[i]);
+            }
+            // The border ranges resist too: the artificial crest has no
+            // plateau field — without this keep the fastscape carved a
+            // 670 m crest down to a 313 m median.
+            if (params.mapGrid.valid) {
+                const u32 col = static_cast<u32>(i % sim.n);
+                const u32 row = static_cast<u32>(i / sim.n);
+                ridgeFactor[i] = mapGridRidgeFactor(
+                    controls, params.macro, params.mapGrid, sim.x(col),
+                    sim.z(row), macro.height[i]);
+                keep[i] = glm::max(keep[i],
+                                   kMapBorderRidgeKeep * ridgeFactor[i]);
+            }
+            // The imprinted fleuve channel/plain resists the fastscape: the
+            // constructed course must survive erosion like a pad would.
+            keep[i] = glm::max(keep[i], imprintKeep[i]);
         }
-        // The border ranges resist too: the artificial crest has no
-        // plateau field — without this keep the fastscape carved a
-        // 670 m crest down to a 313 m median.
-        if (params.mapGrid.valid) {
-            const u32 col = static_cast<u32>(i % sim.n);
-            const u32 row = static_cast<u32>(i / sim.n);
-            ridgeFactor[i] = mapGridRidgeFactor(
-                controls, params.macro, params.mapGrid, sim.x(col),
-                sim.z(row), macro.height[i]);
-            keep[i] = glm::max(keep[i],
-                               kMapBorderRidgeKeep * ridgeFactor[i]);
-        }
-        // The imprinted fleuve channel/plain resists the fastscape: the
-        // constructed course must survive erosion like a pad would.
-        keep[i] = glm::max(keep[i], imprintKeep[i]);
-    }
+    });
     // The HARD cut budget: calm socles keep their macro (the walking
     // rhythm), everything else dissects; the imprinted channels and
     // the border ridges' cols take the rough budget (the fleuve wins
@@ -1088,34 +1092,38 @@ MapHydrology extractMapHydrology(
                                 : bilinearWorld(out.window, out.pierceDelta, x, z);
         return ground.at(x, z) + (pierced < -0.01f ? pierced : 0.0f);
     };
-    if (params.finalize.pathReadsFineGround) {
-        fineSpec.texelSize =
-            mapS1.sim.texelSize /
-            static_cast<f32>(glm::max(params.finalize.upsampleFactor, 1u));
-        fineSpec.originX = mapMinX;
-        fineSpec.originZ = mapMinZ;
-        fineSpec.n = texels(mapSize, fineSpec.texelSize) + 1;
-        fineHeights.resize(fineSpec.cells());
-        core::parallelRows(fineSpec.n, [&](u32 row) {
-            for (u32 col = 0; col < fineSpec.n; ++col) {
-                fineHeights[static_cast<size_t>(row) * fineSpec.n + col] =
-                    piercedAt(fineSpec.x(col), fineSpec.z(row));
-            }
-        });
+    fineSpec.texelSize =
+        mapS1.sim.texelSize /
+        static_cast<f32>(glm::max(params.finalize.upsampleFactor, 1u));
+    fineSpec.originX = mapMinX;
+    fineSpec.originZ = mapMinZ;
+    fineSpec.n = texels(mapSize, fineSpec.texelSize) + 1;
+    fineHeights.resize(fineSpec.cells());
+    core::parallelRows(fineSpec.n, [&](u32 row) {
+        for (u32 col = 0; col < fineSpec.n; ++col) {
+            fineHeights[static_cast<size_t>(row) * fineSpec.n + col] =
+                piercedAt(fineSpec.x(col), fineSpec.z(row));
+        }
+    });
+    const GroundRead fineGround { [&](f32 x, f32 z) {
+        return x >= mapMinX && z >= mapMinZ && x <= mapMinX + mapSize &&
+                       z <= mapMinZ + mapSize
+                   ? bilinearWorld(fineSpec, fineHeights, x, z)
+                   : piercedAt(x, z);
+    } };
+    // Where the paths go on into the neighbours: read on the lines and
+    // on the fine ground about them, before any water — what the two
+    // maps of a line hold alike.
+    vector<PathGate> pathGates;
+    if (params.lineLocks) {
+        pathGates = pathGatesOf(
+            lines, [&](f32 x, f32 z) { return ground.at(x, z); },
+            params.macro.seaLevel);
     }
-    const GroundRead fineGround =
-        params.finalize.pathReadsFineGround
-            ? GroundRead { [&](f32 x, f32 z) {
-                  return x >= mapMinX && z >= mapMinZ && x <= mapMinX + mapSize &&
-                                 z <= mapMinZ + mapSize
-                             ? bilinearWorld(fineSpec, fineHeights, x, z)
-                             : piercedAt(x, z);
-              } }
-            : GroundRead {};
     out.paths = routeVillagePaths(out.window, out.ground, out.hydro,
                                   params.macro.seaLevel, mapMinX, mapMinZ,
                                   mapSize, out.villages, params.finalize,
-                                  fineGround);
+                                  fineGround, pathGates);
     {
         HamletPlan plan = placeHamlets(
             out.window, out.ground, out.hydro, params.macro.seaLevel, mapMinX,
@@ -1127,6 +1135,8 @@ MapHydrology extractMapHydrology(
                          std::make_move_iterator(plan.sentiers.begin()),
                          std::make_move_iterator(plan.sentiers.end()));
     }
+    surveyPathCountry(out.paths,
+                      [&](f32 x, f32 z) { return ground.at(x, z); });
     // A path crosses a rivière at a FORD: the crossing joins the fords
     // of the nearest rivière course, the water pass caps its bed there.
     // A fleuve's ford sits ON a point of its course (the route's site).
@@ -1511,7 +1521,7 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
         return pt.x >= keepMinX && pt.x <= keepMaxX && pt.z >= keepMinZ &&
                pt.z <= keepMaxZ;
     };
-    // Ribbon hang gate (FinalizeParams::ribbonHangGate): read on the
+    // Ribbon hang gate (FinalizeParams::ribbonHangFloor): read on the
     // FINAL fine ground, after every carve.
     u32 gatedPts = 0;
     u32 publishedPts = 0;
@@ -1519,7 +1529,7 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
     vector<f32> gatedHang, bankedHang;
     const auto hangGated = [&](const RiverPoint& pt, const RiverPoint& bw,
                                const RiverPoint& fw) {
-        if (!params.finalize.ribbonHangGate || pt.halfWidth <= 0.0f) {
+        if (pt.halfWidth <= 0.0f) {
             return false;
         }
         const f32 ground =

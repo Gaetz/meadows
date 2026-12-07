@@ -214,20 +214,8 @@ void main() {
     // fade-to-ground painted a green rim band (measured).
     {
         int simMode = int(uWaterSimTuneInfo.z + 0.5);
-        // BROOKS (ribbons under the pin threshold) have no sim pin:
-        // the sim films them from their head and runoff sources. Their
-        // baked ribbon may stay drawn inside the windows
-        // (uWaterDebugInfo.z = SimConfig::brookRibbonsNear): off, the
-        // sim is the only water in the window, brooks included; on,
-        // the legacy exemption (a brook the sim under-feeds keeps its
-        // ribbon rather than a dry bed). Brooks have no sim twin, so
-        // the exemption cannot bring back the double-network artifact
-        // that killed the per-texel check. Margin under the
-        // threshold: the bake floors a narrowed river AT the pin
-        // width, and the interpolated half-width of such a ribbon can
-        // land a hair under it.
-        bool brook = uWaterDebugInfo.z > 0.5 && vInfo.x > 0.001 &&
-                     vInfo.x < uWaterDebugInfo.y - 0.05;
+        // The sim is the only water in its window, brooks included:
+        // it films them from their head and runoff sources.
         // Past the sim's owner rect (uWaterSimOwnerRect - the active
         // map) the sim carries no body: a neighbour map's lake or
         // ribbon has no sim twin, so it never yields to a window, or
@@ -241,8 +229,7 @@ void main() {
                           uWaterSimOwnerRect.xy + ownerBandM)) ||
              any(greaterThan(vWorldPos.xz,
                              uWaterSimOwnerRect.zw - ownerBandM)));
-        if (uWaterSimMapInfo.w > 0.5 && simMode != 1 && !brook &&
-            !foreign) {
+        if (uWaterSimMapInfo.w > 0.5 && simMode != 1 && !foreign) {
             vec2 rel = (vWorldPos.xz - uWaterSimMapInfo.xy) *
                        uWaterSimMapInfo.z;
             if (all(greaterThan(rel, vec2(0.0))) &&
@@ -268,7 +255,7 @@ void main() {
         // that survived them are the ring and the ribbons' half-band
         // — the frozen mesh covers both). Entries are zeroed by the
         // CPU in force-baked mode, so no gating needed here.
-        if (simMode != 1 && !brook && !foreign) {
+        if (simMode != 1 && !foreign) {
             // 4-texel overlap: yield only clearly INSIDE a frozen
             // rect, so no parallax slit opens at its outer edge (the
             // frozen mesh and the baked bodies both draw in the band;

@@ -90,6 +90,10 @@ bool onPath(const TerrainParams& params, f32 x, f32 z, f32 clearance) {
     return s.distance < clearance && s.strength > 0.25f;
 }
 
+f32 pathBenchSlope(const TerrainParams& params, f32 x, f32 z) {
+    return params.paths ? params.paths->sample(x, z).benchSlope() : 0.0f;
+}
+
 bool underLocalWater(const TerrainParams& params, f32 x, f32 z, f32 h,
                      f32 margin) {
     return params.water &&

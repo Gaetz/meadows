@@ -106,13 +106,6 @@ public:
               rhi::BindGroupHandle treeAtlasGroup,
               const ImpostorPush& impostors);
 
-    // Impostor grounding: true = bilinear height/slope from the bake's
-    // own half-grid (35 m — sub-texel shifts at >1 km); false = the
-    // exact analytic function (5 height() per surviving candidate).
-    // Synced from RenderTuning before update(); a change re-bakes via
-    // the tree-height digest on the next content/stray trigger.
-    bool impostorsFromGrid { true };
-
     bool ready() const { return mailbox.ready(); }
     // The horizon-closure distance this mesh supports (conservative:
     // half-span minus the rebake stray).
@@ -149,7 +142,6 @@ private:
     u64 bakedContentStamp { 0 };
     f32 bakedTreeHeight { 0.0f };
     f32 bakedSeaLevel { 0.0f };
-    bool bakedFromGrid { true };
     // Content-stamp coalescing: a publish burst bumps the stamp once
     // per tile — this 18 km bake waits for a second of stamp quiet and
     // fires ONCE per burst (stray/seed/sea stay immediate).

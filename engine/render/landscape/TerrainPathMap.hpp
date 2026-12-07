@@ -31,8 +31,10 @@ struct PathLook {
 // camera's surroundings, worker-baked like the TerrainShadeMap: one
 // RGBA8 map, r = distance to the nearest centre line (0..1 over
 // PathField::kReach), g = the path's presence there (0 at an end .. 1),
-// b/a free. The ground shader deposits the path's materials from it and
-// the grass shrinks its blades on it — one field, bilinear-filtered, so
+// b = the slope of the ground the path was cut in (0..1 over
+// PathField::kCountrySlopeMax), a free. The ground shader deposits the
+// path's materials from it and the grass shrinks its blades on it — one
+// field, bilinear-filtered, so
 // the border is finer than its 2 m texels.
 class TerrainPathMap {
 public:

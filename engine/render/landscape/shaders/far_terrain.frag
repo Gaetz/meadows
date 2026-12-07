@@ -17,7 +17,7 @@ layout(location = 0) out vec4 fragColor;
 // drawn the far backdrop is CUT — in a gorge its 62 m triangles, and
 // the true heights restored toward the ring's edge, stood above the
 // near floor and hid it. One bit per chunk of a side x side window at
-// chunk (origin); side 0 = no cut (the A/B).
+// chunk (origin); side 0 = no cut (no residency published yet).
 layout(std140, binding = 1) uniform FarResidencyUbo {
     vec4 uFarResidencyInfo; // xy = origin chunk, z = side, w = chunk m
     uvec4 uFarResidencyBits[96];

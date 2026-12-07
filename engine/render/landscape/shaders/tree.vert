@@ -59,14 +59,12 @@ void main() {
                             : aUv.x;
 
     // Distance fade, per category: trees carry to the fog line, rocks
-    // and bushes bow out earlier. The handoff mode (prop_encoding.glsl,
-    // uVegInfo.w) decides whether the prop shrinks here (legacy) or
-    // keeps its size and dissolves in the fragment (dither).
+    // and bushes bow out earlier. The prop keeps its size and dissolves
+    // in the fragment (propPresence, prop_encoding.glsl).
     float fadeEnd = propFadeEnd(aParams);
     float dist = distance(aPosScale.xyz, uCameraPos.xyz);
     float presence = propPresence(fadeEnd, dist);
-    bool dither = ditherHandoff();
-    float fade = dither ? 1.0 : presence;
+    float fade = 1.0;
     // Density ramp for the SHORT-REACH textured clutter (the grass
     // prefix idea, per instance): a stable hash key thins the field with
     // distance — near shows everything, far a deterministic subset. This
@@ -142,6 +140,6 @@ void main() {
     vWorldPos = world;
     vGroundDelta = world.y - aPosScale.y;
     vBurn = burn;
-    vPresence = dither ? presence : 1.0;
+    vPresence = presence;
     gl_Position = uViewProj * vec4(world, 1.0);
 }

@@ -472,8 +472,13 @@ std::optional<CellGround> sampleCell(const TerrainParams& params,
     // One region-fields sample serves the weights AND the species scores
     // (5 biomeBlended per eval — the expensive half of a cell).
     cell.fields = terrain::regionFieldsAt(params, cellX, cellZ);
+    // The rule's slope, not the shading normal: a path's bench reads
+    // the hillside it was cut in.
+    Vec3 ruleNormal = cell.normal;
+    ruleNormal.y = glm::min(
+        ruleNormal.y, 1.0f - terrain::pathBenchSlope(params, cellX, cellZ));
     const terrain::MaterialWeights weights = terrain::materialWeightsAt(
-        params, cellX, cellZ, hMid, cell.normal, cell.fields);
+        params, cellX, cellZ, hMid, ruleNormal, cell.fields);
     if (terrain::underLocalWater(params, frame.water, cellX, cellZ, hMid,
                                  0.1f)) {
         return std::nullopt;

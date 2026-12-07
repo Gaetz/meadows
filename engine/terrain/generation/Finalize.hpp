@@ -65,8 +65,6 @@ struct FinalizeParams {
     // the carves dig (a bed 12-20 m under the water along a steep
     // ramp, measured), and a ribbon drawn at that surface is a sheet
     // in the air over a dry gorge; the sim refuses such cells too.
-    // Off = legacy, everything publishes.
-    bool ribbonHangGate { true };
     f32 ribbonHangFloor { 6.0f };
     // The narrowest PUBLISHED brook (half-width, m): the fine
     // re-leveling floors every point of a course that is a brook by
@@ -82,9 +80,8 @@ struct FinalizeParams {
     // `seat`): a course surface hanging over the bed the pierce ramps
     // and gorge cuts dug is lowered onto that bed plus the carve's
     // depth law, held up only by the highest downstream sill and by
-    // its receiver at the mouth. Off = legacy, the hang gate above
-    // deletes what hangs instead.
-    bool ribbonSeatOnBed { true };
+    // its receiver at the mouth; the hang gate above deletes what
+    // still hangs.
     // The villages (Settlements.hpp): chosen on the map's final ground
     // and water, their terraces cut into the slices. One at most every
     // villageSpacing meters (0 = none: the ground without them); the
@@ -133,19 +130,21 @@ struct FinalizeParams {
     // the same level. A meter of laid path costs the next route this
     // many meters of flat walk (0 = each link is routed on its own).
     f32 pathLaidCost { 0.8f };
-    // A path fords a brook: where its line crosses one, the bench comes
-    // down to the brook's water and climbs out again (off = the bench
-    // bridges the brook at its own level and the bed is cut through it).
-    bool pathFordsBrooks { true };
-    // A path reads the fine ground its bench is cut in: its profile is
-    // surveyed on it and its route prices the relief of it under each
-    // move (off = both read the routing window's ground, one point of
-    // the fine ground every routing texel).
-    bool pathReadsFineGround { true };
-    // A path keeps clear of the stretches it does not walk — another
-    // path's, or its own further along: where its bench would overlap
-    // one at another level, the link is routed again round the spot.
-    bool pathKeepsClear { true };
+    // The rules of a path's line (Settlements.cpp). It fords a brook:
+    // where its line crosses one, the bench comes down to the brook's
+    // water and climbs out again. It reads the fine ground its bench is
+    // cut in: its profile is surveyed on it and its route prices the
+    // relief of it under each move. It keeps clear of the stretches it
+    // does not walk — another path's, or its own further along: where
+    // its bench would overlap one at another level, the link is routed
+    // again round the spot. A map's paths go on into its neighbours: one
+    // gate per map line (pathGatesOf), linked to the village nearest to
+    // it. A path's own level may hold a wall where its profile gave up
+    // its grade: such a line is routed again round the spot; still
+    // walled, a village link is not laid when its two villages are
+    // joined by way of others (the walker goes round), and a hamlet
+    // stands without its sentier — so does one whose sentier is cut past
+    // sentierDeepMax.
     // The hollow feet wear into the bench (m at its deepest; 0 = a flat
     // bench): uneven along the way, deepest on the line.
     f32 pathHollow { 0.4f };
@@ -160,6 +159,10 @@ struct FinalizeParams {
     f32 sentierCutMax { 3.0f };
     f32 sentierSteepMax { 0.60f };
     f32 sentierDetourMax { 3.0f };
+    // The meters of a sentier its profile may cut past sentierCutMax to
+    // stay walkable (cliff country): past it no sentier is laid and the
+    // hamlet stands without one (0 = no bound).
+    f32 sentierDeepMax { 60.0f };
     f32 seaLevel { kDefaultSeaLevel };
     // Derived masks.
     f32 beachBand { 90.0f };     // meters of shore flagged as beach
@@ -232,10 +235,8 @@ struct FinalizeParams {
         REFLECT_FIELD(bankMaxCut)
         REFLECT_FIELD(shoulderCutMax)
         REFLECT_FIELD(bedCutMax)
-        REFLECT_FIELD(ribbonHangGate)
         REFLECT_FIELD(ribbonHangFloor)
         REFLECT_FIELD(brookMinHalfWidth)
-        REFLECT_FIELD(ribbonSeatOnBed)
         REFLECT_FIELD(villageSpacing)
         REFLECT_FIELD(villageSlopeMax)
         REFLECT_FIELD(villageWaterReach)
@@ -252,13 +253,11 @@ struct FinalizeParams {
         REFLECT_FIELD(sentierHalfWidth)
         REFLECT_FIELD(sentierCutMax)
         REFLECT_FIELD(sentierDetourMax)
+        REFLECT_FIELD(sentierDeepMax)
         REFLECT_FIELD(pathCutMax)
         REFLECT_FIELD(pathSteepMax)
         REFLECT_FIELD(routeGradeBaseline)
         REFLECT_FIELD(pathLaidCost)
-        REFLECT_FIELD(pathFordsBrooks)
-        REFLECT_FIELD(pathReadsFineGround)
-        REFLECT_FIELD(pathKeepsClear)
         REFLECT_FIELD(sentierSteepMax)
         REFLECT_FIELD(pathHollow)
         REFLECT_FIELD(seaLevel)

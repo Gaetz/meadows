@@ -37,8 +37,7 @@ void main() {
     // their families — but the mirror keeps the contract.
     float fadeEnd = propFadeEnd(aParams);
     float presence = propPresence(fadeEnd, dist);
-    bool dither = ditherHandoff();
-    float fade = dither ? 1.0 : presence;
+    float fade = 1.0;
     // The PEBBLE family (kFamilies: castsShadow = false) casts no
     // shadow: drawDepth already skips its variant slots, so this scale
     // guard only reaches explicit (showcase) instances. Expressed as a
@@ -80,6 +79,6 @@ void main() {
         vCardUv = vec2((uv01.x + slot) / kPropCardSlotCount, uv01.y);
     }
 
-    vPresence = dither ? presence : 1.0;
+    vPresence = presence;
     gl_Position = uLightViewProj * vec4(world, 1.0);
 }

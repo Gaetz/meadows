@@ -2019,3 +2019,270 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   mitoyenne) — piste : une porte de chemin sur la ligne de carte, que
   les deux cartes calculent à l'identique comme les portes des cours
   (`MapLine`, `LineGate`).
+
+- **Les chemins entre cartes : la porte de chemin** (dev : « si un
+  village de notre carte est placé près d'un bord, il devrait être
+  relié à un village proche de la carte mitoyenne ») — bake v168,
+  caches livrés. Une carte ne connaît pas les villages de sa voisine
+  (ils sortent de toute sa cuisson) : ce que les deux partagent est la
+  LIGNE (`MapLine` : ses portes de cours, ses lacs) et le sol fin d'une
+  tranche de part et d'autre (l'anneau de `game::bakeMap`). Règle :
+  - **une porte par ligne de carte** (`pathGatesOf`, A/B
+    `pathsLeaveMap`), lue sur ce sol commun, donc la même pour les deux
+    cartes : le lieu sec que l'on atteint au moindre coût de marche
+    depuis 1 km à l'intérieur de CHACUNE des deux cartes (deux
+    parcours de Dijkstra par ligne sur une bande de 2 km au pas de
+    16 m, sol seul : pente au-delà de 15 % renchérie, un ressaut de
+    plus de 100 % vaut 2 000 m) ; à plus de 48 m de la rive d'un cours
+    ou d'un lac de la ligne, à plus de 640 m des bouts du segment (les
+    coins sont à d'autres lignes), sol à moins de 30 % dans la bande
+    autour, pas de ressaut de plus de 45 % sur la traversée. Pas de
+    porte sur une ligne sans lieu pareil (mer, falaise) ;
+  - **chaque carte y mène un chemin** depuis son village le plus
+    proche, après les liaisons de villages (il reprend donc leurs
+    troncs) : `MapPath::to == from`, fin SUR la ligne au niveau du sol
+    de la ligne, sans fondu de bout (`pathRunsOf`). Le format du
+    fichier des sites ne change pas ;
+  - **la bande des lignes** (`kMapLineBand` 96 m, où la passe d'eau
+    remet le sol fin : aucun banc n'y tient) : tout tracé reste hors
+    d'elle (chemins et sentiers, 32 m avant), le chemin d'une porte la
+    traverse droit depuis le point qui lui fait face, ses points tenus
+    au sol comme ceux d'un gué ;
+  - **un sentier ne se taille pas dans le roc** (`sentierDeepMax`
+    60 m) : un site de hameau dont le sentier demande plus que cette
+    longueur de coupe profonde cède au suivant, comme un site trop
+    détourné. Né ici : un hameau attiré par un chemin de porte y
+    descendait par 523 m de falaise (12 murs).
+
+  Essais écartés : la porte la plus douce et la plus basse sur place
+  (± 96 m) — elle ouvrait sur un pays de gorges, 9 murs derrière la
+  porte ouest de (1,0) ; la part de pays accidenté à 640 m — 39 à 48 %
+  sur toute la ligne, ne distingue rien ; le tracé libre dans la bande
+  — il longeait la ligne sur un sol jamais taillé.
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | portes trouvées / reliées (sur 4 lignes) | 4 / 4 | 3 / 3 | 2 / 2 | 4 / 4 | 1 / 1 |
+  | murs, chemins + sentiers (avant) | 3 + 0 (1 + 0) | 3 + 1 (3 + 1) | 0 + 0 (0 + 0) | 1 + 0 (1 + 0) | 0 + 1 (0 + 1) |
+  | chemins (avant) | 57,3 (40,7) km | 66,0 (60,4) km | 42,4 (30,0) km | 57,2 (46,8) km | 28,6 (25,5) km |
+  | cuisson (avant) | 52 (44) s | 48 (49) s | 38 (36) s | 59 (66) s | 30 (32) s |
+
+  Les cinq lignes que ces cartes partagent donnent la même porte des
+  deux côtés, au même point et au même niveau (au dix-millième de
+  mètre) : x = 8192 (8192, 4064), z = 0 (3168, 0) et (−4384, 0),
+  x = 0 (0, 1216) ; la ligne x = 0 du sud n'a de porte d'aucun côté.
+  Restes : deux murs neufs sur (0,0) à (4241, 451) et (4285, 447), sur
+  le raccord de 8,3 km vers la porte nord (le village le plus proche à
+  vol d'oiseau n'est pas le plus proche à pied : le raccord devrait
+  viser le réseau, comme un sentier) ; une carte sans village ne relie
+  pas ses portes ; les eaux intérieures d'une carte ne comptent pas
+  dans le choix de la porte ; la marque de porte sur l'écran de carte.
+
+- **Un chemin ne monte pas un mur : il fait le tour** (dev : « on peut
+  supprimer les chemins si le village ou le hameau est proche mais que
+  le chemin est impraticable ; ça reste logique de faire le tour, et ça
+  fait un effet d'annonce : on se demande comment atteindre le village
+  en contrebas ou au-dessus ») — même bake v168 (clé de carte bougée par
+  le paramètre réfléchi), caches relivrés, A/B `pathsShunWalls`. Un mur
+  = un pas du profil du chemin à plus de 100 % (`wallSpots`, points
+  secs) : l'endroit où le profil a lâché sa pente. Trois temps :
+  - le mur est renchéri comme un endroit serré (`Crowd`, les mêmes deux
+    essais) : le tracé le contourne s'il le peut ;
+  - une liaison de villages encore murée attend les autres ; si le
+    réseau joint déjà ses deux villages (groupes des liaisons posées),
+    elle n'est pas posée ; si elle est le seul lien, elle reste, mur
+    compris (ligne « the only way… » du log de cuisson) — une porte de
+    chemin aussi ;
+  - un site de hameau dont le sentier garde un mur cède au suivant,
+    comme pour la coupe trop profonde.
+
+  | | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | murs, chemins + sentiers (avant) | 2 + 0 (3 + 0) | 1 + 0 (3 + 1) | 0 + 0 (0 + 0) | 0 + 1 (1 + 0) | 0 + 0 (0 + 1) |
+  | liaisons murées / laissées au tour | 0 / 0 | 1 / 0 | 0 / 0 | 1 / 1 | 0 / 0 |
+  | chemins (avant) | 57,3 (57,3) km | 66,2 (66,0) km | 42,4 (42,4) km | 46,1 (57,2) km | 28,6 (28,6) km |
+  | cuisson (avant) | 57 (52) s | 57 (48) s | 40 (38) s | 62 (59) s | 33 (30) s |
+
+  Murs 9 → 4. Le contournement règle presque tout ; une seule liaison
+  est retirée sur cinq cartes : (−1,0) villages 1 et 3, à 3,8 km l'un
+  de l'autre, la falaise au-dessus de la rivière à (−5246, 3955).
+  Restent : (0,0) (2190, 4118), le banc au bord du fleuve (le sol
+  quitte le niveau après coup, le profil n'y est pas un mur) et
+  (4285, 447), seul chemin vers la porte nord ; (1,0) (15031, 4246),
+  seul lien du village 1 ; (−1,0) sentier neuf (−4732, 3810), sol à
+  4,8 m du niveau, une jambe à 12 m — deux bancs qui se taillent.
+
+- **Le hameau inaccessible reste debout** (dev : « un hameau proche
+  mais inaccessible : debout sans sentier ; les villages : un ou deux
+  habités par carte ») — bake v169, sous `pathsShunWalls`. Un hameau
+  dont le sentier garde un mur, ou se taille au-delà de
+  `sentierDeepMax`, est posé sans sentier ; il n'est pas un but du
+  réseau (aucun sentier ne rejoint un lieu d'où aucun ne part). Deux
+  hameaux sur cinq cartes : un sur (1,0), un sur (−1,−1). Les villages
+  gardent leur règle de sort.
+
+- **L'herbe sur le banc des chemins** (dev : « sur les côtés des
+  chemins il y a des herbes même quand le sol sur lequel le chemin se
+  situe n'a pas d'herbes ») — bake v169, caches livrés, A/B au panneau
+  « Paths » (« Bench wears its hillside's ground », sol et brins ; les
+  brins se resèment). Cause mesurée (ligne « the grass along the
+  paths » du rapport) : le banc est plat sur n'importe quel versant, et
+  la règle du sol lit un plat comme un pré — un ruban d'herbe en
+  travers d'une face de roche. Règle : sur le banc, la règle du sol lit
+  la pente du VERSANT où le banc a été taillé, jamais moins que la
+  sienne. `surveyPathCountry` relève cette pente sous chaque point de
+  chemin sur le sol d'avant la taille (`MapPath::country`, ligne
+  « country » du fichier des sites, en millièmes) ; `PathRun::country`
+  → `PathField::Sample::benchSlope` (plein jusqu'à 4,5 m de la ligne,
+  éteint à 8 m) ; la carte des chemins la porte dans son canal bleu ;
+  `terrain.frag` (`pathBenchSlope`) et le semis d'herbe
+  (`terrain::pathBenchSlope`, `GrassScatterTuning::pathBenchCountry`)
+  la donnent à la règle des matières. Roche, éboulis et herbe suivent
+  donc ensemble, avec les réglages de biome de la règle.
+
+  | points de chemin en pays sans herbe dont le banc en porte | (0,0) | (1,0) | (0,−1) | (−1,0) | (−1,−1) |
+  |---|---|---|---|---|---|
+  | par la pente du banc (avant) | 68 | 155 | 78 | 241 | 87 |
+  | par la pente que lit la règle | 13 | 20 | 17 | 36 | 16 |
+
+  Un point tous les 8 m ; « pays sans herbe » = poids d'herbe sous 0,35
+  à 12 m des deux côtés. Reste (16 %) : le chemin passe sur un replat
+  naturel du versant — la pente sous le point est douce, le pays à 12 m
+  est raide ; l'herbe y est à sa place. Les rues de village n'ont pas
+  de relevé (lues plates).
+
+- **Le chemin se voit au-delà de la ligne** (dev : « comme on a chargé
+  les détails hors de la carte quand on se tourne vers la voisine, il
+  faudrait aussi qu'on voie le chemin au-delà de la limite ») — sans
+  recuisson. `SandboxWorldController::applyMap` ajoute au champ des
+  chemins ceux des quatre cartes mitoyennes dont le cache est valide
+  (`readMapSettlements` de leur dossier) : le sol peint, le semis et
+  l'herbe les lisent comme ceux de la carte. Sur (0,0) : 25 chemins +
+  69 des voisines. Limites : une voisine cuite en cours de session
+  montre ses chemins au prochain changement de carte ; ses bâtiments et
+  ses rues ne sont pas montrés.
+  Même retour : « les détails du sol ne se chargent pas » en passant de
+  (0,0) à (−1,0) — le dossier Debug n'avait que trois cartes livrées,
+  le jeu recuisait (−1,0) en fond. Règle de livraison : les cinq cartes
+  dans les DEUX dossiers.
+  Le même passage plantait en Debug : `placeBuildings` complétait une
+  ruelle trop courte par `points.assign(3, points.front())`, une
+  référence dans le conteneur que la bibliothèque standard refuse (et
+  ne vérifie qu'en Debug) ; le point est copié d'abord.
+- **Le voile ne se lève que sur une carte complète** (retour dev : « on
+  ne peut pas faire jouer le joueur sur une carte sans graphisme et
+  sans éléments de jeu ») — sans recuisson. Une carte absente du cache
+  était lue au changement de carte pour sa seule forme de repli : le
+  voile attendait la cuisson de fond puis se levait sur un sol cuit
+  sans chemins, sans bâtisses et sans vue d'ensemble. Règle : la trame
+  où la cuisson de fond de la carte active aboutit
+  (`TerrainBakeStreamer::takeMapLanded`), la carte est rejouée au même
+  point d'arrivée (`SandboxWorldController::updatePrefetch` ->
+  `travelTo`, `arrival_`) — vue d'ensemble, chemins, bâtisses et point
+  d'arrivée relus de la cuisson, le voile réarmé. Pendant la cuisson le
+  voile dit « Generating the map... N s » (pas de pourcentage honnête
+  pour une cuisson). Mesuré sur une carte froide (copie de travail,
+  Release) : cuisson 62 s sous le voile, puis 125 bâtisses, 24 chemins
+  + 43 des voisines. Restes : la caméra libre garde son voile léger ;
+  une voisine cuite en cours de session ne montre ses chemins qu'au
+  changement de carte suivant.
+  Retour dev sur cette brique : « après l'écran noir, encore un paysage
+  sans détail ni textures », Release comme Debug. Cause : `travelTo`
+  mettait les anneaux du rendu en attente (`setStreamingHold`), levée
+  par la seule arrivée d'une tranche (`publishTiles`) ; à pied, les
+  tranches de la voisine sont déjà résidentes au passage de la ligne
+  (gardées, `markPublished`) : rien n'arrive, l'attente ne finit pas,
+  et le voile se lève puisque plus rien n'est « en cours ». L'attente
+  n'est posée que si l'anneau du point d'arrivée n'est pas déjà
+  publié. Le voile journalise sa levée (« World warmup: revealed after
+  N s on M terrain chunk(s) »).
+- **La bordure d'un chemin porte le sol qui est là** (retour dev : « une
+  texture d'herbe sur le côté des chemins larges même quand le sol est
+  plus sec ») — shader seul. La bordure usée peignait toujours la
+  variante d'herbe verte, pesée par la part de la couche « herbe » ; or
+  l'herbe sèche de steppe, la lande et le givre sont des dépôts SUR
+  cette couche, sa part reste entière. `terrain.frag` tient
+  `meadowGreen` (ce qui reste de pré vert une fois ces dépôts posés) ;
+  la bordure et la reprise de l'herbe sur la bande le suivent. Pas de
+  bascule A/B (plus de place dans `uPathLook*`).
+- **Les bascules A/B des chemins retirées** (verdict dev : bon sur la
+  série) — la branche ON seule reste : `pathFordsBrooks`,
+  `pathReadsFineGround`, `pathKeepsClear`, `pathsLeaveMap`,
+  `pathsShunWalls` (cuisson, `FinalizeParams`) et la case « Bench wears
+  its hillside's ground » (`PathLook::benchCountry`,
+  `GrassScatterTuning::pathBenchCountry`). `gradeProfile` perd son
+  argument `brookHeld` (un ruisseau est toujours un gué). Les réglages
+  chiffrés gardent leur « 0 = ancienne règle ». La clé de carte bouge
+  par réflexion, pas la version : cinq cartes recuites, tranches,
+  sites et vue d'ensemble identiques à l'octet près (seul le manifeste
+  change), caches livrés Release et Debug.
+- **Revue générale des A/B, deuxième lot retiré** (oui du dev sur le
+  tableau) — cuisson : `pierceRidgeGorge` (éteinte par mesure, code
+  mort), `riverGorges`, `ribbonHangGate`, `ribbonSeatOnBed` ; sim :
+  `brookRibbonsNear` (et son champ `waterSimBrookRibbonsNear`) ;
+  rendu : « Coarse LODs under the water » (`meshUnderWater`), « Far
+  terrain cut under resident chunks », « Baked tree impostors » (les
+  disques restent le repli tant que l'atlas n'est pas cuit),
+  « Tree/impostor dither handoff » (le rétrécissement d'avant sort des
+  shaders, `ditherHandoff()` disparaît), l'ancrage des impostors sur
+  la grille (`farImpostorsFromGrid`, champ de `RenderTuningForm`).
+  Clés de carte et de continent bougées par réflexion : continent
+  recalculé (7 min), cinq cartes recuites, identiques à l'octet près
+  hors manifeste, caches livrés Release et Debug. Gardées : les
+  réglages de perf et d'allure du panneau, les replis sans compute,
+  les instruments (`--no-continent`, `noplan`, `lineLocks`…), les
+  bascules récentes (« Paths drawn on the ground », relief d'écran des
+  bâtisses, `bakedKeepsOtherMaps`, `settleGated`), les arbres par
+  colonisation (un chantier de suppression à part).
+- **Relecture avant commit** (demande dev : optimiser et vérifier le
+  code de la série) — sorties identiques à l'octet près, manifestes
+  compris (la clé ne bouge pas). Mesure : sur (1,0) le tracé des
+  chemins prenait 34 s des 63 de la cuisson, tout dans `routeCells`
+  (21 recherches de 2 à 8 millions d'états). Deux accélérations : la
+  falaise d'une cellule est lue une fois (`RouteField::cliff`, plus de
+  racine par mouvement) et un mouvement dont le prix plancher ne bat
+  pas l'état visé n'est pas chiffré ; l'heuristique d'une cellule est
+  gardée. Tracé 34 -> 25 s, hameaux 6,5 -> 5,5 s. Essayé et retiré :
+  un enregistrement par état au lieu de trois tableaux (pas de gain).
+  Reste le vrai coût : chaque liaison est cherchée jusqu'à trois fois
+  (essais de dégagement), une liaison murée six. Ménage : le rect de
+  carte entre dans `routeField`, `kWallGrade` une seule fois, lambda
+  `route` allégée, un `country` de `settlements.txt` de mauvaise
+  longueur refuse le fichier, constantes nommées dans `pathmap.glsl`,
+  journal des portes en double retiré. `FrameLanes.hpp` réaligné sur
+  `frame_ubo.glsl` (le commentaire de la bascule d'arbres retirée).
+  Suite rapide Release 768/768, tests de carte lents (empreinte
+  `6018115868518031033`, couture) verts.
+- **Revue de la cuisson, la vitesse d'abord** (demande dev) —
+  inventaire chronométré puis gains sans changer le sol. Continent
+  (une fois par monde) 373 -> 108 s ; une carte, continent en cache,
+  63 -> 46 s. Les cinq cartes sont identiques à l'octet près, manifeste
+  compris ; le relief du continent aussi, 19 valeurs de son masque de
+  dépôt bougent de moins d'un micromètre (les cellules à égalité de
+  niveau ne sont plus rangées par `std::sort` mais par l'inondation),
+  continent relivré.
+  - `erodeFluvial` 228 -> 35 s : entre deux routages chaque terme par
+    cellule est rassemblé une fois dans l'ordre du routage (puissance
+    du courant, capacité de transport, plancher du budget), les 48
+    balayages lisent leurs tableaux d'un bout à l'autre et ne sautent
+    qu'au receveur ; l'ordre est celui où l'inondation dépile ses
+    cellules (`priorityFloodFill(..., order)`), plus de tri de 16,8
+    millions d'indices par routage ; les receveurs par rangées
+    (`steepestReceivers`, commun à `routeFlow` et
+    `routeFlowUnordered`).
+  - premier étage : `boxBlur3`, `shapeMapBorders`, `fillCalmDimples`,
+    `erosionBounds` par rangées (bordures 7 -> 0,7 s, budget 11 ->
+    2,1 s) ; `erodeThermal` lit par rangées ce que chaque cellule
+    cède, puis l'applique dans l'ordre de la grille (7,3 -> 2,9 s).
+  - tracé des chemins 34 -> 21 s : le tas compact de l'inondation
+    (`FloodHeap.hpp`, mêmes dépilements que la file de paires) sert à
+    `routeCells`.
+  Ce qui reste, et ne se gagne qu'en changeant le sol : le percement
+  des lacs du continent (16 passes de 2,7 s, les dix dernières sur un
+  seul bassin « non drainable », puis 4 passes de cols à 2,7 s) = 54 s
+  des 108 ; les quatre lignes fines d'une carte butent sur le même
+  plafond de 16 passes (7 s) ; chaque liaison de villages est cherchée
+  jusqu'à trois fois, six si elle est murée (21 s par carte).
+  Non relu ligne à ligne : `MapHydrology.cpp`, `Hydrology.cpp` hors
+  percement, `Finalize.cpp`, `PoiPlan`, `ZonePlan`, `MasterNetwork`,
+  `VillageLots`.

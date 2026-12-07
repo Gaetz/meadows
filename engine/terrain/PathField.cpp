@@ -43,8 +43,11 @@ sptr<const PathField> PathField::build(const vector<PathRun>& runs) {
             if (a == b) {
                 continue;
             }
-            field->segments.push_back(
-                { a, b, strengthAt(i), strengthAt(i + 1) });
+            const auto countryAt = [&](size_t k) {
+                return k < run.country.size() ? run.country[k] : 0.0f;
+            };
+            field->segments.push_back({ a, b, strengthAt(i), strengthAt(i + 1),
+                                        countryAt(i), countryAt(i + 1) });
             for (const Vec2 p : { a, b }) {
                 if (!any) {
                     field->minX = maxX = p.x;
@@ -142,6 +145,7 @@ PathField::Sample PathField::sample(f32 x, f32 z) const {
             bestScore = score;
             best.distance = distance;
             best.strength = strength;
+            best.country = glm::mix(s.countryA, s.countryB, t);
         }
     }
     return best;

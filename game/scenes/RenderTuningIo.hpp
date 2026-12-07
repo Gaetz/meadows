@@ -209,7 +209,6 @@ inline constexpr RcLane<bool> kRcIntervalExtension[] = {
 inline constexpr WorldLane<RenderTuning, bool> kTerrainFar[] = {
     { &RenderTuning::farTerrain, &Tuning::farTerrain, "Far terrain (silhouettes)" },
     { &RenderTuning::farHorizon, &Tuning::farHorizon, "Far horizon ring (24 km)" },
-    { &RenderTuning::farImpostorsFromGrid, &Tuning::farImpostorsFromGrid, "Far impostors from grid" },
     { &RenderTuning::sharedHeightField, &Tuning::sharedHeightField, "Shared height field" },
 };
 inline constexpr WorldLane<RenderTuning, f32> kSeasons[] = {
@@ -367,7 +366,6 @@ inline constexpr WorldLane<render::WaterSystem::SimConfig, bool> kWaterSim[] = {
     { &render::WaterSystem::SimConfig::enabled, &Tuning::waterSimEnabled, "Sim enabled" },
     { &render::WaterSystem::SimConfig::settleGated, &Tuning::waterSimSettleGated, "Settle-gated reveal" },
     { &render::WaterSystem::SimConfig::rainPuddles, &Tuning::waterSimRainPuddles, "Rain puddles" },
-    { &render::WaterSystem::SimConfig::brookRibbonsNear, &Tuning::waterSimBrookRibbonsNear, "Brook ribbons in the sim window" },
 };
 
 // --- Render panel: "Post-processing" ---

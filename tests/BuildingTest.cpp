@@ -1087,6 +1087,43 @@ TEST_CASE("hamlet: two to five buildings on its replat, its own fate") {
     CHECK(lived < 16);
 }
 
+TEST_CASE("path gate: one per line, on open ground, clear of the courses") {
+    // A line along z at x = 0, 4 km long: a wall of rock across its
+    // first half, a river crossing in the open half, the sea past 3.4 km.
+    tg::MapLine line;
+    line.vertical = true;
+    line.lineAt = 0.0f;
+    line.alongMin = 0.0f;
+    line.length = 4096.0f;
+    tg::LineGate river;
+    river.along = 2600.0f;
+    river.halfWidth = 12.0f;
+    line.gates.push_back(river);
+    const f32 sea = 10.0f;
+    const tg::GroundRead ground = [&](f32 x, f32 z) {
+        if (z > 3400.0f) {
+            return 0.0f;
+        }
+        // The wall: a 60 m cliff 300 m inside the map on the +x side.
+        const f32 wall = z < 2000.0f && x > 300.0f ? 60.0f : 0.0f;
+        return 100.0f + 0.02f * std::abs(z - 2600.0f) + wall;
+    };
+    const vector<tg::PathGate> gates = tg::pathGatesOf({ line }, ground, sea);
+    REQUIRE(gates.size() == 1);
+    const tg::PathGate& gate = gates[0];
+    CHECK(gate.x == 0.0f);
+    CHECK(gate.z >= 2000.0f); // past the wall
+    CHECK(gate.z < 3400.0f); // on dry land
+    CHECK(std::abs(gate.z - river.along) > river.halfWidth + 40.0f);
+    CHECK(gate.level == doctest::Approx(ground(gate.x, gate.z)));
+    // The same line read again is the same gate: both maps find it.
+    const vector<tg::PathGate> again = tg::pathGatesOf({ line }, ground, sea);
+    CHECK(again[0].z == gate.z);
+    CHECK(again[0].level == gate.level);
+    // A drowned line has none.
+    CHECK(tg::pathGatesOf({ line }, [](f32, f32) { return 0.0f; }, sea).empty());
+}
+
 // Not a test: writes every village of a settlements sidecar (the file
 // MEADOWS_SETTLEMENTS names) as <dir>/village_<n>.obj — its terraces,
 // its paths and its buildings — for the offline preview.

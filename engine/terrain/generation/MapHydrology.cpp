@@ -2595,16 +2595,13 @@ void HydroReleveling::dropRapidsFords() {
 // walls steepen with the depth of the cut: a shallow saddle keeps the
 // band's 0.7 flanks, a deep gorge rises at gorgeWallSlope. The band
 // is the course's LAW gabarit (the width fits run after this pass,
-// on the opened floor). Legacy (riverGorges off): only runs <= 160 m
-// long and <= 32 m deep are cut, the rest tunnels under the ground.
+// on the opened floor).
 void HydroReleveling::cutGorges() {
-    constexpr f32 kSaddleMaxLen = 160.0f;   // legacy run limits
-    constexpr f32 kSaddleMaxExcess = 32.0f;
+    constexpr f32 kSaddleMaxExcess = 32.0f; // a saddle's depth: bench flanks
     constexpr f32 kBuried = 2.0f;      // ribbon-buried gate
     constexpr f32 kFloor = 0.5f;       // notch under the waterline
     constexpr f32 kBenchSlope = 0.7f;  // the pierce band's flanks
     constexpr f32 kMargin = 2.0f;      // over the local burial
-    const bool gorges = hydrology.riverGorges;
     const f32 wallSlope =
         glm::max(hydrology.gorgeWallSlope, kBenchSlope);
     const i32 n = static_cast<i32>(out.window.n);
@@ -2712,8 +2709,7 @@ void HydroReleveling::cutGorges() {
                 ++j;
                 worst = glm::max(worst, excess[j]);
             }
-            if (gorges || (runLen <= kSaddleMaxLen &&
-                           worst <= kSaddleMaxExcess)) {
+            {
                 const size_t a = i > 0 ? i - 1 : i;
                 const size_t b =
                     j + 1 < count ? j + 1 : j;
@@ -2727,13 +2723,10 @@ void HydroReleveling::cutGorges() {
                         local = glm::max(local, burial[m]);
                     }
                     const f32 maxCut = local + kMargin;
-                    const f32 side =
-                        gorges ? glm::mix(kBenchSlope, wallSlope,
-                                          noise::smoothstep01(
-                                              kSaddleMaxExcess * 0.5f,
-                                              kSaddleMaxExcess * 1.5f,
-                                              maxCut))
-                               : kBenchSlope;
+                    const f32 side = glm::mix(
+                        kBenchSlope, wallSlope,
+                        noise::smoothstep01(kSaddleMaxExcess * 0.5f,
+                                            kSaddleMaxExcess * 1.5f, maxCut));
                     notchAt(river.points[k], maxCut, side);
                 }
                 ++stats.gorgeRuns;
@@ -2776,9 +2769,6 @@ struct RelevelPass {
 // read live through fineAt) and before the width fits, which then
 // measure the gorge floor at the seated water, not at the sheet.
 void HydroReleveling::seatHangingRuns() {
-    if (!params.finalize.ribbonSeatOnBed) {
-        return;
-    }
     constexpr f32 kOverBed = 0.3f; // the carve's waterline over the ground
     vector<f32> seat;
     struct Drop {

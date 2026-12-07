@@ -89,7 +89,7 @@ void TerrainPathMap::update(rhi::Device& device, const TerrainParams& params,
                     &baked.texels[(static_cast<size_t>(row) * kSize + col) * 4];
                 out[0] = toByte(s.distance / PathField::kReach);
                 out[1] = toByte(s.strength);
-                out[2] = 0;
+                out[2] = toByte(s.country / PathField::kCountrySlopeMax);
                 out[3] = 255;
             }
         }

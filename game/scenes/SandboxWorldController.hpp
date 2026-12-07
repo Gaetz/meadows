@@ -144,6 +144,10 @@ public:
     // A pleasant start on the ACTIVE map (render::probeMapSpawn over the
     // cached water); the map centre when nothing qualifies.
     Vec3 probeSpawn(const SandboxContext& ctx) const;
+    // The point the traveler stands at on the active map when it was
+    // not reached through travelTo (a loaded save): where a map baked
+    // behind the veil is entered again.
+    void setArrival(const Vec2& arrival) { arrival_ = arrival; }
     void setSpawn(const Vec3& spawn) {
         spawn_ = spawn;
         spawnValid_ = true;
@@ -241,6 +245,9 @@ private:
         Vec2 arrival { 0.0f, 0.0f };
     };
     std::optional<PendingTravel> pendingTravel_;
+    // Where the traveler came onto the active map (none: its probed
+    // start).
+    std::optional<Vec2> arrival_;
     f32 prefetchCooldown_ { 0.0f };
     Vec4 simOwnerRect_ { 0.0f };
 };

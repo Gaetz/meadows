@@ -4,6 +4,7 @@
 #include "engine/core/Defines.hpp"
 #include "engine/terrain/generation/Finalize.hpp"
 #include "engine/terrain/generation/Hydrology.hpp"
+#include "engine/terrain/generation/MapLineTypes.hpp"
 #include "engine/terrain/generation/TerrainGen.hpp"
 
 #include <functional>
@@ -105,6 +106,9 @@ struct MapPath {
     vector<Vec3> points;
     vector<u8> wet;
     vector<Crossing> crossings;
+    // Per point, the slope (1 - normal.y) of the ground before the bench
+    // was cut (surveyPathCountry); empty = not surveyed.
+    vector<f32> country;
 };
 
 // The ground the benches are cut in, at a world point: the slices' fine
@@ -113,19 +117,46 @@ struct MapPath {
 // the window's ground.
 using GroundRead = std::function<f32(f32 x, f32 z)>;
 
+// Where a path leaves the map for its neighbour: one place per map line,
+// on the line. Both maps the line separates find the same one — it is
+// read from the line (its gates and lakes) and from the ground within
+// kMapLineBand of it, which both hold alike — and each leads a path of
+// its own to it, at the level of the line's ground: the two meet.
+struct PathGate {
+    f32 x { 0.0f };
+    f32 z { 0.0f };
+    f32 level { 0.0f };
+};
+// The band of a map's lines the bake leaves as the fine ground stands
+// (the line lock of bakeSliceWater, 1.5 x TileBakeParams::overlapMargin):
+// no bench is cut in it, a path there walks the ground.
+constexpr f32 kMapLineBand = 96.0f;
+
+// The gates of a map's lines: on each, the dry and gentle place a
+// walker reaches at the least cost from a kilometer inside both maps
+// (on the ground alone), clear of the courses and of the lakes the
+// line crosses and of the segment's ends (the corners belong to other
+// lines too). None on a line with no such place. `groundAt` is the
+// fine ground before any water, on the line and a kilometer across it.
+vector<PathGate> pathGatesOf(const vector<MapLine>& lines,
+                             const GroundRead& groundAt, f32 seaLevel);
+
 // The paths of a map: its villages linked to their neighbours (two
 // villages within params.villagePathReach with no third nearer to
 // both), each link routed on the window's ground.
 // The routes stay inside the map rect (minX, minZ, size): the benches
 // are cut in this map's slices only. A path's profile is surveyed on
-// `fine` when given.
+// `fine` when given. Each of `gates` is linked to the village nearest
+// to it by a path that ends ON the gate (to == from: it joins no
+// settlement of this map).
 vector<MapPath> routeVillagePaths(const GridSpec& window,
                                   const vector<f32>& ground,
                                   const HydrologyResult& hydro, f32 seaLevel,
                                   f32 minX, f32 minZ, f32 size,
                                   const vector<Village>& villages,
                                   const FinalizeParams& params,
-                                  const GroundRead& fine = {});
+                                  const GroundRead& fine = {},
+                                  const vector<PathGate>& gates = {});
 
 // The hamlets of a map and their sentiers, drawn once its villages
 // stand and their paths are routed. Each hamlet takes the emptiest site
@@ -159,6 +190,12 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
 // site (a fleuve, a lake — nothing is built, it stops at the water); a
 // ford is walked through, so the stretch carries on across it.
 vector<PathRun> pathRunsOf(const vector<MapPath>& paths);
+
+// Reads, under every point of the paths, the slope of the ground they
+// are about to be cut in (`groundAt`: the ground BEFORE carvePaths). A
+// bench is flat on any hillside; what grows and lies on it is the
+// hillside's (PathField::Sample::benchSlope).
+void surveyPathCountry(vector<MapPath>& paths, const GroundRead& groundAt);
 
 // Cuts the paths' benches into a fine ground: pathHalfWidth of level
 // ground along each line (sentierHalfWidth along a sentier), banked

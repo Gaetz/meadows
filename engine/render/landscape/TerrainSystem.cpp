@@ -28,7 +28,7 @@ i32 camChunk(f32 worldCoord) {
 } // namespace
 
 vector<MeshVertex> buildChunkVertices(const TerrainParams& params, i32 cx,
-                                      i32 cz, u32 lod, bool underWater) {
+                                      i32 cz, u32 lod) {
     const u32 quads = TerrainSystem::lodQuads(lod);
     const u32 vertsPerSide = quads + 1;
     const f32 step = TerrainSystem::kChunkSize / static_cast<f32>(quads);
@@ -48,7 +48,7 @@ vector<MeshVertex> buildChunkVertices(const TerrainParams& params, i32 cx,
                                  originX + TerrainSystem::kChunkSize,
                                  originZ + TerrainSystem::kChunkSize);
     terrain::MeshWater water;
-    if (step > 2.5f && underWater) {
+    if (step > 2.5f) {
         water = terrain::meshWaterInRect(
             params, originX - step, originZ - step,
             originX + TerrainSystem::kChunkSize + step,
@@ -576,10 +576,8 @@ void TerrainSystem::requestMissing(const Vec3& cameraPos, bool boost) {
 }
 
 void TerrainSystem::enqueueBuild(i32 cx, i32 cz, u8 lod) {
-    streamer.enqueueBuild(cx, cz, [chunkParams = params, cx, cz, lod,
-                                   underWater = meshUnderWater] {
-        BuiltMesh built { lod, buildChunkVertices(chunkParams, cx, cz, lod,
-                                                  underWater) };
+    streamer.enqueueBuild(cx, cz, [chunkParams = params, cx, cz, lod] {
+        BuiltMesh built { lod, buildChunkVertices(chunkParams, cx, cz, lod) };
         // Height range for the frustum AABB (skirts included: they
         // hang below, keeping the bound conservative).
         built.minY = built.vertices[0].position.y;
@@ -678,13 +676,6 @@ void TerrainSystem::setWireframe(bool enabled, rhi::Device& device,
         wireframe = enabled;
         pipeline.invalidate();
         refreshPipeline(device, shaders);
-    }
-}
-
-void TerrainSystem::setMeshUnderWater(bool enabled, rhi::Device& device) {
-    if (meshUnderWater != enabled) {
-        meshUnderWater = enabled;
-        regenerate(device);
     }
 }
 

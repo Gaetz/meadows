@@ -393,9 +393,9 @@ VillagePlan placeBuildings(const vector<Village>& villages,
             for (u32 half = 0; half < 2; ++half) {
                 Line& line = street.halves[half];
                 if (line.points.size() < 3) {
-                    line.points.assign(3, line.points.empty()
-                                              ? heart
-                                              : line.points.front());
+                    const Vec2 only =
+                        line.points.empty() ? heart : line.points.front();
+                    line.points.assign(3, only);
                 }
                 line.close();
                 line.street = true;

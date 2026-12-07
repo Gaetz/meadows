@@ -13,6 +13,7 @@
 #include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp"
+#include "engine/terrain/generation/FloodHeap.hpp"
 #include "engine/terrain/Noise.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 
@@ -745,6 +746,9 @@ struct RouteField {
     f32 originZ { 0.0f };
     vector<f32> h;
     vector<f32> smooth;
+    // Per cell, whether the smoothed ground stands steeper than
+    // kCliffSlope there (the border cells: never).
+    vector<u8> cliff;
     vector<u8> water;
     vector<u8> ford;
     // The fleuves' ford sites (x, the water's level, z) and, per cell,
@@ -755,8 +759,7 @@ struct RouteField {
     // lakes that cover it; over 1e29 = dry).
     vector<f32> surface;
     // The brooks' courses, segment by segment, and per cell the segment
-    // nearest to it + 1 (0 = none). Empty when a path bridges a brook
-    // (FinalizeParams::pathFordsBrooks off).
+    // nearest to it + 1 (0 = none).
     struct BrookSegment {
         Vec2 a { 0.0f }, b { 0.0f };
         f32 surfaceA { 0.0f }, surfaceB { 0.0f };
@@ -768,7 +771,14 @@ struct RouteField {
     // not in it.
     const GroundRead* fine { nullptr };
     vector<f32> low, high;
-    bool brookFords { false };
+    // The map rect: the band of its lines (kMapLineBand) keeps its
+    // ground, a path's point there is held on it.
+    f32 rectX { 0.0f }, rectZ { 0.0f }, rectSize { 0.0f };
+    bool inLineBand(f32 wx, f32 wz) const {
+        return glm::min(glm::min(wx - rectX, rectX + rectSize - wx),
+                        glm::min(wz - rectZ, rectZ + rectSize - wz)) <
+               kMapLineBand;
+    }
     vector<BrookSegment> brooks;
     vector<u32> brook;
     // Whether (wx, wz) stands in a brook's ford — inside its ribbon, or
@@ -819,9 +829,12 @@ struct RouteField {
 };
 
 RouteField routeField(const GridSpec& window, const vector<f32>& ground,
-                      const HydrologyResult& hydro, f32 seaLevel,
-                      const FinalizeParams& params) {
+                      const HydrologyResult& hydro, f32 seaLevel, f32 minX,
+                      f32 minZ, f32 size, const FinalizeParams& params) {
     RouteField f;
+    f.rectX = minX;
+    f.rectZ = minZ;
+    f.rectSize = size;
     const u32 stride = glm::max(
         1u, static_cast<u32>(std::lround(kRouteTexel / window.texelSize)));
     f.n = (window.n - 1) / stride + 1;
@@ -834,12 +847,8 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
     f.ford.assign(cells, 0);
     f.fleuveFord.assign(cells, 0);
     f.surface.assign(cells, 1.0e30f);
-    f.brookFords = params.pathFordsBrooks;
-    vector<f32> brookAway;
-    if (f.brookFords) {
-        f.brook.assign(cells, 0);
-        brookAway.assign(cells, 1.0e30f);
-    }
+    f.brook.assign(cells, 0);
+    vector<f32> brookAway(cells, 1.0e30f);
     for (u32 r = 0; r < f.n; ++r) {
         for (u32 c = 0; c < f.n; ++c) {
             f.h[static_cast<size_t>(r) * f.n + c] =
@@ -857,6 +866,16 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                 }
             }
             f.smooth[static_cast<size_t>(r) * f.n + c] = sum / 9.0f;
+        }
+    }
+    f.cliff.assign(cells, 0);
+    for (u32 r = 1; r + 1 < f.n; ++r) {
+        for (u32 c = 1; c + 1 < f.n; ++c) {
+            const size_t i = static_cast<size_t>(r) * f.n + c;
+            const f32 hx = f.smooth[i + 1] - f.smooth[i - 1];
+            const f32 hz = f.smooth[i + f.n] - f.smooth[i - f.n];
+            f.cliff[i] =
+                std::sqrt(hx * hx + hz * hz) / (2.0f * f.step) > kCliffSlope;
         }
     }
     // Still water: the sea, and the lakes through their bounds first
@@ -912,7 +931,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
             if (p.halfWidth < 0.5f || q.halfWidth < 0.5f || len > 200.0f) {
                 continue;
             }
-            const bool brook = f.brookFords && p.tier == 0;
+            const bool brook = p.tier == 0;
             if (brook) {
                 f.brooks.push_back({ { p.x, p.z }, { q.x, q.z }, p.surface, q.surface,
                                      p.halfWidth, q.halfWidth });
@@ -1129,14 +1148,7 @@ f32 moveCost(const RouteField& f, const Walker& walker, u32 from, u32 to,
         const f32 over = (grade - gradeMax) / (walker.overGrade * gradeMax);
         mul = 2.0f + 2.0f * over + 8.0f * over * over;
     }
-    const u32 row = to / f.n;
-    const u32 c = to % f.n;
-    bool cliff = false;
-    if (row > 0 && c > 0 && row + 1 < f.n && c + 1 < f.n) {
-        const f32 hx = f.smooth[to + 1] - f.smooth[to - 1];
-        const f32 hz = f.smooth[to + f.n] - f.smooth[to - f.n];
-        cliff = std::sqrt(hx * hx + hz * hz) / (2.0f * f.step) > kCliffSlope;
-    }
+    bool cliff = f.cliff[to] != 0;
     f32 cost = 0.0f;
     // The fine ground under the move: what its relief leaves once the
     // profile has climbed all it may is the bench's to cut and fill.
@@ -1189,9 +1201,6 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
                        const vector<f32>* crowd = nullptr) {
     // The cheapest meter bounds the heuristic.
     const f32 cheapest = laid != nullptr ? glm::min(laid->cost, 1.0f) : 1.0f;
-    const auto heuristic = [&](i32 row, i32 c) {
-        return cheapest * goalAway(row, c);
-    };
     const i32 n = static_cast<i32>(f.n);
     const auto cellOf = [&](f32 v, f32 lo) {
         return glm::clamp(static_cast<i32>(std::lround((v - lo) / f.step)), 0, n - 1);
@@ -1215,7 +1224,7 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
     // gentle traverse once the line is smoothed and benched; priced
     // move by move, the route stacked short climbing legs up the face.
     constexpr u32 kHeadings = 16;
-    f32 heading[kHeadings], run[kHeadings], keep[kHeadings];
+    f32 heading[kHeadings], run[kHeadings], keep[kHeadings], least[kHeadings];
     for (u32 m = 0; m < kHeadings; ++m) {
         heading[m] = std::atan2(static_cast<f32>(kMoves[m][1]),
                                 static_cast<f32>(kMoves[m][0]));
@@ -1223,6 +1232,8 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
                                      static_cast<f32>(kMoves[m][1]));
         keep[m] = walker.baseline > 0.0f ? std::exp(-run[m] / walker.baseline)
                                          : 0.0f;
+        // No move costs less than its run at the cheapest meter.
+        least[m] = cheapest * run[m];
     }
     f32 turn[kHeadings][kHeadings], bend[kHeadings][kHeadings];
     for (u32 i = 0; i < kHeadings; ++i) {
@@ -1242,22 +1253,32 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
         }
     }
     const size_t windowCells = static_cast<size_t>(w) * hgt;
+    // The heuristic of a cell, read once (under 0 = not read yet).
+    vector<f32> away(windowCells, -1.0f);
+    const auto heuristic = [&](i32 row, i32 c) {
+        f32& value = away[static_cast<size_t>(row - r0) * w + (c - c0)];
+        if (value < 0.0f) {
+            value = cheapest * goalAway(row, c);
+        }
+        return value;
+    };
     vector<f32> best(windowCells * kHeadings, 1.0e30f);
     vector<u32> parent(best.size(), 0xffffffffu);
     vector<f32> held(best.size(), 0.0f); // the grade held on arrival
-    using Entry = std::pair<f32, u32>; // f-score, state
-    std::priority_queue<Entry, vector<Entry>, std::greater<Entry>> open;
+    // (f-score, state), the cheapest first.
+    FloodHeap open { windowCells };
     const i32 sc = cellOf(ax, f.originX);
     const i32 sr = cellOf(az, f.originZ);
     const u32 start = static_cast<u32>((sr - r0) * w + (sc - c0));
     for (u32 m = 0; m < kHeadings; ++m) {
         best[static_cast<size_t>(start) * kHeadings + m] = 0.0f;
-        open.push({ heuristic(sr, sc), start * kHeadings + m });
+        open.push(floodKey(heuristic(sr, sc), start * kHeadings + m));
     }
     u32 goal = 0xffffffffu;
     while (!open.empty()) {
-        const auto [score, state] = open.top();
-        open.pop();
+        const u64 top = open.pop();
+        const f32 score = floodLevel(top);
+        const u32 state = static_cast<u32>(top & 0xffffffffull);
         const u32 at = state / kHeadings;
         const u32 dir = state % kHeadings;
         const i32 row = r0 + static_cast<i32>(at) / w;
@@ -1278,6 +1299,9 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
             }
             const u32 next =
                 static_cast<u32>((nr - r0) * w + (nc - c0)) * kHeadings + m;
+            if (best[state] + least[m] >= best[next]) {
+                continue; // no price of this move betters the state
+            }
             const u32 to = static_cast<u32>(nr * n + nc);
             const f32 grade =
                 glm::mix(std::abs(f.smooth[to] - f.smooth[from]) / run[m],
@@ -1293,7 +1317,7 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
                 best[next] = g;
                 held[next] = grade;
                 parent[next] = state;
-                open.push({ g + heuristic(nr, nc), next });
+                open.push(floodKey(g + heuristic(nr, nc), next));
             }
         }
     }
@@ -1316,22 +1340,20 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
 // until no step of the profile climbs faster (the highest profile
 // under it at that grade, the water and the terraces being fixed
 // points): a ledge is cut through, a bank is ramped down to the water.
-// `brook` marks the points at a brook. With `brookHeld` they are fords:
-// fixed points, their level the brook's water (the bed the water pass
-// cuts there is as deep as it takes — a bench that passes over level is
-// cut through and left a slot across the path). Without, they are the
-// points over a brook's band and the bench bridges it: no fill there.
+// `brook` marks the points at a brook. They are fords: fixed points,
+// their level the brook's water (the bed the water pass cuts there is
+// as deep as it takes — a bench that passes over level is cut through
+// and left a slot across the path).
 // `pinFront` / `pinBack` hold an end at the level it comes with (the
 // path it leaves or joins there). `low` / `high`, when given, are the
 // lowest and the highest ground under the line around each point: the
 // fill is bounded from the lowest, the deepest cut from the highest.
 void gradeProfile(const vector<Vec2>& line, const vector<u8>& wet, f32 gradeMax,
                   f32 cutMax, vector<f32>& level, f32 steepMax = 0.0f,
-                  const vector<u8>* brook = nullptr, bool brookHeld = false,
-                  bool pinFront = false, bool pinBack = false,
+                  const vector<u8>* brook = nullptr, bool pinFront = false,
+                  bool pinBack = false,
                   const vector<f32>* low = nullptr,
                   const vector<f32>* high = nullptr) {
-    constexpr f32 kBrookFill = 0.5f;
     const size_t count = level.size();
     if (count < 3) {
         return;
@@ -1339,7 +1361,7 @@ void gradeProfile(const vector<Vec2>& line, const vector<u8>& wet, f32 gradeMax,
     const vector<f32> ground = level;
     // The points the profile does not move.
     vector<u8> hold(wet.begin(), wet.end());
-    if (brook != nullptr && brookHeld) {
+    if (brook != nullptr) {
         for (size_t i = 0; i < count; ++i) {
             hold[i] = hold[i] || (*brook)[i];
         }
@@ -1368,17 +1390,13 @@ void gradeProfile(const vector<Vec2>& line, const vector<u8>& wet, f32 gradeMax,
         level.swap(smooth);
     }
     for (size_t i = 0; i < count; ++i) {
-        const f32 fill =
-            steepMax > 0.0f && brook != nullptr && !brookHeld && (*brook)[i]
-                ? kBrookFill
-                : cutMax;
         level[i] = hold[i] ? ground[i]
                            : glm::clamp(level[i], ground[i] - cutMax,
-                                        ground[i] + fill);
+                                        ground[i] + cutMax);
         // A hollow under the line between two points is filled no
         // deeper than a point's ground is: the profile dips to it.
         if (!hold[i] && low != nullptr) {
-            level[i] = glm::min(level[i], (*low)[i] + fill);
+            level[i] = glm::min(level[i], (*low)[i] + cutMax);
         }
     }
     if (steepMax > 0.0f) {
@@ -1392,7 +1410,7 @@ void gradeProfile(const vector<Vec2>& line, const vector<u8>& wet, f32 gradeMax,
         // The way down to a ford is a ramp, not the steepest step the
         // profile allows: from a brook's water the bench climbs at
         // kFordGrade of that until it meets the profile.
-        if (brook != nullptr && brookHeld) {
+        if (brook != nullptr) {
             constexpr f32 kFordGrade = 0.5f; // hand-tuned
             const auto ramp = [&](size_t i, size_t before, f32& carry) {
                 if ((*brook)[i]) {
@@ -1542,6 +1560,25 @@ vector<Vec2> crowdedSpots(const MapPath& path, u32 self, const Traces& traces,
         }
         if (crowded) {
             spots.push_back(spot);
+        }
+    }
+    return spots;
+}
+
+// Where a line's own level is a wall: a step no walker climbs, left
+// where the profile could not hold its grade. A spot per step.
+constexpr f32 kWallGrade = 1.0f;
+vector<Vec2> wallSpots(const MapPath& path) {
+    vector<Vec2> spots;
+    for (size_t i = 1; i < path.points.size(); ++i) {
+        const Vec3& a = path.points[i - 1];
+        const Vec3& b = path.points[i];
+        const f32 run = std::hypot(b.x - a.x, b.z - a.z);
+        if (path.wet[i] || path.wet[i - 1] || run < 0.5f) {
+            continue;
+        }
+        if (std::abs(b.y - a.y) > kWallGrade * run) {
+            spots.push_back({ 0.5f * (a.x + b.x), 0.5f * (a.z + b.z) });
         }
     }
     return spots;
@@ -1749,14 +1786,15 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
             const u32 cell = field.cellAt(p.x, p.y);
             const u8 w = field.water[cell];
             path.wet[i] = w >= Riviere ? 1 : onVillage ? 2 : 0;
-            brook[i] = w == Brook;
-            if (field.brookFords) {
-                f32 water = 0.0f;
-                brook[i] = path.wet[i] == 0 && field.brookAt(p.x, p.y, water);
-                if (brook[i]) {
-                    level[i] = glm::min(level[i], water);
-                }
+            f32 water = 0.0f;
+            brook[i] = path.wet[i] == 0 && field.brookAt(p.x, p.y, water);
+            if (brook[i]) {
+                level[i] = glm::min(level[i], water);
             }
+            // In the band of the map's lines no bench is cut: the
+            // point is held on the ground like a ford's.
+            brook[i] = brook[i] ||
+                       (path.wet[i] == 0 && field.inLineBand(p.x, p.y));
             // In the water the path is AT the water: the window's
             // ground at a ribbon's edge is still the bank.
             if (path.wet[i] == 1) {
@@ -1780,8 +1818,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
         for (u32 pass = 0; pass < kSettlePasses; ++pass) {
             // The profile the line should hold: the grade, no cut bound.
             vector<f32> held = level;
-            gradeProfile(points, path.wet, gradeMax, 1.0e9f, held, 0.0f, &brook,
-                         field.brookFords);
+            gradeProfile(points, path.wet, gradeMax, 1.0e9f, held, 0.0f, &brook);
             vector<f32> shift(points.size(), 0.0f);
             vector<Vec2> normal(points.size(), Vec2 { 0.0f });
             for (size_t i = 2; i + 2 < points.size(); ++i) {
@@ -1829,7 +1866,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
     path.length = walked;
     const vector<f32> surveyed = level;
     gradeProfile(points, path.wet, gradeMax, cutMax, level, steepMax, &brook,
-                 field.brookFords, startLevel != nullptr, endLevel != nullptr,
+                 startLevel != nullptr, endLevel != nullptr,
                  field.fine != nullptr ? &low : nullptr,
                  field.fine != nullptr ? &high : nullptr);
     // What staying walkable cost: the stretch cut past the cut bound.
@@ -1855,18 +1892,181 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
 
 } // namespace
 
+vector<PathGate> pathGatesOf(const vector<MapLine>& lines,
+                             const GroundRead& groundAt, f32 seaLevel) {
+    // Hand-tuned.
+    constexpr f32 kStep = 16.0f;
+    constexpr f32 kEnds = 640.0f;        // of the segment's ends, left alone
+    constexpr f32 kCourseClear = 48.0f;  // past a course's bank, a lake's shore
+    constexpr f32 kDry = 2.0f;           // m over the sea
+    constexpr f32 kGradeMax = 0.3f;
+    constexpr f32 kLedge = 0.45f; // the steepest step of the ground in the band
+    // A gate is worth the country it opens on: what a walker pays to
+    // come to it from kDepth inside each map, on the ground alone (the
+    // waters inside a map are its own business).
+    constexpr f32 kDepth = 1024.0f;
+    constexpr f32 kEasyGrade = 0.15f;
+    constexpr f32 kWallCost = 2000.0f;  // m a wall across the way is worth
+    constexpr f32 kGradeCost = 2000.0f; // m a ground all at 100 % about it is worth
+    vector<PathGate> gates;
+    for (const MapLine& line : lines) {
+        // The strip's ground: `across` nodes each side of the line.
+        const i32 across = static_cast<i32>(kDepth / kStep);
+        const i32 wide = 2 * across + 1;
+        const i32 nodes = static_cast<i32>(line.length / kStep) + 1;
+        const auto at = [&](i32 i, i32 j) {
+            return static_cast<size_t>(i) * wide + j;
+        };
+        const auto place = [&](i32 i, i32 j) {
+            const f32 along = line.alongMin + kStep * static_cast<f32>(i);
+            const f32 off = kStep * static_cast<f32>(j - across);
+            return line.vertical ? Vec2 { line.lineAt + off, along }
+                                 : Vec2 { along, line.lineAt + off };
+        };
+        vector<f32> h(static_cast<size_t>(nodes) * wide);
+        core::parallelRows(static_cast<u32>(nodes), [&](u32 i) {
+            for (i32 j = 0; j < wide; ++j) {
+                const Vec2 p = place(static_cast<i32>(i), j);
+                h[at(static_cast<i32>(i), j)] = groundAt(p.x, p.y);
+            }
+        });
+        // The walk in from the strip's far edge on one side, to every
+        // node up to the line.
+        const auto walkIn = [&](i32 from) {
+            vector<f32> cost(h.size(), 1.0e30f);
+            using Entry = std::pair<f32, u32>;
+            std::priority_queue<Entry, vector<Entry>, std::greater<Entry>> open;
+            for (i32 i = 0; i < nodes; ++i) {
+                if (h[at(i, from)] >= seaLevel + kDry) {
+                    cost[at(i, from)] = 0.0f;
+                    open.push({ 0.0f, static_cast<u32>(at(i, from)) });
+                }
+            }
+            const i32 lo = glm::min(from, across), hi = glm::max(from, across);
+            while (!open.empty()) {
+                const auto [c, node] = open.top();
+                open.pop();
+                if (c > cost[node]) {
+                    continue;
+                }
+                const i32 i = static_cast<i32>(node) / wide;
+                const i32 j = static_cast<i32>(node) % wide;
+                for (i32 di = -1; di <= 1; ++di) {
+                    for (i32 dj = -1; dj <= 1; ++dj) {
+                        const i32 ni = i + di, nj = j + dj;
+                        if ((di == 0 && dj == 0) || ni < 0 || ni >= nodes ||
+                            nj < lo || nj > hi) {
+                            continue;
+                        }
+                        const size_t next = at(ni, nj);
+                        if (h[next] < seaLevel + kDry) {
+                            continue;
+                        }
+                        const f32 run = kStep * (di != 0 && dj != 0 ? 1.41421356f
+                                                                    : 1.0f);
+                        const f32 grade = std::abs(h[next] - h[node]) / run;
+                        const f32 step =
+                            run * (1.0f + glm::max(grade - kEasyGrade, 0.0f) /
+                                              kEasyGrade) +
+                            (grade > kWallGrade ? kWallCost : 0.0f);
+                        if (c + step < cost[next]) {
+                            cost[next] = c + step;
+                            open.push({ c + step, static_cast<u32>(next) });
+                        }
+                    }
+                }
+            }
+            return cost;
+        };
+        const vector<f32> walkA = walkIn(0);
+        const vector<f32> walkB = walkIn(wide - 1);
+        const i32 ends = static_cast<i32>(kEnds / kStep);
+        const i32 band = static_cast<i32>(kMapLineBand / kStep);
+        PathGate best;
+        f32 bestScore = 1.0e29f, bestGrade = 0.0f, bestWalk = 0.0f;
+        for (i32 i = ends; i < nodes - ends; ++i) {
+            const f32 along = line.alongMin + kStep * static_cast<f32>(i);
+            bool clear = true;
+            for (const LineGate& gate : line.gates) {
+                clear = clear && std::abs(gate.along - along) >
+                                     gate.halfWidth + kCourseClear;
+            }
+            for (const LineLake& lake : line.lakes) {
+                clear = clear && (along < lake.from - kCourseClear ||
+                                  along > lake.to + kCourseClear);
+            }
+            const size_t on = at(i, across);
+            if (!clear || h[on] < seaLevel + kDry) {
+                continue;
+            }
+            // The steepest the ground stands in the band about the
+            // place, along the line and across it: no bench is cut there.
+            f32 grade = 0.0f;
+            bool dry = true;
+            // No ledge where the path crosses the band, straight across
+            // the line (a node to each side of its way): from a node to
+            // the next, no more than kLedge.
+            for (i32 d = -band; d < band && dry; ++d) {
+                for (i32 side = -1; side <= 1; ++side) {
+                    dry = dry && std::abs(h[at(i + side, across + d + 1)] -
+                                          h[at(i + side, across + d)]) <=
+                                     kLedge * kStep;
+                }
+            }
+            for (i32 d = -band; d <= band; ++d) {
+                if (std::abs(d) < 2) {
+                    continue; // read over two steps at the least
+                }
+                for (const f32 g : { h[at(i + d, across)], h[at(i, across + d)] }) {
+                    dry = dry && g >= seaLevel + kDry;
+                    grade = glm::max(grade, std::abs(g - h[on]) /
+                                                (kStep * static_cast<f32>(std::abs(d))));
+                }
+            }
+            if (!dry || grade > kGradeMax) {
+                continue;
+            }
+            const f32 walk = walkA[on] + walkB[on];
+            const f32 score = walk + kGradeCost * grade;
+            if (score < bestScore) {
+                bestScore = score;
+                bestGrade = grade;
+                bestWalk = walk;
+                const Vec2 p = place(i, across);
+                best = { p.x, p.y, h[on] };
+            }
+        }
+        if (bestScore < 1.0e29f) {
+            LOG_INFO("path gates: line {} = {:.0f} — gate at ({:.0f}, {:.0f}), "
+                     "{:.0f} m, the ground about it {:.0f} %, the walk in from "
+                     "{:.0f} m on both sides {:.0f} m",
+                     line.vertical ? "x" : "z", line.lineAt, best.x, best.z,
+                     best.level, bestGrade * 100.0f, kDepth, bestWalk);
+            gates.push_back(best);
+        } else {
+            LOG_INFO("path gates: line {} = {:.0f} — no dry and gentle place a "
+                     "walker reaches",
+                     line.vertical ? "x" : "z", line.lineAt);
+        }
+    }
+    return gates;
+}
+
 vector<MapPath> routeVillagePaths(const GridSpec& window,
                                   const vector<f32>& ground,
                                   const HydrologyResult& hydro, f32 seaLevel,
                                   f32 minX, f32 minZ, f32 size,
                                   const vector<Village>& villages,
                                   const FinalizeParams& params,
-                                  const GroundRead& fine) {
+                                  const GroundRead& fine,
+                                  const vector<PathGate>& gates) {
     vector<MapPath> out;
-    if (params.villagePathReach <= 0.0f || villages.size() < 2) {
+    if (params.villagePathReach <= 0.0f || villages.empty() ||
+        (villages.size() < 2 && gates.empty())) {
         return out;
     }
-    RouteField field = routeField(window, ground, hydro, seaLevel, params);
+    RouteField field =
+        routeField(window, ground, hydro, seaLevel, minX, minZ, size, params);
     if (fine) {
         surveyFine(field, fine, minX, minZ, size);
     }
@@ -1894,26 +2094,27 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             }
         }
     }
-    constexpr f32 kInset = 32.0f;
+    // A route keeps out of the band of the map's lines, where no bench
+    // is cut.
+    constexpr f32 kInset = kMapLineBand;
     const f32 goalRadius = 2.0f * field.step;
     const Walker walker { gradeMax, kCartOverGrade, kCartTurnCost,
                           params.routeGradeBaseline,
                           params.pathSteepMax, params.pathCutMax };
     // The route of a link: the two ends' window grown by the margin,
     // kept inside the rect.
-    const auto route = [&](size_t a, size_t b, const Laid* laid,
+    const auto route = [&](size_t a, Vec2 goal, const Laid* laid,
                            const vector<f32>* crowd = nullptr) {
         const Village& va = villages[a];
-        const Village& vb = villages[b];
         return routeCells(
             field, walker, va.x, va.z,
-            glm::max(glm::min(va.x, vb.x) - kRouteMargin, minX + kInset),
-            glm::max(glm::min(va.z, vb.z) - kRouteMargin, minZ + kInset),
-            glm::min(glm::max(va.x, vb.x) + kRouteMargin, minX + size - kInset),
-            glm::min(glm::max(va.z, vb.z) + kRouteMargin, minZ + size - kInset),
+            glm::max(glm::min(va.x, goal.x) - kRouteMargin, minX + kInset),
+            glm::max(glm::min(va.z, goal.y) - kRouteMargin, minZ + kInset),
+            glm::min(glm::max(va.x, goal.x) + kRouteMargin, minX + size - kInset),
+            glm::min(glm::max(va.z, goal.y) + kRouteMargin, minZ + size - kInset),
             [&](i32 row, i32 c) {
-                return glm::max(std::hypot(field.x(static_cast<u32>(c)) - vb.x,
-                                           field.z(static_cast<u32>(row)) - vb.z) -
+                return glm::max(std::hypot(field.x(static_cast<u32>(c)) - goal.x,
+                                           field.z(static_cast<u32>(row)) - goal.y) -
                                     goalRadius,
                                 0.0f);
             },
@@ -1937,7 +2138,8 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
         core::parallelRows(static_cast<u32>(links.size()), [&](u32 link) {
             const size_t a = links[link].first;
             const size_t b = links[link].second;
-            const vector<u32> cells = route(a, b, nullptr);
+            const vector<u32> cells =
+                route(a, { villages[b].x, villages[b].z }, nullptr);
             if (cells.size() < 2) {
                 return;
             }
@@ -1983,11 +2185,12 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             vector<std::pair<u32, u32>> ownCells;
             f32 shared { 0.0f };
         };
-        const auto compose = [&](size_t a, size_t b, const vector<u32>& cells) {
+        const auto compose = [&](size_t a, size_t to, Vec2 end,
+                                 const f32* endLevel, const vector<u32>& cells) {
             Composed made;
             MapPath& path = made.path;
             path.from = static_cast<u32>(a);
-            path.to = static_cast<u32>(b);
+            path.to = static_cast<u32>(to);
             DeepCut& deepCut = made.deepCut;
             vector<std::pair<u32, u32>>& ownCells = made.ownCells;
             // The stretch being gathered: its cells, where it starts.
@@ -2075,7 +2278,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                 pinned = true;
                 i = last + 1;
             }
-            closeOwn({ villages[b].x, villages[b].z }, nullptr);
+            closeOwn(end, endLevel);
             path.length = lengthOf(path);
             return made;
         };
@@ -2084,25 +2287,91 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
         Traces traces;
         Crowd crowd;
         const auto pathOf = [&](u32 id) -> const MapPath& { return out[id]; };
-        u32 again = 0;
+        // The gates, once the villages are linked: each to the village
+        // nearest to it, the nearest gate first — a link past
+        // villages.size() is a gate's. Its route stays out of the
+        // lines' band; its line crosses the band straight to the gate.
+        {
+            vector<std::pair<f32, std::pair<size_t, size_t>>> leaving;
+            for (size_t g = 0; g < gates.size(); ++g) {
+                size_t nearest = villages.size();
+                f32 best = 1.0e30f;
+                for (size_t a = 0; a < villages.size(); ++a) {
+                    const f32 d = std::hypot(villages[a].x - gates[g].x,
+                                             villages[a].z - gates[g].z);
+                    if (!villages[a].hamlet && d < best) {
+                        best = d;
+                        nearest = a;
+                    }
+                }
+                if (nearest < villages.size()) {
+                    leaving.push_back({ best, { nearest, villages.size() + g } });
+                }
+            }
+            std::stable_sort(leaving.begin(), leaving.end(),
+                             [](const auto& l, const auto& r) {
+                                 return l.first < r.first;
+                             });
+            for (const auto& link : leaving) {
+                links.push_back(link.second);
+            }
+        }
+        u32 again = 0, gone = 0, round = 0;
         size_t left = 0;
-        for (const auto& [a, b] : links) {
+        // The villages a laid path joins, by way of others or not.
+        vector<size_t> group(villages.size());
+        for (size_t v = 0; v < group.size(); ++v) {
+            group[v] = v;
+        }
+        const auto groupOf = [&](size_t v) {
+            while (group[v] != v) {
+                group[v] = group[group[v]];
+                v = group[v];
+            }
+            return v;
+        };
+        // Lays a link's path. A line whose own level holds a wall is
+        // routed again like one that crowds a stretch; with `hold`, a
+        // village link still walled is not laid (Walled, the wall in
+        // `wallAt`).
+        enum class Link { Laid, NoWay, Walled };
+        const auto lay = [&](size_t a, size_t b, bool hold, Vec2& wallAt) {
             const u32 index = static_cast<u32>(out.size());
+            const PathGate* gate =
+                b >= villages.size() ? &gates[b - villages.size()] : nullptr;
+            const Vec2 goal = gate != nullptr
+                                  ? Vec2 { gate->x, gate->z }
+                                  : Vec2 { villages[b].x, villages[b].z };
+            // A gate is reached from the point facing it inside the
+            // band: the line crosses the band straight, on the ground
+            // the gate was read on.
+            const Vec2 reach =
+                gate != nullptr
+                    ? glm::clamp(goal, Vec2 { minX + kInset, minZ + kInset },
+                                 Vec2 { minX + size - kInset, minZ + size - kInset })
+                    : goal;
             Composed best;
+            vector<Vec2> bestWalls;
+            size_t bestCrowded = 0;
             size_t fewest = ~size_t { 0 };
             for (u32 attempt = 0; attempt <= Crowd::kTries; ++attempt) {
                 const vector<u32> cells =
-                    route(a, b, &laid, attempt > 0 ? &crowd.price : nullptr);
+                    route(a, reach, &laid, attempt > 0 ? &crowd.price : nullptr);
                 if (cells.size() < 2) {
                     break;
                 }
-                Composed made = compose(a, b, cells);
-                const vector<Vec2> spots =
-                    params.pathKeepsClear
-                        ? crowdedSpots(made.path, index, traces, pathOf, params)
-                        : vector<Vec2> {};
+                Composed made = compose(a, gate != nullptr ? a : b, goal,
+                                        gate != nullptr ? &gate->level : nullptr,
+                                        cells);
+                vector<Vec2> spots =
+                    crowdedSpots(made.path, index, traces, pathOf, params);
+                const size_t crowded = spots.size();
+                vector<Vec2> walls = wallSpots(made.path);
+                spots.insert(spots.end(), walls.begin(), walls.end());
                 if (spots.size() < fewest) {
                     fewest = spots.size();
+                    bestCrowded = crowded;
+                    bestWalls = std::move(walls);
                     best = std::move(made);
                 }
                 if (spots.empty()) {
@@ -2113,9 +2382,31 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             }
             crowd.clear();
             if (fewest == ~size_t { 0 }) {
-                continue;
+                if (gate != nullptr) {
+                    LOG_INFO("village paths: no way to the gate at ({:.0f}, {:.0f})",
+                             gate->x, gate->z);
+                }
+                return Link::NoWay;
             }
-            left += fewest;
+            if (hold && gate == nullptr && !bestWalls.empty()) {
+                wallAt = bestWalls.front();
+                return Link::Walled;
+            }
+            if (!bestWalls.empty()) {
+                LOG_INFO("village paths: the only way from village {} to {} holds "
+                         "{} wall(s), the first at ({:.0f}, {:.0f})",
+                         a, gate != nullptr ? "its gate" : "its neighbour",
+                         bestWalls.size(), bestWalls.front().x, bestWalls.front().y);
+            }
+            if (gate != nullptr) {
+                ++gone;
+                LOG_INFO("village paths: village {} leaves the map at ({:.0f}, "
+                         "{:.0f}), level {:.1f} m, by {:.0f} m of path",
+                         a, gate->x, gate->z, gate->level, best.path.length);
+            } else {
+                group[groupOf(a)] = groupOf(b);
+            }
+            left += bestCrowded;
             shared += best.shared;
             logDeepCut(best.path, best.deepCut);
             for (const auto& [cell, point] : best.ownCells) {
@@ -2126,10 +2417,40 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             }
             traces.add(index, best.path);
             out.push_back(std::move(best.path));
+            return Link::Laid;
+        };
+        // The walled links wait for the others: one whose villages the
+        // network joins anyway is not laid — the walker goes round, the
+        // village in sight above or below; one that is the only way
+        // stands, wall and all.
+        struct Walled {
+            size_t a, b;
+            Vec2 at;
+        };
+        vector<Walled> walled;
+        for (const auto& [a, b] : links) {
+            Vec2 at { 0.0f };
+            if (lay(a, b, true, at) == Link::Walled) {
+                walled.push_back({ a, b, at });
+            }
         }
+        for (const Walled& link : walled) {
+            if (groupOf(link.a) == groupOf(link.b)) {
+                ++round;
+                LOG_INFO("village paths: no path from village {} to village {} "
+                         "({:.0f} m apart) — a wall at ({:.0f}, {:.0f}), the way "
+                         "goes round by the others",
+                         link.a, link.b, dist(link.a, link.b), link.at.x, link.at.y);
+                continue;
+            }
+            Vec2 at { 0.0f };
+            lay(link.a, link.b, false, at);
+        }
+        LOG_INFO("village paths: {} walled link(s), {} left to the way round",
+                 walled.size(), round);
         LOG_INFO("village paths: {} link(s) routed again to keep clear of a "
-                 "stretch, {} crowded point(s) left",
-                 again, left);
+                 "stretch, {} crowded point(s) left; {} of {} gate(s) linked",
+                 again, left, gone, gates.size());
     }
     for (const MapPath& path : out) {
         total += path.length;
@@ -2152,7 +2473,8 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
     if (params.hamletSpacing <= 0.0f || params.hamletMax == 0) {
         return out;
     }
-    RouteField field = routeField(window, ground, hydro, seaLevel, params);
+    RouteField field =
+        routeField(window, ground, hydro, seaLevel, minX, minZ, size, params);
     if (fine) {
         surveyFine(field, fine, minX, minZ, size);
     }
@@ -2161,7 +2483,9 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
                           params.routeGradeBaseline,
                           params.sentierSteepMax, params.sentierCutMax };
     constexpr u32 kNone = 0xffffffffu;
-    constexpr f32 kInset = 32.0f;
+    // A route keeps out of the band of the map's lines, where no bench
+    // is cut.
+    constexpr f32 kInset = kMapLineBand;
     // How far past its goal's distance a sentier may look for its way.
     constexpr f32 kSearchMargin = 500.0f;
     // The chamfer distance overshoots the crow's by a few percent: held
@@ -2240,8 +2564,11 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
         DeepCut deepCut;
         Goal goal {};
         const char* why = "no way to the network";
+        // In sight of the network and no walkable way to it.
+        bool apart = false;
         const u32 self = static_cast<u32>(paths.size() + out.sentiers.size());
         size_t fewest = ~size_t { 0 };
+        size_t crowdedLeft = 0, wallsLeft = 0;
         for (u32 attempt = 0; attempt <= Crowd::kTries; ++attempt) {
             const vector<u32> cells = routeCells(
                 field, walker, v.x, v.z, glm::max(v.x - span, minX + kInset),
@@ -2266,12 +2593,14 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
             line.from = index;
             line.to = joined.site == kNone ? index : joined.site;
             line.tier = 0;
-            const vector<Vec2> spots =
-                params.pathKeepsClear
-                    ? crowdedSpots(line, self, traces, pathOf, params)
-                    : vector<Vec2> {};
+            vector<Vec2> spots = crowdedSpots(line, self, traces, pathOf, params);
+            const size_t crowded = spots.size();
+            const vector<Vec2> walls = wallSpots(line);
+            spots.insert(spots.end(), walls.begin(), walls.end());
             if (spots.size() < fewest) {
                 fewest = spots.size();
+                crowdedLeft = crowded;
+                wallsLeft = walls.size();
                 path = std::move(line);
                 deepCut = cut;
                 goal = joined;
@@ -2293,6 +2622,17 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
             if (path.length > params.sentierDetourMax * crow) {
                 reached = false;
                 why = "too long a way round";
+            } else if (params.sentierDeepMax > 0.0f &&
+                       deepCut.length > params.sentierDeepMax) {
+                // No one cuts a sentier through the rock.
+                reached = false;
+                apart = true;
+                why = "a way cut too deep for a sentier";
+            } else if (wallsLeft > 0) {
+                // Nor up a wall.
+                reached = false;
+                apart = true;
+                why = "a wall across its sentier";
             }
             if (!reached) {
                 LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m "
@@ -2306,11 +2646,20 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
                      "the network)",
                      v.x, v.z, why, nearest / kChamferUnder);
         }
+        if (!reached && apart) {
+            // It stands all the same, without a sentier: the walker sees
+            // it above or below and finds the way. No sentier joins a
+            // place none leaves: it is no goal of the network.
+            LOG_INFO("hamlets: the hamlet at ({:.0f}, {:.0f}) stands without a "
+                     "sentier",
+                     v.x, v.z);
+            return true;
+        }
         if (!reached) {
             sites.pop_back();
             return false;
         }
-        left += fewest;
+        left += crowdedLeft;
         addPath(path);
         addHeart(index);
         traces.add(self, path);
@@ -2383,6 +2732,34 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
     return out;
 }
 
+void surveyPathCountry(vector<MapPath>& paths, const GroundRead& groundAt) {
+    constexpr f32 kBase = 4.0f; // m each way: the grain of the fine ground
+    for (MapPath& path : paths) {
+        const size_t count = path.points.size();
+        path.country.assign(count, 0.0f);
+        core::parallelRows(static_cast<u32>(count), [&](u32 i) {
+            // A village's terraces and the water make their own ground.
+            if (i < path.wet.size() && path.wet[i]) {
+                return;
+            }
+            const Vec3& p = path.points[i];
+            const f32 gx = (groundAt(p.x + kBase, p.z) - groundAt(p.x - kBase, p.z)) /
+                           (2.0f * kBase);
+            const f32 gz = (groundAt(p.x, p.z + kBase) - groundAt(p.x, p.z - kBase)) /
+                           (2.0f * kBase);
+            path.country[i] = 1.0f - 1.0f / std::sqrt(1.0f + gx * gx + gz * gz);
+        }, 64);
+        for (u32 pass = 0; pass < 2; ++pass) {
+            vector<f32> smooth = path.country;
+            for (size_t i = 1; i + 1 < count; ++i) {
+                smooth[i] = 0.25f * path.country[i - 1] + 0.5f * path.country[i] +
+                            0.25f * path.country[i + 1];
+            }
+            path.country.swap(smooth);
+        }
+    }
+}
+
 vector<PathRun> pathRunsOf(const vector<MapPath>& paths) {
     // A sentier is trodden by few and kept by no one: a thin strip
     // the grass breaks into patches.
@@ -2445,10 +2822,14 @@ vector<PathRun> pathRunsOf(const vector<MapPath>& paths) {
                 flush(false);
             } else {
                 run.points.push_back({ path.points[i].x, path.points[i].z });
+                if (path.country.size() == count) {
+                    run.country.push_back(path.country[i]);
+                }
             }
         }
-        // A sentier ends ON the path it joins.
-        flush(path.tier == 0);
+        // A sentier ends ON the path it joins, a path that leaves the
+        // map on the line its neighbour's goes on from.
+        flush(path.tier == 0 || path.to == path.from);
     }
     return runs;
 }

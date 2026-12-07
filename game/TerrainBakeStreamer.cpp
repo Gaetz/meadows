@@ -596,6 +596,7 @@ void TerrainBakeStreamer::update(
                                  map.tilesPerSide, &params)) {
                 const auto deferred = std::move(deferredForMap);
                 deferredForMap.clear();
+                mapLanded = true;
                 for (const u64 key : deferred) {
                     request(static_cast<i32>(
                                 static_cast<u32>(key >> 32)),

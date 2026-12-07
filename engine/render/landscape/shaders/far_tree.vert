@@ -5,14 +5,13 @@
 
 // Far-tree impostors (FarTerrain): one cylindrical billboard per
 // instance, corners from the vertex index (no per-vertex buffer). Takes
-// over where the real trees end (the handoff mode of propPresence:
-// dither = the complement of the real tree's dissolve, legacy = a
-// fade-in alongside its shrink) and fades out into the veil — the
+// over where the real trees end (the complement of the real tree's
+// dither dissolve, propPresence) and fades out into the veil — the
 // dissolves happen in the fragment (depth-write-friendly dither discard).
 // Two looks share the quad (uImpostorInfo.x): the baked atlas
 // (TreeImpostorAtlas — the real variant rendered from 16 directions;
 // the quad spans the tile's box, 2 x kBoxHalf of the tree's "fit"
-// unit) and the analytic discs (the A/B).
+// unit) and the analytic discs (until the atlas is baked).
 layout(location = 0) in vec4 aPosScale; // xyz ground point, w height (m)
 layout(location = 1) in vec4 aParams;   // x crown seed, y variant + tint jitter,
                                         // z width ratio (< 0 = conifer),
@@ -64,15 +63,10 @@ void main() {
     // the bake stops scattering impostors there — change both together.
     float fadeEnd = max(uVegInfo.z, 100.0);
     float veil = 1.0 - smoothstep(kFarTreeFar - 1000.0, kFarTreeFar, d);
-    if (ditherHandoff()) {
-        // Same distance as tree.vert measures, so the two dissolves are
-        // complements pixel for pixel.
-        vHandoff = propPresence(fadeEnd, length(toCam));
-        vFade = veil;
-    } else {
-        vHandoff = 0.0;
-        vFade = smoothstep(fadeEnd * 0.8, fadeEnd + 20.0, d) * veil;
-    }
+    // Same distance as tree.vert measures, so the two dissolves are
+    // complements pixel for pixel.
+    vHandoff = propPresence(fadeEnd, length(toCam));
+    vFade = veil;
     // Nothing to draw: collapse the quad instead of discarding every
     // fragment (the whole wood inside the vegetation ring).
     if (vFade <= 0.0 || vHandoff >= 1.0) {

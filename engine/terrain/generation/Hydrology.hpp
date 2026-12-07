@@ -268,21 +268,6 @@ struct HydrologyParams {
     // trades slope for slot depth ((cap - gradient) x ramp length);
     // 4 % measured too deep. 0 = the minimum-gradient ramp (A/B).
     f32 pierceRampSlope { 0.02f };
-    // The band's flank bound follows the course cell: a ridge ACROSS
-    // the ramp (the course cell itself cut deeper than the basin's
-    // lock) gets a gorge as deep as that cut, with the notch's own
-    // flanks. Bounded by the lock alone, the course cell still reached
-    // the ramp but no flank could follow: a one-cell slot the bilinear
-    // fine transfer and the smoothed polylines cannot sit in — the
-    // course published metres to a hundred metres under the terrain
-    // (the buried runs, PAYSAGE §7.8). A wall ALONG the ramp is still
-    // bounded: there the course cell's own cut is small. OFF by
-    // measure: on map (0,0) the gorges dug under ~450 ramps drained
-    // natural lakes (14 -> 10) and left MORE buried course (13.4 ->
-    // 14.9 km) — a slot is better served by the course staying inside
-    // it (smoothRiver's pull-back) and by the bed carve's window gate.
-    // The knob stays for the A/B.
-    bool pierceRidgeGorge { false };
     // Ceiling of the map's pooling fill: a course's water stands at
     // most this deep above the LOWEST fine floor upstream of it. A
     // rise of the floor along the course up to this depth ponds the
@@ -299,10 +284,7 @@ struct HydrologyParams {
     // The flank bound is LOCAL — beside each point no cell loses more
     // than the course itself is buried there (the fine pinch or the
     // window ridge across the course, whichever is taller), so a wall
-    // the course runs ALONG stands. OFF: only the short and shallow
-    // saddles (<= 160 m, <= 32 m) are cut and the deep runs stay
-    // tunnelled under the ground (legacy A/B).
-    bool riverGorges { true };
+    // the course runs ALONG stands (HydroReleveling::cutGorges).
     // Side slope (m per m) of a deep gorge's walls; a shallow saddle
     // keeps the pierce band's 0.7 (35-degree) flanks and the slope
     // blends between the two with the depth of the cut. At 0.7 the
@@ -394,9 +376,7 @@ struct HydrologyParams {
         REFLECT_FIELD(pierceMinDepth)
         REFLECT_FIELD(lakeKeepArea)
         REFLECT_FIELD(pierceRampSlope)
-        REFLECT_FIELD(pierceRidgeGorge)
         REFLECT_FIELD(poolMaxDepth)
-        REFLECT_FIELD(riverGorges)
         REFLECT_FIELD(gorgeWallSlope)
         REFLECT_FIELD(neckMaxWidth)
         REFLECT_FIELD(neckMinLoop)

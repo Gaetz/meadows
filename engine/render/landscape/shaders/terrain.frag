@@ -76,8 +76,11 @@ void main() {
 
     // vColor.r carries the baked rock-exposure mask (TerrainSystem
     // vertex build) — bare cliff faces claim the steepest slopes.
+    // On a path's bench the rule reads the hillside the bench was cut
+    // in (pathmap.glsl): a flat strip across a rock face is no meadow.
+    float ruleSlope = max(slope, pathBenchSlope(vWorldPos.xz));
     TerrainWeights w =
-        terrainWeights(h, slope, wander, vColor.r, seaLevel,
+        terrainWeights(h, ruleSlope, wander, vColor.r, seaLevel,
                        snowLine + snowOffset, rockShift, shade1.b,
                        shade1.a);
     float ws[kSplatLayers];
@@ -111,7 +114,7 @@ void main() {
     // Scree bias for the sand family's pick (terrain_weights.glsl
     // screeFactor — the same band that grew the sand apron).
     float screeMix =
-        clamp(screeFactor(slope, vColor.r, wander) * 1.6, 0.0, 1.0);
+        clamp(screeFactor(ruleSlope, vColor.r, wander) * 1.6, 0.0, 1.0);
     // Grass->snow transition = a two-stage DEPOSITION over the meadow
     // (the snow-on-rock recipe transposed): frost first, then white
     // snow, both composited per-pixel in the albedo loop with the
@@ -144,6 +147,10 @@ void main() {
     float dryPatch =
         dryBand > 0.001 ? snowPatch01(vWorldPos.xz * 0.23 + 57.0) : 0.5;
     float grassLayerA = hexFamilyLayer(0, hexV[hexDom], 0.0);
+    // How much of the grass layer is still green meadow once the dry
+    // grass, the heath, the frost and the snow have settled on it: what
+    // paints grass over the ground afterwards (a path's verge) follows.
+    float meadowGreen = 1.0;
     // Cliff variant panel (24 m) — every cliff fetch (height, albedo,
     // POM) must agree on it.
     float cliffLayer = hexFamilyLayer(4, hexV[hexDom], 0.0);
@@ -395,6 +402,7 @@ void main() {
                     0.08, 0.75,
                     dryBand * 1.05 - dryPatch * 0.45 - dryRelief * 0.3);
                 layer = mix(layer, dryA, dryCover);
+                meadowGreen *= 1.0 - dryCover;
                 layerN = mix(layerN, dryN, dryCover);
                 if (wantOrm) {
                     layerOrm = mix(
@@ -414,6 +422,7 @@ void main() {
                     heathBand * 1.1 - heathPatch * 0.5 -
                         heathRelief * 0.35);
                 layer = mix(layer, heathA, heathCover);
+                meadowGreen *= 1.0 - heathCover;
                 layerN = mix(layerN, heathN, heathCover);
                 if (wantOrm) {
                     layerOrm = mix(
@@ -439,6 +448,7 @@ void main() {
                         reliefBias * 0.8);
                 layer = mix(mix(layer, frostA, frostCover), snowA,
                             snowCover);
+                meadowGreen *= (1.0 - frostCover) * (1.0 - snowCover);
                 layerN = mix(mix(layerN, frostN, frostCover), snowN,
                              snowCover);
                 if (wantOrm) {
@@ -511,13 +521,16 @@ void main() {
         vec2 dirtDx = uvDx * kDirtScale;
         vec2 dirtDy = uvDy * kDirtScale;
 
-        // The verge: worn grass, patchy, only where grass grows.
+        // The verge: worn grass, patchy, only where green grass grows
+        // -- on a dry, heathy or frosted ground the border is that
+        // ground's own.
+        float greenShare = grassShare * meadowGreen;
         float verge = (1.0 - smoothstep(hw + uPathLook.y * 0.35,
                                         hw + uPathLook.y, d)) *
-                      gate * grassShare;
+                      gate * greenShare;
         // Where the grass takes the path back, the worn grass spreads
         // over the strip itself.
-        verge = max(verge, regrowth * gate *
+        verge = max(verge, regrowth * meadowGreen * gate *
                                (1.0 - smoothstep(hw - 0.2, hw + 0.4, d)));
         if (verge > 0.003) {
             vec3 wornAt = vec3(uv * 0.91, float(kGrassVariantFirst));

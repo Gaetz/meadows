@@ -385,8 +385,7 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
         // The cap is the engine's constant, not Form metadata.
         ImGui::SliderInt("View radius (chunks)", &terrainSystem.viewRadius,
                          8, render::TerrainSystem::kMaxViewRadius);
-        // Far silhouettes, the 24 km ring, impostor grounding from the
-        // bake's half-grid vs the analytic function (re-bakes on toggle),
+        // Far silhouettes, the 24 km ring,
         // and the shared height pyramid master A/B (consumers off it fall
         // back to their exact pointwise paths).
         drawLanes<kTerrainFar>(r.tuning);
@@ -400,8 +399,6 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
         // reflected range) accepts up to 24.
         ImGui::SliderInt("Veg view radius (chunks)",
                          &vegetation.viewRadius, 4, 15);
-        ImGui::Checkbox("Tree/impostor dither handoff (A/B)",
-                        &r.tuning.treeDitherHandoff);
         ImGui::SliderFloat("Tree handoff band (m)",
                            &r.tuning.treeHandoffBand, 1.0f, 200.0f, "%.0f");
         rangedSliderInt<&Tuning::vegHighDetailRadius>(
@@ -429,12 +426,6 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
         // position; the drift only ages them.
         drawLanes<kOcclusion>(r.chunkOcclusion());
         ImGui::Checkbox("Wireframe (LOD debug)", &r.tuning.wireframe);
-        ImGui::Checkbox("Coarse LODs under the water (A/B)",
-                        &r.tuning.meshUnderWater);
-        ImGui::Checkbox("Far terrain cut under resident chunks (A/B)",
-                        &r.tuning.farCutUnderChunks);
-        ImGui::Checkbox("Baked tree impostors (A/B)",
-                        &r.tuning.bakedTreeImpostors);
     }
 }
 
@@ -837,8 +828,6 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
                                                 sim.fadeBand);
         rangedSlider<&Tuning::waterSimPinRiverHalfWidth>(
             "Pin rivers >= half-width (m)", sim.pinRiverHalfWidth);
-        ImGui::Checkbox("Brook ribbons in the sim window",
-                        &sim.brookRibbonsNear);
         ImGui::Checkbox("Neighbour maps' baked water in the sim window",
                         &sim.bakedKeepsOtherMaps);
         rangedSlider<&Tuning::waterSimReservoirOutflow>(

@@ -387,19 +387,10 @@ public:
         // pyramid stops filling and every converted consumer falls
         // back to its exact pointwise path (same code, null snapshot).
         bool sharedHeightField { true };
-        // A/B: far tree impostors ground on the bake's own 35 m
-        // half-grid instead of 5 analytic height() per candidate
-        // (sub-texel placement shifts at >1 km — validate visually).
-        bool farImpostorsFromGrid { true };
-        // A/B: far-tree impostors read the baked atlas of the real
-        // variants (TreeImpostorAtlas); off = the analytic discs.
-        bool bakedTreeImpostors { true };
-        // Real-tree / far-impostor handoff (A/B): on = the tree keeps its
-        // size and dissolves by screen dither over treeHandoffBand
-        // metres at the end of its reach, the impostor dissolving the
-        // complementary pixels; off = the tree shrinks to its base over
-        // the last 14 % while the impostor fades in (the "growing" look).
-        bool treeDitherHandoff { true };
+        // Real-tree / far-impostor handoff: the tree keeps its size and
+        // dissolves by screen dither over treeHandoffBand metres at the
+        // end of its reach, the impostor dissolving the complementary
+        // pixels.
         f32 treeHandoffBand { 40.0f }; // m, capped at 14 % of the reach
         bool mist { true };         // ground-mist raymarch (§3.5)
         // Live mist tuning (panel "Ground mist"); density/coverage are
@@ -434,12 +425,6 @@ public:
         // z = ambient gain, w = ambient floor in shadow.
         Vec4 mistLight { 0.95f, 0.8f, 1.25f, 0.6f };
         bool wireframe { false };
-        // Coarse terrain LODs clamped under the water they reach (A/B):
-        // off = the ground bridges sheets and ribbons at distance.
-        bool meshUnderWater { true };
-        // The far rings cut under the resident near chunks (A/B): off =
-        // the 62 m backdrop shows through the near ground in gorges.
-        bool farCutUnderChunks { true };
         bool tonemap { true };
         // BotW step lighting vs classic wrap (A/B). Off: the realistic
         // terrain-texturing look owns this branch; the panel checkbox

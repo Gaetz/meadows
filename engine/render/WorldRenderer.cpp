@@ -1915,8 +1915,6 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
             // (18 km + 57.6 km horizon), fed the same inputs. Only the
             // inner ring scatters impostors.
             core::FrameProbe::Scope probe { *view.probe, "farterrain" };
-            farRings[kInnerRing].impostorsFromGrid =
-                tuning.farImpostorsFromGrid;
             const FarRingInputs in {
                 .trees = mounted.vegetation
                              ? vegetation.treeSilhouette(
@@ -1931,8 +1929,7 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
                 .field = heightFieldSnapshot(),
             };
             farImpostorPush.info = {
-                tuning.bakedTreeImpostors && treeImpostors.ready() ? 1.0f
-                                                                   : 0.0f,
+                treeImpostors.ready() ? 1.0f : 0.0f,
                 static_cast<f32>(render::TreeImpostorAtlas::kAzimuths),
                 static_cast<f32>(render::TreeImpostorAtlas::kElevations),
                 render::TreeImpostorAtlas::kElevationStep
@@ -2034,7 +2031,6 @@ void WorldRenderer::pumpPipelinesAndRequests(engine::FrameContext& frame) {
     }
     if (mounted.terrain) {
         terrain.setWireframe(tuning.wireframe, frame.device, *shaders);
-        terrain.setMeshUnderWater(tuning.meshUnderWater, frame.device);
     }
     if (regenerateRequested) {
         regenerateRequested = false;
@@ -2099,8 +2095,7 @@ void WorldRenderer::updateFarResidency(rhi::Device& device,
     }
     FarResidencyUbo ubo {};
     const i32 reach = terrain.viewRadius + 2;
-    const u32 side =
-        tuning.farCutUnderChunks ? static_cast<u32>(2 * reach + 1) : 0u;
+    const u32 side = static_cast<u32>(2 * reach + 1);
     if (side > 0) {
         const i32 originCx =
             core::chunkCoordOf(cameraPos.x, TerrainSystem::kChunkSize) -
@@ -2276,7 +2271,7 @@ void WorldRenderer::render(engine::FrameContext& frame,
     // the tree variants landed or changed — before the passes that
     // draw the far rings. The tree pipeline's layout wants the main
     // pass's pass-level groups bound.
-    if (mounted.vegetation && mounted.terrain && tuning.bakedTreeImpostors &&
+    if (mounted.vegetation && mounted.terrain &&
         !vegetation.showcaseActive()) {
         const u64 generation = vegetation.treeMeshGeneration();
         if (treeImpostors.stale(generation)) {
@@ -2386,8 +2381,7 @@ FrameComposerInputs WorldRenderer::composerInputs(
                                       render::TerrainSystem::kChunkSize
                                 : 0.0f,
         .treeFadeEnd = vegetation.treeFadeEnd(),
-        .treeHandoffBand =
-            tuning.treeDitherHandoff ? tuning.treeHandoffBand : -1.0f,
+        .treeHandoffBand = tuning.treeHandoffBand,
         .seasonAutumn = tuning.seasonAutumn,
         .seasonLeafFall = tuning.seasonLeafFall,
         .leafSeason = vegetation.leafSeason(),
@@ -2472,9 +2466,7 @@ FrameComposerInputs WorldRenderer::composerInputs(
         .mistPuffInfo = { tuning.mistPuffiness, 0.0f, 0.0f, 0.0f },
         .waterDebugInfo = { static_cast<f32>(tuning.waterDebug),
                             water.simConfig().pinRiverHalfWidth,
-                            water.simConfig().brookRibbonsNear ? 1.0f
-                                                                : 0.0f,
-                            0.0f },
+                            0.0f, 0.0f },
         .waterSimMapInfo = water.simMapInfo(),
         .waterSimTuneInfo = water.simTuneInfo(),
         .waterSimFrozen = water.simFrozenInfo(),

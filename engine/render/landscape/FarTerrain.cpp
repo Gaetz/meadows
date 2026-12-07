@@ -135,8 +135,7 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
                        bakedSeaLevel != params.seaLevel ||
                        (bakedContentStamp != params.contentStamp &&
                         contentSettled) ||
-                       std::abs(bakedTreeHeight - trees.height) > 0.5f ||
-                       bakedFromGrid != impostorsFromGrid;
+                       std::abs(bakedTreeHeight - trees.height) > 0.5f;
     if (!stale) {
         return;
     }
@@ -144,9 +143,8 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
     const Vec2 want = glm::floor(camXz / kCell) * kCell;
     center = want; // draw follows the request; the bake lands async
     bakedTreeHeight = trees.height;
-    bakedFromGrid = impostorsFromGrid;
     mailbox.kick([params, want, trees, layerAlbedos,
-                  cfg = config, fromGrid = impostorsFromGrid,
+                  cfg = config,
                   field = std::move(field)](
                      Baked& baked, const std::atomic<bool>& stop) {
         using Clock = std::chrono::steady_clock;
@@ -327,11 +325,11 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
         }
         const auto tTrees = Clock::now();
         const f32 kTreeFar = cfg.treeFar;
-        // Grid grounding (A/B `fromGrid`): bilinear height and a
-        // central-difference slope from the bake's own half-grid
-        // (35 m) — the whole impostor band sits inside its span.
-        // Sub-texel placement shifts vs the analytic path; the
-        // 0.3-slope gate at billboard range does not care.
+        // Grid grounding: bilinear height and a central-difference
+        // slope from the bake's own half-grid (35 m) — the whole
+        // impostor band sits inside its span. Sub-texel placement
+        // shifts vs the analytic function; the 0.3-slope gate at
+        // billboard range does not care.
         const f32 halfStep = cell * 0.5f;
         const auto gridHeight = [&](f32 wx, f32 wz) {
             const f32 u = (wx - originX) / halfStep;
@@ -357,11 +355,7 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
             return 1.0f - ny;
         };
         const auto ground = [&](f32 x, f32 z) {
-            return fromGrid
-                       ? TreeReplayGround { gridHeight(x, z), gridSlope(x, z) }
-                       : TreeReplayGround {
-                             terrain::height(params, x, z),
-                             1.0f - terrain::normal(params, x, z).y };
+            return TreeReplayGround { gridHeight(x, z), gridSlope(x, z) };
         };
         // Same rule as the near scatter: no impostor on lakes/rivers
         // (the far-water sheets made the stragglers visible). The

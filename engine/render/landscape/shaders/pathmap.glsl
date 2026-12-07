@@ -1,6 +1,7 @@
 // The trodden paths around the camera (TerrainPathMap): r = distance to
 // the nearest centre line (0..1 over kPathReach metres), g = the
-// path's presence there (0 at an end .. 1 along a run). Unit 13, bound
+// path's presence there (0 at an end .. 1 along a run), b = the slope
+// of the ground it was cut in. Unit 13, bound
 // at slot 10 for the main and mirror passes. The ground deposits the
 // path's materials from it and the grass shrinks its blades on it: both
 // go through the helpers below, so the painted border and the cleared
@@ -22,6 +23,27 @@ vec2 pathAt(vec2 xz) {
     vec2 t = textureLod(uPathMap, uv, 0.0).rg;
     // The window's rim fades the path out instead of cutting it.
     return vec2(t.r * kPathReach, t.g * smoothstep(0.0, 0.04, inside));
+}
+
+// The slope the ground's rule reads on a path's bench: the bench is flat
+// on any hillside, what lies on it is the hillside's. The slope of the
+// ground the path was cut in, fading out past the bench; 0 off it.
+// PathField mirrors the constants (kBenchIn, kBenchOut, kCountrySlopeMax).
+const float kPathBenchIn = 4.5;
+const float kPathBenchOut = 8.0;
+const float kPathCountrySlopeMax = 0.6;
+float pathBenchSlope(vec2 xz) {
+    if (uPathMapInfo.w < 0.5) {
+        return 0.0;
+    }
+    vec2 uv = (xz - uPathMapInfo.xy) * uPathMapInfo.z + 0.5;
+    vec2 toEdge = min(uv, 1.0 - uv);
+    if (min(toEdge.x, toEdge.y) <= 0.0) {
+        return 0.0;
+    }
+    vec3 t = textureLod(uPathMap, uv, 0.0).rgb;
+    return t.b * kPathCountrySlopeMax *
+           (1.0 - smoothstep(kPathBenchIn, kPathBenchOut, t.r * kPathReach));
 }
 
 float pathHash(vec2 p) {
