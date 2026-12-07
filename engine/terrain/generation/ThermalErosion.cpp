@@ -1,4 +1,5 @@
 #include "engine/terrain/generation/ThermalErosion.hpp"
+#include "engine/core/ParallelRows.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 
 #include <algorithm>
@@ -9,10 +10,6 @@
 
 namespace render::terraingen {
 
-namespace {
-
-} // namespace
-
 ThermalResult erodeThermal(const GridSpec& spec, const vector<f32>& height,
                            const ThermalParams& params,
                            const vector<f32>* talusScale,
@@ -22,15 +19,22 @@ ThermalResult erodeThermal(const GridSpec& spec, const vector<f32>& height,
     out.height = height;
     out.deposit.assign(spec.cells(), 0.0f);
     vector<f32> delta(spec.cells());
+    // What each cell sheds this iteration and where to: read on the
+    // iteration's own surface (Jacobi), a row at a time. The moves are
+    // then applied in the grid's scan order, so every cell sums what it
+    // receives in one fixed order.
+    vector<f32> shed(spec.cells());
+    vector<u32> onto(spec.cells());
     for (i32 iter = 0; iter < params.iterations; ++iter) {
         if (cancel && cancel->load(std::memory_order_relaxed)) {
             break; // shutdown: partial surface, caller discards
         }
-        std::fill(delta.begin(), delta.end(), 0.0f);
-        const vector<f32>& h = out.height; // Jacobi: read h, write delta
-        for (i32 cz = 0; cz < n; ++cz) {
+        const vector<f32>& h = out.height;
+        core::parallelRows(spec.n, [&](u32 row) {
+            const i32 cz = static_cast<i32>(row);
             for (i32 cx = 0; cx < n; ++cx) {
                 const size_t i = static_cast<size_t>(cz) * spec.n + cx;
+                shed[i] = 0.0f;
                 if (h[i] <= params.seaLevel) {
                     continue; // base level never sheds
                 }
@@ -62,10 +66,18 @@ ThermalResult erodeThermal(const GridSpec& spec, const vector<f32>& height,
                     continue;
                 }
                 // Half the excess, damped by rate — Jacobi stability.
-                const f32 move = 0.5f * params.rate * (drop - talus);
+                shed[i] = 0.5f * params.rate * (drop - talus);
+                onto[i] = static_cast<u32>(low);
+            }
+        });
+        std::fill(delta.begin(), delta.end(), 0.0f);
+        for (size_t i = 0; i < delta.size(); ++i) {
+            // A shed of exactly 0 moves nothing.
+            if (shed[i] != 0.0f) {
+                const f32 move = shed[i];
                 delta[i] -= move;
-                delta[low] += move;
-                out.deposit[low] += move;
+                delta[onto[i]] += move;
+                out.deposit[onto[i]] += move;
             }
         }
         for (size_t i = 0; i < delta.size(); ++i) {

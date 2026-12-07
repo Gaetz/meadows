@@ -168,16 +168,21 @@ inline f32 fillEpsJitterAt(f32 x, f32 z, u32 salt = 0x5eedbeefu) {
 // uniform, it hands the water the queue's scan order — dead-straight
 // grid channels (the N2 "fleuves rectilignes"). A jittered scale
 // keeps the fill monotone (the queue orders it) and the paths wander.
+// `order` (optional) receives the cells as the flood pops them: the
+// filled surface ascending, receivers first — routeFlow's order.
 vector<f32> priorityFloodFill(const GridSpec& spec,
                               const vector<f32>& height, f32 seaLevel,
                               f32 minSlope,
-                              const vector<f32>* epsScale = nullptr);
+                              const vector<f32>* epsScale = nullptr,
+                              vector<u32>* order = nullptr);
 
 // Steepest-descent flow routing over an already-drained surface (the
 // priority-flood fill): receiver graph, ascending process order and
 // accumulated drainage area (m²). The shared core of S2's iteration and
 // S4's river extraction. `trueHeight` decides base level (sea/rim);
-// receivers/order follow `routed`.
+// receivers/order follow `routed`. `ascending` (optional, consumed):
+// the cells in the routed surface's ascending order when the caller
+// holds it (the flood's pop order) — spares the sort.
 struct FlowRouting {
     vector<u32> receiver; // self = base level
     vector<f32> recvDist; // meters to the receiver
@@ -191,7 +196,8 @@ struct FlowRouting {
 // bit-exact.
 FlowRouting routeFlow(const GridSpec& spec, const vector<f32>& routed,
                       const vector<f32>& trueHeight, f32 seaLevel,
-                      const vector<f32>* runoff = nullptr);
+                      const vector<f32>* runoff = nullptr,
+                      vector<u32>* ascending = nullptr);
 // The same receivers and areas, WITHOUT `order` (left empty): what the
 // hydrology reads. The area of a cell is its count of upstream cells
 // times the cell area; where that product is exact in a float (a

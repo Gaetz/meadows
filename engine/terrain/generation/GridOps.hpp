@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "engine/core/Defines.hpp"
+#include "engine/core/ParallelRows.hpp"
 #include "engine/terrain/TerrainBase.hpp" // catmullRom
 #include "engine/terrain/generation/TerrainGen.hpp"
 
@@ -82,7 +83,8 @@ inline f32 bicubicGrid(const GridSpec& spec, const vector<f32>& grid,
 inline vector<f32> boxBlur3(const GridSpec& spec, const vector<f32>& src) {
     const i32 n = static_cast<i32>(spec.n);
     vector<f32> dst(spec.cells());
-    for (i32 z = 0; z < n; ++z) {
+    core::parallelRows(spec.n, [&](u32 row) {
+        const i32 z = static_cast<i32>(row);
         for (i32 x = 0; x < n; ++x) {
             f32 sum = 0.0f;
             i32 count = 0;
@@ -100,7 +102,7 @@ inline vector<f32> boxBlur3(const GridSpec& spec, const vector<f32>& src) {
             dst[static_cast<size_t>(z) * n + x] =
                 sum / static_cast<f32>(count);
         }
-    }
+    }, 32);
     return dst;
 }
 
