@@ -172,7 +172,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
 #if defined(_MSC_VER)
-    CHECK(hash == 6018115868518031033ull); // MSVC (Debug == Release), kTileBakeVersion 169 / continent 18
+    CHECK(hash == 6466214453796787007ull); // MSVC (Debug == Release), kTileBakeVersion 170 / continent 18
 #endif
 
     // The water of the map, counted off the written .twb sidecars

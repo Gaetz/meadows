@@ -2352,3 +2352,41 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   l'étage 1 pour rien ; `masterNetworkFor` calculé en double par les
   fils d'une même synthèse. Code mort : `computeMapLines`,
   `riverHalfWidthFromArea`, `basinType`, `LineGate::pierce`.
+
+  MESURE des quatre constats de sol (compteurs temporaires, retirés ;
+  continent et cinq cartes recuits identiques) :
+  - seuil des lacs : `reseatWindowLakes` ne s'échappe jamais (0 lac sur
+    cinq cartes), le défaut n'y joue pas. `discoverPools` : 11 à 22
+    retenues par carte s'échappent, toutes avec un bord de boîte sous
+    le col (jusqu'à 279 m plus bas) ; 9 à 19 par carte sont vidées
+    alors que le col en garderait 70 à 280 cellules de 8 m (fuite de
+    0,2 à 1 m sous leur niveau) ; retenues gardées 1 à 6 par carte,
+    13 à 1 701 cellules, contre 1 317 à 4 384 au col. Corriger AJOUTE
+    donc des retenues (69 sur cinq cartes, premier ordre) ;
+  - épaulement du fleuve : lire celui du rang (3,2 au lieu de 1,4)
+    taillerait 0,41 à 1,36 million de texels de 2 m par carte, 6,2 à
+    7,7 m en moyenne, jusqu'à la borne de 12 m ;
+  - empreinte des formes : 20 moyens coupés sur cinq cartes (3 à 5 par
+    carte) : toutes les crêtes (44 à 124 m de levée tranchés au bout de
+    l'axe), deux canyons (toute leur profondeur, 301 et 304 m), un cap
+    (98 m) ; grands et petits intacts ;
+  - égalités : 15 à 34 % des dépilements du retraçage, 5 à 30 % de
+    ceux des lacs, 7 à 22 % de ceux des retenues sont à égalité de clé ;
+    `findThinNecks` 203 égalités sur 240 candidats (longueurs en pas de
+    texel) ; portes de ligne 0.
+
+- **Les retenues au niveau de leur col** (bake v170, à valider en jeu).
+  `discoverPools` et `reseatWindowLakes` prennent pour seuil le plus
+  haut sol franchi par l'inondation jusqu'au bord de la boîte, et non
+  le sol du bord lui-même. Sur cinq cartes, lacs naturels 18 -> 23,
+  35 -> 45, 10 -> 19, 14 -> 25, 10 -> 14 (39 de plus, moins que les 69
+  du premier ordre : fusions et retenues cédées aux encoches de
+  porte) ; relief, tronçons enterrés et rubans suspendus inchangés ;
+  cours comptés 215 -> 255, 258 -> 316, 187 -> 209, 191 -> 253,
+  97 -> 107. Effets de bord : (1,0) perd une liaison de villages (10 ->
+  9 chemins) et compte 3 murs en travers au lieu de 1 ; (-1,0) déplace
+  un village de (-448, 3168) à (-416, 3232) et en gagne un à
+  (-64, 3232). `reseatWindowLakes` ne s'échappe sur aucune des cinq
+  cartes : la règle y est la même, sans effet mesuré. Empreinte de la
+  carte de référence repincée. Les cinq cartes v169 sont gardées de
+  côté pour un retour arrière.

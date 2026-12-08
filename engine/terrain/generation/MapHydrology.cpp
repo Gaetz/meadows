@@ -883,14 +883,19 @@ void HydroReleveling::reseatWindowLakes() {
                          std::floor(pz / kLakeTexel)));
             }
         }
+        // The spill is the saddle crossed on the way out — the highest
+        // ground the flood had to cover — not the ground where it
+        // leaves the box, which may lie far down the slope beyond.
         f32 spill = level;
+        f32 saddle = -1.0e30f;
         bool escaped = false;
         while (!heap.empty()) {
             const LakeCell c = heap.top();
             heap.pop();
+            saddle = glm::max(saddle, c.ground);
             if (c.cx == gx0 || c.cx == gx1 || c.cz == gz0 ||
                 c.cz == gz1) {
-                spill = c.ground;
+                spill = saddle;
                 escaped = true;
                 break;
             }
@@ -1366,15 +1371,19 @@ void HydroReleveling::discoverPools() {
             }
             vector<PoolCell> popped;
             f32 spill = level;
+            f32 saddle = -1.0e30f;
             bool escaped = false;
             while (!heap.empty()) {
                 const PoolCell c = heap.top();
                 heap.pop();
+                saddle = glm::max(saddle, c.ground);
                 if (c.cx == gx0 || c.cx == gx1 ||
                     c.cz == gz0 || c.cz == gz1) {
-                    // The lowest way out: everything above
-                    // this saddle drains through it.
-                    spill = c.ground;
+                    // The lowest way out: everything above the
+                    // saddle crossed to get here drains through
+                    // it (the ground at the box edge itself may
+                    // lie far down the slope beyond).
+                    spill = saddle;
                     escaped = true;
                     break;
                 }
