@@ -1,12 +1,13 @@
 #include "engine/terrain/WindField.hpp"
 
 #include <cmath>
+#include "engine/core/DetMath.hpp"
 
 namespace render::terrain {
 
 Vec2 windDirectionFromDegrees(f32 degrees) {
     const f32 rad = glm::radians(degrees);
-    return { std::cos(rad), -std::sin(rad) };
+    return { dmath::cos(rad), -dmath::sin(rad) };
 }
 
 Vec2 WindField::windAt(f32 x, f32 z) const {

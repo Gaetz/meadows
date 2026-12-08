@@ -22,6 +22,7 @@ add_library(meadows STATIC
     assets/VertexAo.cpp
     assets/VertexAoCache.cpp
     core/Bezier.cpp
+    core/DetMath.cpp
     core/Guid.cpp
     core/Jobs.cpp
     core/Log.cpp
@@ -85,7 +86,7 @@ target_include_directories(meadows PUBLIC ${PROJECT_SOURCE_DIR})
 # glad moved to meadows-render with the GL backend (audit U9-3).
 target_link_libraries(meadows
     PUBLIC spdlog::spdlog glm::glm imgui
-    PRIVATE SDL3::SDL3 stb cgltf meshoptimizer
+    PRIVATE SDL3::SDL3 stb cgltf meshoptimizer core-math
 )
 
 # Compile LOG_TRACE/LOG_DEBUG out of release builds.

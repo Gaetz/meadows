@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/reflect/Fields.hpp"
 #include "engine/terrain/Noise.hpp"
@@ -155,7 +156,7 @@ f32 latticeBlob(const WorldLayerParams& p, f32 x, f32 z) {
             if (!cell.present) {
                 continue;
             }
-            if (std::hypot(x - cell.cx, z - cell.cz) > pitch) {
+            if (dmath::hypot(x - cell.cx, z - cell.cz) > pitch) {
                 continue; // saturated sea either way, spare the fbm
             }
             if (!warped) {
@@ -178,7 +179,7 @@ f32 latticeBlob(const WorldLayerParams& p, f32 x, f32 z) {
                 warped = true;
             }
             const u32 hash = continentHash(p, i, j);
-            const f32 d = std::hypot(wx3 - cell.cx, wz3 - cell.cz);
+            const f32 d = dmath::hypot(wx3 - cell.cx, wz3 - cell.cz);
             f32 rim = noise::fbm(hash ^ kSaltContinentShape, wx3, wz3,
                                  1.0f / p.continentShapeWavelength, 4,
                                  2.0f, 0.5f) *

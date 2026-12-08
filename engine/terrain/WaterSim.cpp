@@ -8,6 +8,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/terrain/generation/FluvialErosion.hpp"
 #include "engine/terrain/generation/Hydrology.hpp"
@@ -124,7 +125,7 @@ void stepWindow(WaterSimState& state, const WaterSimParams& params,
     const f32 net =
         params.dt * (params.rainRate - params.evaporationRate);
     // Per-second border drain -> per-substep keep factor.
-    const f32 borderKeep = std::pow(
+    const f32 borderKeep = dmath::pow(
         glm::clamp(1.0f - params.borderDrainPerSecond, 0.0f, 1.0f),
         params.dt);
 
@@ -1221,7 +1222,7 @@ void extractSnapshot(WaterSimState& state, const WaterSimParams& params,
         const f32 div = glm::max(d, 0.05f) * texel;
         f32 vx = flowX / div;
         f32 vz = flowZ / div;
-        const f32 speed = std::hypot(vx, vz);
+        const f32 speed = dmath::hypot(vx, vz);
         if (speed > 12.0f) {
             vx *= 12.0f / speed;
             vz *= 12.0f / speed;

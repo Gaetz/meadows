@@ -1,4 +1,5 @@
 #include "engine/terrain/generation/FluvialErosion.hpp"
+#include "engine/core/DetMath.hpp"
 #include "engine/core/ParallelRows.hpp"
 #include "engine/terrain/generation/FloodHeap.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
@@ -144,7 +145,8 @@ FlowRouting routeFlow(const GridSpec& spec, const vector<f32>& routed,
             flow.order[i] = static_cast<u32>(i);
         }
         std::sort(flow.order.begin(), flow.order.end(), [&](u32 a, u32 b) {
-            return routed[a] < routed[b];
+            return routed[a] < routed[b] ||
+                   (routed[a] == routed[b] && a < b);
         });
     }
     // Drainage area: descending sweep, donors into receivers.
@@ -322,7 +324,7 @@ FluvialResult erodeFluvial(const GridSpec& spec, const vector<f32>& height,
                     c.height = out.height[i];
                     const f32 ks = erodibility ? (*erodibility)[i] : 1.0f;
                     const f32 areaPower =
-                        std::pow(flow.area[i], params.areaExponent);
+                        dmath::pow(flow.area[i], params.areaExponent);
                     c.power = params.dt * params.k * ks * areaPower /
                               flow.recvDist[i];
                     c.lift = params.dt * params.upliftRate * uplift[i];
@@ -344,7 +346,7 @@ FluvialResult erodeFluvial(const GridSpec& spec, const vector<f32>& height,
                         params.channelKeepCoef > 0.0f &&
                                 flow.area[i] > params.channelKeepMinArea
                             ? glm::min(params.channelKeepCoef *
-                                           std::pow(flow.area[i],
+                                           dmath::pow(flow.area[i],
                                                     params.channelKeepExponent),
                                        params.channelKeepMax)
                             : 0.0f;

@@ -111,7 +111,15 @@ sptr<const render::WaterBodies> buildWaterBodies(
                                       courses[keyOf(form.parent)]
                                           .points.push_back(&form);
                                   });
-    for (auto& [key, course] : courses) {
+    // In key order: a hash table's own order is the library's.
+    vector<u64> courseKeys;
+    courseKeys.reserve(courses.size());
+    for (const auto& entry : courses) { // det-ok: keys only, sorted below
+        courseKeys.push_back(entry.first);
+    }
+    std::sort(courseKeys.begin(), courseKeys.end());
+    for (const u64 key : courseKeys) {
+        Course& course = courses[key];
         if (!course.river || course.points.size() < 2) {
             if (!course.river && !course.points.empty()) {
                 LOG_WARN("River points with no RiverForm parent ({})",
@@ -119,7 +127,7 @@ sptr<const render::WaterBodies> buildWaterBodies(
             }
             continue;
         }
-        std::sort(course.points.begin(), course.points.end(),
+        std::stable_sort(course.points.begin(), course.points.end(),
                   [](const RiverPointForm* a, const RiverPointForm* b) {
                       return a->index < b->index;
                   });

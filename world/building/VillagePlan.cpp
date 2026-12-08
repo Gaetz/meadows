@@ -20,7 +20,7 @@ VillageBuildingPlan planVillageBuildings(
         forms, [&](const data::BuildingTypeForm& form) {
             library.push_back(&form);
         });
-    std::sort(library.begin(), library.end(),
+    std::stable_sort(library.begin(), library.end(),
               [](const data::BuildingTypeForm* a,
                  const data::BuildingTypeForm* b) {
                   return a->editorId < b->editorId;

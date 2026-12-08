@@ -166,14 +166,13 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
 
     // The content hash: the golden of the bounded map at this
     // kTileBakeVersion. A tuning brick moves it BY DESIGN and re-pins
-    // it; anything else that moves it changed the terrain. Pinned per
-    // toolchain (float math differs between MSVC and clang — the
-    // scatter golden lesson).
+    // it; anything else that moves it changed the terrain. ONE value for
+    // every compiler and platform (docs/DETERMINISM.md): where it
+    // differs, `cooker determinism-report` on both sides tells which
+    // artefact diverges first.
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
-#if defined(_MSC_VER)
-    CHECK(hash == 6466214453796787007ull); // MSVC (Debug == Release), kTileBakeVersion 170 / continent 18
-#endif
+    CHECK(hash == 9330945275259738514ull); // kTileBakeVersion 171 / continent 19
 
     // The water of the map, counted off the written .twb sidecars
     // (placed ponds are a render rule, counted apart).

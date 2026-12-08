@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 
 #include "engine/terrain/RiverGeometry.hpp"
+#include "engine/core/DetMath.hpp"
 
 namespace render::terrain {
 
@@ -412,7 +413,7 @@ void meshRibbonRun(const RiverSurface& river,
     u32 prevR = 0;
     f32 totalArc = 0.0f;
     for (size_t i = 1; i < nodes.size(); ++i) {
-        totalArc += std::hypot(nodes[i].x - nodes[i - 1].x,
+        totalArc += dmath::hypot(nodes[i].x - nodes[i - 1].x,
                                nodes[i].z - nodes[i - 1].z);
     }
     f32 arc = 0.0f;
@@ -422,7 +423,7 @@ void meshRibbonRun(const RiverSurface& river,
         const RiverNode& ahead = nodes[glm::min(i + 1, nodes.size() - 1)];
         const RiverNode& behind = nodes[i > 0 ? i - 1 : 0];
         if (i > 0) {
-            arc += std::hypot(node.x - nodes[i - 1].x,
+            arc += dmath::hypot(node.x - nodes[i - 1].x,
                               node.z - nodes[i - 1].z);
         }
         f32 dx = ahead.x - behind.x;

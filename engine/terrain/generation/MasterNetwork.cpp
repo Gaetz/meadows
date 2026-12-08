@@ -13,8 +13,10 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
+#include "engine/core/ParallelRows.hpp"
 #include "engine/reflect/Fields.hpp"
 #include "engine/terrain/Noise.hpp"
 #include "engine/terrain/generation/FluvialErosion.hpp"
@@ -515,10 +517,14 @@ vector<MasterRiver> masterRiversNear(const ProceduralControls& controls,
     // or load pays one cell's time, not the sum. Duplicates in the
     // memo are impossible (one task per cell).
     {
+        // One thread asked for: the cells run in turn, at the wait.
+        const std::launch policy = core::parallelLimit().load() == 1
+                                       ? std::launch::deferred
+                                       : std::launch::async;
         vector<std::future<void>> tasks;
         for (i32 sz = sz0; sz <= sz1; ++sz) {
             for (i32 sx = sx0; sx <= sx1; ++sx) {
-                tasks.push_back(std::async(std::launch::async, [&, sx, sz] {
+                tasks.push_back(std::async(policy, [&, sx, sz] {
                     (void)masterNetworkFor(controls, macro, params, sx, sz);
                 }));
             }
@@ -567,7 +573,7 @@ MasterBedProfile reprofileMasterCourse(const MasterRiver& river,
     bed.surface[0] = river.nodes[0].surface;
     bed.arc[0] = 0.0f;
     for (size_t k = 1; k < count; ++k) {
-        const f32 dist = std::hypot(river.nodes[k].x - river.nodes[k - 1].x,
+        const f32 dist = dmath::hypot(river.nodes[k].x - river.nodes[k - 1].x,
                                     river.nodes[k].z - river.nodes[k - 1].z);
         bed.arc[k] = bed.arc[k - 1] + dist;
         bed.surface[k] = glm::max(
@@ -641,7 +647,7 @@ void imprintMasterChannels(const GridSpec& sim, MacroResult& macro,
                             : 0.0f;
                     const f32 px = a.x + abx * t;
                     const f32 pz = a.z + abz * t;
-                    const f32 d = std::hypot(x - px, z - pz);
+                    const f32 d = dmath::hypot(x - px, z - pz);
                     const f32 halfT = glm::mix(halfA, halfB, t);
                     const f32 plainT = halfT * imprint.plainFactor;
                     if (d >= plainT) {

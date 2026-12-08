@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "engine/building/BuildingLayers.hpp"
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 
 namespace building {
@@ -339,8 +340,8 @@ vector<Furnishing> furnish(const BuildingBake& bake, u32 seed, bool dwelling) {
         };
         bool entered = false;
         for (const Anchor& anchor : bake.anchors) {
-            const Vec3 outward { std::sin(anchor.yaw), 0.0f,
-                                 std::cos(anchor.yaw) };
+            const Vec3 outward { dmath::sin(anchor.yaw), 0.0f,
+                                 dmath::cos(anchor.yaw) };
             if (anchor.kind == Anchor::Kind::Door) {
                 // The anchor stands 0.6 m outside the wall's face.
                 const f32 through = 0.6f + anchor.thickness;

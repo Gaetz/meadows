@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Math.hpp"
 #include "engine/render/MeshBuilder.hpp"
@@ -72,8 +73,8 @@ MeshData generateTree(u32 seed, u32 lobeSubdivisions,
                                 static_cast<f32>(branchCount) * core::kTau;
         const f32 tilt = 0.55f + rng.next() * 0.55f; // rad above horizontal
         const Vec3 dir = glm::normalize(
-            Vec3 { std::cos(azimuth) * std::cos(tilt), std::sin(tilt),
-                   std::sin(azimuth) * std::cos(tilt) });
+            Vec3 { dmath::cos(azimuth) * dmath::cos(tilt), dmath::sin(tilt),
+                   dmath::sin(azimuth) * dmath::cos(tilt) });
         const f32 length =
             params.branchLengthMin +
             rng.next() * (params.branchLengthMax - params.branchLengthMin);

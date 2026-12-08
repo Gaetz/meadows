@@ -7,6 +7,7 @@
 
 #include "data/forms/VisualForms.hpp"
 #include "data/plugins/RecordStager.hpp"
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Log.hpp"
 #include "world/worldspace/WorldForms.hpp"
 
@@ -86,7 +87,9 @@ constexpr const AnchorEmit& anchorEmit(AnchorKind kind) {
 }
 
 Quat yawRotation(f32 yawDeg) {
-    return glm::angleAxis(glm::radians(yawDeg), Vec3 { 0.0f, 1.0f, 0.0f });
+    // glm::angleAxis by hand: its sine and cosine are the library's.
+    const f32 half = 0.5f * glm::radians(yawDeg);
+    return Quat { dmath::cos(half), 0.0f, dmath::sin(half), 0.0f };
 }
 
 // The cell-grid coordinate a world position falls in.
@@ -315,7 +318,7 @@ void stageDoors(Staging& st, DungeonStageResult& result) {
     const i32 entranceCz = cellIndex(bake.entrancePos.z, st.cell);
     const core::Guid entranceCell = stageCell(st, entranceCx, entranceCz);
     const f32 insideYaw =
-        glm::degrees(std::atan2(bake.entranceDir.x, bake.entranceDir.z));
+        glm::degrees(dmath::atan2(bake.entranceDir.x, bake.entranceDir.z));
 
     for (size_t i = 0; i < in.anchors.size(); ++i) {
         const DungeonAnchor& anchor = in.anchors[i];
@@ -333,8 +336,8 @@ void stageDoors(Staging& st, DungeonStageResult& result) {
         arriveIn.rotation = yawRotation(insideYaw + 180.0f);
         stageReference(st, arriveIn);
 
-        const Vec3 outFacing { std::sin(glm::radians(anchor.yawDeg)), 0.0f,
-                               std::cos(glm::radians(anchor.yawDeg)) };
+        const Vec3 outFacing { dmath::sin(glm::radians(anchor.yawDeg)), 0.0f,
+                               dmath::cos(glm::radians(anchor.yawDeg)) };
         ReferenceForm arriveOut;
         arriveOut.id = derived(in.dungeonId, kOutMarkerBase + i);
         std::snprintf(st.editorId, sizeof(st.editorId), "%s_arrive_out_%zu",

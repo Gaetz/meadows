@@ -29,10 +29,11 @@ struct FinalizeParams {
     // — a ford is TERRAIN, crossable on foot, not a gameplay marker.
     f32 streamDepthMax { 0.5f };
     f32 fleuveDepthMax { 7.0f };
-    // Wide shoulder = the alluvial floor: the shoulder cap pulls the
-    // banks toward the waterline over this many halfWidths, so a grand
-    // fleuve flattens its valley bottom instead of sitting in a slot.
-    f32 fleuveBankShoulder { 3.2f };
+    // How far past its ribbon's edge, in halfWidths, a fleuve looks
+    // for its valley floor (the releveling's floor walk) and visits
+    // texels in its carve. The bank shoulder itself is `bankShoulder`
+    // for every tier.
+    f32 fleuveFloorReach { 3.2f };
     f32 fordDepth { 0.4f };
     f32 fordRadius { 9.0f }; // full-cap core; the cap fades out by 2x
     // A fleuve's ford (a path's crossing, TileBake) is as long as the
@@ -222,7 +223,7 @@ struct FinalizeParams {
         REFLECT_FIELD(bankShoulder)
         REFLECT_FIELD(streamDepthMax)
         REFLECT_FIELD(fleuveDepthMax)
-        REFLECT_FIELD(fleuveBankShoulder)
+        REFLECT_FIELD(fleuveFloorReach)
         REFLECT_FIELD(fordDepth)
         REFLECT_FIELD(fordRadius)
         REFLECT_FIELD(fleuveFordSpan)

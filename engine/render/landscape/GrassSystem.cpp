@@ -7,6 +7,7 @@
 #include <optional>
 #include <unordered_map>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Math.hpp"
 #include "engine/core/Jobs.hpp"
@@ -567,7 +568,7 @@ void scatterCell(const TerrainParams& params, const ChunkFrame& frame,
             // mixes outward with jitter — a clump reads as one tuft, not
             // parallel needles.
             const f32 yaw =
-                std::atan2(x - clump.center.x, z - clump.center.y) +
+                dmath::atan2(x - clump.center.x, z - clump.center.y) +
                 (rng.next() - 0.5f) * 2.6f;
             out.push_back({
                 .positionScale = { x, h, z, scale },
@@ -636,7 +637,7 @@ vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
     // density curve, so a PREFIX of this buffer is EXACTLY the set the
     // shader keeps. draw() cuts the prefix with the same curve — the
     // vertex shader never even sees the tail it would have clipped.
-    std::sort(result.begin(), result.end(),
+    std::stable_sort(result.begin(), result.end(),
               [](const GrassSystem::Instance& a,
                  const GrassSystem::Instance& b) {
                   return a.params.y < b.params.y;
@@ -862,6 +863,7 @@ void GrassSystem::draw(rhi::CommandBuffer& cmd,
     }
     // Front-to-back: near blades fill the depth buffer first, so the
     // grass behind them early-z-rejects instead of shading over.
+    // det-ok: a frame's draw order, not generated data
     std::sort(draws.begin(), draws.end(),
               [](const Draw& a, const Draw& b) {
                   return a.nearest < b.nearest;

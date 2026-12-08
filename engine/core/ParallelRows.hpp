@@ -15,6 +15,15 @@
 
 namespace core {
 
+// An upper bound on the threads of every parallel loop of a bake
+// (parallelRows, the JobSystem's default worker count, the master
+// network's cells); 0 = none. A bake's bytes must not depend on it
+// (docs/DETERMINISM.md): `cooker --threads 1` is the proof.
+inline std::atomic<u32>& parallelLimit() {
+    static std::atomic<u32> limit { 0 };
+    return limit;
+}
+
 // `batch`: rows a thread takes at a time (1 when a row is seconds of
 // work, like one route among a handful).
 template <typename Fn>
@@ -22,8 +31,10 @@ void parallelRows(u32 rows, Fn&& fn, u32 batch = 8) {
     const u32 hardware = std::max(1u, std::thread::hardware_concurrency());
     // Two cores left to the frame and the audio of a game that bakes in
     // the background.
+    const u32 limit = parallelLimit().load(std::memory_order_relaxed);
     const u32 threads =
-        std::min({ hardware > 2 ? hardware - 2 : 1u, 16u, rows });
+        std::min({ hardware > 2 ? hardware - 2 : 1u, 16u, rows,
+                   limit > 0 ? limit : 16u });
     if (threads <= 1) {
         for (u32 row = 0; row < rows; ++row) {
             fn(row);

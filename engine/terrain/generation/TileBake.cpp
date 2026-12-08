@@ -1,6 +1,7 @@
 #include <chrono>
 #include <cstdio>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/ParallelRows.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/terrain/generation/TileBake.hpp"
@@ -443,7 +444,7 @@ void flareRiverMouths(const HydrologyParams& hydrology, f32 seaLevel,
             for (size_t k = river.points.size(); k-- > 0;) {
                 if (k + 1 < river.points.size()) {
                     const RiverPoint& dn = river.points[k + 1];
-                    arc += std::hypot(river.points[k].x - dn.x,
+                    arc += dmath::hypot(river.points[k].x - dn.x,
                                       river.points[k].z - dn.z);
                 }
                 if (arc >= hydrology.mouthFlareLength) {
@@ -980,7 +981,7 @@ MapHydrology extractMapHydrology(
                             ptCell) {
                         continue;
                     }
-                    const f32 d = std::hypot(pt.x - stamp.x, pt.z - stamp.z);
+                    const f32 d = dmath::hypot(pt.x - stamp.x, pt.z - stamp.z);
                     if (d < nearestD) {
                         nearestD = d;
                         gate = &stamp;
@@ -1151,7 +1152,7 @@ MapHydrology extractMapHydrology(
             bool onFleuve = false;
             for (River& river : out.hydro.rivers) {
                 for (const RiverPoint& p : river.points) {
-                    const f32 d = std::hypot(p.x - crossing.at.x,
+                    const f32 d = dmath::hypot(p.x - crossing.at.x,
                                              p.z - crossing.at.z);
                     if (p.tier == 2 && d < 0.5f) {
                         best = -1.0f;
@@ -1542,7 +1543,7 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
         // Banks at the carve's edge, 1.4 hw either side of the axis.
         const f32 dx = fw.x - bw.x;
         const f32 dz = fw.z - bw.z;
-        const f32 len = std::hypot(dx, dz);
+        const f32 len = dmath::hypot(dx, dz);
         if (len > 0.01f) {
             const f32 px = -dz / len * 1.4f * pt.halfWidth;
             const f32 pz = dx / len * 1.4f * pt.halfWidth;

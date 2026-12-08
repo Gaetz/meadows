@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Bezier.hpp"
 #include "engine/terrain/Noise.hpp"
 
@@ -45,7 +46,7 @@ void stampKernel(const GridSpec& spec, vector<f32>& height, Vec2 center,
         for (i32 col = c0; col <= c1; ++col) {
             const f32 x = spec.x(static_cast<u32>(col));
             const f32 z = spec.z(static_cast<u32>(row));
-            const f32 dist = std::hypot(x - center.x, z - center.y);
+            const f32 dist = dmath::hypot(x - center.x, z - center.y);
             if (dist >= radius) {
                 continue;
             }
@@ -115,7 +116,7 @@ void stampRidge(const GridSpec& spec, vector<f32>& height,
                         : 0.0f;
                 const f32 px = a.x + abx * t;
                 const f32 pz = a.z + abz * t;
-                const f32 dist = std::hypot(x - px, z - pz);
+                const f32 dist = dmath::hypot(x - px, z - pz);
                 if (dist >= reach) {
                     continue;
                 }
@@ -142,7 +143,7 @@ f32 baseElevationAt(std::span<const ElevationAnchor> anchors, f32 x,
     f32 sum = 0.0f;
     f32 nearest = 1.0f; // 1 - w of the closest anchor
     for (const ElevationAnchor& anchor : anchors) {
-        const f32 dist = std::hypot(x - anchor.x, z - anchor.z);
+        const f32 dist = dmath::hypot(x - anchor.x, z - anchor.z);
         if (dist >= anchor.radius) {
             continue;
         }
@@ -194,11 +195,11 @@ void alterElevation(const GridSpec& spec, vector<f32>& height,
         for (i32 col = c0; col <= c1; ++col) {
             const f32 x = spec.x(static_cast<u32>(col));
             const f32 z = spec.z(static_cast<u32>(row));
-            const f32 dist = std::hypot(x - center.x, z - center.y);
+            const f32 dist = dmath::hypot(x - center.x, z - center.y);
             if (dist >= radius) {
                 continue;
             }
-            const f32 w = std::pow(
+            const f32 w = dmath::pow(
                 1.0f - noise::smoothstep01(0.0f, radius, dist),
                 blendExponent);
             height[static_cast<size_t>(row) * spec.n + col] +=

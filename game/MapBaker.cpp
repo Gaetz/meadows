@@ -20,6 +20,7 @@
 #include <optional>
 #include <thread>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/ConcurrentQueue.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Jobs.hpp"
@@ -1213,8 +1214,8 @@ std::optional<MapSeam> measureMapSeam(
     const auto byAlong = [](const MapSeamCrossing& l, const MapSeamCrossing& r) {
         return l.along < r.along;
     };
-    std::sort(crossA.begin(), crossA.end(), byAlong);
-    std::sort(crossB.begin(), crossB.end(), byAlong);
+    std::stable_sort(crossA.begin(), crossA.end(), byAlong);
+    std::stable_sort(crossB.begin(), crossB.end(), byAlong);
     // An unpaired crossing is a course CUT at the line when the other
     // map draws no ribbon within reach of it (each map draws its courses
     // up to overlapMargin past the line; a ribbon that only starts or
@@ -1223,7 +1224,7 @@ std::optional<MapSeam> measureMapSeam(
         const f32 x = seam.vertical ? seam.lineAt : c.along;
         const f32 z = seam.vertical ? c.along : seam.lineAt;
         for (const Vec2& p : other) {
-            if (std::hypot(p.x - x, p.y - z) <= kMapSeamCrossingMatch) {
+            if (dmath::hypot(p.x - x, p.y - z) <= kMapSeamCrossingMatch) {
                 return false;
             }
         }

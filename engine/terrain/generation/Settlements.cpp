@@ -1,3 +1,4 @@
+#include "engine/core/DetMath.hpp"
 #include "engine/core/ParallelRows.hpp"
 #include "engine/terrain/generation/Settlements.hpp"
 
@@ -67,8 +68,8 @@ struct Local {
 };
 
 Local localOf(const Village& v, f32 x, f32 z) {
-    const f32 ct = std::cos(v.theta);
-    const f32 st = std::sin(v.theta);
+    const f32 ct = dmath::cos(v.theta);
+    const f32 st = dmath::sin(v.theta);
     // The outline and the banks wander: the point is read through a
     // slow warp, so no village is a ruled ellipse.
     const f32 wx = x + (noise::fbm(v.hash ^ 0x0a11ce01u, x, z,
@@ -82,7 +83,7 @@ Local localOf(const Village& v, f32 x, f32 z) {
     Local l;
     l.u = ct * (wx - v.x) + st * (wz - v.z);
     l.v = -st * (wx - v.x) + ct * (wz - v.z);
-    l.n = std::hypot(l.u / v.radius, l.v / (kAspect * v.radius));
+    l.n = dmath::hypot(l.u / v.radius, l.v / (kAspect * v.radius));
     return l;
 }
 
@@ -90,7 +91,7 @@ Local localOf(const Village& v, f32 x, f32 z) {
 // continuous coordinate: k + 0.5 on the middle of terrace k.
 f32 terraceCoord(const Village& v, f32 u, f32 across) {
     const f32 levels = static_cast<f32>(v.levels);
-    return v.mound ? (1.0f - std::hypot(u / v.radius,
+    return v.mound ? (1.0f - dmath::hypot(u / v.radius,
                                         across / (kAspect * v.radius))) *
                          levels
                    : (u + v.radius) / (2.0f * v.radius) * levels;
@@ -222,7 +223,7 @@ bool fitVillage(const GridSpec& window, const vector<f32>& ground, f32 cutMax,
     const f64 det = sxx * szz - sxz * sxz;
     const f64 gx = det > 1.0 ? (sxh * szz - szh * sxz) / det : 0.0;
     const f64 gz = det > 1.0 ? (szh * sxx - sxh * sxz) / det : 0.0;
-    const f32 slope = static_cast<f32>(std::hypot(gx, gz));
+    const f32 slope = static_cast<f32>(std::sqrt(gx * gx + gz * gz));
     const u32 wanted = static_cast<u32>(glm::clamp(
         static_cast<i32>(std::lround(
             slope * 2.0f * v.radius /
@@ -243,7 +244,7 @@ bool fitVillage(const GridSpec& window, const vector<f32>& ground, f32 cutMax,
             v.level[k] = static_cast<f32>(mean) + rise * static_cast<f32>(k);
         }
     } else {
-        v.theta = static_cast<f32>(std::atan2(gz, gx));
+        v.theta = dmath::atan2(static_cast<f32>(gz), static_cast<f32>(gx));
         v.levels = wanted;
         // Each terrace at the mean ground it covers, the rises held
         // between a step and a wall, the whole stair then re-centred on
@@ -318,9 +319,9 @@ VillageSpine villageSpine(const Village& village) {
     if (village.mound) {
         // Across the mound, rim to rim through its top.
         const f32 bearing = roll01(village.hash, 20) * core::kTau;
-        spine.dir = { std::cos(bearing), std::sin(bearing) };
+        spine.dir = { dmath::cos(bearing), dmath::sin(bearing) };
         spine.half = (1.0f - villageLaneAt(village) / levels) /
-                     std::hypot(spine.dir.x / village.radius,
+                     dmath::hypot(spine.dir.x / village.radius,
                                 spine.dir.y / (kAspect * village.radius));
     } else {
         // Up the stair, from the middle of its lowest terrace to the
@@ -455,7 +456,7 @@ vector<Village> placeSites(const GridSpec& window, const vector<f32>& ground,
             const i32 r1 = static_cast<i32>(std::ceil((p.z + radius - window.originZ) / step));
             for (i32 r = glm::max(r0, 0); r <= glm::min(r1, static_cast<i32>(n) - 1); ++r) {
                 for (i32 c = glm::max(c0, 0); c <= glm::min(c1, static_cast<i32>(n) - 1); ++c) {
-                    if (std::hypot(gx(static_cast<u32>(c)) - p.x,
+                    if (dmath::hypot(gx(static_cast<u32>(c)) - p.x,
                                    gz(static_cast<u32>(r)) - p.z) <= radius) {
                         const size_t i = static_cast<size_t>(r) * n + static_cast<size_t>(c);
                         wet[i] = 1;
@@ -471,7 +472,7 @@ vector<Village> placeSites(const GridSpec& window, const vector<f32>& ground,
             const size_t i = static_cast<size_t>(r) * n + c;
             const f32 hx = h[i + 1] - h[i - 1];
             const f32 hz = h[i + n] - h[i - n];
-            slope[i] = std::atan(std::sqrt(hx * hx + hz * hz) / (2.0f * step)) *
+            slope[i] = dmath::atan(std::sqrt(hx * hx + hz * hz) / (2.0f * step)) *
                        57.29578f;
             wetF[i] = wet[i] ? 1.0f : 0.0f;
         }
@@ -564,7 +565,7 @@ vector<Village> placeSites(const GridSpec& window, const vector<f32>& ground,
                 Village v = siteOf(cand);
                 bool free = true;
                 for (const Village& other : out) {
-                    if (std::hypot(other.x - v.x, other.z - v.z) < tier.spacing) {
+                    if (dmath::hypot(other.x - v.x, other.z - v.z) < tier.spacing) {
                         free = false;
                         break;
                     }
@@ -591,16 +592,16 @@ vector<Village> placeSites(const GridSpec& window, const vector<f32>& ground,
                 f32 d = 2.0f * glm::min(glm::min(x - minX, minX + size - x),
                                         glm::min(z - minZ, minZ + size - z));
                 for (const Village& other : settled) {
-                    d = glm::min(d, std::hypot(other.x - x, other.z - z));
+                    d = glm::min(d, dmath::hypot(other.x - x, other.z - z));
                 }
                 for (const MapPath& path : paths) {
                     for (size_t k = 0; k < path.points.size(); k += 4) {
-                        d = glm::min(d, 2.0f * std::hypot(path.points[k].x - x,
+                        d = glm::min(d, 2.0f * dmath::hypot(path.points[k].x - x,
                                                           path.points[k].z - z));
                     }
                 }
                 for (const Vec2& site : barred) {
-                    if (std::hypot(site.x - x, site.y - z) < 0.5f * tier.spacing) {
+                    if (dmath::hypot(site.x - x, site.y - z) < 0.5f * tier.spacing) {
                         d = -1.0f;
                     }
                 }
@@ -630,7 +631,7 @@ vector<Village> placeSites(const GridSpec& window, const vector<f32>& ground,
                 }
                 for (size_t i = 0; i < candidates.size(); ++i) {
                     open[i] = glm::min(open[i],
-                                       std::hypot(gx(candidates[i].col) - v.x,
+                                       dmath::hypot(gx(candidates[i].col) - v.x,
                                                   gz(candidates[i].row) - v.z));
                 }
                 out.push_back(v);
@@ -911,7 +912,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
         const i32 r1 = static_cast<i32>(std::ceil((z + radius - f.originZ) / f.step));
         for (i32 r = glm::max(r0, 0); r <= glm::min(r1, static_cast<i32>(f.n) - 1); ++r) {
             for (i32 c = glm::max(c0, 0); c <= glm::min(c1, static_cast<i32>(f.n) - 1); ++c) {
-                if (std::hypot(f.x(static_cast<u32>(c)) - x,
+                if (dmath::hypot(f.x(static_cast<u32>(c)) - x,
                                f.z(static_cast<u32>(r)) - z) <= radius) {
                     auto& cell = grid[static_cast<size_t>(r) * f.n + static_cast<size_t>(c)];
                     if (courses && cell == Still) {
@@ -927,7 +928,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
         for (size_t k = 0; k + 1 < river.points.size(); ++k) {
             const RiverPoint& p = river.points[k];
             const RiverPoint& q = river.points[k + 1];
-            const f32 len = std::hypot(q.x - p.x, q.z - p.z);
+            const f32 len = dmath::hypot(q.x - p.x, q.z - p.z);
             if (p.halfWidth < 0.5f || q.halfWidth < 0.5f || len > 200.0f) {
                 continue;
             }
@@ -957,7 +958,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                              ++c) {
                             const size_t i = static_cast<size_t>(r) * f.n +
                                              static_cast<size_t>(c);
-                            const f32 d = std::hypot(f.x(static_cast<u32>(c)) - x,
+                            const f32 d = dmath::hypot(f.x(static_cast<u32>(c)) - x,
                                                      f.z(static_cast<u32>(r)) - z);
                             if (d < brookAway[i]) {
                                 brookAway[i] = d;
@@ -978,7 +979,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                 for (i32 r = glm::max(range.r0, 0); r <= glm::min(range.r1, last); ++r) {
                     for (i32 c = glm::max(range.c0, 0); c <= glm::min(range.c1, last);
                          ++c) {
-                        if (std::hypot(f.x(static_cast<u32>(c)) - x,
+                        if (dmath::hypot(f.x(static_cast<u32>(c)) - x,
                                        f.z(static_cast<u32>(r)) - z) <= radius) {
                             f32& cell = f.surface[static_cast<size_t>(r) * f.n +
                                                   static_cast<size_t>(c)];
@@ -1022,19 +1023,19 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
         f32 along = 0.0f;
         for (size_t k = 1; k + 1 < river.points.size(); ++k) {
             const RiverPoint& p = river.points[k];
-            along += std::hypot(p.x - river.points[k - 1].x,
+            along += dmath::hypot(p.x - river.points[k - 1].x,
                                 p.z - river.points[k - 1].z);
             if (p.tier < 2) {
                 continue;
             }
             // The reach around the point, kFleuveFordReach to each side.
             size_t a = k - 1, b = k + 1;
-            while (a > 0 && std::hypot(river.points[a].x - p.x,
+            while (a > 0 && dmath::hypot(river.points[a].x - p.x,
                                        river.points[a].z - p.z) < kFleuveFordReach) {
                 --a;
             }
             while (b + 1 < river.points.size() &&
-                   std::hypot(river.points[b].x - p.x, river.points[b].z - p.z) <
+                   dmath::hypot(river.points[b].x - p.x, river.points[b].z - p.z) <
                        kFleuveFordReach) {
                 ++b;
             }
@@ -1046,7 +1047,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                 best = Site {};
                 stretch = here;
             }
-            const f32 len = std::hypot(down.x - up.x, down.z - up.z);
+            const f32 len = dmath::hypot(down.x - up.x, down.z - up.z);
             if (len < 1.0f || len > 400.0f) {
                 continue;
             }
@@ -1226,11 +1227,11 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
     constexpr u32 kHeadings = 16;
     f32 heading[kHeadings], run[kHeadings], keep[kHeadings], least[kHeadings];
     for (u32 m = 0; m < kHeadings; ++m) {
-        heading[m] = std::atan2(static_cast<f32>(kMoves[m][1]),
+        heading[m] = dmath::atan2(static_cast<f32>(kMoves[m][1]),
                                 static_cast<f32>(kMoves[m][0]));
-        run[m] = f.step * std::hypot(static_cast<f32>(kMoves[m][0]),
+        run[m] = f.step * dmath::hypot(static_cast<f32>(kMoves[m][0]),
                                      static_cast<f32>(kMoves[m][1]));
-        keep[m] = walker.baseline > 0.0f ? std::exp(-run[m] / walker.baseline)
+        keep[m] = walker.baseline > 0.0f ? dmath::exp(-run[m] / walker.baseline)
                                          : 0.0f;
         // No move costs less than its run at the cheapest meter.
         least[m] = cheapest * run[m];
@@ -1624,7 +1625,7 @@ vector<Vec2> wallSpots(const MapPath& path) {
     for (size_t i = 1; i < path.points.size(); ++i) {
         const Vec3& a = path.points[i - 1];
         const Vec3& b = path.points[i];
-        const f32 run = std::hypot(b.x - a.x, b.z - a.z);
+        const f32 run = dmath::hypot(b.x - a.x, b.z - a.z);
         if (path.wet[i] || path.wet[i - 1] || run < 0.5f) {
             continue;
         }
@@ -1655,7 +1656,7 @@ struct Crowd {
             for (i32 r = glm::max(row - reach, 0); r <= glm::min(row + reach, last); ++r) {
                 for (i32 c = glm::max(col - reach, 0); c <= glm::min(col + reach, last);
                      ++c) {
-                    if (std::hypot(f.x(static_cast<u32>(c)) - spot.x,
+                    if (dmath::hypot(f.x(static_cast<u32>(c)) - spot.x,
                                    f.z(static_cast<u32>(r)) - spot.y) > kReach) {
                         continue;
                     }
@@ -2123,7 +2124,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     }
     const f32 gradeMax = glm::max(params.pathGradeMax, 0.02f);
     const auto dist = [&](size_t a, size_t b) {
-        return std::hypot(villages[a].x - villages[b].x,
+        return dmath::hypot(villages[a].x - villages[b].x,
                           villages[a].z - villages[b].z);
     };
     // The links, in the order the paths come out: village to village.
@@ -2164,7 +2165,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             glm::min(glm::max(va.x, goal.x) + kRouteMargin, minX + size - kInset),
             glm::min(glm::max(va.z, goal.y) + kRouteMargin, minZ + size - kInset),
             [&](i32 row, i32 c) {
-                return glm::max(std::hypot(field.x(static_cast<u32>(c)) - goal.x,
+                return glm::max(dmath::hypot(field.x(static_cast<u32>(c)) - goal.x,
                                            field.z(static_cast<u32>(row)) - goal.y) -
                                     goalRadius,
                                 0.0f);
@@ -2174,7 +2175,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     const auto lengthOf = [](const MapPath& path) {
         f32 length = 0.0f;
         for (size_t k = 1; k < path.points.size(); ++k) {
-            length += std::hypot(path.points[k].x - path.points[k - 1].x,
+            length += dmath::hypot(path.points[k].x - path.points[k - 1].x,
                                  path.points[k].z - path.points[k - 1].z);
         }
         return length;
@@ -2321,7 +2322,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                 for (size_t k = glm::max<size_t>(before, 1); k < path.points.size();
                      ++k) {
                     made.shared +=
-                        std::hypot(path.points[k].x - path.points[k - 1].x,
+                        dmath::hypot(path.points[k].x - path.points[k - 1].x,
                                    path.points[k].z - path.points[k - 1].z);
                 }
                 from = { trunk.points[end].x, trunk.points[end].z };
@@ -2348,7 +2349,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                 size_t nearest = villages.size();
                 f32 best = 1.0e30f;
                 for (size_t a = 0; a < villages.size(); ++a) {
-                    const f32 d = std::hypot(villages[a].x - gates[g].x,
+                    const f32 d = dmath::hypot(villages[a].x - gates[g].x,
                                              villages[a].z - gates[g].z);
                     if (!villages[a].hamlet && d < best) {
                         best = d;
@@ -2668,7 +2669,7 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
             // No sentier walks around the country to get there; the
             // way it needs to climb at its grade is no way round.
             const f32 crow =
-                glm::max(std::hypot(goal.at.x - v.x, goal.at.z - v.z),
+                glm::max(dmath::hypot(goal.at.x - v.x, goal.at.z - v.z),
                          std::abs(path.points.front().y - goal.at.y) / gradeMax);
             if (path.length > params.sentierDetourMax * crow) {
                 reached = false;
@@ -2972,7 +2973,7 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
                             ? glm::clamp(((x - p.x) * dx + (z - p.z) * dz) / len2,
                                          0.0f, 1.0f)
                             : 0.0f;
-                    const f32 d = std::hypot(x - (p.x + dx * t), z - (p.z + dz * t));
+                    const f32 d = dmath::hypot(x - (p.x + dx * t), z - (p.z + dz * t));
                     const size_t i = static_cast<size_t>(row) * fine.n +
                                      static_cast<size_t>(col);
                     if (d < reach && d < nearest[i]) {

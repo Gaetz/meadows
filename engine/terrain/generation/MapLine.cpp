@@ -291,7 +291,9 @@ void readLine(const TileBakeParams& params, const GridSpec& window,
     }
     std::sort(line.gates.begin(), line.gates.end(),
               [](const LineGate& l, const LineGate& r) {
-                  return l.along < r.along;
+                  return l.along < r.along ||
+                         (l.along == r.along &&
+                          (l.x < r.x || (l.x == r.x && l.z < r.z)));
               });
 
     // Lake stretches, sampled on a fixed world step so the stretch ends

@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 
 #include "engine/terrain/generation/MasterNetwork.hpp"
+#include "engine/core/DetMath.hpp"
 
 namespace render::terraingen {
 
@@ -172,7 +173,7 @@ vector<u8> renderTerrainMap(const ProceduralControls& controls,
             for (size_t k = 1; k < river.nodes.size(); ++k) {
                 const MasterNode& a = river.nodes[k - 1];
                 const MasterNode& b = river.nodes[k];
-                const f32 length = std::hypot(b.x - a.x, b.z - a.z);
+                const f32 length = dmath::hypot(b.x - a.x, b.z - a.z);
                 const i32 steps = glm::max(
                     2, static_cast<i32>(length / (texel * 0.5f)));
                 // Wider stroke for bigger drainage.
@@ -208,7 +209,7 @@ vector<u8> renderTerrainMap(const ProceduralControls& controls,
         };
         const auto line = [&](f32 ax, f32 az, f32 bx, f32 bz,
                               const Rgb& c) {
-            const f32 length = std::hypot(bx - ax, bz - az);
+            const f32 length = dmath::hypot(bx - ax, bz - az);
             const i32 steps =
                 glm::max(2, static_cast<i32>(length / (texel * 0.5f)));
             for (i32 s = 0; s <= steps; ++s) {

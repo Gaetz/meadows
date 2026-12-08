@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Defines.hpp"
 #include "engine/reflect/Reflect.hpp"
 #include "engine/terrain/generation/TerrainGen.hpp"
@@ -50,7 +51,7 @@ struct RiverWidthLaw {
 };
 inline f32 riverLawHalfWidth(const RiverWidthLaw& law, f32 q) {
     const f32 base = glm::clamp(
-        law.coef * std::pow(glm::max(q, 0.0f), law.exponent), 0.0f,
+        law.coef * dmath::pow(glm::max(q, 0.0f), law.exponent), 0.0f,
         law.maxHalf);
     f32 t = glm::clamp(
         (q - law.rampLow) / glm::max(law.rampHigh - law.rampLow, 1.0f),

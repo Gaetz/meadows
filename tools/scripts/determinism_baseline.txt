@@ -1,0 +1,2 @@
+# Tolerated determinism findings (tools/scripts/determinism_audit.py).
+# One per line; write the reason after a #. Empty is the goal.

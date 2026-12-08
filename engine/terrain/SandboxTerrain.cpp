@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include "engine/terrain/generation/PoiPlan.hpp"
+#include "engine/core/DetMath.hpp"
 
 namespace render {
 
@@ -92,8 +93,8 @@ std::optional<Vec3> probeMapSpawn(
         for (u32 step = 0; step < 16; ++step) {
             const f32 angle =
                 radius * 0.0137f + static_cast<f32>(step) * 0.3927f;
-            const f32 x = mapMid + std::cos(angle) * radius;
-            const f32 z = mapMidZ + std::sin(angle) * radius;
+            const f32 x = mapMid + dmath::cos(angle) * radius;
+            const f32 z = mapMidZ + dmath::sin(angle) * radius;
             const f32 h = sandboxFallbackHeight(sb, x, z);
             if (spawnCandidateOk(h, seaLevel, controls.at(x, z).biome) &&
                 !wetAt(x, z)) {
@@ -113,8 +114,8 @@ std::optional<Vec3> probeMapSpawn(
         for (u32 step = 0; step < steps; ++step) {
             const f32 angle =
                 radius * 0.0137f + static_cast<f32>(step) * 0.3927f;
-            const f32 x = mapMid + std::cos(angle) * radius;
-            const f32 z = mapMidZ + std::sin(angle) * radius;
+            const f32 x = mapMid + dmath::cos(angle) * radius;
+            const f32 z = mapMidZ + dmath::sin(angle) * radius;
             const f32 h = sandboxFallbackHeight(sb, x, z);
             if (h <= seaLevel + 8.0f || wetAt(x, z)) {
                 continue;
@@ -123,8 +124,8 @@ std::optional<Vec3> probeMapSpawn(
             bool shore = false;
             for (u32 k = 0; k < 8 && !shore; ++k) {
                 const f32 a = static_cast<f32>(k) * 0.7853982f;
-                const f32 xk = x + std::cos(a) * 100.0f;
-                const f32 zk = z + std::sin(a) * 100.0f;
+                const f32 xk = x + dmath::cos(a) * 100.0f;
+                const f32 zk = z + dmath::sin(a) * 100.0f;
                 shore = wetAt(xk, zk);
                 worstStep = std::max(
                     worstStep,

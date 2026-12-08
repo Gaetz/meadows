@@ -331,7 +331,18 @@ if(MEADOWS_RHI_VULKAN)
     )
 endif()
 
+# Same floats on every compiler (docs/DETERMINISM.md): a generated world is
+# a function of its seed, whatever built the binary. No fused multiply-add
+# (a*b+c rounded once instead of twice), no value-changing shortcuts. Set
+# for every target of ours: generation code lives in headers too.
+if(MSVC)
+    add_compile_options(/fp:precise)
+else()
+    add_compile_options(-ffp-contract=off -fno-fast-math)
+endif()
+
 add_subdirectory(extern/glad)
+add_subdirectory(extern/core-math)
 # imgui-node-editor (chantier 8.6): the node canvas behind the graph
 # editors — VENDORED with two imgui-1.92 fixes, see its README.md. Its
 # internal json persistence is disabled at runtime (SettingsFile =

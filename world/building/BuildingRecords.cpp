@@ -12,6 +12,7 @@
 #include "data/plugins/RecordStager.hpp"
 #include "gameplay/interaction/FurnitureForms.hpp"
 #include "world/worldspace/WorldForms.hpp"
+#include "engine/core/DetMath.hpp"
 
 namespace world {
 
@@ -58,7 +59,8 @@ constexpr Vec3 kInteriorOrigin { 32.0f, 0.0f, 32.0f };
 constexpr f32 kGroundWindowTop = 2.4f;
 
 Quat yawRotation(f32 yaw) {
-    return glm::angleAxis(yaw, Vec3 { 0.0f, 1.0f, 0.0f });
+    // glm::angleAxis by hand: its sine and cosine are the library's.
+    return Quat { dmath::cos(0.5f * yaw), 0.0f, dmath::sin(0.5f * yaw), 0.0f };
 }
 
 } // namespace
@@ -399,8 +401,8 @@ VillageBuildingStage stageVillageBuildings(
         for (u64 d = 0; d < doors.size(); ++d) {
             const building::Anchor& door = *doors[d];
             const u64 key = i * kDoorsPerLot + d;
-            const Vec3 outward { std::sin(door.yaw), 0.0f,
-                                 std::cos(door.yaw) };
+            const Vec3 outward { dmath::sin(door.yaw), 0.0f,
+                                 dmath::cos(door.yaw) };
             const f32 yaw = door.yaw + lot.yaw; // out of the wall
             // The anchor stands 0.6 m outside the wall face.
             const f32 through = 0.6f + door.thickness;
@@ -446,8 +448,8 @@ VillageBuildingStage stageVillageBuildings(
 
         u64 windows = 0;
         for (const building::Anchor& anchor : interiors[i].anchors) {
-            const Vec3 outward { std::sin(anchor.yaw), 0.0f,
-                                 std::cos(anchor.yaw) };
+            const Vec3 outward { dmath::sin(anchor.yaw), 0.0f,
+                                 dmath::cos(anchor.yaw) };
             if (anchor.kind == building::Anchor::Kind::Hearth) {
                 reference(kHearthRefBase + i, "hearth", 0, hearth.id,
                           room->id,

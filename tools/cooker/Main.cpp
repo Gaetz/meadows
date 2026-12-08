@@ -8,6 +8,9 @@
 //                     spreadsheet -> ordinary plugin; with --patch,
 //                     rows become §5 patches on the target plugin's records
 //                     (language packs)
+//   cooker determinism-report <gameDir>     fingerprints of the math
+//                     layer and of every baked terrain artefact, to
+//                     compare between two platforms (docs/DETERMINISM.md)
 //   cooker validate   <plugin.toml...>       mod lint: loads
 //                     the plugins IN ARGUMENT ORDER, resolves, and reports
 //                     orphan patches, dependency violations, dangling guid
@@ -25,6 +28,8 @@
 #include <unordered_set>
 
 #include "TextureCook.hpp"
+#include "engine/core/DetMath.hpp"
+#include "engine/core/Hash.hpp"
 #include "data/plugins/BinaryFormat.hpp"
 #include "data/plugins/CsvImport.hpp"
 #include "data/plugins/PluginLoader.hpp"
@@ -41,6 +46,7 @@
 #include "WaterSolveTool.hpp"
 #include "data/plugins/Validate.hpp"
 #include "engine/core/Log.hpp"
+#include "engine/core/ParallelRows.hpp"
 #include "engine/render/landscape/TerrainNoise.hpp"
 #include "game/AllForms.hpp" // registerAllFormTypes — the single registration site
 #include "game/WeaponMeshes.hpp" // runtimeMeshGuids (validate whitelist)
@@ -465,8 +471,59 @@ int uncook(const char* inPath, const char* outPath,
 
 } // namespace
 
+// The fingerprints two platforms compare (docs/DETERMINISM.md): the
+// math layer function by function, then every baked artefact of the
+// game directory's terrain cache in path order � the first line that
+// differs names the stage that diverged.
+int determinismReport(const char* gameDir) {
+    for (const dmath::Fingerprint& print : dmath::fingerprints()) {
+        std::printf("dmath %-9s %016llx\n", print.name, print.hash);
+    }
+    namespace fs = std::filesystem;
+    const fs::path cache = fs::path(gameDir) / "terrain-cache";
+    std::error_code ec;
+    if (!fs::is_directory(cache, ec)) {
+        std::printf("no terrain cache under %s\n", gameDir);
+        return 0;
+    }
+    vector<str> files;
+    for (const auto& entry : fs::recursive_directory_iterator(cache, ec)) {
+        if (entry.is_regular_file() && entry.path().extension() != ".log") {
+            files.push_back(fs::relative(entry.path(), cache).generic_string());
+        }
+    }
+    std::sort(files.begin(), files.end());
+    vector<char> buffer(1 << 20);
+    for (const str& file : files) {
+        std::ifstream in(cache / file, std::ios::binary);
+        core::Fnv64 hash;
+        u64 size = 0;
+        while (in) {
+            in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+            hash.bytes(buffer.data(), static_cast<size_t>(in.gcount()));
+            size += static_cast<u64>(in.gcount());
+        }
+        std::printf("%016llx %10llu %s\n", hash.value, size, file.c_str());
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     core::Log::init();
+
+    // `--threads N`, anywhere: bounds every parallel loop of a bake. The
+    // output must not depend on it (docs/DETERMINISM.md).
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::string_view(argv[i]) == "--threads") {
+            core::parallelLimit().store(
+                static_cast<u32>(std::max(0, std::atoi(argv[i + 1]))));
+            for (int k = i; k + 2 < argc; ++k) {
+                argv[k] = argv[k + 2];
+            }
+            argc -= 2;
+            break;
+        }
+    }
 
     if (argc < 2) {
         return usage();
@@ -548,6 +605,9 @@ int main(int argc, char** argv) {
     if (command == "landscape-report" &&
         (argc == 3 || argc == 5 || argc == 8 || argc == 11)) {
         return cooker::landscapeReport(argv, argc);
+    }
+    if (command == "determinism-report" && argc == 3) {
+        return determinismReport(argv[2]);
     }
     if (command == "bake-map" && argc >= 5) { // bakeMapCmd parses the flags
         return cooker::bakeMapCmd(argv, argc);

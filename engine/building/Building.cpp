@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 
 #include "engine/building/BuildingLayers.hpp"
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/terrain/Noise.hpp"
 
@@ -364,7 +365,7 @@ struct Volume {
             return r;
         }
         return r + roofBulge * full *
-                       std::sin(kPi * glm::clamp(r / full, 0.0f, 1.0f));
+                       dmath::sin(kPi * glm::clamp(r / full, 0.0f, 1.0f));
     }
     // The eave's lift over x of a long wall; `rise` up the slope it has
     // died out by as much as its run asks.
@@ -409,7 +410,7 @@ struct Volume {
         if (qx <= 0.0f || qz <= 0.0f) {
             return p;
         }
-        const f32 k = glm::max(qx, qz) / std::hypot(qx, qz);
+        const f32 k = glm::max(qx, qz) / dmath::hypot(qx, qz);
         return Vec3 { (p.x < 0.0f ? -1.0f : 1.0f) * (cx + qx * k), p.y,
                       (p.z < 0.0f ? -1.0f : 1.0f) * (cz + qz * k) };
     }
@@ -423,7 +424,7 @@ struct Volume {
             std::ceil(cornerRadius * 0.785f / 1.1f), 1.0f, 3.0f));
         for (u32 k = 0; k <= facets; ++k) {
             const f32 at = half - cornerRadius +
-                           cornerRadius * std::tan(kPi * 0.25f *
+                           cornerRadius * dmath::tan(kPi * 0.25f *
                                                    static_cast<f32>(k) /
                                                    static_cast<f32>(facets));
             marks.insert(marks.end(), { at, -at });
@@ -479,9 +480,9 @@ struct Volume {
     }
 
     void setPitch(f32 radians) {
-        tanPitch = std::tan(radians);
-        cosPitch = std::cos(radians);
-        sinPitch = std::sin(radians);
+        tanPitch = dmath::tan(radians);
+        cosPitch = dmath::cos(radians);
+        sinPitch = dmath::sin(radians);
     }
     // Derives the frame once the sizes and the pitch are set.
     void frame() {
@@ -1230,13 +1231,13 @@ void appendMound(Builder& out, const Volume& volume, const Vec3& centre,
                                      static_cast<f32>(kSides);
         const f32 inner = radius * (0.5f + 0.22f * hash01(seed, salt + 10 + k));
         mid[k] = at(centre +
-                    Vec3 { std::cos(angle) * inner,
+                    Vec3 { dmath::cos(angle) * inner,
                            height * (0.55f + 0.4f * hash01(seed, salt + 20 + k)),
-                           std::sin(angle) * inner });
+                           dmath::sin(angle) * inner });
         const f32 between = angle + kPi / static_cast<f32>(kSides);
         const f32 outer = radius * (0.85f + 0.3f * hash01(seed, salt + 30 + k));
-        foot[k] = at(centre + Vec3 { std::cos(between) * outer, -0.3f,
-                                     std::sin(between) * outer });
+        foot[k] = at(centre + Vec3 { dmath::cos(between) * outer, -0.3f,
+                                     dmath::sin(between) * outer });
     }
     for (u32 k = 0; k < kSides; ++k) {
         const u32 next = (k + 1) % kSides;
@@ -1270,14 +1271,14 @@ Vec3 agedVolume(const Volume& volume, const Vec3& source, Part part,
         const f32 y = rel.y;
         const f32 ds = glm::max(std::abs(s) - o.halfWidth, 0.0f);
         const f32 dy = glm::max(glm::max(o.bottom - y, y - o.top), 0.0f);
-        const f32 hold = (1.0f - glm::smoothstep(0.0f, 0.75f, std::hypot(ds, dy))) *
+        const f32 hold = (1.0f - glm::smoothstep(0.0f, 0.75f, dmath::hypot(ds, dy))) *
                          (1.0f - glm::smoothstep(0.6f, 1.2f, std::abs(across)));
         if (hold <= 0.0f) {
             continue;
         }
         const f32 angle = o.angle * age * hold;
-        const f32 c = std::cos(angle);
-        const f32 sn = std::sin(angle);
+        const f32 c = dmath::cos(angle);
+        const f32 sn = dmath::sin(angle);
         const f32 bow = glm::max(
             0.0f, 1.0f - (s * s) / ((o.halfWidth + 0.3f) * (o.halfWidth + 0.3f)));
         const f32 nearTop = glm::smoothstep(o.bottom, o.top, y);
@@ -1309,7 +1310,7 @@ Vec3 agedVolume(const Volume& volume, const Vec3& source, Part part,
             0.45f + 0.55f * noise::value(volume.seed ^ (0x51a7e010u + w),
                                          s * 0.35f, 7.0f);
         p += wall.outward * (volume.wallBelly[w] * age *
-                             std::sin(kPi * heightShare) * swell * closeBy);
+                             dmath::sin(kPi * heightShare) * swell * closeBy);
     }
     // A wall is thicker at its foot: its outer face steps out, away from
     // the volume's middle. The direction comes from the PLACE, not from
@@ -1341,7 +1342,7 @@ Vec3 agedVolume(const Volume& volume, const Vec3& source, Part part,
             0.5f + 0.5f * noise::value(volume.seed ^ 0x51a7e020u,
                                        source.x * 0.45f, side * 3.0f);
         p -= normal *
-             (volume.panDepth * age * std::sin(kPi * payload.y) * ripple);
+             (volume.panDepth * age * dmath::sin(kPi * payload.y) * ripple);
         const f32 toEave = (1.0f - payload.y) * (1.0f - payload.y);
         p.y += 0.06f * age * toEave *
                (noise::value(volume.seed ^ 0x51a7e021u, source.x * 0.7f,
@@ -1891,7 +1892,9 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
             }
         }
         std::sort(doors.begin(), doors.end(),
-                  [](const Vec2& a, const Vec2& b) { return a.x < b.x; });
+                  [](const Vec2& a, const Vec2& b) {
+                      return a.x < b.x || (a.x == b.x && a.y < b.y);
+                  });
         const f32 middle = (volume.plinthHeight - volume.foundationDepth) * 0.5f;
         const f32 tall = volume.plinthHeight + volume.foundationDepth;
         const f32 wide = volume.wallThickness + 2.0f * volume.plinthProud;
@@ -2238,7 +2241,7 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
                         continue;
                     }
                     const f32 angle = hash01(volume.seed, own + 1) * 2.0f * kPi;
-                    const Vec3 heading { std::cos(angle), 0.0f, std::sin(angle) };
+                    const Vec3 heading { dmath::cos(angle), 0.0f, dmath::sin(angle) };
                     const f32 away =
                         (pick < 0.25f ? -1.0f : 1.0f) *
                         (volume.wallThickness * 0.5f + 0.35f +
@@ -2274,7 +2277,7 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
                               signedHash(volume.seed, salt + 2) * hz };
             const f32 angle = hash01(volume.seed, salt + 3) * 2.0f * kPi;
             const f32 length = 1.6f + 1.6f * hash01(volume.seed, salt + 4);
-            Vec3 to = from + Vec3 { std::cos(angle), 0.0f, std::sin(angle) } *
+            Vec3 to = from + Vec3 { dmath::cos(angle), 0.0f, dmath::sin(angle) } *
                                  length;
             to.x = glm::clamp(to.x, -hx, hx);
             to.z = glm::clamp(to.z, -hz, hz);
@@ -2698,7 +2701,7 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
 
     const size_t firstAnchor = anchors.size();
     for (const Wall& wall : volume.walls) {
-        const f32 facing = std::atan2(volume.turned(wall.outward).x,
+        const f32 facing = dmath::atan2(volume.turned(wall.outward).x,
                                       volume.turned(wall.outward).z);
         for (const Opening& o : wall.openings) {
             const f32 centre = (o.s0 + o.s1) * 0.5f;
@@ -2807,7 +2810,7 @@ void buildVolume(Meshes& meshes, Volume& volume, vector<Anchor>& anchors) {
     if (volume.chimney) {
         anchors.push_back({ Anchor::Kind::Hearth,
                             { chimneyX - 0.7f, 0.0f, chimneyZ },
-                            std::atan2(volume.turned({ -1.0f, 0.0f, 0.0f }).x,
+                            dmath::atan2(volume.turned({ -1.0f, 0.0f, 0.0f }).x,
                                        volume.turned({ -1.0f, 0.0f, 0.0f }).z) });
     }
 
@@ -3056,8 +3059,8 @@ Volume makeVolume(VolumeKind kind, u32 seed, const BuildingParams& bp,
 // Turns a volume by quarter turns and sets its centre.
 void setPlace(Volume& volume, i32 quarterTurns, const Vec3& centre) {
     const f32 angle = static_cast<f32>(quarterTurns) * kPi * 0.5f;
-    volume.turnCos = std::round(std::cos(angle));
-    volume.turnSin = std::round(std::sin(angle));
+    volume.turnCos = std::round(dmath::cos(angle));
+    volume.turnSin = std::round(dmath::sin(angle));
     volume.shift = centre;
 }
 
@@ -3223,7 +3226,7 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
         f32 aislePitch = pitch;
         if (span - v.wallThickness < 1.5f) {
             span = 1.5f + v.wallThickness;
-            aislePitch = std::atan((mainEave - v.wallHeight) / span);
+            aislePitch = dmath::atan((mainEave - v.wallHeight) / span);
         }
         v.depth = span - v.wallThickness;
         v.length = bp.length + bp.wallThickness - v.wallThickness;
@@ -3348,7 +3351,7 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             v.wallHeight = 1.75f + 0.2f * hash01(vseed, 3);
             // Under the body's eave, whatever its depth.
             const f32 rise = glm::max(mainEave - 0.2f - v.wallHeight, 0.35f);
-            v.setPitch(std::atan(rise / (v.depth + v.wallThickness)));
+            v.setPitch(dmath::atan(rise / (v.depth + v.wallThickness)));
             v.overhang = attachedOverhang * 0.7f;
             v.overhangEnds[0] = v.overhangEnds[1] = attachedOverhang * 0.5f;
             v.frame();
@@ -3489,8 +3492,8 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
             up.walls[2].taken = volumes[0].walls[2].taken;
             const f32 base = head + kFloor;
             const f32 askew = signedHash(useed, 5) * 0.02f * age;
-            up.turnCos = std::cos(askew);
-            up.turnSin = std::sin(askew);
+            up.turnCos = dmath::cos(askew);
+            up.turnSin = dmath::sin(askew);
             up.shift = { middleX + signedHash(useed, 7) * 0.06f * age, base,
                          middleZ + signedHash(useed, 8) * 0.04f * age };
             up.sagBase = base;
@@ -3530,8 +3533,8 @@ BuildingBake bakeBuilding(const BuildingParams& input) {
         for (Volume& v : volumes) {
             v.ruin = ruin;
             v.ruinSeed = core::hashU32(seed ^ 0x51a7e052u);
-            v.ruinFall = { std::cos(way), std::sin(way) };
-            v.ruinReach = 0.5f * std::hypot(bp.length, bp.depth) + 1.5f;
+            v.ruinFall = { dmath::cos(way), dmath::sin(way) };
+            v.ruinReach = 0.5f * dmath::hypot(bp.length, bp.depth) + 1.5f;
             v.ruinTop = top;
         }
     }

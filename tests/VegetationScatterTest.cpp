@@ -98,11 +98,9 @@ TEST_CASE("vegetation scatter: instance buffers are frozen (golden)") {
     // Golden hash over the raw instance bytes of a chunk sample. It pins
     // the RNG draw sequence AND the placement math: an INTENTIONAL
     // tuning change re-captures it (print below); an accidental one is
-    // exactly what this test exists to catch. The raw-float hash is
-    // sensitive to compiler FP codegen (libm, FMA contraction), so each
-    // platform/toolchain keeps its OWN golden — re-capture an entry only
-    // after checking Debug and Release agree on that machine, and a
-    // tuning change re-captures every entry.
+    // exactly what this test exists to catch. ONE value for every
+    // platform (docs/DETERMINISM.md): a toolchain where it moves has a
+    // construct to fix, not a golden of its own.
     render::TerrainParams params;
     u64 h = 1469598103934665603ull;
     for (i32 c = -6; c <= 6; c += 3) {
@@ -112,8 +110,5 @@ TEST_CASE("vegetation scatter: instance buffers are frozen (golden)") {
         h *= 1099511628211ull;
     }
     MESSAGE("scatter golden hash: " << h);
-    const bool knownGolden =
-        h == 7893456572192694653ull    // Windows x64 / MSVC
-        || h == 5192686428564340573ull; // macOS arm64 / AppleClang
-    CHECK(knownGolden);
+    CHECK(h == 7893456572192694653ull);
 }

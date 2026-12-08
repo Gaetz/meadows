@@ -49,9 +49,9 @@ TEST_CASE("grass scatter: deterministic and populated") {
 TEST_CASE("grass scatter: instance buffers are frozen (golden)") {
     // Golden hash over the raw instance bytes of a chunk sample. An
     // INTENTIONAL tuning change re-captures it (print below); an
-    // accidental one is what this test exists to catch. The raw-float
-    // hash is sensitive to compiler FP codegen, so each platform /
-    // toolchain keeps its OWN golden.
+    // accidental one is what this test exists to catch. ONE value for
+    // every platform (docs/DETERMINISM.md): a toolchain where it moves
+    // has a construct to fix, not a golden of its own.
     render::TerrainParams params;
     render::GrassScatterTuning tuning;
     u64 h = 1469598103934665603ull;
@@ -62,6 +62,5 @@ TEST_CASE("grass scatter: instance buffers are frozen (golden)") {
         h *= 1099511628211ull;
     }
     MESSAGE("grass scatter golden hash: " << h);
-    const bool knownGolden = h == 8288326442141430962ull; // Windows x64 / MSVC
-    CHECK(knownGolden);
+    CHECK(h == 1297802037597227738ull);
 }

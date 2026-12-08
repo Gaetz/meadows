@@ -9,6 +9,7 @@
 #include <cmath>
 #include <limits>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Math.hpp"
 #include "engine/render/landscape/PropEncoding.hpp"
@@ -231,8 +232,8 @@ bool preAcceptDebris(const ChunkScatter& chunk, const Candidate& c,
     const bool log = variant == debris.first + 1;
     // tree.vert maps local X to (cos yaw, 0, sin yaw).
     const f32 halfLen = log ? 1.1f * scale : 0.0f;
-    const f32 dx = std::cos(yaw) * halfLen;
-    const f32 dz = std::sin(yaw) * halfLen;
+    const f32 dx = dmath::cos(yaw) * halfLen;
+    const f32 dz = dmath::sin(yaw) * halfLen;
     // Trees landed first (rule order): reject debris lying into a
     // standing trunk — bark-on-bark interpenetration z-fights.
     // Segment-to-base distance in XZ; same-chunk trees only (a

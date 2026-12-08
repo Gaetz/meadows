@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include <glm/glm.hpp>
+#include "engine/core/DetMath.hpp"
 
 #include "engine/terrain/TerrainBase.hpp" // terrain::catmullRom
 
@@ -18,7 +19,7 @@ Vec2 tangent(const RiverNode& behind, const RiverNode& ahead) {
 
 f32 turnBetween(const Vec2& a, const Vec2& b) {
     return std::abs(
-        std::atan2(a.x * b.y - a.y * b.x, glm::dot(a, b)));
+        dmath::atan2(a.x * b.y - a.y * b.x, glm::dot(a, b)));
 }
 
 } // namespace
@@ -45,7 +46,7 @@ vector<RiverNode> subdivideRiverNodes(const vector<RiverNode>& nodes,
         if (turn <= maxAngle) {
             continue; // straight enough: emit as-is
         }
-        const f32 segLen = std::hypot(p2.x - p1.x, p2.z - p1.z);
+        const f32 segLen = dmath::hypot(p2.x - p1.x, p2.z - p1.z);
         u32 inserts = glm::min(
             static_cast<u32>(std::ceil(turn / glm::max(maxAngle,
                                                        0.01f))) -
@@ -80,9 +81,9 @@ vector<RiverNode> subdivideRiverNodes(const vector<RiverNode>& nodes,
             continue;
         }
         const f32 lenIn =
-            std::hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z);
+            dmath::hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z);
         const f32 lenOut =
-            std::hypot(out[i + 1].x - out[i].x, out[i + 1].z - out[i].z);
+            dmath::hypot(out[i + 1].x - out[i].x, out[i + 1].z - out[i].z);
         const f32 radius = 0.5f * (lenIn + lenOut) / turn;
         out[i].halfWidth = glm::min(out[i].halfWidth, 0.9f * radius);
     }

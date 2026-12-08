@@ -4,6 +4,7 @@
 #include <cmath>
 #include <utility>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Rng.hpp"
 #include "engine/dungeon/MeshExtract.hpp"
 #include "engine/terrain/Noise.hpp"
@@ -23,7 +24,7 @@ vector<Vec3> probeDirections() {
         const f32 y = 1.0f - 2.0f * t;
         const f32 r = std::sqrt(glm::max(0.0f, 1.0f - y * y));
         const f32 a = golden * static_cast<f32>(i);
-        dirs.push_back({ r * std::cos(a), y, r * std::sin(a) });
+        dirs.push_back({ r * dmath::cos(a), y, r * dmath::sin(a) });
     }
     return dirs;
 }
@@ -200,7 +201,7 @@ Vec3 roomFloor(const SpaceGraph& space, const SpaceRoom& room) {
 }
 
 f32 yawBetween(const Vec3& from, const Vec3& to) {
-    return glm::degrees(std::atan2(to.x - from.x, to.z - from.z));
+    return glm::degrees(dmath::atan2(to.x - from.x, to.z - from.z));
 }
 
 // An anchor must stand where the nav grid baked a floor: corridor

@@ -1,4 +1,5 @@
 #include "engine/terrain/generation/Finalize.hpp"
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 
@@ -16,17 +17,17 @@ namespace render::terraingen {
 namespace {
 
 // The carve profile of a river tier: the moddable FinalizeParams columns
-// (depth cap, bank shoulder) joined to the fixed TierTraits row.
+// (depth cap, band reach) joined to the fixed TierTraits row.
 struct TierProfile {
     f32 depthMax;
-    f32 shoulder;
+    f32 reach; // halfWidths past the ribbon's edge the carve visits
     f32 flatBoost;
 };
 TierProfile tierProfile(const FinalizeParams& p, u8 tier) {
     const TierTraits& traits = tierTraits(tier);
     switch (tier) {
     case 0: return { p.streamDepthMax, p.bankShoulder, traits.flatBoost };
-    case 2: return { p.fleuveDepthMax, p.fleuveBankShoulder, traits.flatBoost };
+    case 2: return { p.fleuveDepthMax, p.fleuveFloorReach, traits.flatBoost };
     default: return { p.riverDepthMax, p.bankShoulder, traits.flatBoost };
     }
 }
@@ -359,7 +360,7 @@ FinalizeResult finalizeGround(const GridSpec& coarse,
                         ? bilinearWorld(*drainageSpec, *drainage, x, z)
                         : 0.0f;
                 discharge[i] = glm::clamp(
-                    std::log10(glm::max(acc / hydroCellArea, 1.0f)) /
+                    dmath::log10(glm::max(acc / hydroCellArea, 1.0f)) /
                         params.flowLogSpan,
                     0.0f, 1.0f);
                 if (fineScale) {
@@ -634,7 +635,7 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
         const f32 tierDepthMax = tier.depthMax;
         const f32 tierDepthMin =
             glm::min(params.riverDepthMin, tierDepthMax);
-        const f32 shoulder = tier.shoulder;
+        const f32 bandReach = tier.reach;
         // Under a lake the lake's bed is the bed (carveLakeBasins): a
         // course crossing a lake carves nothing there. Its carve
         // waterline follows the ground under the course — the lake
@@ -655,7 +656,7 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
             }
             const bool partlyUnderLake = underLake[s] || underLake[s + 1];
             const f32 maxHalf = glm::max(a.halfWidth, b.halfWidth);
-            const f32 reach = maxHalf * (1.0f + shoulder) +
+            const f32 reach = maxHalf * (1.0f + bandReach) +
                               out.fineSpec.texelSize;
             // Nearest ford to this segment (few per river): outside its
             // influence the whole segment skips the per-texel test.
@@ -699,12 +700,12 @@ void carveRiverBeds(WaterPass& w, const vector<f32>& preCarve) {
                 // follows every kink of the course.
                 size_t from = nearest, to = nearest;
                 while (from > 0 &&
-                       std::hypot(river.points[from].x - fordX,
+                       dmath::hypot(river.points[from].x - fordX,
                                   river.points[from].z - fordZ) < fordCore) {
                     --from;
                 }
                 while (to + 1 < river.points.size() &&
-                       std::hypot(river.points[to].x - fordX,
+                       dmath::hypot(river.points[to].x - fordX,
                                   river.points[to].z - fordZ) < fordCore) {
                     ++to;
                 }
@@ -1218,7 +1219,7 @@ void writeMaskChannels(WaterPass& w, const vector<f32>& waterDist,
         for (u32 col = 0; col < coarse.n; ++col) {
             const size_t i = static_cast<size_t>(row) * coarse.n + col;
             const f32 flowNorm = glm::clamp(
-                std::log10(glm::max(
+                dmath::log10(glm::max(
                     bilinearWorld(w.hydroSpec, w.hydro.area, coarse.x(col),
                                   coarse.z(row)) /
                         cellArea,

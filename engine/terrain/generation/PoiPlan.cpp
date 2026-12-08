@@ -9,6 +9,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp"
@@ -320,7 +321,7 @@ PoiCourseHit poiNearestCourse(const WorldLayerParams& world,
     for (const MasterRiver& river : rivers) {
         for (size_t k = 0; k < river.nodes.size(); ++k) {
             const MasterNode& n = river.nodes[k];
-            const f32 d = std::hypot(n.x - x, n.z - z);
+            const f32 d = dmath::hypot(n.x - x, n.z - z);
             if (d < hit.dist) {
                 hit.dist = d;
                 hit.found = true;
@@ -331,7 +332,7 @@ PoiCourseHit poiNearestCourse(const WorldLayerParams& world,
                     river.nodes[k + 1 < river.nodes.size() ? k + 1 : k];
                 const f32 dx = b.x - a.x;
                 const f32 dz = b.z - a.z;
-                const f32 len = std::hypot(dx, dz);
+                const f32 len = dmath::hypot(dx, dz);
                 if (len > 1.0f) {
                     hit.dirX = dx / len;
                     hit.dirZ = dz / len;
@@ -468,12 +469,12 @@ CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
         const f32 clearance = plan.grandStartClearance + foot;
         const f32 dx = s.x - world.startX;
         const f32 dz = s.z - world.startZ;
-        const f32 d = std::hypot(dx, dz);
+        const f32 d = dmath::hypot(dx, dz);
         if (d < clearance) {
-            const f32 ang = d > 1.0f ? std::atan2(dz, dx)
+            const f32 ang = d > 1.0f ? dmath::atan2(dz, dx)
                                      : lp.jitter2 * core::kTau;
-            s.x = world.startX + std::cos(ang) * clearance;
-            s.z = world.startZ + std::sin(ang) * clearance;
+            s.x = world.startX + dmath::cos(ang) * clearance;
+            s.z = world.startZ + dmath::sin(ang) * clearance;
         }
     }
     // The nested moyen: onto the centre of its host zone. A sea or
@@ -485,7 +486,7 @@ CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
     if (tier == PoiTier::Moyen && zones) {
         const ZoneSite host = zoneSiteAt(world, *zones, s.x, s.z);
         if (host.valid && !host.sea && !host.startMeadow) {
-            const f32 dSelf = std::hypot(host.x - s.x, host.z - s.z);
+            const f32 dSelf = dmath::hypot(host.x - s.x, host.z - s.z);
             bool claimed = false;
             for (i32 dz = -1; dz <= 1 && !claimed; ++dz) {
                 for (i32 dx = -1; dx <= 1; ++dx) {
@@ -499,7 +500,7 @@ CellSite placeSite(const WorldLayerParams& world, const PoiPlanParams& plan,
                     }
                     const ZoneSite other = zoneSiteAt(world, *zones, n.x, n.z);
                     if (other.valid && other.hash == host.hash &&
-                        std::hypot(host.x - n.x, host.z - n.z) < dSelf) {
+                        dmath::hypot(host.x - n.x, host.z - n.z) < dSelf) {
                         claimed = true;
                         break;
                     }
@@ -651,14 +652,14 @@ const vector<PoiSite>& rawEdgesOf(const WorldLayerParams& world,
                 if (!c.present) {
                     continue;
                 }
-                if (std::hypot(c.site.x - self.site.x,
+                if (dmath::hypot(c.site.x - self.site.x,
                                c.site.z - self.site.z) <= plan.edgeReach) {
                     candidates.push_back(c.site);
                 }
             }
         }
         const auto dist = [&](const PoiSite& a, const PoiSite& b) {
-            return std::hypot(a.x - b.x, a.z - b.z);
+            return dmath::hypot(a.x - b.x, a.z - b.z);
         };
         std::sort(candidates.begin(), candidates.end(),
                   [&](const PoiSite& a, const PoiSite& b) {
@@ -758,7 +759,7 @@ const CellSite& typedSite(const WorldLayerParams& world,
                                                      cx + dx, cz + dz,
                                                      zonesOf(memo));
                         if (!n.present ||
-                            std::hypot(n.site.x - s.x, n.site.z - s.z) >
+                            dmath::hypot(n.site.x - s.x, n.site.z - s.z) >
                                 plan.edgeReach) {
                             continue;
                         }
@@ -792,8 +793,8 @@ const CellSite& typedSite(const WorldLayerParams& world,
                     s.x = hit.x;
                     s.z = hit.z;
                     s.theta = poiTraits(s.type).alongCourse
-                                  ? std::atan2(hit.dirZ, hit.dirX)
-                                  : std::atan2(hit.dirX, -hit.dirZ);
+                                  ? dmath::atan2(hit.dirZ, hit.dirX)
+                                  : dmath::atan2(hit.dirX, -hit.dirZ);
                 } else {
                     s.type = poiTraits(s.type).dryFallback;
                 }
@@ -821,8 +822,8 @@ struct Frame {
 };
 
 Frame frameOf(const PoiSite& s, f32 radius, f32 aspect, f32 x, f32 z) {
-    const f32 ct = std::cos(s.theta);
-    const f32 st = std::sin(s.theta);
+    const f32 ct = dmath::cos(s.theta);
+    const f32 st = dmath::sin(s.theta);
     const f32 rx = x - s.x;
     const f32 rz = z - s.z;
     Frame f;
@@ -842,7 +843,7 @@ f32 ss(f32 lo, f32 hi, f32 x) { return noise::smoothstep01(lo, hi, x); }
 f32 coneRadius(const PoiPlanParams& plan, const PoiSite& s, f32 height) {
     const f32 soft = glm::mix(plan.coneSlopeMinDeg, plan.coneSlopeMaxDeg,
                               roll01(s.hash, 7));
-    return glm::max(height / std::tan(soft * 0.017453292f), 20.0f);
+    return glm::max(height / dmath::tan(soft * 0.017453292f), 20.0f);
 }
 
 f32 coneHeightScale(const PoiPlanParams& plan, const PoiSite& s) {
@@ -850,8 +851,8 @@ f32 coneHeightScale(const PoiPlanParams& plan, const PoiSite& s) {
                               roll01(s.hash, 7));
     const f32 steep = glm::mix(plan.coneSlopeSteepMinDeg,
                                plan.coneSlopeSteepMaxDeg, roll01(s.hash, 7));
-    const f32 ratio = std::tan(steep * 0.017453292f) /
-                      glm::max(std::tan(soft * 0.017453292f), 0.05f);
+    const f32 ratio = dmath::tan(steep * 0.017453292f) /
+                      glm::max(dmath::tan(soft * 0.017453292f), 0.05f);
     return glm::mix(1.0f, ratio, plan.verticality);
 }
 
@@ -864,7 +865,7 @@ KernelOut kernelAt(const WorldLayerParams& world, const PoiPlanParams& plan,
     switch (traits.shape) {
     case KernelShape::Cone: {
         const f32 r = traits.needleCone
-                          ? glm::max(h / std::tan(0.7f), 20.0f) // ~40 deg
+                          ? glm::max(h / dmath::tan(0.7f), 20.0f) // ~40 deg
                           : coneRadius(plan, s, h);
         const Frame f = frameOf(s, r, traits.coneAspect, x, z);
         if (f.n < 1.0f) {
@@ -1000,7 +1001,7 @@ KernelOut kernelAt(const WorldLayerParams& world, const PoiPlanParams& plan,
                                     noise::lattice(salt + 1u, cx + dx, cz + dz)) *
                                    cell;
                     const f32 rr = cell * 0.45f;
-                    const f32 d = std::hypot(x - px, z - pz) / rr;
+                    const f32 d = dmath::hypot(x - px, z - pz) / rr;
                     if (d < 1.0f) {
                         best = glm::max(best, hc * (1.0f - d));
                     }
@@ -1044,7 +1045,7 @@ f32 segmentDistance(f32 px, f32 pz, f32 ax, f32 az, f32 bx, f32 bz,
     t = len2 > 0.0f
             ? glm::clamp(((px - ax) * dx + (pz - az) * dz) / len2, 0.0f, 1.0f)
             : 0.0f;
-    return std::hypot(px - (ax + dx * t), pz - (az + dz * t));
+    return dmath::hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
 
 } // namespace
@@ -1073,12 +1074,12 @@ void tierKernelsAt(const WorldLayerParams& world, const PoiPlanParams& plan,
                 continue;
             }
             const PoiSite& s = c.site;
-            const f32 d = std::hypot(x - s.x, z - s.z);
+            const f32 d = dmath::hypot(x - s.x, z - s.z);
             // Footprint reject before any kernel (cones derive their
             // footprint from the height: bound by the max slope).
             const f32 reach = glm::max(
                 s.radius * 2.2f,
-                glm::max(s.height, 0.0f) / std::tan(plan.coneSlopeMinDeg *
+                glm::max(s.height, 0.0f) / dmath::tan(plan.coneSlopeMinDeg *
                                                     0.017453292f));
             if (d > reach) {
                 continue;
@@ -1143,7 +1144,7 @@ PlanSample planSampleAt(const WorldLayerParams& world,
                     const u32 eh = core::hashU32(a.hash ^ (t.hash * 0x27d4eb2fu));
                     const f32 ex = t.x - a.x;
                     const f32 ez = t.z - a.z;
-                    const f32 len = std::hypot(ex, ez);
+                    const f32 len = dmath::hypot(ex, ez);
                     if (len < 1.0f) {
                         continue;
                     }
@@ -1163,8 +1164,8 @@ PlanSample planSampleAt(const WorldLayerParams& world,
                     // Screen: a transverse ridge at 45-60 % of the walk,
                     // notched on the corridor (the col the walk crosses).
                     const f32 at = glm::mix(0.45f, 0.6f, roll01(eh, 3));
-                    const f32 l1 = std::hypot(wx - a.x, wz - a.z);
-                    const f32 total = l1 + std::hypot(t.x - wx, t.z - wz);
+                    const f32 l1 = dmath::hypot(wx - a.x, wz - a.z);
+                    const f32 total = l1 + dmath::hypot(t.x - wx, t.z - wz);
                     const f32 along = at * total;
                     f32 sx, sz, dirx, dirz;
                     if (along <= l1) {
@@ -1294,7 +1295,7 @@ vector<PoiEdge> poiEdgesNear(const WorldLayerParams& world,
                 const f32 mz = (e.a.z + e.b.z) * 0.5f;
                 const f32 dx = e.b.x - e.a.x;
                 const f32 dz = e.b.z - e.a.z;
-                const f32 len = std::hypot(dx, dz);
+                const f32 len = dmath::hypot(dx, dz);
                 const u32 eh = core::hashU32(e.a.hash ^ (e.b.hash * 0x27d4eb2fu));
                 const f32 bend = glm::mix(-0.25f, 0.25f, roll01(eh, 1));
                 e.wx = mx + (-dz / glm::max(len, 1.0f)) * bend * len;

@@ -6,6 +6,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/reflect/Fields.hpp"
 #include "engine/terrain/Noise.hpp"
@@ -112,7 +113,7 @@ RawCell rawCell(const WorldLayerParams& world, const ZoneParams& zones, i32 cx,
     c.z = (static_cast<f32>(cz) + 1.0f + (roll01(c.hash, 2) - 0.5f) * zones.jitter) *
           zones.cellSize;
     const WorldSample w = worldSampleAt(world, c.x, c.z);
-    c.dStart = std::hypot(c.x - world.startX, c.z - world.startZ);
+    c.dStart = dmath::hypot(c.x - world.startX, c.z - world.startZ);
     const vector<ZoneArchetype>& table = zoneArchetypesOf(zones);
     c.sea = w.sea;
     c.startMeadow = c.dStart < zones.startGap;
@@ -263,7 +264,7 @@ Nearest nearestZones(const WorldLayerParams& world, const ZoneParams& zones,
     for (i32 dz = -1; dz <= 1; ++dz) {
         for (i32 dx = -1; dx <= 1; ++dx) {
             const Zone& zone = zoneCell(world, zones, memo, cx + dx, cz + dz);
-            const f32 d = std::hypot(wx - zone.x, wz - zone.z);
+            const f32 d = dmath::hypot(wx - zone.x, wz - zone.z);
             n.zones[n.count] = &zone;
             n.dist[n.count] = d;
             ++n.count;
@@ -295,7 +296,7 @@ void pieceAt(const ZoneParams& zones, const ZoneArchetype& a,
                                     (zones.cellSize / 1000.0f),
                                 10.0f);
     const f32 height = a.pieceHeight * zone.pieceScale;
-    const f32 n = std::hypot(x - zone.x, z - zone.z) / radius;
+    const f32 n = dmath::hypot(x - zone.x, z - zone.z) / radius;
     if (n >= 1.0f) {
         return;
     }
@@ -543,7 +544,7 @@ ZoneSample zoneSampleAt(const WorldLayerParams& world, const ZoneParams& zones,
         const Zone& hi = a.hash < o.hash ? o : a;
         const f32 dxs = hi.x - lo.x;
         const f32 dzs = hi.z - lo.z;
-        const f32 len = glm::max(std::hypot(dxs, dzs), 1.0f);
+        const f32 len = glm::max(dmath::hypot(dxs, dzs), 1.0f);
         const f32 ux = dxs / len;
         const f32 uz = dzs / len;
         const f32 qx = n.wx - 0.5f * (lo.x + hi.x);

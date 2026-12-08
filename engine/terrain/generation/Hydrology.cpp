@@ -9,6 +9,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Bezier.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/core/Hash.hpp"
@@ -105,7 +106,7 @@ void smoothRiver(River& river, const GridSpec& spec,
         for (size_t i = 1; i < in.size(); ++i) {
             const Vec3& a = in[i - 1];
             const Vec3& b = in[i];
-            const f32 len = std::hypot(b.x - a.x, b.z - a.z);
+            const f32 len = dmath::hypot(b.x - a.x, b.z - a.z);
             const u32 divs =
                 len <= keepBelow
                     ? 1u
@@ -213,7 +214,7 @@ void smoothRiver(River& river, const GridSpec& spec,
     for (size_t i = 0; i < course.size(); ++i) {
         f32 step = 0.0f;
         if (i > 0) {
-            step = std::hypot(course[i].x - course[i - 1].x,
+            step = dmath::hypot(course[i].x - course[i - 1].x,
                               course[i].z - course[i - 1].z);
             outArc += step;
         }
@@ -327,7 +328,7 @@ void mergeByProximity(vector<River>& rivers, f32 reachFactor,
                         const f32 reach = (pt.halfWidth +
                                            other.halfWidth) *
                                           reachFactor;
-                        if (std::hypot(pt.x - other.x, pt.z - other.z) <
+                        if (dmath::hypot(pt.x - other.x, pt.z - other.z) <
                             reach) {
                             cutAt = p;
                             RiverPoint snap = pt;
@@ -523,7 +524,7 @@ vector<NeckCand> findThinNecks(const GridSpec& spec, const vector<f32>& ground,
             if (s < params.neckMinLoop) {
                 continue;
             }
-            const f32 neck = std::hypot(xOf(cur) - cx, zOf(cur) - cz);
+            const f32 neck = dmath::hypot(xOf(cur) - cx, zOf(cur) - cz);
             if (neck > params.neckMaxWidth ||
                 s < params.neckLoopRatio * neck || !channel(cur)) {
                 continue;
@@ -557,7 +558,11 @@ vector<NeckCand> findThinNecks(const GridSpec& spec, const vector<f32>& ground,
         cands.push_back(best);
     }
     std::sort(cands.begin(), cands.end(),
-              [](const NeckCand& a, const NeckCand& b) { return a.neck < b.neck; });
+              [](const NeckCand& a, const NeckCand& b) {
+                  // A total order: neck lengths come in texel steps and
+                  // tie often, and the cuts are made in this order.
+                  return a.neck < b.neck || (a.neck == b.neck && a.c < b.c);
+              });
     return cands;
 }
 
@@ -1200,7 +1205,7 @@ HydrologyResult extractHydrology(const GridSpec& spec,
         // stays a torrent; only the flats spread into wide rivers.
         const f32 base =
             params.widthCoef *
-            std::pow(glm::max(out.area[i], 0.0f), params.widthExponent);
+            dmath::pow(glm::max(out.area[i], 0.0f), params.widthExponent);
         const u32 xm = cx > 0 ? cx - 1 : 0;
         const u32 xp = glm::min(cx + 1, spec.n - 1);
         const u32 zm = cz > 0 ? cz - 1 : 0;
@@ -1352,13 +1357,13 @@ HydrologyResult extractHydrology(const GridSpec& spec,
             const auto dir = [&](size_t a, size_t b) {
                 const f32 dx = river.points[b].x - river.points[a].x;
                 const f32 dz = river.points[b].z - river.points[a].z;
-                const f32 len = std::hypot(dx, dz);
+                const f32 len = dmath::hypot(dx, dz);
                 return len > 1.0e-3f ? Vec2 { dx / len, dz / len }
                                      : Vec2 { 1.0f, 0.0f };
             };
             const Vec2 in = dir(p - 2, p);
             const Vec2 outDir = dir(p, p + 2);
-            const f32 turn = std::acos(
+            const f32 turn = dmath::acos(
                 glm::clamp(in.x * outDir.x + in.y * outDir.y, -1.0f,
                            1.0f));
             if (turn > params.hairpinTurn) {
@@ -1395,7 +1400,7 @@ HydrologyResult extractHydrology(const GridSpec& spec,
             const f32 cx = (existing.minX + existing.maxX) * 0.5f;
             const f32 cz = (existing.minZ + existing.maxZ) * 0.5f;
             const f32 r = (existing.maxX - existing.minX) * 0.5f;
-            if (std::hypot(spot.x - cx, spot.z - cz) < (r + spot.radius)) {
+            if (dmath::hypot(spot.x - cx, spot.z - cz) < (r + spot.radius)) {
                 merged = true;
                 break;
             }
@@ -1487,7 +1492,7 @@ HydrologyResult extractHydrology(const GridSpec& spec,
                 const f32 cx = (pond.minX + pond.maxX) * 0.5f;
                 const f32 cz = (pond.minZ + pond.maxZ) * 0.5f;
                 const f32 r = (pond.maxX - pond.minX) * 0.5f;
-                if (std::hypot(tail.x - cx, tail.z - cz) < r * 0.7f) {
+                if (dmath::hypot(tail.x - cx, tail.z - cz) < r * 0.7f) {
                     inPond = true;
                     break;
                 }
@@ -1548,7 +1553,7 @@ HydrologyResult extractHydrology(const GridSpec& spec,
             for (size_t i = 1; i < river.points.size(); ++i) {
                 const RiverPoint& a = river.points[i - 1];
                 const RiverPoint& b = river.points[i];
-                const f32 len = std::hypot(b.x - a.x, b.z - a.z);
+                const f32 len = dmath::hypot(b.x - a.x, b.z - a.z);
                 total += len;
                 if (acceptedLake[static_cast<size_t>(glm::clamp(
                         static_cast<i32>(std::lround((b.z - spec.originZ) / spec.texelSize)), 0, n - 1)) * spec.n +

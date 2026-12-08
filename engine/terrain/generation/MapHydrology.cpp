@@ -10,6 +10,7 @@
 
 #include "engine/terrain/Noise.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
+#include "engine/core/DetMath.hpp"
 
 namespace render::terraingen {
 
@@ -315,7 +316,7 @@ f32 HydroReleveling::floorProbe(const RiverPoint& p) const {
 
 f32 HydroReleveling::shoulderReachOf(const RiverPoint& p) const {
     return p.halfWidth *
-           (1.0f + (p.tier == 2 ? params.finalize.fleuveBankShoulder
+           (1.0f + (p.tier == 2 ? params.finalize.fleuveFloorReach
                                 : params.finalize.bankShoulder));
 }
 
@@ -630,10 +631,15 @@ void HydroReleveling::retraceBuriedRuns() {
                 f32 c;
                 i32 cx;
                 i32 cz;
+                // A total order (see FloodHeap.hpp: equal keys must
+                // not be left to the library's heap).
                 bool operator>(const QC& o) const {
-                    return c > o.c;
+                    return c > o.c ||
+                           (c == o.c &&
+                            (cz > o.cz || (cz == o.cz && cx > o.cx)));
                 }
             };
+            // det-ok: QC orders by (cost, row, column)
             std::priority_queue<QC, vector<QC>,
                                 std::greater<QC>>
                 pq;
@@ -713,7 +719,7 @@ void HydroReleveling::retraceBuriedRuns() {
             f32 total = 0.0f;
             vector<f32> arcs(pxs.size(), 0.0f);
             for (size_t k = 1; k < pxs.size(); ++k) {
-                total += std::hypot(pxs[k] - pxs[k - 1],
+                total += dmath::hypot(pxs[k] - pxs[k - 1],
                                     pzs[k] - pzs[k - 1]);
                 arcs[k] = total;
             }
@@ -837,9 +843,12 @@ void HydroReleveling::reseatWindowLakes() {
             i32 cx;
             i32 cz;
             bool operator>(const LakeCell& o) const {
-                return ground > o.ground;
+                return ground > o.ground ||
+                       (ground == o.ground &&
+                        (cz > o.cz || (cz == o.cz && cx > o.cx)));
             }
         };
+        // det-ok: LakeCell orders by (ground, row, column)
         std::priority_queue<LakeCell, vector<LakeCell>,
                             std::greater<LakeCell>>
             heap;
@@ -1008,7 +1017,7 @@ void HydroReleveling::buildEnvelopes() {
         if (count > 0) {
             bound[0] = f3[0] + hydrology.poolMaxDepth;
             for (size_t i = 1; i < count; ++i) {
-                const f32 ds = std::hypot(
+                const f32 ds = dmath::hypot(
                     river.points[i].x - river.points[i - 1].x,
                     river.points[i].z - river.points[i - 1].z);
                 bound[i] =
@@ -1212,7 +1221,7 @@ void HydroReleveling::fillProfiles() {
             for (size_t k = 1; k < count; ++k) {
                 headArc[k] =
                     headArc[k - 1] +
-                    std::hypot(
+                    dmath::hypot(
                         river.points[k].x - river.points[k - 1].x,
                         river.points[k].z - river.points[k - 1].z);
             }
@@ -1336,9 +1345,12 @@ void HydroReleveling::discoverPools() {
                 i32 cx;
                 i32 cz;
                 bool operator>(const PoolCell& o) const {
-                    return ground > o.ground;
+                    return ground > o.ground ||
+                           (ground == o.ground &&
+                            (cz > o.cz || (cz == o.cz && cx > o.cx)));
                 }
             };
+            // det-ok: PoolCell orders by (ground, row, column)
             std::priority_queue<PoolCell, vector<PoolCell>,
                                 std::greater<PoolCell>>
                 heap;
@@ -1521,7 +1533,7 @@ void HydroReleveling::coalesceCascades() {
         vector<f32> arc(count, 0.0f);
         for (size_t k = 1; k < count; ++k) {
             arc[k] = arc[k - 1] +
-                     std::hypot(river.points[k].x -
+                     dmath::hypot(river.points[k].x -
                                     river.points[k - 1].x,
                                 river.points[k].z -
                                     river.points[k - 1].z);
@@ -1599,7 +1611,7 @@ void HydroReleveling::capSlopes() {
         const vector<f32>& f5 = floors[r];
         for (size_t k = count - 1; k-- > 0;) {
             const f32 ds = glm::max(
-                std::hypot(river.points[k + 1].x -
+                dmath::hypot(river.points[k + 1].x -
                                river.points[k].x,
                            river.points[k + 1].z -
                                river.points[k].z),
@@ -1716,7 +1728,7 @@ void HydroReleveling::narrowSteep() {
             const size_t a = i >= 2 ? i - 2 : 0;
             const size_t b = glm::min(i + 2, count - 1);
             const f32 run = glm::max(
-                std::hypot(river.points[b].x -
+                dmath::hypot(river.points[b].x -
                                river.points[a].x,
                            river.points[b].z -
                                river.points[a].z),
@@ -1801,7 +1813,7 @@ void HydroReleveling::dumpWitness(const char* stage) const {
     const RiverPoint& bw = river.points[i > 0 ? i - 1 : i];
     const f32 dx = fw.x - bw.x;
     const f32 dz = fw.z - bw.z;
-    const f32 len = std::hypot(dx, dz);
+    const f32 len = dmath::hypot(dx, dz);
     const f32 px = len > 0.01f ? -dz / len : 0.0f;
     const f32 pz = len > 0.01f ? dx / len : 1.0f;
     char lvText[32];
@@ -1886,7 +1898,7 @@ void HydroReleveling::dumpWitness(const char* stage) const {
                 ++beside;
                 lastGap = dist;
                 if (k + 1 < pts.size()) {
-                    run += std::hypot(pts[k + 1].x - pts[k].x,
+                    run += dmath::hypot(pts[k + 1].x - pts[k].x,
                                       pts[k + 1].z - pts[k].z);
                 }
             }
@@ -1904,7 +1916,7 @@ void HydroReleveling::dumpWitness(const char* stage) const {
                  "{:.0f} m off | surface {:.2f} hw {:.1f} axis ground {:+.2f} "
                  "area {:.1f} km2 | {} | {}{}",
                  r, wpi, pts.size(), q.tier, q.x, q.z,
-                 std::hypot(q.x - wx, q.z - wz), q.surface, q.halfWidth,
+                 dmath::hypot(q.x - wx, q.z - wz), q.surface, q.halfWidth,
                  fineAt(q.x, q.z) - q.surface, q.area / 1.0e6f, linkText,
                  runText, r == br ? " (the witness's)" : "");
     }
@@ -1962,7 +1974,7 @@ void HydroReleveling::dumpWitness(const char* stage) const {
             LOG_INFO("    {:5} | {:7.1f} {:7.1f} | {:7.2f} | {:+7.2f} | {:5.1f} | "
                      "{:6.0f} | {}",
                      k, q.x, q.z, q.surface, fineAt(q.x, q.z) - q.surface,
-                     q.halfWidth, std::hypot(q.x - wx, q.z - wz), envText);
+                     q.halfWidth, dmath::hypot(q.x - wx, q.z - wz), envText);
         }
     }
     // At extraction, the same cut through the phase-A ground WITHOUT
@@ -2016,7 +2028,7 @@ void HydroReleveling::joinTributariesEarly() {
     const auto connected = [&](const RiverPoint& a, const RiverPoint& b) {
         const f32 dx = b.x - a.x;
         const f32 dz = b.z - a.z;
-        const f32 len = std::hypot(dx, dz);
+        const f32 len = dmath::hypot(dx, dz);
         f32 saddle = -1.0e30f;
         for (f32 d = 0.0f; d <= len; d += 4.0f) {
             const f32 t = len > 0.01f ? d / len : 0.0f;
@@ -2084,7 +2096,7 @@ void HydroReleveling::joinTributariesEarly() {
         for (size_t i = first + 1; i < count; ++i) {
             const RiverPoint& p = river.points[i];
             floorMin = glm::min(floorMin, ground.at(p.x, p.z));
-            stats.joinedEarlyM += std::hypot(p.x - river.points[i - 1].x,
+            stats.joinedEarlyM += dmath::hypot(p.x - river.points[i - 1].x,
                                              p.z - river.points[i - 1].z);
         }
         const f32 lipUp = ground.at(river.points[first].x, river.points[first].z);
@@ -2165,14 +2177,14 @@ void HydroReleveling::censusFleuveValleys(const char* stage) const {
             const RiverPoint& bw = p[i > 0 ? i - 1 : i];
             const f32 dx = fw.x - bw.x;
             const f32 dz = fw.z - bw.z;
-            const f32 len = std::hypot(dx, dz);
+            const f32 len = dmath::hypot(dx, dz);
             if (len < 0.01f) {
                 closeRun();
                 continue;
             }
             const f32 px = -dz / len;
             const f32 pz = dx / len;
-            const f32 seg = i > 0 ? std::hypot(p[i].x - p[i - 1].x,
+            const f32 seg = i > 0 ? dmath::hypot(p[i].x - p[i - 1].x,
                                                p[i].z - p[i - 1].z)
                                   : 0.0f;
             ++pts;
@@ -2215,7 +2227,13 @@ void HydroReleveling::censusFleuveValleys(const char* stage) const {
     }
     closeRun();
     std::sort(runs.begin(), runs.end(),
-              [](const Run& a, const Run& b) { return a.len > b.len; });
+              [](const Run& a, const Run& b) {
+                  return a.len > b.len ||
+                         (a.len == b.len &&
+                          (a.river < b.river ||
+                           (a.river == b.river &&
+                            (a.x < b.x || (a.x == b.x && a.z < b.z)))));
+              });
     std::string top;
     char buf[160];
     for (size_t k = 0; k < runs.size() && k < 5; ++k) {
@@ -2295,7 +2313,7 @@ void HydroReleveling::fitValleys() {
             const RiverPoint& bw = river.points[i > 0 ? i - 1 : i];
             const f32 dx = fw.x - bw.x;
             const f32 dz = fw.z - bw.z;
-            const f32 len = std::hypot(dx, dz);
+            const f32 len = dmath::hypot(dx, dz);
             if (len < 0.01f) {
                 continue;
             }
@@ -2369,7 +2387,7 @@ void HydroReleveling::fitValleys() {
         }
         for (size_t i = 1; i < count; ++i) {
             const f32 ds = glm::max(
-                std::hypot(river.points[i].x - river.points[i - 1].x,
+                dmath::hypot(river.points[i].x - river.points[i - 1].x,
                            river.points[i].z - river.points[i - 1].z),
                 0.01f);
             shift[i] = glm::clamp(shift[i], shift[i - 1] - kMaxShiftStep * ds,
@@ -2377,7 +2395,7 @@ void HydroReleveling::fitValleys() {
         }
         for (size_t i = count - 1; i-- > 0;) {
             const f32 ds = glm::max(
-                std::hypot(river.points[i].x - river.points[i + 1].x,
+                dmath::hypot(river.points[i].x - river.points[i + 1].x,
                            river.points[i].z - river.points[i + 1].z),
                 0.01f);
             shift[i] = glm::clamp(shift[i], shift[i + 1] - kMaxShiftStep * ds,
@@ -2651,7 +2669,7 @@ void HydroReleveling::cutGorges() {
                 const f32 wz = out.window.z(
                     static_cast<u32>(pz));
                 const f32 dist =
-                    std::hypot(wx - pt.x, wz - pt.z);
+                    dmath::hypot(wx - pt.x, wz - pt.z);
                 const f32 inner = glm::min(dist, bandHalf);
                 const f32 lateral =
                     glm::max(dist - bandHalf, 0.0f);
@@ -2712,7 +2730,7 @@ void HydroReleveling::cutGorges() {
             f32 worst = excess[i];
             f32 runLen = 0.0f;
             while (j + 1 < count && flag[j + 1]) {
-                runLen += std::hypot(
+                runLen += dmath::hypot(
                     river.points[j + 1].x - river.points[j].x,
                     river.points[j + 1].z - river.points[j].z);
                 ++j;
@@ -2799,7 +2817,7 @@ void HydroReleveling::seatHangingRuns() {
             const RiverPoint& bw = river.points[i > 0 ? i - 1 : i];
             const f32 dx = fw.x - bw.x;
             const f32 dz = fw.z - bw.z;
-            const f32 len = std::hypot(dx, dz);
+            const f32 len = dmath::hypot(dx, dz);
             f32 g = fineAt(p.x, p.z);
             if (len > 0.01f) {
                 const f32 px = -dz / len;
@@ -2923,7 +2941,7 @@ HydroRelevelStats relevelMapHydrology(
             for (size_t i = 1; i < river.points.size(); ++i) {
                 const RiverPoint& a = river.points[i - 1];
                 const RiverPoint& b = river.points[i];
-                const f32 len = std::hypot(b.x - a.x, b.z - a.z);
+                const f32 len = dmath::hypot(b.x - a.x, b.z - a.z);
                 total += len;
                 bool inLake = false;
                 for (const Lake& lake : out.hydro.lakes) {

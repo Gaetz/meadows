@@ -9,6 +9,7 @@
     BarterTest.cpp
     BrainScriptTest.cpp
     BezierTest.cpp
+    DetMathTest.cpp
     BiomeMapTest.cpp
     CellDeltaTest.cpp
     CellLoaderTest.cpp
@@ -204,4 +205,12 @@ if(Python3_Interpreter_FOUND)
                      ${PROJECT_SOURCE_DIR}/tools/scripts/layers_audit.py
                      --root ${PROJECT_SOURCE_DIR}
                      --baseline ${PROJECT_SOURCE_DIR}/tools/scripts/layers_baseline.txt)
+    # The determinism audit as a test (docs/DETERMINISM.md): no construct
+    # whose result depends on the compiler or its library in the code a
+    # generated world is made of.
+    add_test(NAME determinism_audit
+             COMMAND Python3::Interpreter
+                     ${PROJECT_SOURCE_DIR}/tools/scripts/determinism_audit.py
+                     --root ${PROJECT_SOURCE_DIR}
+                     --baseline ${PROJECT_SOURCE_DIR}/tools/scripts/determinism_baseline.txt)
 endif()

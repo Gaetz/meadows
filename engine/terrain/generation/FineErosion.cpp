@@ -6,6 +6,7 @@
 
 #include <glm/glm.hpp>
 #include "engine/reflect/Fields.hpp"
+#include "engine/core/DetMath.hpp"
 
 namespace render::terraingen {
 
@@ -110,7 +111,7 @@ FineErosionResult amplifyFine(const GridSpec& spec,
             const f32 slope = drop / recvDist[i];
             const f32 ks = scale ? (*scale)[i] : 1.0f;
             f32 dh = params.dt * params.k * ks *
-                     std::pow(glm::min(area[i], params.areaCap),
+                     dmath::pow(glm::min(area[i], params.areaCap),
                               params.areaExponent) *
                      slope * (1.0f + params.dischargeGain * discharge[i]) *
                      allow[i];

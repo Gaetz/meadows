@@ -2390,3 +2390,46 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   cartes : la règle y est la même, sans effet mesuré. Empreinte de la
   carte de référence repincée. Les cinq cartes v169 sont gardées de
   côté pour un retour arrière.
+
+- **Une graine, un monde, sur toute plateforme** (bake v171, continent
+  19 ; référence : `docs/DETERMINISM.md`). Constat : la génération
+  dépendait du compilateur par 215 appels aux fonctions de la
+  bibliothèque C (`hypot`, `sin`, `cos`, `atan2`, `pow`, `tan`, `atan`,
+  `acos`, `exp`, `log10`), par les égalités de cinq tris et tas, par un
+  parcours de table de hachage (`WaterBodiesBuilder`) et par l'absence
+  d'option contre la fusion multiplication-addition. Posé :
+  `dmath` (`engine/core/DetMath.hpp`, arrondi correct, CORE-MATH
+  vendorisée dans `extern/core-math`, trois retouches pour MSVC) ;
+  options de compilation à la racine ; ordre total dans chaque tri ;
+  `tools/scripts/determinism_audit.py` en CTest (0 constat) ;
+  empreinte unique de la carte de référence (plus de valeur par
+  compilateur), empreintes de `dmath` épinglées, `cooker
+  determinism-report`. Mesuré sur cinq cartes : lacs, villages et
+  relief identiques en nombre, cours 255 -> 252 et 253 -> 245 sur deux
+  cartes, tronçons enterrés à un ou deux près. Coût : continent 89 ->
+  118 s, une carte + 5 à 8 s (`pow` et `hypot` trois fois plus lents
+  que ceux de Windows). Empreintes `dmath` égales en Debug et Release ;
+  suite Release 877 sur 877. Reste : la preuve sur un second
+  compilateur (Linux / clang), les générateurs d'arbres et d'herbe hors
+  semis.
+
+- **Déterminisme, suite** (sans recuisson, clés inchangées). Arbres et
+  herbe passés à `dmath` (`SpaceColonizationTree.cpp`,
+  `TreeGenerator.cpp`, `GrassSystem.cpp`, 25 appels), deux tris rendus
+  stables, les trois fichiers ajoutés à l'audit (0 constat). Empreinte
+  du semis d'herbe repincée, une seule valeur par test (herbe, semis).
+  Règle de la carte graphique écrite (`docs/DETERMINISM.md`) : aucun
+  artefact généré ne dépend d'un flottant calculé sur GPU ; image et
+  simulations en jeu libres. Preuve des fils : `core::parallelLimit` +
+  `cooker --threads N` bornent toutes les boucles parallèles d'une
+  cuisson ; continent et carte (0,0) cuits de zéro à 19 fils puis à 1
+  fil, 40 fichiers identiques à l'octet (157 s contre 389 s). Reste :
+  second compilateur, conversions flottant -> entier hors bornes
+  (`-fsanitize=float-cast-overflow` sous clang).
+
+- **`fleuveBankShoulder` renommé `fleuveFloorReach`** : le réglage ne
+  taille pas la berge (c'est `bankShoulder` pour tous les rangs), il
+  fixe la portée, en demi-largeurs, de la recherche du fond de vallée
+  d'un fleuve et de la bande visitée par sa taille. Sol inchangé : cinq
+  cartes recuites identiques à l'octet, seul le manifeste (la clé)
+  change ; cartes relivrées.

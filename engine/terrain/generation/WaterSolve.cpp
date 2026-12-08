@@ -7,6 +7,7 @@
 #include "engine/reflect/Fields.hpp"
 
 #include "engine/terrain/generation/FluvialErosion.hpp"
+#include "engine/core/DetMath.hpp"
 
 namespace render::terraingen {
 
@@ -359,7 +360,7 @@ WaterSolveResult solveLevel(const GridSpec& spec,
                 f32 vz = flowZ / div;
                 // Thin-film ghosts at waterfalls divide by near-nothing
                 // — cap at a physical torrent speed.
-                const f32 speed = std::hypot(vx, vz);
+                const f32 speed = dmath::hypot(vx, vz);
                 if (speed > 12.0f) {
                     vx *= 12.0f / speed;
                     vz *= 12.0f / speed;
@@ -382,8 +383,8 @@ WaterSolveResult solveLevel(const GridSpec& spec,
 
 f32 runoffDischarge(f32 area, const WaterSolveParams& params) {
     return params.rainRate *
-           std::pow(glm::max(area, 0.0f), params.runoffExponent) *
-           std::pow(params.runoffRefArea,
+           dmath::pow(glm::max(area, 0.0f), params.runoffExponent) *
+           dmath::pow(params.runoffRefArea,
                     1.0f - params.runoffExponent);
 }
 

@@ -429,6 +429,11 @@ bespoke faction subsystem parallel to tags.
   file it's declared.
 - Determinism: route all gameplay randomness through the engine RNG (seeded,
   serialized) so saves and replays are reproducible.
+- **A generated world is the same on every platform** (`docs/DETERMINISM.md`):
+  generation code calls `dmath::` (`engine/core/DetMath.hpp`), never
+  `std::sin`/`pow`/`hypot`…, gives every sort and heap a total order, and
+  never walks an unordered container. `tools/scripts/determinism_audit.py`
+  (CTest) enforces it; a new generator adds its directory to its `SCOPE`.
 - Tests for the data model, plugin resolver, and save layering are
   **mandatory** — these are the systems where silent bugs are most expensive.
 - **Two test speeds** (`docs/AUDIT/U9-tests.md`): `meadows-tests

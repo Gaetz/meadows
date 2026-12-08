@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 
 #include "engine/terrain/Noise.hpp"
@@ -297,7 +298,7 @@ GrassZone grassZoneAt(f32 x, f32 z) {
     }
     f32 sum = 0.0f;
     for (f32& wi : w) {
-        wi = std::pow(wi, 6.0f); // kHexSharpness
+        wi = dmath::pow(wi, 6.0f); // kHexSharpness
         sum += wi;
     }
     u32 dom = 0;

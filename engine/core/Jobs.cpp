@@ -1,11 +1,15 @@
 #include "engine/core/Jobs.hpp"
 
 #include "engine/core/Log.hpp"
+#include "engine/core/ParallelRows.hpp"
 
 namespace core {
 
 JobSystem::JobSystem(u32 threadCount) {
     u32 count = threadCount;
+    if (count == 0) {
+        count = parallelLimit().load(std::memory_order_relaxed);
+    }
     if (count == 0) {
         const u32 hardware = std::thread::hardware_concurrency();
         count = hardware > 1 ? hardware - 1 : 1;

@@ -5,6 +5,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Math.hpp"
 
@@ -87,8 +88,8 @@ struct Rect {
 
 Rect rectOf(const BuildingLot& lot, f32 grow) {
     Rect r;
-    r.ex = { std::cos(lot.yaw), -std::sin(lot.yaw) };
-    r.ez = { std::sin(lot.yaw), std::cos(lot.yaw) };
+    r.ex = { dmath::cos(lot.yaw), -dmath::sin(lot.yaw) };
+    r.ez = { dmath::sin(lot.yaw), dmath::cos(lot.yaw) };
     r.hx = 0.5f * (lot.box.maxX - lot.box.minX) + grow;
     r.hz = 0.5f * (lot.box.front + lot.box.back) + grow;
     r.centre = Vec2 { lot.position.x, lot.position.z } +
@@ -119,8 +120,8 @@ bool onOneTerrace(const Village& v, BuildingLot& lot) {
         return false;
     }
     const f32 level = v.level[terrace];
-    const Vec2 ex { std::cos(lot.yaw), -std::sin(lot.yaw) };
-    const Vec2 ez { std::sin(lot.yaw), std::cos(lot.yaw) };
+    const Vec2 ex { dmath::cos(lot.yaw), -dmath::sin(lot.yaw) };
+    const Vec2 ez { dmath::sin(lot.yaw), dmath::cos(lot.yaw) };
     const f32 x0 = lot.box.minX - 1.0f, x1 = lot.box.maxX + 1.0f;
     const f32 z0 = -lot.box.front - 1.5f, z1 = lot.box.back + 1.0f;
     const i32 nx = glm::max(2, static_cast<i32>(std::ceil((x1 - x0) / 4.0f)));
@@ -150,8 +151,8 @@ bool onOneTerrace(const Village& v, BuildingLot& lot) {
 // lot's sides and back, the path's own half-width in front of it.
 bool offThePaths(const BuildingLot& lot, const vector<Vec2>& trodden,
                  f32 pathHalf) {
-    const Vec2 ex { std::cos(lot.yaw), -std::sin(lot.yaw) };
-    const Vec2 ez { std::sin(lot.yaw), std::cos(lot.yaw) };
+    const Vec2 ex { dmath::cos(lot.yaw), -dmath::sin(lot.yaw) };
+    const Vec2 ez { dmath::sin(lot.yaw), dmath::cos(lot.yaw) };
     const f32 clear = pathHalf + 0.8f;
     for (const Vec2& q : trodden) {
         const Vec2 d = q - Vec2 { lot.position.x, lot.position.z };
@@ -167,7 +168,7 @@ bool offThePaths(const BuildingLot& lot, const vector<Vec2>& trodden,
 
 // The world point the village reads as (u, v) of its own frame.
 Vec2 fromLocal(const Village& v, f32 u, f32 across) {
-    const Vec2 axis { std::cos(v.theta), std::sin(v.theta) };
+    const Vec2 axis { dmath::cos(v.theta), dmath::sin(v.theta) };
     const Vec2 cross { -axis.y, axis.x };
     Vec2 p = Vec2 { v.x, v.z } + axis * u + cross * across;
     for (u32 pass = 0; pass < 3; ++pass) {
@@ -318,7 +319,7 @@ VillagePlan placeBuildings(const vector<Village>& villages,
         }
         for (i32 k = 0; k < 12; ++k) {
             const f32 a = core::kTau * static_cast<f32>(k) / 12.0f;
-            trodden.push_back(heart + Vec2 { std::cos(a), std::sin(a) } *
+            trodden.push_back(heart + Vec2 { dmath::cos(a), dmath::sin(a) } *
                                           (heartClear - pathHalfWidth));
         }
 
@@ -334,7 +335,7 @@ VillagePlan placeBuildings(const vector<Village>& villages,
         vector<Street> streets;
         const f32 levels = static_cast<f32>(v.levels);
         if (v.mound) {
-            const f32 from = std::atan2(spine.dir.y / kAspect, spine.dir.x);
+            const f32 from = dmath::atan2(spine.dir.y / kAspect, spine.dir.x);
             for (u32 k = 0; k + 1 < v.levels; ++k) {
                 const f32 ring =
                     1.0f - (static_cast<f32>(k) + villageLaneAt(v)) / levels;
@@ -349,8 +350,8 @@ VillagePlan placeBuildings(const vector<Village>& villages,
                                                  static_cast<f32>(i) /
                                                  static_cast<f32>(steps);
                         street.halves[half].points.push_back(fromLocal(
-                            v, ring * v.radius * std::cos(a),
-                            ring * kAspect * v.radius * std::sin(a)));
+                            v, ring * v.radius * dmath::cos(a),
+                            ring * kAspect * v.radius * dmath::sin(a)));
                     }
                 }
                 streets.push_back(std::move(street));
@@ -550,9 +551,9 @@ VillagePlan placeBuildings(const vector<Village>& villages,
                 line.at(s + 0.5f * span, here, tangent);
                 const Vec2 normal =
                     Vec2 { -tangent.y, tangent.x } * lane.side;
-                lot.yaw = std::atan2(normal.x, normal.y) +
+                lot.yaw = dmath::atan2(normal.x, normal.y) +
                           glm::radians(5.0f) * (roll01(lot.seed, 5) * 2.0f - 1.0f);
-                const Vec2 ex { std::cos(lot.yaw), -std::sin(lot.yaw) };
+                const Vec2 ex { dmath::cos(lot.yaw), -dmath::sin(lot.yaw) };
                 const Vec2 at =
                     here + normal * (lane.offset + lot.box.front +
                                      1.2f * roll01(lot.seed, 6)) -
@@ -609,7 +610,7 @@ VillagePlan placeBuildings(const vector<Village>& villages,
                     const f32 a = core::kTau *
                                   (static_cast<f32>(k) + roll01(h, 300 + ring)) /
                                   static_cast<f32>(kAround);
-                    const Vec2 normal { std::cos(a), std::sin(a) };
+                    const Vec2 normal { dmath::cos(a), dmath::sin(a) };
                     const u32 lh = core::hashU32(h ^ (++drawn * 0x85ebca6bu));
                     const f32 roll = roll01(lh, 1);
                     // The kind drawn, then the smaller ones it may give
@@ -631,10 +632,10 @@ VillagePlan placeBuildings(const vector<Village>& villages,
                                        : glm::clamp(state.decay +
                                                         (roll01(lh, 3) - 0.5f) * 0.5f,
                                                     0.05f, 1.0f);
-                        lot.yaw = std::atan2(normal.x, normal.y) +
+                        lot.yaw = dmath::atan2(normal.x, normal.y) +
                                   glm::radians(12.0f) *
                                       (roll01(lot.seed, 5) * 2.0f - 1.0f);
-                        const Vec2 ex { std::cos(lot.yaw), -std::sin(lot.yaw) };
+                        const Vec2 ex { dmath::cos(lot.yaw), -dmath::sin(lot.yaw) };
                         const Vec2 at = heart + normal * (r + lot.box.front) -
                                         ex * (0.5f * (lot.box.minX + lot.box.maxX));
                         lot.position = { at.x, 0.0f, at.y };
@@ -708,7 +709,7 @@ VillagePlan placeBuildings(const vector<Village>& villages,
             for (i32 k = 0; k <= kSteps; ++k) {
                 const f32 a = core::kTau * static_cast<f32>(k) /
                               static_cast<f32>(kSteps);
-                ring.points.push_back(heart + Vec2 { std::cos(a), std::sin(a) } *
+                ring.points.push_back(heart + Vec2 { dmath::cos(a), dmath::sin(a) } *
                                                   (0.55f * kYardRadius));
             }
             plan.streets.push_back(std::move(ring));

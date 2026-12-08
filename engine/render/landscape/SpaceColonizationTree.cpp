@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Math.hpp"
 #include "engine/render/MeshBuilder.hpp"
@@ -277,9 +278,9 @@ GrownTree growColonizedTree(u32 seed, const ColonizedTreeParams& params) {
     }
     for (u32 n = static_cast<u32>(nodes.size()); n-- > 1;) {
         Node& parent = nodes[static_cast<u32>(nodes[n].parent)];
-        parent.radius = std::pow(
-            std::pow(parent.radius, params.pipeExponent) +
-                std::pow(nodes[n].radius, params.pipeExponent),
+        parent.radius = dmath::pow(
+            dmath::pow(parent.radius, params.pipeExponent) +
+                dmath::pow(nodes[n].radius, params.pipeExponent),
             1.0f / params.pipeExponent);
     }
     for (Node& node : nodes) {
@@ -297,7 +298,7 @@ GrownTree growColonizedTree(u32 seed, const ColonizedTreeParams& params) {
         // one uniform blob.
         const f32 radius = glm::clamp(
             params.tipBallRadius *
-                std::pow(params.tipOrderFalloff,
+                dmath::pow(params.tipOrderFalloff,
                          static_cast<f32>(node.order)),
             params.tipBallMin,
             glm::max(params.tipBallRadius, params.tipBallMin + 0.05f));
@@ -307,7 +308,7 @@ GrownTree growColonizedTree(u32 seed, const ColonizedTreeParams& params) {
         balls.push_back({ crownCenter, crownRadius * 0.7f });
     }
     // Cap the SDF cost: keep the LARGEST balls (they define the volume).
-    std::sort(balls.begin(), balls.end(),
+    std::stable_sort(balls.begin(), balls.end(),
               [](const Metaball& a, const Metaball& b) {
                   return a.radius > b.radius;
               });
@@ -412,10 +413,10 @@ void appendWood(MeshData& mesh, const vector<Node>& nodes, u32 detail,
             return 1.0f;
         }
         const f32 decay = (1.0f - h) * (1.0f - h);
-        const f32 theta = std::atan2(dir.z, dir.x);
+        const f32 theta = dmath::atan2(dir.z, dir.x);
         const f32 profile =
-            0.5f + 0.35f * std::sin(flareLobes * theta + flarePhase1) +
-            0.15f * std::sin(flareLobes * 2.0f * theta + flarePhase2);
+            0.5f + 0.35f * dmath::sin(flareLobes * theta + flarePhase1) +
+            0.15f * dmath::sin(flareLobes * 2.0f * theta + flarePhase2);
         return 1.0f + flareAmount * decay * profile;
     };
 
@@ -685,7 +686,7 @@ MeshData generateColonizedTree(u32 seed, u32 detail,
         // up, x1 on the sides, x1/G underneath. Leaves seek light;
         // undersides thin out.
         const f32 gradient = glm::max(params.densityGradient, 1.0f);
-        const f32 weight = std::pow(gradient, normal.y); // 1/G .. G
+        const f32 weight = dmath::pow(gradient, normal.y); // 1/G .. G
         if (scatterRng.next() * gradient > weight) {
             continue;
         }
@@ -764,13 +765,13 @@ vector<u8> generateLeafMaskPixels(u32 size, u32 seed,
         const f32 maxRadius = std::max(0.0f, 0.5f - length * 0.55f);
         const f32 radius = std::sqrt(rng.next()) * maxRadius;
         const f32 angle = rng.next() * core::kTau;
-        const Vec2 center { 0.5f + std::cos(angle) * radius,
-                            0.5f + std::sin(angle) * radius };
+        const Vec2 center { 0.5f + dmath::cos(angle) * radius,
+                            0.5f + dmath::sin(angle) * radius };
         // Leaves lean outward from the cluster center, with jitter — reads
         // as a clump rather than confetti.
         const f32 lean = angle + rng.spread() * 0.9f;
-        const f32 c = std::cos(lean);
-        const f32 s = std::sin(lean);
+        const f32 c = dmath::cos(lean);
+        const f32 s = dmath::sin(lean);
         const u8 shade = static_cast<u8>(rng.next() * 255.0f);
 
         const f32 reach = length * 0.5f + 1.5f / fsize; // + AA margin
@@ -793,19 +794,19 @@ vector<u8> generateLeafMaskPixels(u32 size, u32 seed,
                 }
                 // Outline profile along the axis, per shape family.
                 const f32 t = lx / length;
-                const f32 arc = std::sin(t * core::kPi);
-                f32 profile = std::pow(arc, 0.75f); // pointed ellipse
+                const f32 arc = dmath::sin(t * core::kPi);
+                f32 profile = dmath::pow(arc, 0.75f); // pointed ellipse
                 if (shape == 2) {
-                    profile = std::pow(arc, 0.35f); // rounded, blunt
+                    profile = dmath::pow(arc, 0.35f); // rounded, blunt
                 } else if (shape == 3) {
                     // Lobed (maple-ish): three bulges along the axis.
-                    profile = std::pow(arc, 0.6f) *
-                              (0.62f + 0.38f * std::abs(std::sin(
+                    profile = dmath::pow(arc, 0.6f) *
+                              (0.62f + 0.38f * std::abs(dmath::sin(
                                                     t * 9.42478f)));
                 } else if (shape == 4) {
                     // Serrated: fine teeth riding the pointed outline.
-                    profile = std::pow(arc, 0.75f) *
-                              (0.82f + 0.18f * std::abs(std::sin(
+                    profile = dmath::pow(arc, 0.75f) *
+                              (0.82f + 0.18f * std::abs(dmath::sin(
                                                     t * 31.4159f)));
                 }
                 const f32 halfWidth = width * 0.5f * profile;
