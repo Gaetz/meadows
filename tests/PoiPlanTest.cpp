@@ -253,6 +253,58 @@ TEST_CASE("poi plan: an escarpment is a cuesta — a crest over a back slope") {
     CHECK(cuestas * 100 >= checked * 85);
 }
 
+TEST_CASE("poi plan: no form is cut at its footprint") {
+    // Past poiFootprintReach a site shapes nothing: what it shapes just
+    // inside must have come to nothing, or the reject leaves a wall (a
+    // ridge's end stood 44-124 m, a canyon's its whole depth).
+    f32 worst = 0.0f;
+    PoiSite worstSite;
+    u32 rings = 0;
+    for (const u32 seed : { 1u, 42u, 1337u, 2024u }) {
+        const ProceduralControlParams pc = paramsFor(seed);
+        const auto* zones = &pc.zones;
+        const auto sites = poiSitesNear(pc.world, pc.poi, -8192.0f, -8192.0f,
+                                        16384.0f, 16384.0f, zones);
+        for (const PoiSite& s : sites) {
+            if (s.tier == PoiTier::Petit) {
+                continue; // thousands, and the same code path
+            }
+            const f32 reach = poiFootprintReach(pc.poi, s);
+            for (u32 k = 0; k < 32; ++k) {
+                const f32 a = static_cast<f32>(k) * 0.19634954f;
+                const f32 cx = std::cos(a), cz = std::sin(a);
+                // Four samples a metre apart across the ring: a wall is
+                // a step at the ring that its two neighbours do not
+                // show (a steep flank shows in all three).
+                PlanSample p[4];
+                for (u32 i = 0; i < 4; ++i) {
+                    const f32 d = reach - 1.5f + static_cast<f32>(i);
+                    p[i] = planSampleAt(pc.world, pc.poi, s.x + cx * d,
+                                        s.z + cz * d, zones);
+                }
+                const auto wall = [](f32 a0, f32 a1, f32 a2, f32 a3) {
+                    return std::abs(a1 - a2) -
+                           std::max(std::abs(a0 - a1), std::abs(a2 - a3));
+                };
+                const f32 step =
+                    std::max(wall(p[0].lift, p[1].lift, p[2].lift, p[3].lift),
+                             wall(p[0].basin, p[1].basin, p[2].basin,
+                                  p[3].basin));
+                if (step > worst) {
+                    worst = step;
+                    worstSite = s;
+                }
+            }
+            ++rings;
+        }
+    }
+    MESSAGE("footprint rings ", rings, ", worst wall ", worst, " m (",
+            std::string(poiTypeName(worstSite.type)), " at ", worstSite.x,
+            ", ", worstSite.z, ")");
+    CHECK(rings >= 40);
+    CHECK(worst < 2.0f);
+}
+
 TEST_CASE("poi plan: the start cell's grand stands clear of the spawn") {
     for (const u32 seed : { 1u, 42u, 1337u, 2024u }) {
         const ProceduralControlParams pc = paramsFor(seed);

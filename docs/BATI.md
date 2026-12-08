@@ -2460,3 +2460,23 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   tranche tronquée (recuite, relue, mêmes octets). Non vérifié sur une
   vraie machine à deux fils. Durées de cuisson non comparables ce jour
   (machine chargée : les étages non touchés ralentis d'autant).
+
+- **Les formes longues finissent dans leur empreinte** (bake v172,
+  continent 20 ; à valider en jeu, NON commité à l'écriture). Constat :
+  `tierKernelsAt` rejette un site au-delà de `poiFootprintReach` (2,2
+  rayons), or une crête court sur 2,8 à 4,5 rayons, un canyon sur 3 à
+  5, un cap sur 2,2 rayons de cône : leur bout était tranché à la
+  hauteur de la forme. Posé : une forme dont l'axe dépasse l'empreinte
+  (`axisExtent`) s'éteint entre 0,6 et 1 fois la portée
+  (`kEndTaperStart`) ; l'empreinte ne change pas, les formes ne
+  s'allongent pas. Test `poi plan: no form is cut at its footprint` :
+  marche au bord des empreintes 319 m (un canyon) -> 0,06 m.
+  Sur cinq cartes, avant -> après : lacs naturels 23 -> 32, 45 -> 32,
+  19 -> 27, 25 -> 20, 14 -> 13 ; cours 252 -> 263, 316 -> 268,
+  209 -> 164, 245 -> 210, 107 -> 118 ; villages 15 -> 14, 17 -> 19,
+  12 -> 13, 14 -> 20, 10 -> 13 ; relief de carte 98 -> 89, 80 -> 81,
+  67 -> 62, 75 -> 72, 74 -> 77 m ; visibilité (grand, moyen, les deux)
+  à 2 points près ; moyens debout inchangés ; proéminence des crêtes
+  de - 95 à + 26 m (294 -> 199 pour la plus touchée). Le continent est
+  recuit : l'eau se redistribue au-delà des seuls bouts de forme.
+  Cartes v171 gardées de côté.

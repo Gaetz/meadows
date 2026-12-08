@@ -172,7 +172,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     // artefact diverges first.
     const u64 hash = maptest::heightsHash(world);
     MESSAGE("map heights hash: ", hash);
-    CHECK(hash == 9330945275259738514ull); // kTileBakeVersion 171 / continent 19
+    CHECK(hash == 3706433280257415971ull); // kTileBakeVersion 172 / continent 20
 
     // The water of the map, counted off the written .twb sidecars
     // (placed ponds are a render rule, counted apart).

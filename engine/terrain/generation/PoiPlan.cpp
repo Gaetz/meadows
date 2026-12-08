@@ -856,6 +856,34 @@ f32 coneHeightScale(const PoiPlanParams& plan, const PoiSite& s) {
     return glm::mix(1.0f, ratio, plan.verticality);
 }
 
+// The frame aspect of the shapes that run along their axis.
+f32 ridgeAspect(const PoiSite& s) {
+    return glm::mix(2.8f, 4.5f, roll01(s.hash, 8));
+}
+f32 trenchAspect(const PoiSite& s) {
+    return glm::mix(3.0f, 5.0f, roll01(s.hash, 8));
+}
+
+// How far along its axis a site's kernel runs (0 for the shapes that
+// hold inside their footprint by construction).
+f32 axisExtent(const PoiPlanParams& plan, const PoiSite& s) {
+    const PoiTypeTraits& traits = poiTraits(s.type);
+    const f32 h = glm::max(s.height, 0.0f);
+    switch (traits.shape) {
+    case KernelShape::Ridge: return s.radius * ridgeAspect(s);
+    case KernelShape::Trench: return s.radius * trenchAspect(s);
+    case KernelShape::Cone:
+        return (traits.needleCone ? glm::max(h / dmath::tan(0.7f), 20.0f)
+                                  : coneRadius(plan, s, h)) *
+               traits.coneAspect;
+    default: return 0.0f;
+    }
+}
+
+// Where, as a share of its footprint's reach, a form longer than the
+// footprint starts to die out.
+constexpr f32 kEndTaperStart = 0.6f; // hand-tuned
+
 KernelOut kernelAt(const WorldLayerParams& world, const PoiPlanParams& plan,
                    const PoiSite& s, f32 x, f32 z) {
     KernelOut k;
@@ -909,8 +937,7 @@ KernelOut kernelAt(const WorldLayerParams& world, const PoiPlanParams& plan,
         break;
     }
     case KernelShape::Ridge: {
-        const f32 aspect = glm::mix(2.8f, 4.5f, roll01(s.hash, 8));
-        const Frame f = frameOf(s, s.radius, aspect, x, z);
+        const Frame f = frameOf(s, s.radius, ridgeAspect(s), x, z);
         if (f.n < 1.0f) {
             const f32 kk = 1.0f - f.n;
             f32 mod = 1.0f;
@@ -952,8 +979,7 @@ KernelOut kernelAt(const WorldLayerParams& world, const PoiPlanParams& plan,
         break;
     }
     case KernelShape::Trench: {
-        const f32 aspect = glm::mix(3.0f, 5.0f, roll01(s.hash, 8));
-        const Frame f = frameOf(s, s.radius, aspect, x, z);
+        const Frame f = frameOf(s, s.radius, trenchAspect(s), x, z);
         if (f.n < 1.0f) {
             const f32 d = glm::max(h, 60.0f);
             k.basin = d * glm::min(1.0f, (1.0f - f.n) / 0.3f);
@@ -1050,6 +1076,14 @@ f32 segmentDistance(f32 px, f32 pz, f32 ax, f32 az, f32 bx, f32 bz,
 
 } // namespace
 
+f32 poiFootprintReach(const PoiPlanParams& plan, const PoiSite& s) {
+    // Cones derive their footprint from the height: bound by the
+    // softest slope.
+    return glm::max(s.radius * 2.2f,
+                    glm::max(s.height, 0.0f) /
+                        dmath::tan(plan.coneSlopeMinDeg * 0.017453292f));
+}
+
 u64 hashKey(const PoiPlanParams& p) {
     core::Fnv64 h;
     reflect::hashReflected(PoiPlanParams::staticTypeInfo(), &p, h);
@@ -1075,16 +1109,23 @@ void tierKernelsAt(const WorldLayerParams& world, const PoiPlanParams& plan,
             }
             const PoiSite& s = c.site;
             const f32 d = dmath::hypot(x - s.x, z - s.z);
-            // Footprint reject before any kernel (cones derive their
-            // footprint from the height: bound by the max slope).
-            const f32 reach = glm::max(
-                s.radius * 2.2f,
-                glm::max(s.height, 0.0f) / dmath::tan(plan.coneSlopeMinDeg *
-                                                    0.017453292f));
+            // Footprint reject before any kernel.
+            const f32 reach = poiFootprintReach(plan, s);
             if (d > reach) {
                 continue;
             }
-            const KernelOut k = kernelAt(world, plan, s, x, z);
+            KernelOut k = kernelAt(world, plan, s, x, z);
+            // A form that runs past its footprint (a ridge, a canyon, a
+            // headland along their axis) dies out inside it: left to the
+            // reject, its end stood as a wall the height of the form.
+            if (axisExtent(plan, s) > reach) {
+                const f32 fade = 1.0f - ss(kEndTaperStart * reach, reach, d);
+                k.lift *= fade;
+                k.basin *= fade;
+                k.mesaTop *= fade;
+                k.flank *= fade;
+                k.padFlat *= fade;
+            }
             if (k.lift > lift) {
                 lift = k.lift;
                 liftHeight = glm::max(kernelAt(world, plan, s, s.x, s.z).lift,

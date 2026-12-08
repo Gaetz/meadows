@@ -294,6 +294,12 @@ PoiCourseHit poiNearestCourse(const WorldLayerParams& world,
                               const PoiPlanParams& plan, f32 x, f32 z,
                               f32 reach);
 
+// A site's FOOTPRINT: past this distance from its centre the site
+// shapes nothing (planSampleAt rejects it), and every kernel has come
+// to nothing by there — a form longer than its footprint is tapered
+// inside it.
+f32 poiFootprintReach(const PoiPlanParams& plan, const PoiSite& site);
+
 // Sites of every tier whose centre lies in the rect (world meters).
 vector<PoiSite> poiSitesNear(const WorldLayerParams& world,
                              const PoiPlanParams& plan, f32 minX, f32 minZ,
