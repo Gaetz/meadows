@@ -205,6 +205,32 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
         // result of the ground, not a budget.
     }
 
+    // A slice the manifest vouches for and nobody can read: the streamer
+    // bakes the map again and the slice lands, the same bytes (a bake is
+    // a function of its key).
+    {
+        char stem[64];
+        std::snprintf(stem, sizeof(stem), "tile_0_0_v%u.trg",
+                      render::terraingen::kTileBakeVersion);
+        const auto slicePath = game::mapCacheDir(root, 0, 0) / stem;
+        const auto sizeBefore = std::filesystem::file_size(slicePath);
+        std::filesystem::resize_file(slicePath, 64);
+        game::TerrainBakeStreamer again { params, root, nullptr, cfg };
+        u32 landed = 0;
+        const auto count = [&](game::TerrainBakeStreamer::PublishedTile&&) {
+            ++landed;
+        };
+        const Vec3 centre { 0.5f * mapSize, 0.0f, 0.5f * mapSize };
+        again.update(centre, count);
+        CHECK(landed == 3); // the unreadable one is held back
+        CHECK(again.pendingCount() == 0);
+        again.update(centre, count); // deferred, baked again, read
+        CHECK(landed == 4);
+        CHECK(again.ringStatus(centre).published == 4);
+        CHECK(std::filesystem::file_size(slicePath) == sizeBefore);
+        CHECK(game::mapBakedAndValid(root, 0, 0, kTps, &params));
+    }
+
     // Without its manifest the map is not a map (bake cancelled or
     // interrupted): a partial dir must re-bake, never half-load.
     std::error_code ec;

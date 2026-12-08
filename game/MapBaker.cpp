@@ -387,30 +387,63 @@ bool bakeGlobalStage1(MapBakeRun& run) {
     return true;
 }
 
-// Runs every task on the job system (in place without one) and returns
-// when all have landed.
+// Runs task(i) for every i in [0, count) and returns when all have
+// landed. The calling thread takes its share beside the workers: a bake
+// that itself runs on a worker must never WAIT on the pool it occupies
+// (a one-worker pool would not run a single task). `landed` (optional)
+// is called on the calling thread with the count done so far.
+void runShared(MapBakeRun& run, u32 count,
+               const std::function<void(u32)>& task,
+               const std::function<void(u32)>& landed = {}) {
+    struct Shared {
+        std::atomic<u32> next { 0 };
+        std::atomic<u32> done { 0 };
+    };
+    const auto shared = std::make_shared<Shared>();
+    // A helper that starts after the last claim takes nothing and
+    // touches nothing of this frame: `task` is read after a claim only,
+    // and this function returns after every claimed task has landed.
+    const auto takeOne = [shared, count, taskPtr = &task] {
+        const u32 i = shared->next.fetch_add(1);
+        if (i >= count) {
+            return false;
+        }
+        (*taskPtr)(i);
+        shared->done.fetch_add(1);
+        return true;
+    };
+    if (run.jobs && count > 1) {
+        const u32 helpers = std::min(count - 1, run.jobs->workerCount());
+        for (u32 h = 0; h < helpers; ++h) {
+            run.jobs->enqueue([takeOne] {
+                while (takeOne()) {
+                }
+            });
+        }
+    }
+    u32 reported = 0;
+    const auto report = [&] {
+        const u32 done = shared->done.load();
+        while (reported < done) {
+            ++reported;
+            if (landed) {
+                landed(reported);
+            }
+        }
+    };
+    while (takeOne()) {
+        report();
+    }
+    while (shared->done.load() < count) {
+        report();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    report();
+}
+
 void runAll(MapBakeRun& run, const vector<std::function<void()>>& tasks) {
-    if (!run.jobs) {
-        for (const auto& task : tasks) {
-            task();
-        }
-        return;
-    }
-    core::ConcurrentQueue<i32> done;
-    for (const auto& task : tasks) {
-        run.jobs->enqueue([&done, &task] {
-            task();
-            done.push(1);
-        });
-    }
-    for (size_t landed = 0; landed < tasks.size();) {
-        i32 ok = 0;
-        if (done.tryPop(ok)) {
-            ++landed;
-        } else {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        }
-    }
+    runShared(run, static_cast<u32>(tasks.size()),
+              [&](u32 i) { tasks[i](); });
 }
 
 // The RING (MapLine.hpp): the slices of the eight neighbours that touch
@@ -531,10 +564,14 @@ bool readMapLines(MapBakeRun& run) {
             const i32 lineIndex = (vertical ? run.mapX : run.mapZ) + (k & 1);
             run.lines[static_cast<size_t>(k)] = computeFineMapLine(
                 params, *run.coarse, slices, mapSize, tps, lineIndex,
-                vertical ? run.mapZ : run.mapX, vertical);
+                vertical ? run.mapZ : run.mapX, vertical, run.cancel);
         });
     }
     runAll(run, tasks);
+    if (run.cancelled()) {
+        run.stats.cancelled = true;
+        return false;
+    }
     run.stats.lineSeconds = secondsSince(lineStart);
     size_t gates = 0, lakes = 0, basins = 0;
     u32 missing = 0;
@@ -579,44 +616,22 @@ bool bakeSliceGrounds(MapBakeRun& run) {
         computeMapDrainage(params, mapS1, run.mapX, run.mapZ, tilesPerSide);
     vector<FinalizeResult>& grounds = run.grounds;
     grounds = vector<FinalizeResult>(total);
-    {
-        core::ConcurrentQueue<i32> doneA;
-        u32 landedA = 0;
-        const auto bakeGround = [&](u32 slot, i32 tx, i32 tz) {
-            if (!run.cancelled()) {
-                grounds[slot] =
-                    bakeSliceGround(params, tx, tz, mapS1, drainage,
-                                    run.cancel);
+    runShared(
+        run, total,
+        [&](u32 slot) {
+            if (run.cancelled()) {
+                return;
             }
-            doneA.push(1);
-        };
-        for (i32 dz = 0; dz < tilesPerSide; ++dz) {
-            for (i32 dx = 0; dx < tilesPerSide; ++dx) {
-                const u32 slot = static_cast<u32>(
-                    dz * tilesPerSide + dx);
-                const i32 tx = run.tx0 + dx;
-                const i32 tz = run.tz0 + dz;
-                if (run.jobs) {
-                    run.jobs->enqueue(
-                        [&, slot, tx, tz] { bakeGround(slot, tx, tz); });
-                } else {
-                    bakeGround(slot, tx, tz);
-                }
+            const i32 tx = run.tx0 + static_cast<i32>(slot) % tilesPerSide;
+            const i32 tz = run.tz0 + static_cast<i32>(slot) / tilesPerSide;
+            grounds[slot] = bakeSliceGround(params, tx, tz, mapS1, drainage,
+                                            run.cancel);
+        },
+        [&](u32 landed) {
+            if (run.progress) {
+                run.progress(landed, total * 2);
             }
-        }
-        while (landedA < total) {
-            i32 ok = 0;
-            if (doneA.tryPop(ok)) {
-                ++landedA;
-                if (run.progress) {
-                    run.progress(landedA, total * 2);
-                }
-            } else {
-                std::this_thread::sleep_for(
-                    std::chrono::milliseconds(20));
-            }
-        }
-    }
+        });
     if (run.cancelled()) {
         run.stats.cancelled = true;
         return false;
@@ -712,9 +727,7 @@ bool carveSlicesAndWrite(MapBakeRun& run) {
     const i32 tilesPerSide = run.tilesPerSide;
     const u32 total = run.total;
     const auto& mapDir = run.mapDir;
-    core::ConcurrentQueue<i32> done; // 1 = written, 0 = failed/cancelled
-    u32 landed = 0;
-    u32 written = 0;
+    std::atomic<u32> writtenCount { 0 };
     // Overview lattice, filled by the slices as they land: the far
     // ground must be the FINAL carved fine ground, not the pre-carve
     // window — the published water now seats on the fine floor, and a
@@ -731,16 +744,16 @@ bool carveSlicesAndWrite(MapBakeRun& run) {
     ovGrid.n = (mapS1.sim.n - 1) / kOverviewStep + 1;
     vector<f32>& ovFine = run.ovFine;
     ovFine = vector<f32>(ovGrid.cells(), kOvUnset);
-    const auto bakeSlice = [&](u32 slot, i32 tx, i32 tz) {
+    const auto bakeSlice = [&](u32 slot) {
+        const i32 tx = run.tx0 + static_cast<i32>(slot) % tilesPerSide;
+        const i32 tz = run.tz0 + static_cast<i32>(slot) / tilesPerSide;
         if (run.cancelled()) {
-            done.push(0);
             return;
         }
         TileBakeResult slice =
             bakeSliceWater(params, tx, tz, mapS1, mapHydro,
                            std::move(run.grounds[slot]), run.cancel);
         if (run.cancelled()) {
-            done.push(0);
             return;
         }
         {
@@ -788,34 +801,16 @@ bool carveSlicesAndWrite(MapBakeRun& run) {
                            slice.lakes, slice.rivers);
         if (!ok) {
             LOG_ERROR("map bake: cannot write slice ({}, {})", tx, tz);
+            return;
         }
-        done.push(ok ? 1 : 0);
+        writtenCount.fetch_add(1);
     };
-    for (i32 dz = 0; dz < tilesPerSide; ++dz) {
-        for (i32 dx = 0; dx < tilesPerSide; ++dx) {
-            const u32 slot = static_cast<u32>(dz * tilesPerSide + dx);
-            const i32 tx = run.tx0 + dx;
-            const i32 tz = run.tz0 + dz;
-            if (run.jobs) {
-                run.jobs->enqueue(
-                    [&, slot, tx, tz] { bakeSlice(slot, tx, tz); });
-            } else {
-                bakeSlice(slot, tx, tz);
-            }
+    runShared(run, total, bakeSlice, [&](u32 landed) {
+        if (run.progress) {
+            run.progress(total + landed, total * 2);
         }
-    }
-    while (landed < total) {
-        i32 ok = 0;
-        if (done.tryPop(ok)) {
-            ++landed;
-            written += ok > 0 ? 1u : 0u;
-            if (run.progress) {
-                run.progress(total + landed, total * 2);
-            }
-        } else {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        }
-    }
+    });
+    const u32 written = writtenCount.load();
     run.stats.sliceSeconds = secondsSince(run.s2Start);
     run.stats.slicesWritten = written;
     if (run.cancelled() || written != total) {

@@ -741,6 +741,10 @@ constexpr i32 kMoves[16][2] = {
 // is benched, it does not follow every bump), its water by class, its
 // fords.
 struct RouteField {
+    // Raised: every route asked from here on is "none found" (what a
+    // link out of reach already is), so a cancelled bake unwinds
+    // through the ordinary paths; its result is discarded.
+    const std::atomic<bool>* cancel { nullptr };
     u32 n { 0 };
     f32 step { 0.0f };
     f32 originX { 0.0f };
@@ -1200,6 +1204,9 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
                        f32 lowX, f32 lowZ, f32 highX, f32 highZ,
                        const Heuristic& goalAway, const Laid* laid = nullptr,
                        const vector<f32>* crowd = nullptr) {
+    if (f.cancel && f.cancel->load(std::memory_order_relaxed)) {
+        return {};
+    }
     // The cheapest meter a move can cost.
     const f32 cheapest = laid != nullptr ? glm::min(laid->cost, 1.0f) : 1.0f;
     const i32 n = static_cast<i32>(f.n);
@@ -2111,7 +2118,8 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                                   const vector<Village>& villages,
                                   const FinalizeParams& params,
                                   const GroundRead& fine,
-                                  const vector<PathGate>& gates) {
+                                  const vector<PathGate>& gates,
+                                  const std::atomic<bool>* cancel) {
     vector<MapPath> out;
     if (params.villagePathReach <= 0.0f || villages.empty() ||
         (villages.size() < 2 && gates.empty())) {
@@ -2119,6 +2127,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     }
     RouteField field =
         routeField(window, ground, hydro, seaLevel, minX, minZ, size, params);
+    field.cancel = cancel;
     if (fine) {
         surveyFine(field, fine, minX, minZ, size);
     }
@@ -2520,13 +2529,15 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
                         f32 minZ, f32 size, const vector<Village>& villages,
                         const vector<MapPath>& paths,
                         const FinalizeParams& params, u32 seed,
-                        const GroundRead& fine) {
+                        const GroundRead& fine,
+                        const std::atomic<bool>* cancel) {
     HamletPlan out;
     if (params.hamletSpacing <= 0.0f || params.hamletMax == 0) {
         return out;
     }
     RouteField field =
         routeField(window, ground, hydro, seaLevel, minX, minZ, size, params);
+    field.cancel = cancel;
     if (fine) {
         surveyFine(field, fine, minX, minZ, size);
     }

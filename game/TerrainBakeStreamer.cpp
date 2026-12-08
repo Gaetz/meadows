@@ -200,12 +200,22 @@ void clipLakesToMapRect(vector<Lake>& lakes, f32 rectMinX, f32 rectMinZ,
     }
 }
 
+namespace {
+
+std::shared_ptr<std::atomic<bool>> mapBakeGate() {
+    static const std::shared_ptr<std::atomic<bool>> gate =
+        std::make_shared<std::atomic<bool>>(false);
+    return gate;
+}
+
+} // namespace
+
 TerrainBakeStreamer::TerrainBakeStreamer(
     const render::terraingen::TileBakeParams& bakeParams,
     std::filesystem::path dir, core::JobSystem* jobSystem,
     MapStreamConfig mapConfig)
     : params { bakeParams }, cacheDir { std::move(dir) },
-      jobs { jobSystem }, map { mapConfig },
+      jobs { jobSystem }, map { mapConfig }, mapBaking { mapBakeGate() },
       built { std::make_shared<
           core::ConcurrentQueue<PublishedTile>>() } {
     if (map.borders) {
@@ -340,6 +350,8 @@ void TerrainBakeStreamer::request(i32 tx, i32 tz) {
                         LOG_ERROR("Map cache: neighbour slice ({}, {}) "
                                   "unreadable in {}",
                                   tx, tz, dir.string());
+                        tile.unreadable = true;
+                        queue->push(std::move(tile));
                         return;
                     }
                     // A lake lives in ONE slice's .twb (its bbox centre):
@@ -386,29 +398,15 @@ void TerrainBakeStreamer::request(i32 tx, i32 tz) {
             }
             return;
         }
-        if (deferredForMap.count(keyOf(tx, tz))) {
-            return; // already parked on the map bake — no fs churn
+        if (deferredForMap.count(keyOf(tx, tz)) ||
+            unreadable.count(keyOf(tx, tz))) {
+            return; // parked on the map bake, or given up on
         }
         const auto mapDir = mapCacheDir(cacheDir, map.mapX, map.mapZ);
         if (!mapBakedAndValid(cacheDir, map.mapX, map.mapZ,
                               map.tilesPerSide, &params)) {
+            // serviceDeferred starts the bake (this update).
             deferredForMap.insert(keyOf(tx, tz));
-            if (!mapBaking->exchange(true)) {
-                const auto work = [params = params, cacheDir = cacheDir,
-                                   mx = map.mapX, mz = map.mapZ,
-                                   tps = tps, jobsRef = jobs,
-                                   baking = mapBaking] {
-                    if (!jobsRef || !jobsRef->isStopping()) {
-                        bakeMap(params, mx, mz, cacheDir, jobsRef, tps);
-                    }
-                    baking->store(false);
-                };
-                if (jobs) {
-                    jobs->enqueue(work);
-                } else {
-                    work();
-                }
-            }
             return;
         }
         requestMapLakes();
@@ -441,9 +439,10 @@ void TerrainBakeStreamer::request(i32 tx, i32 tz) {
             if (!slice ||
                 !readWaterFile(mapDir / (stem + ".twb"), tile.lakes,
                                tile.rivers)) {
-                LOG_ERROR("Map cache: slice ({}, {}) unreadable in {} — "
-                          "delete the map dir to force a re-bake",
+                LOG_ERROR("Map cache: slice ({}, {}) unreadable in {}",
                           tx, tz, mapDir.string());
+                tile.unreadable = true;
+                queue->push(std::move(tile));
                 return;
             }
             clipLakesToMapRect(tile.lakes, mapMinX, mapMinZ, mapSizeOf);
@@ -478,12 +477,17 @@ void TerrainBakeStreamer::prefetchMap(i32 mapX, i32 mapZ) {
                          &params)) {
         return;
     }
-    if (mapBaking->exchange(true)) {
-        return; // one map bake at a time, ever
+    if (kickMapBake(mapX, mapZ)) {
+        LOG_INFO("Map prefetch: baking neighbour map ({}, {}) in the "
+                 "background",
+                 mapX, mapZ);
     }
-    LOG_INFO("Map prefetch: baking neighbour map ({}, {}) in the "
-             "background",
-             mapX, mapZ);
+}
+
+bool TerrainBakeStreamer::kickMapBake(i32 mapX, i32 mapZ) {
+    if (mapBaking->exchange(true)) {
+        return false; // one map bake at a time, ever
+    }
     const auto work = [params = params, cacheDir = cacheDir, mapX,
                        mapZ, tps = map.tilesPerSide, jobsRef = jobs,
                        baking = mapBaking] {
@@ -496,6 +500,83 @@ void TerrainBakeStreamer::prefetchMap(i32 mapX, i32 mapZ) {
         jobs->enqueue(work);
     } else {
         work();
+    }
+    return true;
+}
+
+void TerrainBakeStreamer::serviceDeferred() {
+    if (deferredForMap.empty() || mapBaking->load()) {
+        return;
+    }
+    // Throttled: a manifest read per frame would be waste.
+    if (manifestCheckCountdown > 0) {
+        --manifestCheckCountdown;
+        return;
+    }
+    manifestCheckCountdown = 30;
+    const auto baked = [&] {
+        return mapBakedAndValid(cacheDir, map.mapX, map.mapZ,
+                                map.tilesPerSide, &params);
+    };
+    bool valid = baked();
+    if (!valid && activeBakeAttempts < kMapBakeAttempts) {
+        // No manifest and no bake in flight: never started (the gate was
+        // another map's), or one that failed or was cut short.
+        if (!kickMapBake(map.mapX, map.mapZ)) {
+            return;
+        }
+        ++activeBakeAttempts;
+        if (activeBakeAttempts > 1) {
+            LOG_WARN("Map cache: map ({}, {}) left no manifest — baking it "
+                     "again",
+                     map.mapX, map.mapZ);
+        }
+        if (mapBaking->load()) {
+            return; // in flight: back here once it lands
+        }
+        valid = baked(); // baked in place (no job system)
+    }
+    if (valid) {
+        const auto deferred = std::move(deferredForMap);
+        deferredForMap.clear();
+        mapLanded = true;
+        for (const u64 key : deferred) {
+            request(static_cast<i32>(static_cast<u32>(key >> 32)),
+                    static_cast<i32>(static_cast<u32>(key & 0xFFFFFFFFull)));
+        }
+        return;
+    }
+    if (jobs && jobs->isStopping()) {
+        return;
+    }
+    LOG_ERROR("Map cache: map ({}, {}) cannot be baked ({} attempts) — its "
+              "slices are given up on, the overview's ground stands in",
+              map.mapX, map.mapZ, activeBakeAttempts);
+    unreadable.insert(deferredForMap.begin(), deferredForMap.end());
+    deferredForMap.clear();
+}
+
+void TerrainBakeStreamer::onUnreadable(i32 tx, i32 tz) {
+    const i32 tps = map.tilesPerSide;
+    const auto mapOf = [tps](i32 t) {
+        return t >= 0 ? t / tps : -((-t + tps - 1) / tps);
+    };
+    const bool own = mapOf(tx) == map.mapX && mapOf(tz) == map.mapZ;
+    if (!own || activeBakeAttempts >= kMapBakeAttempts) {
+        unreadable.insert(keyOf(tx, tz));
+        return;
+    }
+    // A manifest that vouches for a slice nobody can read: the map is
+    // baked again (its slices land byte-identical, the resident ones
+    // stay). While a bake of it is already awaited, the slice just
+    // joins the wait at its next request.
+    if (deferredForMap.empty() && !mapBaking->load()) {
+        std::error_code ec;
+        std::filesystem::remove(
+            mapCacheDir(cacheDir, map.mapX, map.mapZ) / "manifest.txt", ec);
+        LOG_WARN("Map cache: map ({}, {}) holds an unreadable slice — "
+                 "baking it again",
+                 map.mapX, map.mapZ);
     }
 }
 
@@ -525,7 +606,8 @@ TerrainBakeStreamer::RingStatus TerrainBakeStreamer::ringStatus(
                 continue;
             }
             ++status.needed;
-            if (published.count(keyOf(tx, tz))) {
+            if (published.count(keyOf(tx, tz)) ||
+                unreadable.count(keyOf(tx, tz))) {
                 ++status.published;
             }
         }
@@ -566,7 +648,8 @@ void TerrainBakeStreamer::update(
     for (i32 tz = tz0; tz <= tz1; ++tz) {
         for (i32 tx = tx0; tx <= tx1; ++tx) {
             const u64 key = keyOf(tx, tz);
-            if (published.count(key) || pending.count(key)) {
+            if (published.count(key) || pending.count(key) ||
+                unreadable.count(key)) {
                 continue;
             }
             const Vec2 delta {
@@ -586,28 +669,7 @@ void TerrainBakeStreamer::update(
     for (const Want& want : wanted) {
         request(want.tx, want.tz);
     }
-    // Deferred map tiles: once the background map bake lands its
-    // manifest, re-drive them through the read path (throttled — an
-    // exists() per frame per tile would be waste).
-    if (!deferredForMap.empty() && !mapBaking->load()) {
-        if (manifestCheckCountdown > 0) {
-            --manifestCheckCountdown;
-        } else {
-            manifestCheckCountdown = 30;
-            if (mapBakedAndValid(cacheDir, map.mapX, map.mapZ,
-                                 map.tilesPerSide, &params)) {
-                const auto deferred = std::move(deferredForMap);
-                deferredForMap.clear();
-                mapLanded = true;
-                for (const u64 key : deferred) {
-                    request(static_cast<i32>(
-                                static_cast<u32>(key >> 32)),
-                            static_cast<i32>(
-                                static_cast<u32>(key & 0xFFFFFFFFull)));
-                }
-            }
-        }
-    }
+    serviceDeferred();
     // Drain the mailbox on the frame thread.
     drain(publish);
 }
@@ -618,6 +680,11 @@ void TerrainBakeStreamer::drain(
     while (built->tryPop(tile)) {
         const u64 key = keyOf(tile.tx, tile.tz);
         pending.erase(key);
+        if (tile.unreadable) {
+            onUnreadable(tile.tx, tile.tz);
+            tile = PublishedTile {};
+            continue;
+        }
         published.insert(key);
         publish(std::move(tile));
         tile = PublishedTile {};

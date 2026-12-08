@@ -17,14 +17,16 @@ namespace {
 // The line's reading of a window ground: the outlet piercing, the
 // extraction, the master network's tiers, then the gates and the lakes.
 void readLine(const TileBakeParams& params, const GridSpec& window,
-              vector<f32>& ground, f32 mapSize, MapLine& line);
+              vector<f32>& ground, f32 mapSize, MapLine& line,
+              const std::atomic<bool>* cancel = nullptr);
 
 } // namespace
 
 MapLine computeMapLineOn(const TileBakeParams& params,
                          const std::function<f32(f32, f32)>& groundAt,
                          f32 mapSize, i32 lineIndex, i32 cellCross,
-                         bool vertical, f32 texel, f32 depth) {
+                         bool vertical, f32 texel, f32 depth,
+                         const std::atomic<bool>* cancel) {
     MapLine line;
     line.vertical = vertical;
     line.lineAt = static_cast<f32>(lineIndex) * mapSize;
@@ -47,7 +49,7 @@ MapLine computeMapLineOn(const TileBakeParams& params,
                 groundAt(window.x(col), window.z(row));
         }
     }
-    readLine(params, window, ground, mapSize, line);
+    readLine(params, window, ground, mapSize, line, cancel);
     return line;
 }
 
@@ -77,7 +79,7 @@ MapLine computeFineMapLine(const TileBakeParams& params,
                            const ContinentGround& continent,
                            const vector<LineSlice>& slices, f32 mapSize,
                            i32 tilesPerSide, i32 lineIndex, i32 cellCross,
-                           bool vertical) {
+                           bool vertical, const std::atomic<bool>* cancel) {
     const f32 tile = params.tileSize;
     // The slices the line reads: two across (one each side), the
     // segment's own along plus one past each end.
@@ -129,7 +131,8 @@ MapLine computeFineMapLine(const TileBakeParams& params,
     };
     MapLine line =
         computeMapLineOn(params, groundAt, mapSize, lineIndex, cellCross,
-                         vertical, params.hydroTexelResolved(), 0.5f * tile);
+                         vertical, params.hydroTexelResolved(), 0.5f * tile,
+                         cancel);
     line.missingSlices = missing;
     return line;
 }
@@ -238,13 +241,17 @@ MapLine computeMapLine(const TileBakeParams& params,
 namespace {
 
 void readLine(const TileBakeParams& params, const GridSpec& window,
-              vector<f32>& ground, f32 mapSize, MapLine& line) {
+              vector<f32>& ground, f32 mapSize, MapLine& line,
+              const std::atomic<bool>* cancel) {
     const bool vertical = line.vertical;
     const f32 lineAt = line.lineAt;
     HydrologyParams hydrology = params.hydrology;
     hydrology.seaLevel = params.macro.seaLevel;
     const vector<f32> pre = ground;
-    pierceLakeOutlets(window, ground, hydrology);
+    pierceLakeOutlets(window, ground, hydrology, nullptr, cancel);
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return; // the bake discards the line
+    }
     HydrologyResult hydro = extractHydrology(window, ground, hydrology);
 
     ProceduralControlParams cp = params.controls;

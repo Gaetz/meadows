@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 
 #include "engine/core/Defines.hpp"
@@ -42,7 +43,8 @@ MapLine computeMapLine(const TileBakeParams& params,
 MapLine computeMapLineOn(const TileBakeParams& params,
                          const std::function<f32(f32, f32)>& groundAt,
                          f32 mapSize, i32 lineIndex, i32 cellCross,
-                         bool vertical, f32 texel, f32 depth);
+                         bool vertical, f32 texel, f32 depth,
+                         const std::atomic<bool>* cancel = nullptr);
 
 // --- The line read on the FINE ground. A line is read on the fine
 // ground (phase A, before any water) of the slices that touch it: one
@@ -64,7 +66,8 @@ MapLine computeFineMapLine(const TileBakeParams& params,
                            const ContinentGround& continent,
                            const vector<LineSlice>& slices, f32 mapSize,
                            i32 tilesPerSide, i32 lineIndex, i32 cellCross,
-                           bool vertical);
+                           bool vertical,
+                           const std::atomic<bool>* cancel = nullptr);
 
 // Are two readings of one line the same line (gates, lake stretches,
 // basins)? `what` names the first difference.

@@ -2433,3 +2433,30 @@ généré en double : même plan, mêmes fenêtres, mêmes déformations.
   d'un fleuve et de la bande visitée par sa taille. Sol inchangé : cinq
   cartes recuites identiques à l'octet, seul le manifeste (la clé)
   change ; cartes relivrées.
+
+- **La cuisson en jeu tient debout** (sans recuisson, clés inchangées ;
+  les six constats de robustesse de la relecture) :
+  - une tranche illisible ne tient plus le voile : le worker la rend
+    marquée, le streamer recuit la carte (le manifeste qui la
+    cautionnait est retiré), et après `kMapBakeAttempts` (2) cuissons
+    la tranche est abandonnée — comptée publiée, le sol de la vue
+    d'ensemble la remplace ;
+  - `bakeMap` n'attend plus le pool qu'il occupe : `runShared`, le fil
+    appelant prend sa part des tâches (une machine à un seul worker ne
+    lançait aucune tranche) ;
+  - une seule cuisson de carte à la fois pour le PROCESSUS (le verrou
+    était par streamer, refait à chaque entrée de carte) ;
+  - une cuisson qui ne laisse pas de manifeste (échec, ou jamais lancée
+    parce que le verrou était pris) est relancée par
+    `serviceDeferred` ;
+  - annulation : le percement rend la main entre deux passes
+    (continent, lignes, hydrologie de carte — un continent à demi percé
+    n'est jamais mis en cache), l'hydrologie entre ses étages, chaque
+    route de chemin ou de sentier (`RouteField::cancel` : une route
+    annulée est une route non trouvée) ;
+  - `gMemo` du continent : deux clés par cellule, la plus ancienne
+    cède.
+  Vérifié : deux cartes recuites identiques à l'octet ; test de la
+  tranche tronquée (recuite, relue, mêmes octets). Non vérifié sur une
+  vraie machine à deux fils. Durées de cuisson non comparables ce jour
+  (machine chargée : les étages non touchés ralentis d'autant).

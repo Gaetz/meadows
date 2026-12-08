@@ -106,6 +106,9 @@ public:
         vector<render::terraingen::River> rivers;
         i32 tx { 0 };
         i32 tz { 0 };
+        // Set by the worker whose slice could not be read: the streamer
+        // keeps it (never handed to publish()).
+        bool unreadable { false };
     };
 
     using MapStreamConfig = game::MapStreamConfig;
@@ -134,7 +137,9 @@ public:
     // Ring completeness around `focus`: how many tiles the prefetch
     // square needs there vs how many are published. The warmup state
     // machine (boot, travel, the spectator catch-up bar) reads this —
-    // ONE source for "is this place generated".
+    // ONE source for "is this place generated". A slice given up on
+    // (unreadable after its map was baked again) counts as published:
+    // the veil lifts on the overview's ground rather than never.
     struct RingStatus {
         u32 needed { 0 };
         u32 published { 0 };
@@ -171,6 +176,10 @@ public:
     // gate with the active map. No-op when already baked or busy.
     void prefetchMap(i32 mapX, i32 mapZ);
 
+    // How many times a streamer bakes its active map before it gives
+    // up on the slices that wait for it.
+    static constexpr u32 kMapBakeAttempts = 2;
+
 private:
     static u64 keyOf(i32 tx, i32 tz) {
         return (static_cast<u64>(static_cast<u32>(tx)) << 32) |
@@ -183,6 +192,15 @@ private:
     // Is neighbour map (mapX, mapZ) baked and valid? A "no" is asked
     // again only after a pause (a manifest read each).
     bool neighbourBaked(i32 mapX, i32 mapZ);
+    // Starts the background bake of a map; false when a bake is already
+    // in flight (any map, any streamer).
+    bool kickMapBake(i32 mapX, i32 mapZ);
+    // The deferred slices of the active map: read once its manifest
+    // stands, its bake started (again, after one that left no manifest)
+    // while attempts remain, given up on after the last.
+    void serviceDeferred();
+    // A slice a worker could not read.
+    void onUnreadable(i32 tx, i32 tz);
 
     render::terraingen::TileBakeParams params;
     std::filesystem::path cacheDir;
@@ -190,11 +208,14 @@ private:
     MapStreamConfig map;
     // Tiles waiting for their map's bake to land (main thread only).
     std::unordered_set<u64> deferredForMap;
-    // One map bake in flight, ever (shared: the worker clears it).
-    std::shared_ptr<std::atomic<bool>> mapBaking {
-        std::make_shared<std::atomic<bool>>(false)
-    };
+    // One map bake in flight, ever — for the PROCESS, not the streamer
+    // (a streamer is made anew at each map entry while the bake its
+    // predecessor started still runs): the worker clears it.
+    std::shared_ptr<std::atomic<bool>> mapBaking;
     u32 manifestCheckCountdown { 0 };
+    u32 activeBakeAttempts { 0 };
+    // Slices given up on: never asked again, counted as published.
+    std::unordered_set<u64> unreadable;
     bool mapLanded { false };
     std::unordered_set<u64> bakedNeighbours;
     std::unordered_map<u64, u32> neighbourRecheck; // updates to wait

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include "engine/terrain/PathField.hpp"
 #include "engine/core/Defines.hpp"
 #include "engine/terrain/generation/Finalize.hpp"
@@ -156,7 +157,8 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                                   const vector<Village>& villages,
                                   const FinalizeParams& params,
                                   const GroundRead& fine = {},
-                                  const vector<PathGate>& gates = {});
+                                  const vector<PathGate>& gates = {},
+                                  const std::atomic<bool>* cancel = nullptr);
 
 // The hamlets of a map and their sentiers, drawn once its villages
 // stand and their paths are routed. Each hamlet takes the emptiest site
@@ -182,7 +184,8 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
                         f32 minZ, f32 size, const vector<Village>& villages,
                         const vector<MapPath>& paths,
                         const FinalizeParams& params, u32 seed,
-                        const GroundRead& fine = {});
+                        const GroundRead& fine = {},
+                        const std::atomic<bool>* cancel = nullptr);
 
 // The stretches of the paths that show on the ground, for the path
 // field the renderer and the scatter read (PathField): a path is cut

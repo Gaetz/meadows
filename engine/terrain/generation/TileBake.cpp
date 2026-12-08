@@ -853,7 +853,10 @@ MapHydrology extractMapHydrology(
         }
     }
     pierceLakeOutlets(out.window, out.ground, hydrology,
-                      out.cutFloor.empty() ? nullptr : &out.cutFloor);
+                      out.cutFloor.empty() ? nullptr : &out.cutFloor, cancel);
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return out; // partial: caller discards
+    }
     for (const u32 i : heldCells) {
         out.ground[i] = preGround[i];
     }
@@ -1079,6 +1082,9 @@ MapHydrology extractMapHydrology(
         LOG_INFO("map hydrology: {} pool(s) dropped from the gates' notches",
                  dropped);
     }
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return out; // partial: caller discards
+    }
     out.villages = placeVillages(out.window, out.ground, out.hydro,
                                  params.macro.seaLevel, mapMinX, mapMinZ,
                                  mapSize, params.finalize, params.worldSeed);
@@ -1124,12 +1130,12 @@ MapHydrology extractMapHydrology(
     out.paths = routeVillagePaths(out.window, out.ground, out.hydro,
                                   params.macro.seaLevel, mapMinX, mapMinZ,
                                   mapSize, out.villages, params.finalize,
-                                  fineGround, pathGates);
+                                  fineGround, pathGates, cancel);
     {
         HamletPlan plan = placeHamlets(
             out.window, out.ground, out.hydro, params.macro.seaLevel, mapMinX,
             mapMinZ, mapSize, out.villages, out.paths, params.finalize,
-            params.worldSeed, fineGround);
+            params.worldSeed, fineGround, cancel);
         out.villages.insert(out.villages.end(), plan.hamlets.begin(),
                             plan.hamlets.end());
         out.paths.insert(out.paths.end(),

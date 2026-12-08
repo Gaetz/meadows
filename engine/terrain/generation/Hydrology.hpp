@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cmath>
 
 #include <glm/glm.hpp>
@@ -436,10 +437,13 @@ HydrologyResult extractHydrology(const GridSpec& spec,
 // BEFORE extractHydrology; bounded; no-op when lakePiercing is off.
 // `cutFloor` (optional, on `spec`): the lowest ground each cell may be
 // cut to — a notch or a ramp stops there (the map-line lock,
-// MapLine.hpp: a map never cuts the band of its lines).
+// MapLine.hpp: a map never cuts the band of its lines). `cancel`
+// (optional) is read between two passes: a cancelled piercing leaves
+// `ground` half drained, for the caller to discard.
 void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                        const HydrologyParams& params,
-                       const vector<f32>* cutFloor = nullptr);
+                       const vector<f32>* cutFloor = nullptr,
+                       const std::atomic<bool>* cancel = nullptr);
 
 // Lakes only: connected flooded components of `height` under its
 // priority-flood surface `filled`. The canonical-basin path re-floods a

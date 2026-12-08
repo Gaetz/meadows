@@ -733,7 +733,8 @@ void breachThinNecks(const GridSpec& spec, vector<f32>& ground,
 
 void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
                        const HydrologyParams& params,
-                       const vector<f32>* cutFloor) {
+                       const vector<f32>* cutFloor,
+                       const std::atomic<bool>* cancel) {
     if (!params.lakePiercing) {
         return;
     }
@@ -744,6 +745,9 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
     // bounded (each pass re-floods, ~2 s at the map window — the whole
     // loop ends early the first quiet pass).
     for (u32 pass = 0; pass < 16; ++pass) {
+        if (cancel && cancel->load(std::memory_order_relaxed)) {
+            return;
+        }
         // Pass clock: pierce passes dominate the map hydrology budget
         // (each one re-floods and re-routes the whole window) — the
         // per-pass line is what sizes the perf levers.

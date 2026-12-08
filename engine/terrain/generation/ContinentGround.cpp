@@ -45,9 +45,14 @@ sptr<const ContinentGround> memoFind(u32 seed, i32 superX, i32 superZ,
     if (it == gMemo.end()) {
         return nullptr;
     }
-    for (const Memo& memo : it->second) {
-        if (memo.key == key) {
-            return memo.ground;
+    vector<Memo>& entries = it->second;
+    for (size_t i = 0; i < entries.size(); ++i) {
+        if (entries[i].key == key) {
+            // Latest used last: the oldest is the one memoStore drops.
+            std::rotate(entries.begin() + static_cast<std::ptrdiff_t>(i),
+                        entries.begin() + static_cast<std::ptrdiff_t>(i) + 1,
+                        entries.end());
+            return entries.back().ground;
         }
     }
     return nullptr;
@@ -56,8 +61,15 @@ sptr<const ContinentGround> memoFind(u32 seed, i32 superX, i32 superZ,
 void memoStore(u32 seed, i32 superX, i32 superZ, u64 key,
                sptr<const ContinentGround> ground) {
     std::lock_guard<std::mutex> lock { gMemoMutex };
-    gMemo[cellKey(seed, superX, superZ)].push_back(
-        { key, std::move(ground) });
+    // A cell keeps its two latest keys (an A/B at the tuning panel
+    // alternates two grounds); an older one is dropped — 134 MB each,
+    // and whoever still reads it holds it.
+    constexpr size_t kMemoKeysPerCell = 2;
+    vector<Memo>& entries = gMemo[cellKey(seed, superX, superZ)];
+    entries.push_back({ key, std::move(ground) });
+    if (entries.size() > kMemoKeysPerCell) {
+        entries.erase(entries.begin());
+    }
 }
 
 std::filesystem::path groundPath(const std::filesystem::path& dir, u64 key,
@@ -303,7 +315,10 @@ sptr<const ContinentGround> continentGroundFor(
         HydrologyParams hydrology = p.hydrology;
         hydrology.seaLevel = p.macro.seaLevel;
         const vector<f32> prePierce = ground->height;
-        pierceLakeOutlets(sim, ground->height, hydrology);
+        pierceLakeOutlets(sim, ground->height, hydrology, nullptr, cancel);
+        if (cancel && cancel->load(std::memory_order_relaxed)) {
+            return nullptr; // half pierced: never cached
+        }
         f64 pierceSum = 0.0;
         f32 deepest = 0.0f;
         u32 cut10 = 0;
