@@ -41,12 +41,17 @@ void applySurvivalEffect(const char* tagName, const char* attribute, f32 magnitu
 
 } // namespace
 
-void tickSurvival(Survival& survival, f64 gameDt, const StatsTuningForm& tuning) {
+void tickSurvival(Survival& survival, f64 gameDt, const StatsTuningForm& tuning,
+                  bool resting) {
     const f64 hours = gameDt / 3600.0;
+    const f64 hungerFactor = resting ? static_cast<f64>(tuning.restingHungerFactor) : 1.0;
+    const f64 thirstFactor = resting ? static_cast<f64>(tuning.restingThirstFactor) : 1.0;
     survival.hunger = std::max(
-        0.0f, survival.hunger - static_cast<f32>(hours / tuning.hungerHoursPerPoint));
+        0.0f, survival.hunger -
+                  static_cast<f32>(hours * hungerFactor / tuning.hungerHoursPerPoint));
     survival.thirst = std::max(
-        0.0f, survival.thirst - static_cast<f32>(hours / tuning.thirstHoursPerPoint));
+        0.0f, survival.thirst -
+                  static_cast<f32>(hours * thirstFactor / tuning.thirstHoursPerPoint));
     survival.sleep = std::max(
         0.0f, survival.sleep - static_cast<f32>(hours / tuning.sleepHoursPerPoint));
 }

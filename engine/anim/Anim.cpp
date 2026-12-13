@@ -107,6 +107,46 @@ void skinMatrices(const Skeleton& skeleton, const Pose& pose,
     }
 }
 
+namespace {
+template<typename T>
+void sliceChannel(vector<f32>& times, vector<T>& values, f32 start, f32 end,
+                  const T& fallback) {
+    if (times.empty()) {
+        return;
+    }
+    vector<f32> outTimes { 0.0f };
+    vector<T> outValues { sampleChannel(times, values, start, fallback) };
+    if (end > start) {
+        for (size_t k = 0; k < times.size(); ++k) {
+            if (times[k] > start && times[k] < end) {
+                outTimes.push_back(times[k] - start);
+                outValues.push_back(values[k]);
+            }
+        }
+        outTimes.push_back(end - start);
+        outValues.push_back(sampleChannel(times, values, end, fallback));
+    }
+    times = std::move(outTimes);
+    values = std::move(outValues);
+}
+} // namespace
+
+AnimClip sliceClip(const AnimClip& clip, f32 start, f32 end) {
+    const f32 from = std::clamp(start, 0.0f, clip.duration);
+    const f32 to = end < 0.0f ? clip.duration
+                              : std::clamp(end, from, clip.duration);
+    AnimClip out = clip;
+    out.duration = to - from;
+    for (JointTrack& track : out.tracks) {
+        sliceChannel(track.positionTimes, track.positions, from, to,
+                     Vec3 { 0.0f });
+        sliceChannel(track.rotationTimes, track.rotations, from, to,
+                     Quat { 1.0f, 0.0f, 0.0f, 0.0f });
+        sliceChannel(track.scaleTimes, track.scales, from, to, Vec3 { 1.0f });
+    }
+    return out;
+}
+
 // --- GraphInstance --------------------------------------------------------------
 
 GraphInstance::GraphInstance(const GraphDesc& desc)

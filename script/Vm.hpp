@@ -20,6 +20,7 @@
 namespace gameplay {
 struct AttributeSet;
 struct AbilitySystem;
+struct StatusBuildup;
 class GameplayTagRegistry;
 class EventBus;
 struct CombatSituation;
@@ -47,6 +48,9 @@ using ScriptVars = gameplay::ScriptVars; // see script/ScriptVars.hpp
 struct ScriptContext {
     gameplay::AttributeSet* attributes { nullptr };
     gameplay::AbilitySystem* abilitySystem { nullptr };
+    // The status gauges: an effect carrying buildupType routes through them
+    // (null = refused, see gameplay::applyEffect).
+    gameplay::StatusBuildup* buildup { nullptr };
     ScriptVars* scriptVars { nullptr };
     const gameplay::GameplayTagRegistry* tags { nullptr };
     const data::FormDatabase* forms { nullptr }; // resolves effects for applyEffect

@@ -21,6 +21,9 @@
 #include "gameplay/actors/ActorState.hpp"  // FollowerState (defender gate)
 #include "gameplay/actors/FollowerProgression.hpp" // pickPower, pickHealTarget
 #include "gameplay/ability/GameplayAbility.hpp" // tryActivate
+#include "gameplay/ability/Tags.hpp"            // CriticalWeakness
+#include "gameplay/combat/Combat.hpp"           // downedOrDead
+#include "gameplay/stats/GameClock.hpp"         // spare window
 #include "gameplay/combat/CombatAi.hpp"         // chooseCombatMove
 #include "gameplay/combat/MeleeStrike.hpp"      // the ONE strike resolution
 #include "gameplay/combat/MeleeSwing.hpp"       // the blade-touch swing
@@ -31,6 +34,7 @@
 #include "gameplay/stats/Damage.hpp"            // gameplay::CombatState
 #include "gameplay/stats/EquipmentStats.hpp" // weaponDamageEvent
 #include "gameplay/stats/StatsTuning.hpp"
+#include "gameplay/stats/StatusBuildup.hpp"
 #include "script/Vm.hpp"               // brain scripts (BOSS-SCRIPTING.md)
 #include "world/ai/Perception.hpp"      // vision cone + aware states
 #include "world/ai/TerrainNavigator.hpp"
@@ -38,6 +42,25 @@
 #include "world/scene/SpatialIndex.hpp" // the shared actor snapshot
 
 namespace game {
+
+namespace {
+// The target lies prostrate (its critical window): the heavy's opening.
+bool targetOpen(const NpcContext& ctx, const CombatTarget& target) {
+    const auto weakness = ctx.gameTags.find(gameplay::tags::CriticalWeakness);
+    return weakness && target.alive && target.entity.is_alive() &&
+           target.entity.has<gameplay::AbilitySystem>() &&
+           target.entity.get<gameplay::AbilitySystem>().tags.has(*weakness);
+}
+
+// The player lies unconscious or dead.
+bool playerOutOfFight(const NpcContext& ctx) {
+    return ctx.playerEntity.is_alive() &&
+           ctx.playerEntity.has<gameplay::AbilitySystem>() &&
+           gameplay::downedOrDead(
+               ctx.playerEntity.get<gameplay::AbilitySystem>(),
+               ctx.gameTags);
+}
+} // namespace
 
 void NpcCombatController::callForHelp(
     const NpcContext& ctx, const Npc& caller, const Vec3& targetPos,
@@ -155,7 +178,9 @@ void NpcCombatController::tryUsePower(
         auto& targetSet = target.get_mut<gameplay::AttributeSet>();
         auto& targetSystem = target.get_mut<gameplay::AbilitySystem>();
         if (gameplay::tryActivate(*ability, casterSet, casterSystem,
-                                  targetSet, targetSystem, abilityCtx)) {
+                                  targetSet, targetSystem,
+                                  target.try_get_mut<gameplay::StatusBuildup>(),
+                                  abilityCtx)) {
             // Instant heals write the BaseValue; re-derive the currents
             // (the reviveDownedAlly idiom).
             gameplay::recomputeCurrent(targetSet, targetSystem);
@@ -168,7 +193,9 @@ void NpcCombatController::tryUsePower(
     }
     // Default / "melee": the self-buff on engaging (Aldric's war cry).
     if (gameplay::tryActivate(*ability, casterSet, casterSystem, casterSet,
-                              casterSystem, abilityCtx)) {
+                              casterSystem,
+                              npc.entity.try_get_mut<gameplay::StatusBuildup>(),
+                              abilityCtx)) {
         LOG_INFO("{} unleashes his power (self-buff)", npc.editorId);
     }
 }
@@ -207,10 +234,19 @@ bool NpcCombatController::update(
             npc.combatTarget = ecs::Entity {};
         }
     }
-    const bool entityTarget = npc.combatTarget.id() != 0 && ctx.playMode;
+    // The finisher sees only the player he came to kill.
+    const bool entityTarget =
+        npc.combatTarget.id() != 0 && ctx.playMode && !npc.finishing;
+    // A defeated player is no quarry (his fate was settled when he fell,
+    // docs/STATS.md §4) but for his finisher, nor is one this NPC spared,
+    // while it lasts.
+    const bool playerQuarry =
+        ctx.player &&
+        (npc.finishing || (!playerOutOfFight(ctx) &&
+                           ctx.gameClock.gameSeconds >= npc.spareUntil));
     if (!entityTarget &&
-        !((npc.hostile || wanted) && ctx.playMode && ctx.player)) {
-        return false; // the exact pre-gate (iso-behavior)
+        !((npc.hostile || wanted) && ctx.playMode && playerQuarry)) {
+        return false;
     }
     bool inCombat = false;
     auto& transform = npc.entity.get_mut<world::Transform>();
@@ -291,6 +327,17 @@ bool NpcCombatController::update(
         npc.blocking = false;
         npc.path.clear();
         npc.attackCooldown -= dt;
+        // Knocked down: the swing in flight is lost (a mere stagger lets
+        // it finish its arc).
+        if (const auto weakness =
+                ctx.gameTags.find(gameplay::tags::CriticalWeakness);
+            weakness && npcSys.tags.has(*weakness)) {
+            auto& swing = npc.entity.get_mut<gameplay::MeleeSwing>();
+            if (swing.phase != gameplay::SwingPhase::Idle) {
+                gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
+            }
+            npc.attacking = false;
+        }
     } else if (aware == world::AwareState::Alert ||
                aware == world::AwareState::Searching) {
         inCombat = true;
@@ -314,6 +361,8 @@ bool NpcCombatController::update(
                     npc.entity.get<gameplay::Inventory>(),
                     npcWeapon->ammo) <= 0;
         }
+        // The finishing blow is dealt by hand: an archer closes in too.
+        quiverDry = quiverDry || npc.finishing;
         // The engagement distances come from the WEAPON
         // (§5 moddable) — a spear-armed NPC stands off further
         // than a knife mugger, no code change.
@@ -345,7 +394,8 @@ bool NpcCombatController::update(
             gameplay::currentValueOf(npcSys,
                                      gameplay::attr("health")) /
                 maxHealth,
-            npc.courage
+            npc.courage,
+            targetOpen(ctx, target)
         };
         // The C++ brain by default; a brain SCRIPT (Lua, decision
         // tick — never per frame) overrides the move when it
@@ -363,6 +413,8 @@ bool NpcCombatController::update(
                     &npc.entity.get_mut<gameplay::AttributeSet>();
                 sctx.abilitySystem =
                     &npc.entity.get_mut<gameplay::AbilitySystem>();
+                sctx.buildup =
+                    npc.entity.try_get_mut<gameplay::StatusBuildup>();
                 sctx.tags = &ctx.gameTags;
                 sctx.forms = &ctx.forms;
                 npc.brainMove = gameplay::parseCombatMove(
@@ -393,11 +445,19 @@ bool NpcCombatController::update(
             strafeRange = preferred - 0.5f;
             strafeReach = preferred - 0.5f;
             if (move == gameplay::CombatMove::Strike ||
+                move == gameplay::CombatMove::Heavy ||
                 move == gameplay::CombatMove::Approach) {
                 move = targetDistance < preferred * 0.75f
                            ? gameplay::CombatMove::Flee
                            : gameplay::CombatMove::Strafe;
             }
+        }
+        // The finisher neither flees nor circles: he walks up and strikes
+        // the charged heavy.
+        if (npc.finishing) {
+            move = targetDistance <= attackRange
+                       ? gameplay::CombatMove::Heavy
+                       : gameplay::CombatMove::Approach;
         }
         // Intent trace (a bow-band strafe reads
         // as a flee from the outside) — one line per TRANSITION, with
@@ -412,8 +472,9 @@ bool NpcCombatController::update(
         }
         switch (move) {
         case gameplay::CombatMove::Strike:
+        case gameplay::CombatMove::Heavy:
             strike(ctx, npc, transform, npcWeapon, swinging, quiverDry,
-                   toTarget, target);
+                   toTarget, target, move == gameplay::CombatMove::Heavy);
             break;
         case gameplay::CombatMove::Strafe:
             strafe(dt, ctx, npc, transform, toTarget, targetDistance,
@@ -436,7 +497,7 @@ void NpcCombatController::strike(const NpcContext& ctx, Npc& npc,
                                  const data::WeaponForm* npcWeapon,
                                  bool swinging, bool quiverDry,
                                  const Vec3& toTarget,
-                                 const CombatTarget& target) {
+                                 const CombatTarget& target, bool heavy) {
     npc.path.clear();
     // Face the target and swing.
     npc.yaw = std::atan2(toTarget.x, toTarget.z);
@@ -460,6 +521,8 @@ void NpcCombatController::strike(const NpcContext& ctx, Npc& npc,
             !ctx.attackAbility ||
             gameplay::tryActivate(*ctx.attackAbility, set,
                                   system, set, system,
+                                  npc.entity.try_get_mut<
+                                      gameplay::StatusBuildup>(),
                                   { ctx.forms,
                                     ctx.gameTags });
         if (activated &&
@@ -467,9 +530,15 @@ void NpcCombatController::strike(const NpcContext& ctx, Npc& npc,
             !quiverDry && ctx.projectiles) {
             fireArrow(ctx, npc, transform, *npcWeapon, target.position);
         } else if (activated) {
-            gameplay::startSwing(
-                npc.entity
-                    .get_mut<gameplay::MeleeSwing>());
+            auto& swing = npc.entity.get_mut<gameplay::MeleeSwing>();
+            gameplay::startSwing(swing);
+            // The charged heavy: always on the Heavy move (a prostrate
+            // target), else a seeded roll (§8). Held until full charge
+            // (updateSwing releases it).
+            swing.holdCharge =
+                ctx.heavyAttackAbility &&
+                (heavy || ctx.combatRng.chance(static_cast<f64>(
+                              ctx.statsTuning.npcHeavyChance)));
             // Pause between swings: the weapon's field, or
             // the melee fallback when unset.
             npc.attackCooldown =
@@ -674,8 +743,21 @@ void NpcCombatController::updateSwing(
         }
         const gameplay::SwingTiming timing {
             npcWeapon->swingWindup, npcWeapon->swingActive,
-            npcWeapon->swingRecovery
+            npcWeapon->swingRecovery, npcWeapon->heavyChargeSeconds
         };
+        // A full charge releases at once; the heavy's extra cost refused
+        // (exhausted) = the swing lands light.
+        if (swing.phase == gameplay::SwingPhase::Charging &&
+            gameplay::chargeFraction(swing, timing) >= 1.0f) {
+            auto& set = npc.entity.get_mut<gameplay::AttributeSet>();
+            auto& system = npc.entity.get_mut<gameplay::AbilitySystem>();
+            const bool heavy = gameplay::tryActivate(
+                *ctx.heavyAttackAbility, set, system, set, system,
+                npc.entity.try_get_mut<gameplay::StatusBuildup>(),
+                { ctx.forms, ctx.gameTags });
+            gameplay::releaseCharge(swing, timing, heavy);
+            swing.holdCharge = false;
+        }
         gameplay::updateSwing(swing, dt, timing);
         if (swing.phase == gameplay::SwingPhase::Idle) {
             // The guard window between swings — ONE roll per
@@ -684,7 +766,8 @@ void NpcCombatController::updateSwing(
                 static_cast<f64>(ctx.statsTuning.npcBlockChance));
         }
         const bool entityTarget =
-            npc.combatTarget.id() != 0 && npc.combatTarget.is_alive();
+            npc.combatTarget.id() != 0 && npc.combatTarget.is_alive() &&
+            !npc.finishing;
         const ecs::Entity defenderEntity =
             entityTarget ? npc.combatTarget : ctx.playerEntity;
         const Npc* defenderNpc = nullptr;
@@ -702,7 +785,8 @@ void NpcCombatController::updateSwing(
             entityTarget ? (defenderNpc && !defenderNpc->dead &&
                             !defenderNpc->downed) // Blades skip the downed
                          : (!followerActive && ctx.player &&
-                            ctx.playerEntity.is_alive() && !ctx.godMode);
+                            ctx.playerEntity.is_alive() && !ctx.godMode &&
+                            (!playerOutOfFight(ctx) || npc.finishing));
         if (swing.phase == gameplay::SwingPhase::Active &&
             npc.handJoint >= 0 && ctx.playMode && defenderValid) {
             const auto& transform = npc.entity.get<world::Transform>();
@@ -771,13 +855,15 @@ void NpcCombatController::updateSwing(
                     ctx.gameTags, ctx.derivedStats, ctx.statsTuning,
                     &ctx.eventBus, ctx.cues, &ctx.combatRng
                 };
+                gameplay::DamageEvent event =
+                    gameplay::weaponDamageEvent(*npcWeapon, attacker.system);
+                if (swing.kind == gameplay::SwingKind::Heavy) {
+                    gameplay::applyHeavyMotion(event, *npcWeapon);
+                }
                 const gameplay::StrikeOutcome outcome =
                     gameplay::resolveMeleeStrike(
                         attacker, defender, npc.entity,
-                        defenderEntity,
-                        gameplay::weaponDamageEvent(*npcWeapon,
-                                                    attacker.system),
-                        geo, strikeCtx);
+                        defenderEntity, event, geo, strikeCtx);
                 const str defenderName =
                     entityTarget ? defenderNpc->editorId : str { "you" };
                 if (outcome.guard.perfect) {
@@ -787,9 +873,11 @@ void NpcCombatController::updateSwing(
                              outcome.riposte.staggered
                                  ? " (STAGGERED!)" : "");
                 } else {
-                    LOG_INFO("{}'s blade lands on {}: {:.0f} damage{}{}",
+                    LOG_INFO("{}'s blade lands on {}: {:.0f} damage{}{}{}{}",
                              npc.editorId, defenderName,
                              outcome.damage.healthDamage,
+                             event.heavy ? " (heavy)" : "",
+                             outcome.critical ? " — CRITICAL!" : "",
                              outcome.guard.caught ? " (blocked)" : "",
                              outcome.damage.staggered
                                  ? " (staggered!)" : "");

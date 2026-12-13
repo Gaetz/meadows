@@ -21,14 +21,21 @@ namespace gameplay {
 struct DamageEvent; // stats/Damage.hpp — mutated by applyBlock (A5)
 
 // Idle -> Windup -> Active (the damaging sweep) -> Recovery -> Idle.
-enum class SwingPhase : u8 { Idle, Windup, Active, Recovery };
+// A swing still held at the end of its windup detours through Charging
+// (blade held back) until the caller releases it (releaseCharge).
+enum class SwingPhase : u8 { Idle, Windup, Charging, Active, Recovery };
+
+// Light = the plain swing; Heavy = released from a FULL charge (the
+// motion values apply, and only a heavy executes a critical).
+enum class SwingKind : u8 { Light, Heavy };
 
 // Per-phase durations, straight from WeaponForm (§5 moddable:
-// swingWindup / swingActive / swingRecovery).
+// swingWindup / swingActive / swingRecovery / heavyChargeSeconds).
 struct SwingTiming {
     f32 windup { 0.25f };
     f32 active { 0.20f };
     f32 recovery { 0.35f };
+    f32 charge { 0.8f }; // Charging time to a full (heavy) charge
 };
 
 // Runtime-only component (registered in registerGameplayComponents, like
@@ -41,6 +48,11 @@ struct MeleeSwing {
     // Perfect parry: how long the guard has been up (-1 = down).
     // A block landing while this is inside the perfect window parries.
     f32 guardSeconds { -1.0f };
+    // The attack is still held (the caller writes it every frame): read
+    // when the windup ends — held = Charging instead of Active.
+    bool holdCharge { false };
+    SwingKind kind { SwingKind::Light };
+    f32 charge { 0.0f }; // charge fraction at release (0..1), kept to Idle
 };
 
 // Per-frame guard clock (call from the same place that decides
@@ -57,12 +69,22 @@ void setSwingPhase(MeleeSwing& swing, SwingPhase phase);
 bool startSwing(MeleeSwing& swing);
 
 // Data-timed phase advance. The anim-event override below can shortcut
-// the windows when a clip carries authored events.
+// the windows when a clip carries authored events. Charging never ends
+// by itself: the caller releases it.
 void updateSwing(MeleeSwing& swing, f32 dt, const SwingTiming& timing);
 
+// 0 -> 1 across the Charging phase (1 = full: a release lands a heavy);
+// 0 outside Charging.
+f32 chargeFraction(const MeleeSwing& swing, const SwingTiming& timing);
+
+// Charging -> Active. `heavy` = the caller's verdict (a full charge whose
+// heavy-attack cost was paid); false lands the swing as a light one.
+// No-op outside Charging.
+void releaseCharge(MeleeSwing& swing, const SwingTiming& timing, bool heavy);
+
 // AnimEvents authored on an attack clip drive the damage window instead
-// of the data timings: "HitOpen" opens Active (from Windup), "HitClose"
-// closes it (from Active). Anything else is ignored.
+// of the data timings: "HitOpen" ends the windup (Active, or Charging
+// while held), "HitClose" closes Active. Anything else is ignored.
 void onSwingAnimEvent(MeleeSwing& swing, std::string_view name);
 
 // 0 -> 1 across the Active window: the sweep parameter.
@@ -102,6 +124,11 @@ CapsuleSegment humanoidCapsule(const Vec3& feet, bool crouched = false);
 // The two above composed: does the blade/arrow segment touch the actor?
 bool segmentHitsActor(const Vec3& a0, const Vec3& a1, const Vec3& feet,
                       bool crouched = false);
+
+// The head: a sphere at the top of the humanoid capsule (an arrow
+// headshot, docs/STATS.md §4). [cpp-tuning] radius 0.15.
+bool segmentHitsHead(const Vec3& a0, const Vec3& a1, const Vec3& feet,
+                     bool crouched = false);
 
 // Directional blocking. If the attacker stands inside the
 // defender's front cone (horizontal, blockAngleDegrees full width), the

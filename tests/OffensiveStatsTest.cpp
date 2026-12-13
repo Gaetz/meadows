@@ -83,19 +83,32 @@ TEST_CASE("penetration never amplifies an existing vulnerability") {
           doctest::Approx(112.8f));
 }
 
-TEST_CASE("critical execution: sensitivity% of maxHealth × multiplier, no armor") {
+TEST_CASE("critical execution: sensitivity% of maxHealth + raw damage × "
+          "multiplier, no mitigation") {
     Fixture f;
     const f32 maxHealth = currentValueOf(f.system, attr("maxHealth"));
     const f32 sensitivity =
         currentValueOf(f.system, attr("criticalSensitivity"));
     DamageEvent event;
+    event.channels.push_back({ DamageType::Slash, 100.0f });
     event.critical = true;
     event.criticalMultiplier = 2.0f;
     StatBlock b = f.block();
     const DamageResult r = applyDamage(b, event, f.tags, f.derived);
+    // Defense 10 and armor 10% would leave 81 of the slash: ignored.
     CHECK(r.healthDamage ==
-          doctest::Approx(maxHealth * sensitivity / 100.0f * 2.0f));
-    CHECK(r.healthDamage > 0.0f); // the default sheet has a real window
+          doctest::Approx(maxHealth * sensitivity / 100.0f + 100.0f * 2.0f));
+}
+
+TEST_CASE("a prostrate target takes reduced damage from a non-critical hit") {
+    Fixture f;
+    f.combat.critWindowSeconds = 3.0f; // in its critical window
+    DamageEvent event;
+    event.channels.push_back({ DamageType::Slash, 100.0f });
+    StatBlock b = f.block();
+    // 81 after mitigation (TypedDamageTest) × proneDamageFactor 0.5.
+    CHECK(applyDamage(b, event, f.tags, f.derived).healthDamage ==
+          doctest::Approx(40.5f));
 }
 
 TEST_CASE("bleed burst: criticalSensitivity% of maxHealth, ignores armor") {

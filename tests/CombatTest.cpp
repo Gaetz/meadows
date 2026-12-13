@@ -15,7 +15,9 @@ using namespace gameplay;
 TEST_CASE("combat: life state tracks current health crossing zero") {
     GameplayTagRegistry registry;
     registry.registerTag("State.Dead");
+    registry.registerTag("State.Downed");
     const GameplayTag dead = *registry.find("State.Dead");
+    const GameplayTag downed = *registry.find("State.Downed");
 
     AttributeSet set;
     AbilitySystem system;
@@ -31,7 +33,8 @@ TEST_CASE("combat: life state tracks current health crossing zero") {
     lethal.duration = "instant";
     applyEffect(set, system, lethal, registry);
     updateLifeState(system, registry);
-    CHECK(system.tags.has(dead)); // health hit 0
+    CHECK(system.tags.has(downed)); // health hit 0: knocked out
+    CHECK_FALSE(system.tags.has(dead));
 
     EffectForm revive;
     revive.attribute = "health";
@@ -40,16 +43,18 @@ TEST_CASE("combat: life state tracks current health crossing zero") {
     revive.duration = "instant";
     applyEffect(set, system, revive, registry);
     updateLifeState(system, registry);
-    CHECK_FALSE(system.tags.has(dead)); // alive again
+    CHECK_FALSE(system.tags.has(downed)); // back up
+    CHECK_FALSE(system.tags.has(dead));
 }
 
-TEST_CASE("combat: an attack ability damages the target and can kill it") {
+TEST_CASE("combat: an attack ability knocks the target out, the next one finishes it") {
     const Guid damageId = *Guid::fromString("e0000000-0000-4000-8000-000000000001");
     const Guid attackId = *Guid::fromString("ab000000-0000-4000-8000-0000000000aa");
 
     data::FormDatabase db;
     GameplayTagRegistry registry;
     registry.registerTag("State.Dead");
+    registry.registerTag("State.Downed");
 
     auto damage = std::make_unique<EffectForm>();
     damage->id = damageId;
@@ -76,12 +81,19 @@ TEST_CASE("combat: an attack ability damages the target and can kill it") {
     const GameplayTag dead = *registry.find("State.Dead");
 
     CHECK(performAttack(ability, attackerSet, attackerSystem, targetSet,
-                        targetSystem, ctx));
+                        targetSystem, nullptr, ctx));
     CHECK(baseValueOf(targetSet, attr("health")) == 40.0f);
     CHECK_FALSE(targetSystem.tags.has(dead));
 
     CHECK(performAttack(ability, attackerSet, attackerSystem, targetSet,
-                        targetSystem, ctx));
+                        targetSystem, nullptr, ctx));
     CHECK(baseValueOf(targetSet, attr("health")) == 0.0f);
-    CHECK(targetSystem.tags.has(dead)); // two 60-damage hits killed it
+    const GameplayTag downed = *registry.find("State.Downed");
+    CHECK(targetSystem.tags.has(downed)); // two 60-damage hits: out
+    CHECK_FALSE(targetSystem.tags.has(dead));
+
+    CHECK(performAttack(ability, attackerSet, attackerSystem, targetSet,
+                        targetSystem, nullptr, ctx));
+    CHECK(targetSystem.tags.has(dead)); // the third finishes it
+    CHECK_FALSE(targetSystem.tags.has(downed));
 }

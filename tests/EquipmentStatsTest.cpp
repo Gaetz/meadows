@@ -100,7 +100,77 @@ TEST_CASE("equipment: weaponDamageEvent scales by the attacker's attribute") {
     REQUIRE(event.channels.size() == 1);
     CHECK(event.channels[0].type == DamageType::Slash);
     CHECK(event.channels[0].amount == doctest::Approx(70.0f));  // 50 × 1.4
-    CHECK(event.postureAmount == doctest::Approx(14.0f));       // 10 × 1.4
+    // No postureDamageScale stat on this bare system: raw weapon posture.
+    CHECK(event.postureAmount == doctest::Approx(10.0f));
+}
+
+TEST_CASE("equipment: posture damage scales with strength, not the weapon's attribute") {
+    data::WeaponForm dagger;
+    dagger.slashAttack = 50.0f;
+    dagger.scalingAttribute = "dexterity";
+    dagger.scalingK = 2.0f;
+    dagger.postureDamage = 10.0f;
+
+    DerivedStatRegistry reg;
+    registerCoreDerivedStats(reg);
+    AttributeSet vitals;
+    const auto postureFor = [&](f32 strength, f32 dexterity) {
+        CoreAttributes core;
+        core.strength = strength;
+        core.dexterity = dexterity;
+        AbilitySystem sys;
+        recomputeStats(core, vitals, sys, reg, nullptr);
+        return weaponDamageEvent(dagger, sys).postureAmount;
+    };
+    // 10 + 10 × (strength − 5)%: dexterity changes nothing.
+    CHECK(postureFor(20.0f, 6.0f) == doctest::Approx(11.5f));
+    CHECK(postureFor(20.0f, 20.0f) == doctest::Approx(11.5f));
+    CHECK(postureFor(5.0f, 20.0f) == doctest::Approx(10.0f));
+}
+
+TEST_CASE("equipment: the heavy's motion values and the headshot multiplier") {
+    data::WeaponForm sword;
+    sword.heavyDamageMult = 1.5f;
+    sword.heavyPostureMult = 2.0f;
+    DamageEvent event;
+    event.channels = { { DamageType::Slash, 20.0f } };
+    event.postureAmount = 10.0f;
+    event.criticalMultiplier = 1.8f;
+    DamageEvent heavy = event;
+    applyHeavyMotion(heavy, sword);
+    CHECK(heavy.heavy);
+    CHECK(heavy.channels[0].amount == doctest::Approx(30.0f));
+    CHECK(heavy.postureAmount == doctest::Approx(20.0f));
+
+    // Headshot: channels × the critical multiplier, never an execution.
+    applyHeadshot(event);
+    CHECK(event.channels[0].amount == doctest::Approx(36.0f));
+    CHECK(event.postureAmount == doctest::Approx(10.0f));
+    CHECK_FALSE(event.critical);
+}
+
+TEST_CASE("derived: energy regen delay, sneak speed, maxPosture (docs/STATS.md §3)") {
+    DerivedStatRegistry reg;
+    registerCoreDerivedStats(reg);
+    CoreAttributes core; // 6 everywhere
+    AttributeSet vitals;
+    AbilitySystem sys;
+    recomputeStats(core, vitals, sys, reg, nullptr);
+    // Delay = max(0.5, 1.75 − alacrity × 0.05); sneak = 60 + 2·ala + dex + grace.
+    CHECK(currentValueOf(sys, attr("energyRegenDelay")) == doctest::Approx(1.45f));
+    CHECK(currentValueOf(sys, attr("sneakSpeed")) == doctest::Approx(84.0f));
+    CHECK(currentValueOf(sys, attr("maxPosture")) == doctest::Approx(56.0f));
+
+    core.alacrity = 30.0f;
+    recomputeStats(core, vitals, sys, reg, nullptr);
+    CHECK(currentValueOf(sys, attr("energyRegenDelay")) == doctest::Approx(0.5f));
+
+    // maxPosture reads the CURRENT alacrity: a +4 alacrity bonus raises it.
+    core.alacrity = 6.0f;
+    StatModifiers bonus;
+    bonus.add[attr("alacrity")] = 4.0f;
+    recomputeStats(core, vitals, sys, reg, &bonus);
+    CHECK(currentValueOf(sys, attr("maxPosture")) == doctest::Approx(60.0f));
 }
 
 TEST_CASE("encumbrance: weight sum, categories, and speed penalties (C3)") {
@@ -152,6 +222,8 @@ TEST_CASE("encumbrance: weight sum, categories, and speed penalties (C3)") {
     CHECK(currentValueOf(sys, attr("movementSpeed")) == doctest::Approx(51.0f));
     CHECK(currentValueOf(sys, attr("acceleration")) ==
           doctest::Approx((90.0f + 12.0f) * 0.25f));
+    // sneakSpeed = 60 + 12 + 6 + 6 = 84, slowed like the jog.
+    CHECK(currentValueOf(sys, attr("sneakSpeed")) == doctest::Approx(42.0f));
 
     StatModifiers none;
     encumbranceModifiers(EncumbranceCategory::Light, none);

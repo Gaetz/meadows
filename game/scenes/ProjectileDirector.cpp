@@ -13,12 +13,14 @@
 #include "game/WeaponMeshes.hpp" // arrowMeshGuid
 #include "game/scenes/NpcDirector.hpp" // Npc
 #include "gameplay/ability/AbilitySystem.hpp"
+#include "gameplay/combat/Combat.hpp"      // downedOrDead
 #include "gameplay/combat/MeleeStrike.hpp" // resolveStrikeDamage
 #include "gameplay/combat/MeleeSwing.hpp"  // segmentHitsActor
 #include "gameplay/cue/GameplayCues.hpp"
 #include "gameplay/event/EventBus.hpp"
 #include "gameplay/inventory/Inventory.hpp" // arrow pickup
 #include "gameplay/stats/CoreAttributes.hpp"
+#include "gameplay/stats/EquipmentStats.hpp" // applyHeadshot
 #include "world/ai/Perception.hpp" // sneak shot: unaware gate
 #include "world/scene/Components.hpp"
 
@@ -29,7 +31,8 @@ namespace {
 // The one damage application for whatever the arrow found — the shared
 // strike tail (damage -> events -> cue); arrows skip the guard stage.
 void strike(const ProjectileContext& ctx, ecs::Entity target,
-            const gameplay::Projectile& arrow, const Vec3& at) {
+            const gameplay::Projectile& arrow, const Vec3& at,
+            bool headshot) {
     gameplay::StatBlock defender {
         target.get_mut<gameplay::CoreAttributes>(),
         target.get_mut<gameplay::AttributeSet>(),
@@ -79,9 +82,15 @@ void strike(const ProjectileContext& ctx, ecs::Entity target,
                      ctx.statsTuning.sneakAttackMultiplier);
         }
     }
+    // A headshot multiplies the damage by the shooter's critical
+    // multiplier — mitigated as usual, no execution (docs/STATS.md §4).
+    if (headshot) {
+        gameplay::applyHeadshot(payload);
+    }
     const gameplay::DamageResult result = gameplay::resolveStrikeDamage(
         defender, shooter, target, payload, at, strikeCtx);
-    LOG_INFO("arrow hits for {:.0f}", result.healthDamage);
+    LOG_INFO("arrow hits for {:.0f}{}", result.healthDamage,
+             headshot ? " — HEADSHOT!" : "");
 }
 
 } // namespace
@@ -129,19 +138,28 @@ void ProjectileDirector::update(f32 dt, const ProjectileContext& ctx) {
             }
             const Vec3 feet = npc.entity.get<world::Transform>().position;
             if (gameplay::segmentHitsActor(from, arrow.position, feet)) {
-                strike(ctx, npc.entity, arrow, arrow.position);
+                strike(ctx, npc.entity, arrow, arrow.position,
+                       gameplay::segmentHitsHead(from, arrow.position, feet));
                 consumed = true;
                 break;
             }
         }
         // The player is a target too (NPC archers) — god mode excluded;
         // a crouched player is half the target.
+        // A defeated player lies out of the fight: his fate is the
+        // enemies' roll (docs/STATS.md §4), not a stray arrow's.
         if (!consumed && ctx.player && ctx.playerEntity.is_alive() &&
-            ctx.playerEntity.id() != arrow.shooter && !ctx.godMode) {
+            ctx.playerEntity.id() != arrow.shooter && !ctx.godMode &&
+            !gameplay::downedOrDead(
+                ctx.playerEntity.get<gameplay::AbilitySystem>(),
+                ctx.gameTags)) {
             if (gameplay::segmentHitsActor(from, arrow.position,
                                            ctx.player->position(),
                                            ctx.player->isCrouched())) {
-                strike(ctx, ctx.playerEntity, arrow, arrow.position);
+                strike(ctx, ctx.playerEntity, arrow, arrow.position,
+                       gameplay::segmentHitsHead(from, arrow.position,
+                                                 ctx.player->position(),
+                                                 ctx.player->isCrouched()));
                 consumed = true;
             }
         }

@@ -237,8 +237,12 @@ bool applyEffect(AttributeSet& set, AbilitySystem& system,
         }
     }
 
-    // StatusBuildup routing: if buildupType is set, delegate and return.
-    if (!effect.buildupType.empty() && buildup) {
+    // StatusBuildup routing: if buildupType is set, delegate and return. A
+    // target without gauges cannot take it — refused, never a silent success.
+    if (!effect.buildupType.empty()) {
+        if (!buildup) {
+            return false;
+        }
         const StatusType st = parseStatusType(effect.buildupType);
         tryAddBuildup(*buildup, st, effect.magnitude, system, registry);
         return true;
@@ -250,13 +254,15 @@ bool applyEffect(AttributeSet& set, AbilitySystem& system,
 
     // Spending energy pauses its regen for a beat (unless the effect opts out via
     // bypassEnergyRegenDelay), so rapid energy use carries a recharge cost.
-    // CharacterTick counts the timer down and holds regen while it is > 0.
-    // Duration is a constant for now (→ StatsTuningForm later, like the exhaustion
-    // gate). Refreshes (max) so back-to-back spends don't shorten the pause.
+    // CharacterTick counts the timer down and holds regen while it is > 0. The
+    // pause length is the actor's energyRegenDelay derived stat (absent on an
+    // actor without derived stats = no pause). Refreshes (max) so back-to-back
+    // spends don't shorten the pause.
     if (!effect.bypassEnergyRegenDelay && op == ModifierOp::Add &&
         effect.magnitude < 0.0f && spendPausesRegen(attrId)) {
-        constexpr f32 kEnergyRegenDelay = 1.0f;
-        system.energyRegenDelay = std::max(system.energyRegenDelay, kEnergyRegenDelay);
+        system.energyRegenDelay =
+            std::max(system.energyRegenDelay,
+                     currentValueOf(system, attr("energyRegenDelay")));
     }
 
     // durationHours > 0 implies a game-time duration effect, overriding the default "instant".
@@ -462,6 +468,35 @@ vector<str> effectWarnings(const EffectForm& effect) {
     if (!effect.buildupType.empty() && !effect.attribute.empty()) {
         warnings.push_back("buildupType AND attribute set - buildup "
                            "routing wins, the modifier is ignored");
+    }
+    // Instant and periodic write a BaseValue, and only the AttributeSet
+    // (the vitals) has one the pipeline writes: on the nine attributes,
+    // resonance or a derived stat the write lands nowhere.
+    const bool gameTime = effect.durationHours > 0.0f;
+    const bool writesBase = (effect.duration == "instant" && !gameTime) ||
+                            effect.duration == "periodic";
+    if (writesBase && effect.buildupType.empty() && !effect.attribute.empty()) {
+        const auto& fields = AttributeSet::staticTypeInfo().fields;
+        const bool vital = std::any_of(
+            fields.begin(), fields.end(), [&](const reflect::FieldInfo& field) {
+                return field.name == effect.attribute;
+            });
+        if (!vital) {
+            warnings.push_back("'" + effect.duration + "' on '" +
+                               effect.attribute +
+                               "' does nothing - only the vitals take a "
+                               "base-value write; use 'infinite' or "
+                               "'duration'");
+        }
+    }
+    if (effect.duration == "instant" && !gameTime &&
+        !effect.attribute2.empty()) {
+        warnings.push_back("instant ignores attribute2");
+    }
+    if (effect.duration == "periodic" && gameTime) {
+        warnings.push_back("periodic with durationHours never ticks - "
+                           "periodic effects run on real time only "
+                           "(durationSeconds)");
     }
     if (effect.attribute.empty() && effect.buildupType.empty() &&
         effect.grantedTag.empty()) {

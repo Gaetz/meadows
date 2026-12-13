@@ -38,6 +38,7 @@
 #include "game/scenes/FollowerController.hpp"
 #include "game/scenes/NpcDirector.hpp"
 #include "game/scenes/PlayerController.hpp"
+#include "game/scenes/PlayerDefeat.hpp"
 #include "game/scenes/QuestDirector.hpp"
 #include "game/scenes/RideController.hpp"
 #include "game/scenes/SandboxWorldController.hpp"
@@ -485,6 +486,7 @@ private:
     const data::WeaponForm* playerWeapon { nullptr };
     const data::WeaponForm* banditWeapon { nullptr };
     const gameplay::AbilityForm* attackAbility { nullptr };
+    const gameplay::AbilityForm* heavyAttackAbility { nullptr }; // the charged heavy's cost
     const gameplay::AbilityForm* dodgeAbility { nullptr };
     const gameplay::EffectForm* swimCostEffect { nullptr }; // D2b
     const gameplay::EffectForm* sneakCostEffect { nullptr }; // sneak
@@ -691,6 +693,12 @@ private:
     // focus/context sites read playerController.body().
     PlayerController playerController;
     PlayerContext makePlayerContext();
+    // The defeated player's fate (finish roll, robbery, the unconscious
+    // time skip, the death screen), wired per call.
+    PlayerDefeatController playerDefeat;
+    PlayerDefeatContext makePlayerDefeatContext();
+    // The player lies unconscious or dead: no menu of his own opens.
+    bool playerOutOfFight() const;
     // R3 (engine/terrain/WaterQuery.hpp): the frame's gameplay water
     // query — the sim snapshot is authoritative inside its trusted rect
     // only while it is what the eye SEES (valid, not settling); baked

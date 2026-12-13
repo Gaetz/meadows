@@ -66,6 +66,7 @@ add_executable(true-adventurer
     scenes/NpcSpawner.cpp
     scenes/OptionsController.cpp
     scenes/PlayerController.cpp
+    scenes/PlayerDefeat.cpp
     scenes/ProjectileDirector.cpp
     scenes/QuestDirector.cpp
     scenes/RenderTuningIo.cpp

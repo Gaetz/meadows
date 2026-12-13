@@ -230,8 +230,11 @@ void drawCharacterStatsPanel(ecs::Entity actor,
                 cur("armorSlash"), cur("armorBlunt"), cur("armorPierce"), cur("criticalSensitivity"));
     ImGui::Text("resist fire/cold/lightning %.1f/%.1f/%.1f   will %.1f",
                 cur("resistFire"), cur("resistCold"), cur("resistLightning"), cur("will"));
-    ImGui::Text("maxPosture %.0f   postureRegen %.1f   energyRegen %.1f",
-                cur("maxPosture"), cur("postureRegen"), cur("energyRegen"));
+    ImGui::Text("maxPosture %.0f   postureRegen %.1f   energyRegen %.1f (delay %.2fs)",
+                cur("maxPosture"), cur("postureRegen"), cur("energyRegen"),
+                cur("energyRegenDelay"));
+    ImGui::Text("critDamage x%.2f   postureDamage x%.2f", cur("criticalDamage"),
+                cur("postureDamageScale"));
     ImGui::Text("healthRegen %.4f/s   essenceRegen %.4f/s",
                 cur("healthRegen"), cur("essenceRegen"));
 
@@ -285,9 +288,14 @@ void drawCharacterStatsPanel(ecs::Entity actor,
             const f32 maxH = cur("maxHealth");
             const f32 frac = maxH > 0.0f ? r.healthDamage / maxH : 0.0f;
             const f32 onyx = currentValueOf(system, attr("onyx"));
-            if (rollInjury(injuries, InjuryType::Cut, BodyPart::Torso,
-                           injuryBaseChance(InjuryType::Cut, frac), onyx, demo->rng)) {
+            const InjuryRoll roll = inflictInjury(
+                injuries, InjuryType::Cut, BodyPart::Torso,
+                injuryBaseChance(InjuryType::Cut, frac), onyx, demo->rng, ctx.tuning);
+            if (roll.inflicted) {
                 syncInjuryEffects(injuries, system, vitals, ctx.tags);
+            }
+            if (roll.aggravation == Aggravation::Death) {
+                knockOut(block, ctx.tags);
             }
         }
     }
@@ -341,7 +349,8 @@ void drawCharacterStatsPanel(ecs::Entity actor,
     }
 
     ImGui::SeparatorText("Injuries \xe2\x80\x94 heal over rest (sleep)");
-    ImGui::Text("movement speed %.0f", cur("movementSpeed"));
+    ImGui::Text("movement speed %.0f | sneak speed %.0f", cur("movementSpeed"),
+                cur("sneakSpeed"));
     static const char* kInjuryTypes[] = { "Bruise", "Cut", "Fracture" };
     static const char* kInjuryParts[] = { "Head", "Torso", "Arms", "Legs" };
     static const char* kInjurySevs[]  = { "light", "major", "severe" };

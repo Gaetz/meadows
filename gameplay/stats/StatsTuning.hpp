@@ -28,6 +28,11 @@ struct StatsTuningForm : data::Form {
     f32 postureRegenPerAlacrity { 0.333333f };
     f32 energyRegenBase { 17.5f };      // energy/s base (docs/STATS.md §3)
     f32 energyRegenPerAlacrity { 1.0f };
+    // Pause after an energy spend before regen resumes:
+    // max(min, base - alacrity × perAlacrity) seconds (energyRegenDelay stat).
+    f32 energyRegenDelayBase { 1.75f };
+    f32 energyRegenDelayPerAlacrity { 0.05f };
+    f32 energyRegenDelayMin { 0.5f };
     f32 healthRegenPerGrace { 0.0002f };    // HP/s per grace (very slow; food raises it)
     f32 essenceRegenBase { 0.01f };         // essence/s base (docs/STATS.md §3)
     f32 essenceRegenPerInsight { 0.0025f }; // essence/s per insight
@@ -53,6 +58,8 @@ struct StatsTuningForm : data::Form {
     f32 sleepPerHour { 2.0f };           // sleep points recovered per hour below comfortable
     // Damage (Damage).
     f32 flatMitigationCapBase { 25.0f };  // flat reduction cap = (this + attr) %
+    // Stun of a status trigger (electrocution); a posture break uses the
+    // prostrate window below instead.
     f32 staggerSeconds { 1.5f };
     // Survival (Survival).
     f32 survivalThreshold { 75.0f };      // below this, a need drives resonance
@@ -60,6 +67,12 @@ struct StatsTuningForm : data::Form {
     f32 hungerHoursPerPoint { 0.96f };   // 1.042 pts/game_h → threshold (75) in 24h from 100
     f32 thirstHoursPerPoint { 0.32f };   // 3.125 pts/game_h → threshold (75) in 8h from 100
     f32 sleepHoursPerPoint { 0.72f };    // 1.389 pts/game_h → threshold (75) in 18h from 100
+    // A resting body (asleep, or unconscious) burns less and loses less
+    // water: hunger and thirst decay at these fractions of their rate.
+    // The sleep need keeps its rate (sleepGameTime restores it after the
+    // night; fainting is no restful sleep).
+    f32 restingHungerFactor { 0.5f };
+    f32 restingThirstFactor { 0.4f };
     // Barter. Prices = goldValue × these; charisma/speechcraft scaling
     // joins with a later stats pass.
     f32 barterBuyMult { 1.5f };   // the player BUYS at value × this
@@ -67,14 +80,62 @@ struct StatsTuningForm : data::Form {
     // Offensive stats + combat state machine.
     f32 attackBase { 5.0f };            // attack = base + strength
     f32 critDamageBase { 1.5f };        // crit multiplier base
-    // STATS.md says "1.5 + (dexterity−0.5)" — ×7 at dex 6, surely meant
-    // per-point scaling. Tunable so the design call stays in data.
     f32 critDamagePerDexterity { 0.05f };
+    // Posture damage scale = 1 + (strength - pivot) × perStrength / 100
+    // (postureDamageScale stat): strength is the stagger power whatever
+    // attribute scales the weapon's damage channels.
+    f32 postureDamageStrengthPivot { 5.0f };
+    f32 postureDamagePerStrength { 1.0f };
     f32 armorPenPerAlacrity { 0.5f };   // (alacrity−5) × this, floor 0
     f32 resistPenPerInsight { 0.5f };   // (insight−5) × this, floor 0
     f32 shakenThresholdBase { 15.0f };  // shaken if posture hit > (base+con)% of max
     f32 shakenSeconds { 0.6f };         // brief flinch window
-    f32 critWindowSeconds { 5.0f };     // posture break → prostrate window
+    f32 critWindowSeconds { 4.0f };     // posture break → knocked down, prostrate
+    // After the prostrate window (expiry or the critical) the actor is still
+    // staggered while it gets back up — matches the get-up clip.
+    f32 getUpSeconds { 1.0f };
+    // First-person eye height while prostrate, × eyeHeight.
+    f32 prostrateEyeFactor { 0.25f };
+    // Unconsciousness (docs/STATS.md §4): 0 HP knocks out, it does not
+    // kill. Unconscious, an actor dies after constitution ×
+    // unconsciousHoursPerConstitution game hours unless finished (any hit)
+    // or stabilized; stabilized, he wakes at 1 HP after
+    // max(stabilizeWakeMinutesMin, stabilizeWakeMinutesBase −
+    // constitution × stabilizeWakeMinutesPerConstitution) game minutes.
+    // He may stabilize himself: constitution ×
+    // selfStabilizeChancePerConstitution chance at the fall, then again
+    // every selfStabilizeRollHours game hours down (seeded engine RNG, §8).
+    f32 unconsciousHoursPerConstitution { 1.0f };
+    f32 stabilizeWakeMinutesBase { 10.0f };
+    f32 stabilizeWakeMinutesPerConstitution { 0.5f };
+    f32 stabilizeWakeMinutesMin { 1.0f };
+    f32 selfStabilizeChancePerConstitution { 0.005f };
+    f32 selfStabilizeRollHours { 1.0f };
+    // Back on his feet (waking, or a heal on an unconscious ally), the actor
+    // is staggered while he gets up off the ground — matches the get-up
+    // clip (hand-tuned).
+    f32 wakeGetUpSeconds { 1.5f };
+    // The defeated player (docs/STATS.md §4): the hostiles within
+    // defeatEngageRadius metres of him when he falls each roll their
+    // ActorForm.finishChance; spared, they leave him alone for
+    // defeatSpareHours game hours after he wakes.
+    f32 defeatEngageRadius { 15.0f };
+    f32 defeatSpareHours { 1.0f };
+    // The finish: the player's view turns to his killer over
+    // finishTurnSeconds before the killer closes in for the blow; a blow
+    // that never lands kills him after finishTimeoutSeconds anyway.
+    f32 finishTurnSeconds { 1.0f };
+    f32 finishTimeoutSeconds { 8.0f };
+    // Death: the screen tints red over deathRedSeconds, then darkens to
+    // black over deathBlackSeconds; the death screen follows.
+    f32 deathRedSeconds { 0.6f };
+    f32 deathBlackSeconds { 1.4f };
+    // Damage a prostrate target (critical window) takes from anything but
+    // the charged heavy's execution (docs/STATS.md §4).
+    f32 proneDamageFactor { 0.5f };
+    // Odds an NPC charges a heavy on an ordinary swing (it always does on
+    // a target in its critical window) — seeded combat RNG (§8).
+    f32 npcHeavyChance { 0.25f };
     // Movement & world interaction: the stat-space -> world mapping
     // (docs/STATS.md §3) and the first-person feel constants, moddable.
     // What deliberately STAYS C++ is tagged [cpp-tuning].
@@ -136,7 +197,12 @@ struct StatsTuningForm : data::Form {
     f32 sneakDetectionFactor { 0.5f };
     f32 sneakVolumeFactor { 0.5f };
     f32 sneakPitchFactor { 0.85f };
-    f32 sneakSpeedFactor { 0.75f };
+    // sneakSpeed stat = base + alacrity × perAlacrity + dexterity ×
+    // perDexterity + grace × perGrace, in movementSpeed units.
+    f32 sneakSpeedBase { 60.0f };
+    f32 sneakSpeedPerAlacrity { 2.0f };
+    f32 sneakSpeedPerDexterity { 1.0f };
+    f32 sneakSpeedPerGrace { 1.0f };
     // Charged bow shot — seconds to a full draw and the speed floor a
     // bare tap still looses at (the drain is the BowDrawCost effect,
     // data).
@@ -162,16 +228,12 @@ struct StatsTuningForm : data::Form {
     f32 followCatchupSpeed { 1.25f };
     f32 followTeleportRadius { 40.0f };
     f32 followRepathSeconds { 0.75f };
-    // Follower downed / bleedout /
-    // aggravation. An un-revived downed follower rolls at the end of the
-    // bleedout window: downedDeathChance = real death, otherwise he gets
-    // back up at 1 HP with a fresh injury. A wound landing on an
-    // already-wounded body rolls aggravation (worse injury / death) —
-    // seeded engine RNG (§8) in both cases.
-    f32 downedBleedoutSeconds { 30.0f };
-    f32 downedDeathChance { 0.35f };
+    // Aggravation (gameplay::rollAggravation, docs/STATS.md §5): a wound
+    // landing on an already-wounded body may knock him out (death chance
+    // = per-severity × (worst severity carried + 1)) or come in one rank
+    // worse — seeded engine RNG (§8).
     f32 aggravationWorseChance { 0.4f };
-    f32 aggravationDeathChance { 0.15f };
+    f32 aggravationDeathChancePerSeverity { 0.05f };
     // Passive affinity growth per game-hour spent traveling together
     // (accrueTimeTogether).
     f32 affinityPerHourTogether { 0.5f };
@@ -236,6 +298,9 @@ struct StatsTuningForm : data::Form {
         REFLECT_FIELD(postureRegenPerAlacrity)
         REFLECT_FIELD(energyRegenBase)
         REFLECT_FIELD(energyRegenPerAlacrity)
+        REFLECT_FIELD(energyRegenDelayBase)
+        REFLECT_FIELD(energyRegenDelayPerAlacrity)
+        REFLECT_FIELD(energyRegenDelayMin)
         REFLECT_FIELD(healthRegenPerGrace)
         REFLECT_FIELD(essenceRegenBase)
         REFLECT_FIELD(essenceRegenPerInsight)
@@ -261,16 +326,37 @@ struct StatsTuningForm : data::Form {
         REFLECT_FIELD(hungerHoursPerPoint)
         REFLECT_FIELD(thirstHoursPerPoint)
         REFLECT_FIELD(sleepHoursPerPoint)
+        REFLECT_FIELD(restingHungerFactor)
+        REFLECT_FIELD(restingThirstFactor)
         REFLECT_FIELD(barterBuyMult)
         REFLECT_FIELD(barterSellMult)
         REFLECT_FIELD(attackBase)
         REFLECT_FIELD(critDamageBase)
         REFLECT_FIELD(critDamagePerDexterity)
+        REFLECT_FIELD(postureDamageStrengthPivot)
+        REFLECT_FIELD(postureDamagePerStrength)
         REFLECT_FIELD(armorPenPerAlacrity)
         REFLECT_FIELD(resistPenPerInsight)
         REFLECT_FIELD(shakenThresholdBase)
         REFLECT_FIELD(shakenSeconds)
         REFLECT_FIELD(critWindowSeconds)
+        REFLECT_FIELD(getUpSeconds)
+        REFLECT_FIELD(prostrateEyeFactor)
+        REFLECT_FIELD(unconsciousHoursPerConstitution)
+        REFLECT_FIELD(stabilizeWakeMinutesBase)
+        REFLECT_FIELD(stabilizeWakeMinutesPerConstitution)
+        REFLECT_FIELD(stabilizeWakeMinutesMin)
+        REFLECT_FIELD(selfStabilizeChancePerConstitution)
+        REFLECT_FIELD(selfStabilizeRollHours)
+        REFLECT_FIELD(wakeGetUpSeconds)
+        REFLECT_FIELD(defeatEngageRadius)
+        REFLECT_FIELD(defeatSpareHours)
+REFLECT_FIELD(finishTurnSeconds)
+REFLECT_FIELD(finishTimeoutSeconds)
+REFLECT_FIELD(deathRedSeconds)
+REFLECT_FIELD(deathBlackSeconds)
+        REFLECT_FIELD(proneDamageFactor)
+        REFLECT_FIELD(npcHeavyChance)
         REFLECT_FIELD(movementSpeedScale3D)
         REFLECT_FIELD(sprintMultiplier)
         REFLECT_FIELD(jumpPowerScale3D)
@@ -302,7 +388,10 @@ struct StatsTuningForm : data::Form {
         REFLECT_FIELD(sneakDetectionFactor)
         REFLECT_FIELD(sneakVolumeFactor)
         REFLECT_FIELD(sneakPitchFactor)
-        REFLECT_FIELD(sneakSpeedFactor)
+        REFLECT_FIELD(sneakSpeedBase)
+        REFLECT_FIELD(sneakSpeedPerAlacrity)
+        REFLECT_FIELD(sneakSpeedPerDexterity)
+        REFLECT_FIELD(sneakSpeedPerGrace)
         REFLECT_FIELD(bowDrawSeconds)
         REFLECT_FIELD(bowMinChargeFactor)
         REFLECT_FIELD(swimSubmergeDepth)
@@ -316,10 +405,8 @@ struct StatsTuningForm : data::Form {
         REFLECT_FIELD(followCatchupSpeed)
         REFLECT_FIELD(followTeleportRadius)
         REFLECT_FIELD(followRepathSeconds)
-        REFLECT_FIELD(downedBleedoutSeconds)
-        REFLECT_FIELD(downedDeathChance)
         REFLECT_FIELD(aggravationWorseChance)
-        REFLECT_FIELD(aggravationDeathChance)
+        REFLECT_FIELD(aggravationDeathChancePerSeverity)
         REFLECT_FIELD(affinityPerHourTogether)
         REFLECT_FIELD(ageOnsetYears)
         REFLECT_FIELD(agePhysicalPerYear)

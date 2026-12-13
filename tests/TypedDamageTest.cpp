@@ -97,7 +97,7 @@ TEST_CASE("typed damage: channels sum onto health") {
     CHECK(currentValueOf(f.system, attr("health")) == doctest::Approx(300.0f - 165.6f));
 }
 
-TEST_CASE("posture: a break staggers and opens the critical window (C2)") {
+TEST_CASE("posture: a break knocks down for the window, then the get-up (C2)") {
     Fixture f;
     f.tags.registerTag("State.CriticalWeakness");
     const auto staggered = f.tags.find("State.Staggered");
@@ -111,21 +111,85 @@ TEST_CASE("posture: a break staggers and opens the critical window (C2)") {
     CHECK(r.staggered);
     CHECK(f.system.tags.has(*staggered));
     CHECK(f.system.tags.has(*weakness));
-    CHECK(f.combat.staggerSeconds == doctest::Approx(1.5f));
-    CHECK(f.combat.critWindowSeconds == doctest::Approx(5.0f));
+    // Down for the whole window (4 s), then 1 s getting back up.
+    CHECK(f.combat.staggerSeconds == doctest::Approx(5.0f));
+    CHECK(f.combat.critWindowSeconds == doctest::Approx(4.0f));
     CHECK(f.combat.posture == doctest::Approx(0.0f)); // sits at 0 all window
 
-    updateStagger(f.combat, f.system, 1.0f, f.tags); // not yet elapsed
+    tickTimedStates(f.combat, f.system, 3.5f, f.tags); // still down
     CHECK(f.system.tags.has(*staggered));
-    updateStagger(f.combat, f.system, 1.0f, f.tags); // elapsed
-    CHECK_FALSE(f.system.tags.has(*staggered));
-
-    updateCritWindow(f.combat, f.system, 4.0f, f.tags); // still open
     CHECK(f.system.tags.has(*weakness));
     CHECK(f.combat.posture == doctest::Approx(0.0f));
-    updateCritWindow(f.combat, f.system, 1.5f, f.tags); // expires
+    tickTimedStates(f.combat, f.system, 1.0f, f.tags); // window expires
     CHECK_FALSE(f.system.tags.has(*weakness));
     CHECK(f.combat.posture == doctest::Approx(70.0f)); // refilled on expiry
+    CHECK(f.system.tags.has(*staggered));               // getting up
+    tickTimedStates(f.combat, f.system, 1.0f, f.tags);
+    CHECK_FALSE(f.system.tags.has(*staggered));
+}
+
+TEST_CASE("posture: a hit inside the window neither re-breaks nor restarts it") {
+    // Posture sits at 0 for the whole window: a re-break on every hit would
+    // restart the stagger and the window — a stun-lock until death.
+    Fixture f;
+    f.tags.registerTag("State.CriticalWeakness");
+    const auto staggered = f.tags.find("State.Staggered");
+    const auto weakness = f.tags.find("State.CriticalWeakness");
+    REQUIRE(staggered.has_value());
+    REQUIRE(weakness.has_value());
+
+    StatBlock b = f.block();
+    applyDamage(b, DamageEvent { { { DamageType::Blunt, 10.0f } }, 80.0f }, f.tags,
+                f.derived);
+    tickTimedStates(f.combat, f.system, 1.0f, f.tags);
+    const DamageResult again = applyDamage(
+        b, DamageEvent { { { DamageType::Blunt, 10.0f } }, 80.0f }, f.tags, f.derived);
+    CHECK_FALSE(again.staggered);
+    CHECK(f.combat.staggerSeconds == doctest::Approx(4.0f));
+    CHECK(f.combat.critWindowSeconds == doctest::Approx(3.0f)); // not restarted
+
+    tickTimedStates(f.combat, f.system, 5.0f, f.tags);
+    CHECK_FALSE(f.system.tags.has(*staggered));
+    CHECK_FALSE(f.system.tags.has(*weakness));
+    CHECK(f.combat.posture == doctest::Approx(70.0f));
+}
+
+TEST_CASE("timed state: ending a running state early is its expiry") {
+    Fixture f;
+    f.tags.registerTag("State.CriticalWeakness");
+    const auto weakness = f.tags.find("State.CriticalWeakness");
+    REQUIRE(weakness.has_value());
+    f.combat.posture = 0.0f;
+    grantTimedState(f.combat, f.system, f.tags, TimedState::CriticalWindow, 5.0f,
+                    Grant::Overwrite);
+    endTimedState(f.combat, f.system, f.tags, TimedState::CriticalWindow);
+    CHECK(f.combat.critWindowSeconds == 0.0f);
+    CHECK_FALSE(f.system.tags.has(*weakness));
+    CHECK(f.combat.posture == doctest::Approx(70.0f)); // OnExpire applied
+
+    // Not running: no-op (posture untouched, no tag removal underflow).
+    f.combat.posture = 10.0f;
+    endTimedState(f.combat, f.system, f.tags, TimedState::CriticalWindow);
+    CHECK(f.combat.posture == doctest::Approx(10.0f));
+}
+
+TEST_CASE("timed state: an Extend grant on a running timer adds no second tag") {
+    Fixture f;
+    const auto staggered = f.tags.find("State.Staggered");
+    REQUIRE(staggered.has_value());
+
+    grantTimedState(f.combat, f.system, f.tags, TimedState::Staggered, 1.5f,
+                    Grant::Overwrite);
+    grantTimedState(f.combat, f.system, f.tags, TimedState::Staggered, 3.0f,
+                    Grant::Extend);
+    CHECK(f.combat.staggerSeconds == doctest::Approx(3.0f));
+    tickTimedStates(f.combat, f.system, 3.5f, f.tags);
+    CHECK_FALSE(f.system.tags.has(*staggered));
+
+    // A zero-length grant on an idle timer grants nothing.
+    grantTimedState(f.combat, f.system, f.tags, TimedState::Staggered, 0.0f,
+                    Grant::Overwrite);
+    CHECK_FALSE(f.system.tags.has(*staggered));
 }
 
 TEST_CASE("posture: a heavy non-breaking hit grants a short Shaken (C2)") {

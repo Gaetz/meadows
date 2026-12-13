@@ -19,7 +19,8 @@ CombatMove chooseCombatMove(const CombatSituation& s) {
         return CombatMove::Approach;
     }
     if (s.distance <= s.attackRange && s.cooldownSeconds <= 0.0f) {
-        return CombatMove::Strike;
+        // A prostrate target is the execution opening: charge the heavy.
+        return s.targetOpen ? CombatMove::Heavy : CombatMove::Strike;
     }
     // In the band but the attack is cooling: circle instead of standing
     // like a training dummy.
@@ -44,6 +45,7 @@ const char* combatMoveName(CombatMove move) {
     case CombatMove::Strike:   return "strike";
     case CombatMove::Strafe:   return "strafe";
     case CombatMove::Flee:     return "flee";
+    case CombatMove::Heavy:    return "heavy";
     }
     return "?";
 }

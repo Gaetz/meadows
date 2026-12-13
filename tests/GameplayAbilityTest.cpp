@@ -7,6 +7,7 @@
 #include "gameplay/ability/Attributes.hpp"
 #include "gameplay/ability/GameplayAbility.hpp"
 #include "gameplay/ability/GameplayEffects.hpp"
+#include "gameplay/stats/StatusBuildup.hpp"
 
 using core::Guid;
 using namespace gameplay;
@@ -27,14 +28,21 @@ struct Fixture {
     AbilitySystem casterSystem;
     AttributeSet targetSet;
     AbilitySystem targetSystem;
+    StatusBuildup targetBuildup;
 
-    Fixture(const char* costAttr = "energy", const char* costPolicy = "") {
+    // poisonPrimary: the primary effect is a 40-point poison buildup.
+    Fixture(const char* costAttr = "energy", const char* costPolicy = "",
+            bool poisonPrimary = false) {
         registry.registerTag("Cooldown.Slash");
         registry.registerTag("Status.Stunned");
 
         addEffect(kCost, costAttr, "add", -20.0f, "instant", 0.0f, "");
         addEffect(kCooldown, "", "add", 0.0f, "duration", 5.0f, "Cooldown.Slash");
-        addEffect(kDamage, "damage", "add", 30.0f, "instant", 0.0f, "");
+        if (poisonPrimary) {
+            addEffect(kDamage, "", "add", 40.0f, "instant", 0.0f, "", "poison");
+        } else {
+            addEffect(kDamage, "damage", "add", 30.0f, "instant", 0.0f, "");
+        }
 
         auto ability = std::make_unique<AbilityForm>();
         ability->id = kAbility;
@@ -51,7 +59,7 @@ struct Fixture {
 
     void addEffect(const Guid& id, const char* attribute, const char* op,
                    f32 magnitude, const char* duration, f32 durationSeconds,
-                   const char* grantedTag) {
+                   const char* grantedTag, const char* buildupType = "") {
         auto e = std::make_unique<EffectForm>();
         e->id = id;
         e->attribute = attribute;
@@ -60,6 +68,7 @@ struct Fixture {
         e->duration = duration;
         e->durationSeconds = durationSeconds;
         e->grantedTag = grantedTag;
+        e->buildupType = buildupType;
         db.add(std::move(e), EffectForm::staticTypeInfo());
     }
 
@@ -69,7 +78,7 @@ struct Fixture {
 
     bool activate() {
         return tryActivate(ability(), casterSet, casterSystem, targetSet,
-                           targetSystem, { db, registry });
+                           targetSystem, &targetBuildup, { db, registry });
     }
 };
 
@@ -167,7 +176,7 @@ TEST_CASE("ability: the script runner fires once per committed activation, never
     };
     auto activate = [&] {
         return tryActivate(f.ability(), f.casterSet, f.casterSystem,
-                           f.targetSet, f.targetSystem, ctx);
+                           f.targetSet, f.targetSystem, &f.targetBuildup, ctx);
     };
 
     CHECK(activate());
@@ -189,6 +198,13 @@ TEST_CASE("ability: the script runner fires once per committed activation, never
     form->script.clear();
     CHECK(activate());
     CHECK(runs == 1);
+}
+
+TEST_CASE("ability: a buildup primary fills the target's gauge") {
+    Fixture f("energy", "", /*poisonPrimary=*/true);
+    CHECK(f.activate());
+    CHECK(f.targetBuildup.poison == doctest::Approx(40.0f));
+    CHECK(f.targetSet.health == doctest::Approx(100.0f)); // no damage routed
 }
 
 TEST_CASE("ability: payAbilityCost re-pays the cost without re-activating") {

@@ -23,12 +23,18 @@ struct AnimClipForm : Form {
     str animationName;  // named animation inside the glTF ("" = first)
     f32 rate { 1.0f };
     bool loop { true };
+    // Plays only the [start, end] stretch of the animation (seconds; end
+    // < 0 = to its end). start == end freezes one frame: a held pose.
+    f32 start { 0.0f };
+    f32 end { -1.0f };
 
     REFLECT_BEGIN(AnimClipForm, Form)
         REFLECT_FIELD(asset)
         REFLECT_FIELD(animationName)
         REFLECT_FIELD(rate)
         REFLECT_FIELD(loop)
+        REFLECT_FIELD(start)
+        REFLECT_FIELD(end)
     REFLECT_END()
 };
 

@@ -19,13 +19,15 @@ enum class CombatMove : u8 {
     Approach, // close in on the target (or investigate its last spot)
     Strike,   // in range, ready (or mid-swing): stand and deliver
     Strafe,   // in the preferred band, attack cooling: orbit the target
-    Flee      // too hurt for this fight: run
+    Flee,     // too hurt for this fight: run
+    Heavy     // Strike, but charge a heavy (the execution of a prone target)
 };
-inline constexpr std::string_view kCombatMoveNames[] = { "approach", "strike",
-                                                         "strafe", "flee" };
+inline constexpr std::string_view kCombatMoveNames[] = {
+    "approach", "strike", "strafe", "flee", "heavy"
+};
 inline constexpr reflect::EnumTable kCombatMoves { kCombatMoveNames };
 static_assert(std::size(kCombatMoveNames) ==
-              static_cast<size_t>(CombatMove::Flee) + 1);
+              static_cast<size_t>(CombatMove::Heavy) + 1);
 
 // A follower class's combat style (FollowerClassForm.combatStyle): how
 // the actor uses his special power and holds his band in combat. The
@@ -58,6 +60,7 @@ struct CombatSituation {
     f32 cooldownSeconds { 0.0f }; // attack cooldown remaining
     f32 healthFraction { 1.0f }; // current / max health, 0..1
     f32 courage { 0.75f };       // ActorForm — flees below (1 - courage)
+    bool targetOpen { false };   // target in its critical window (prostrate)
 };
 
 CombatMove chooseCombatMove(const CombatSituation& situation);

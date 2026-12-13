@@ -106,6 +106,9 @@ struct PlayerContext {
     // scene owns the aim, the pre-checks and the ability; the controller
     // only forwards the press. Absent = no spirit (tests).
     std::function<void()> castSpirit;
+    // The charged heavy's extra cost, paid on releasing a FULL charge
+    // (refused = the swing lands light). Null = no heavy swing.
+    const gameplay::AbilityForm* heavyAttackAbility { nullptr };
 };
 
 // The first-person Play-mode controller extracted from LandscapeScene
@@ -155,6 +158,10 @@ public:
     // this).
     f32 bowCharge() const { return bowCharge_; }
 
+    // The HUD gauge: the bow draw, else the heavy swing's charge (0..1
+    // while the blade is held back), -1 when neither charges.
+    f32 chargeGauge() const;
+
 private:
     // What the stance half hands the locomotion half — the frame's
     // ONE action (gameplay::decidePlayerAction owns every exclusion)
@@ -162,6 +169,8 @@ private:
     struct StanceFrame {
         gameplay::PlayerAction action { gameplay::PlayerAction::Idle };
         bool staggered { false };    // State.Staggered, read once (§4)
+        bool prostrate { false };    // State.CriticalWeakness: knocked down
+        bool fallen { false };       // unconscious or dead: no control
         bool rangedWeapon { false }; // equipped weapon fires projectiles
     };
     // The stance half of the frame — R draw/sheathe (the ONLY
@@ -203,6 +212,7 @@ private:
     Vec3 velocity { 0.0f };  // smoothed horizontal velocity (m/s)
     f32 jumpSpeed { 5.0f };  // fallback only — the jumpPower stat drives it
     const data::WeaponForm* swingWeapon_ { nullptr };
+    f32 meleeCharge_ { -1.0f }; // the heavy charge gauge (-1 = not charging)
     f32 sprintCostAccumulator { 0.0f };
     f32 strideAccumulator { 0.0f }; // C4a: grounded meters since last step
     // Dodge: tap-vs-hold on the sprint key, then the burst window.
@@ -222,6 +232,9 @@ private:
     // Sneak toggle (Ctrl) + its moving-only drain accumulator.
     bool sneaking_ { false };
     f32 sneakCostAccumulator { 0.0f };
+    // 0 standing -> 1 lying: the eye drops on a posture break and rises
+    // over getUpSeconds.
+    f32 prostrateBlend_ { 0.0f };
     // The bow draw (charge -1 = idle) + its drain accumulator.
     f32 bowCharge_ { -1.0f };
     f32 bowDrawAccumulator { 0.0f };

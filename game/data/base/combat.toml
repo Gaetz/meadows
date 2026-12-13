@@ -114,6 +114,30 @@ cost = "e0000000-0000-4000-8000-000000000020"
 cooldown = "e0000000-0000-4000-8000-000000000021"
 blockedTag = "State.Exhausted"
 
+# --- The charged heavy (docs/STATS.md §4): the swing's own cost is paid at
+# the press (PlayerAttack); releasing a FULL charge then pays this one too.
+# Refused (exhausted, short of energy) = the swing lands as a light one.
+# Shared by the player and the NPCs.
+[[records]]
+form = "e0000000-0000-4000-8000-000000000022"
+type = "EffectForm"
+new = true
+[records.fields]
+editorId = "HeavyAttackCost"
+attribute = "energy"
+op = "add"
+magnitude = -15.0
+duration = "instant"
+
+[[records]]
+form = "ab000000-0000-4000-8000-000000000004"
+type = "AbilityForm"
+new = true
+[records.fields]
+editorId = "HeavyAttack"
+cost = "e0000000-0000-4000-8000-000000000022"
+blockedTag = "State.Exhausted"
+
 
 # --- Particle effects (chantier P0 C1) — the FxRenderer demo pair; the
 # C2 cue handlers will point Cue.* records at these. Author more freely:

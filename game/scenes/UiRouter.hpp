@@ -69,6 +69,9 @@ struct UiRouterContext {
     // The HUD toast — the transfer guards talk
     // back (refused base-kit item, overweight follower, auto-equip).
     std::function<void(str line)> say;
+    // A fresh world into the main menu: the scene re-enters without a
+    // save (the death screen's way out).
+    std::function<void()> requestRestart;
 };
 
 // The UI action router extracted from LandscapeScene: the

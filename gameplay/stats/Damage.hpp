@@ -19,6 +19,10 @@
 // resistance), summed onto health. Posture is a combat resource (not a GAS
 // attribute); depleting it staggers the actor.
 
+namespace core {
+class Rng;
+}
+
 namespace gameplay {
 
 // Physical (slash/pierce/blunt) + elemental. The nine elements map to the three
@@ -80,9 +84,10 @@ const char* damageTypeName(DamageType type);
 
 struct StatBlock;
 
-// An outright kill through the NORMAL pipeline (kill-z, future
-// scripted executions): a damage event no mitigation survives, so death
-// flows exactly like any other (life state, OnDeath, persistence).
+// An outright kill through the NORMAL pipeline (kill-z, a lethal fall,
+// future scripted executions): a damage event no mitigation survives,
+// then killActor — no unconsciousness, death flows exactly like any
+// other (life state, OnDeath, persistence).
 void killOutright(StatBlock& target, const GameplayTagRegistry& tags,
                   const DerivedStatRegistry& derived,
                   const StatsTuningForm& tuning);
@@ -105,12 +110,15 @@ struct DamageEvent {
     // (plain runtime struct — no ordinal concern). Pens subtract from the
     // target's POSITIVE mitigation only (they reduce protection, they
     // never amplify a vulnerability); `critical` triggers the critical
-    // execution (criticalSensitivity% of the TARGET's maxHealth ×
-    // `criticalMultiplier`, bypassing armor — docs/STATS.md §4).
+    // execution: criticalSensitivity% of the TARGET's maxHealth PLUS the
+    // raw channels × `criticalMultiplier`, all bypassing mitigation
+    // (docs/STATS.md §4). `heavy` = a charged heavy swing, the only strike
+    // that can execute (resolveMeleeStrike).
     f32 armorPenetration { 0.0f };
     f32 resistPenetration { 0.0f };
     bool critical { false };
     f32 criticalMultiplier { 1.5f };
+    bool heavy { false };
     // Weapon status buildup carried to the impact (WeaponForm.buildup*,
     // scaled per docs/STATS.md §3 by the weapon's scaling attribute).
     // Applied by the strike tail through tryAddBuildup — gated by the
@@ -145,11 +153,20 @@ struct CombatState {
     // `shakenSeconds` is the short accuracy debuff from a heavy posture hit.
     f32 critWindowSeconds { 0.0f };
     f32 shakenSeconds { 0.0f };
-    // The bleedout window while
-    // State.Downed (an active follower at 0 HP goes DOWN, not dead — the
-    // updateLifeState routing). Counts down in updateDowned; the caller
-    // resolves the timeout (recover with an injury / real death roll).
-    f32 downedSeconds { 0.0f };
+    // Unconsciousness (docs/STATS.md §4), in GAME hours (it outlasts a
+    // time skip): `unconsciousHours` = time left before death while
+    // State.Downed and not stabilized (0 = not armed yet: tickUnconscious
+    // arms it on the first tick down); `wakeHours` = time left before
+    // waking once stabilized (> 0 ⇔ State.Stabilized);
+    // `selfStabilizeRollHours` = time left before the next
+    // self-stabilization roll while the death clock runs. `dead` = the actor
+    // was killed (finished, bled out, killed outright): health 0 is
+    // unconsciousness unless this is set — it is what makes a corpse
+    // reload dead, owned tags not being saved.
+    f32 unconsciousHours { 0.0f };
+    f32 wakeHours { 0.0f };
+    f32 selfStabilizeRollHours { 0.0f };
+    bool dead { false };
 
     REFLECT_BEGIN(CombatState, void)
         REFLECT_FIELD(posture)
@@ -158,7 +175,10 @@ struct CombatState {
         REFLECT_FIELD(restSeconds)
         REFLECT_FIELD(critWindowSeconds)
         REFLECT_FIELD(shakenSeconds)
-        REFLECT_FIELD(downedSeconds)
+        REFLECT_FIELD(unconsciousHours)
+        REFLECT_FIELD(wakeHours)
+        REFLECT_FIELD(selfStabilizeRollHours)
+        REFLECT_FIELD(dead)
     REFLECT_END()
 };
 
@@ -210,10 +230,16 @@ static_assert(std::size(kTimedStates) == static_cast<size_t>(TimedState::Count),
 // Overwrite = the timer restarts at `seconds`; Extend = max(timer, seconds).
 enum class Grant : u8 { Overwrite, Extend };
 
-// The ONE writer of a timed state: sets the timer and grants its tag.
+// The ONE writer of a timed state: sets the timer and grants its tag when
+// the timer starts (a re-grant while it runs only moves the timer).
 void grantTimedState(CombatState& combat, AbilitySystem& system,
                      const GameplayTagRegistry& tags, TimedState state,
                      f32 seconds, Grant grant);
+
+// Ends a running timed state NOW, exactly as if its timer had elapsed
+// (timer zeroed, tag dropped, OnExpire applied). No-op when not running.
+void endTimedState(CombatState& combat, AbilitySystem& system,
+                   const GameplayTagRegistry& tags, TimedState state);
 
 // Counts down every running timer in enum order; a timer that elapses is
 // zeroed, its tag dropped and its OnExpire applied.
@@ -237,13 +263,37 @@ void updateCritWindow(CombatState& combat, AbilitySystem& system, f32 dt,
 void updateShaken(CombatState& combat, AbilitySystem& system, f32 dt,
                   const GameplayTagRegistry& tags);
 
-// Counts down the bleedout window while State.Downed is
-// held (the updateStagger timer pattern). Unlike the other timers it does
-// NOT drop the tag itself: it returns true ONCE when the window elapses
-// and the CALLER resolves the outcome (gameplay::resolveBleedout — a
-// recovery revives above 0 HP and updateLifeState drops the tag; a real
-// death lifts the protection and the same single write point kills).
-bool updateDowned(CombatState& combat, AbilitySystem& system, f32 dt,
-                  const GameplayTagRegistry& tags);
+// Knocks a living, conscious actor out (docs/STATS.md §4): health base 0
+// — a §2.9 execution calculation — then the life-state derive grants
+// State.Downed; the unconscious clock does the rest. The aggravation of
+// a wound lands here (docs/STATS.md §5). Returns false (and does
+// nothing) when he is already down or dead.
+bool knockOut(StatBlock& target, const GameplayTagRegistry& tags);
+
+// Stabilizes an unconscious actor (docs/STATS.md §4): the death clock
+// stops, State.Stabilized is granted and he wakes at 1 HP after
+// max(stabilizeWakeMinutesMin, stabilizeWakeMinutesBase − constitution ×
+// stabilizeWakeMinutesPerConstitution) game minutes. Returns false (and
+// does nothing) unless he is down, not dead and not already stabilized.
+bool stabilize(StatBlock& target, const GameplayTagRegistry& tags,
+               const StatsTuningForm& tuning);
+
+// The game-time tick of an unconscious actor (tickGameTime, both the
+// per-frame and the time-skip path). The first tick down arms the death
+// clock (constitution × unconsciousHoursPerConstitution game hours) and
+// rolls the self-stabilization (constitution ×
+// selfStabilizeChancePerConstitution on `rng`; no rng = no roll), rolled
+// again every selfStabilizeRollHours while the death clock runs — a long
+// tick (a time skip) rolls each one it crosses, in order, and a roll
+// falling on death's instant is still rolled (a tie goes to life). Then
+// the death clock or, stabilized, the wake clock counts down: expiry is
+// death (killActor) or waking (health base 1 — a §2.9 execution
+// calculation — then the life-state derive stands him up, staggered for
+// wakeGetUpSeconds while he gets up off the ground).
+enum class UnconsciousEvent : u8 { None, Died, Woke };
+UnconsciousEvent tickUnconscious(StatBlock& target, f64 gameDt,
+                                 core::Rng* rng,
+                                 const GameplayTagRegistry& tags,
+                                 const StatsTuningForm& tuning);
 
 } // namespace gameplay

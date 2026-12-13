@@ -63,7 +63,7 @@ struct FollowerContext {
     ecs::Entity playerEntity;
     NpcDirector& npcDirector;        // the live Npc records (teleport/path)
     gameplay::GameClock& gameClock;  // convalescence stamps (game-hours)
-    core::Rng& rng;                  // bleedout/aggravation rolls (§8 seeded)
+    core::Rng& rng;                  // seeded rolls (§8)
     const data::TextTable* texts { nullptr }; // toast lines (loc keys)
     std::function<void(str line)> say;        // HUD toast (may be empty)
     // The recruit-preview screen — null in headless use:
@@ -152,14 +152,15 @@ public:
 
     // ---- The per-frame follower sweep -------------------------------
     // Per frame (after the director's update). Mirrors Follower.Protected onto
-    // each follower's OWN tags (the syncStateTag idiom — what routes 0 HP
-    // to Downed in updateLifeState), accrues time-together affinity for
-    // the ACTIVE ones (gameplay::accrueTimeTogether on GameClock deltas —
-    // the VendorState hour-stamp idiom), ticks the bleedout clock
-    // (gameplay::updateDowned) and resolves timeouts through
-    // gameplay::resolveBleedout: real death, or recovery-with-injury —
-    // and, past the severity bar, CONVALESCENCE: the dismiss walks him
-    // home and followerDownedRecoveryHours stamps his unavailability.
+    // each follower's OWN tags (the syncStateTag idiom — the
+    // followerActive mirror conditions read), accrues time-together
+    // affinity for the ACTIVE ones (gameplay::accrueTimeTogether on
+    // GameClock deltas — the VendorState hour-stamp idiom). A follower
+    // falls unconscious and wakes like anyone (docs/STATS.md §4,
+    // gameplay::tickUnconscious); the sweep handles the two edges: his
+    // DEATH ends the follow, his WAKING past the severity bar means
+    // CONVALESCENCE — the dismiss walks him home and
+    // followerDownedRecoveryHours stamps his unavailability.
     // Returns true when the NPC list needs a refresh (a dismiss to a
     // non-resident home despawns the entity).
     bool updateFollowers(const FollowerContext& ctx, f32 dt);
@@ -225,6 +226,7 @@ public:
         pendingReplySeconds_ = 0.0f;
         playerTarget_ = ecs::Entity {};
         warnedContracts_.clear();
+        downedFollowers_.clear();
     }
 
     // [E] on a downed ally: the useConsumable path re-aimed at HIM — the
@@ -372,6 +374,9 @@ private:
     // (a reload may re-warn once); cleared on renewal — a fresh
     // contract earns a fresh warning.
     std::unordered_map<core::Guid, bool> warnedContracts_;
+    // The followers seen unconscious, by entity id — the sweep's wake
+    // edge (a reload re-seeds it from the restored State.Downed).
+    vector<u64> downedFollowers_;
 };
 
 } // namespace game

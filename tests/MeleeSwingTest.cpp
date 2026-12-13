@@ -69,6 +69,61 @@ TEST_CASE("authored anim events override the data windows") {
     CHECK(swing.phase == SwingPhase::Recovery);
 }
 
+TEST_CASE("a swing held past its windup charges; a full charge releases "
+          "heavy") {
+    const SwingTiming timing { 0.25f, 0.20f, 0.35f, 0.8f };
+    MeleeSwing swing;
+    gameplay::startSwing(swing);
+    swing.holdCharge = true;
+    gameplay::updateSwing(swing, 0.30f, timing); // windup over, still held
+    CHECK(swing.phase == SwingPhase::Charging);
+    gameplay::updateSwing(swing, 5.0f, timing); // never ends by itself
+    CHECK(swing.phase == SwingPhase::Charging);
+    CHECK(gameplay::chargeFraction(swing, timing) == doctest::Approx(1.0f));
+    gameplay::releaseCharge(swing, timing, true);
+    CHECK(swing.phase == SwingPhase::Active);
+    CHECK(swing.kind == gameplay::SwingKind::Heavy);
+    CHECK(swing.charge == doctest::Approx(1.0f));
+
+    // A new swing starts light again; released early = light.
+    gameplay::updateSwing(swing, 1.0f, timing);
+    gameplay::updateSwing(swing, 1.0f, timing);
+    REQUIRE(swing.phase == SwingPhase::Idle);
+    gameplay::startSwing(swing);
+    CHECK(swing.kind == gameplay::SwingKind::Light);
+    gameplay::updateSwing(swing, 0.30f, timing);
+    gameplay::updateSwing(swing, 0.40f, timing); // half charged
+    CHECK(gameplay::chargeFraction(swing, timing) == doctest::Approx(0.5f));
+    gameplay::releaseCharge(swing, timing, false);
+    CHECK(swing.phase == SwingPhase::Active);
+    CHECK(swing.kind == gameplay::SwingKind::Light);
+
+    // A tap (released before the windup ends) never charges.
+    swing = MeleeSwing {};
+    gameplay::startSwing(swing);
+    gameplay::updateSwing(swing, 0.30f, timing);
+    CHECK(swing.phase == SwingPhase::Active);
+
+    // The clip's HitOpen respects the hold too.
+    swing = MeleeSwing {};
+    gameplay::startSwing(swing);
+    swing.holdCharge = true;
+    gameplay::onSwingAnimEvent(swing, "HitOpen");
+    CHECK(swing.phase == SwingPhase::Charging);
+}
+
+TEST_CASE("an arrow through the head is a headshot, through the chest not") {
+    const Vec3 feet { 0.0f };
+    // Horizontal shots across the actor at head and chest height.
+    CHECK(gameplay::segmentHitsHead(Vec3 { -2.0f, 1.65f, 0.0f },
+                                    Vec3 { 2.0f, 1.65f, 0.0f }, feet));
+    CHECK_FALSE(gameplay::segmentHitsHead(Vec3 { -2.0f, 1.2f, 0.0f },
+                                          Vec3 { 2.0f, 1.2f, 0.0f }, feet));
+    // Crouched, the head drops with the capsule.
+    CHECK(gameplay::segmentHitsHead(Vec3 { -2.0f, 0.75f, 0.0f },
+                                    Vec3 { 2.0f, 0.75f, 0.0f }, feet, true));
+}
+
 TEST_CASE("each target is struck once per swing, and a new swing resets") {
     MeleeSwing swing;
     gameplay::startSwing(swing);

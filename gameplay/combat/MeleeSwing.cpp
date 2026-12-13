@@ -14,6 +14,8 @@ namespace gameplay {
 void setSwingPhase(MeleeSwing& swing, SwingPhase phase) {
     if (phase == SwingPhase::Windup) {
         swing.struck.clear(); // a fresh swing hits everyone once again
+        swing.kind = SwingKind::Light;
+        swing.charge = 0.0f;
     }
     swing.phase = phase;
     swing.t = 0.0f;
@@ -35,9 +37,12 @@ void updateSwing(MeleeSwing& swing, f32 dt, const SwingTiming& timing) {
         break;
     case SwingPhase::Windup:
         if (swing.t >= timing.windup) {
-            setSwingPhase(swing, SwingPhase::Active);
+            setSwingPhase(swing, swing.holdCharge ? SwingPhase::Charging
+                                                  : SwingPhase::Active);
         }
         break;
+    case SwingPhase::Charging:
+        break; // held until the caller releases it
     case SwingPhase::Active:
         if (swing.t >= timing.active) {
             setSwingPhase(swing, SwingPhase::Recovery);
@@ -51,9 +56,28 @@ void updateSwing(MeleeSwing& swing, f32 dt, const SwingTiming& timing) {
     }
 }
 
+f32 chargeFraction(const MeleeSwing& swing, const SwingTiming& timing) {
+    if (swing.phase != SwingPhase::Charging) {
+        return 0.0f;
+    }
+    return timing.charge > 0.0f ? glm::clamp(swing.t / timing.charge, 0.0f, 1.0f)
+                                : 1.0f;
+}
+
+void releaseCharge(MeleeSwing& swing, const SwingTiming& timing, bool heavy) {
+    if (swing.phase != SwingPhase::Charging) {
+        return;
+    }
+    const f32 charge = chargeFraction(swing, timing);
+    setSwingPhase(swing, SwingPhase::Active);
+    swing.kind = heavy ? SwingKind::Heavy : SwingKind::Light;
+    swing.charge = charge; // the sweep starts from the held-back pose
+}
+
 void onSwingAnimEvent(MeleeSwing& swing, std::string_view name) {
     if (name == "HitOpen" && swing.phase == SwingPhase::Windup) {
-        setSwingPhase(swing, SwingPhase::Active);
+        setSwingPhase(swing, swing.holdCharge ? SwingPhase::Charging
+                                              : SwingPhase::Active);
     } else if (name == "HitClose" && swing.phase == SwingPhase::Active) {
         setSwingPhase(swing, SwingPhase::Recovery);
     }
@@ -102,6 +126,16 @@ SocketPose armedPose() {
                                 Vec3 { 0.0f, 0.0f, 1.0f }) };
 }
 
+// Fully charged: pulled further back and higher than armed, the blade
+// cocked over the shoulder.
+SocketPose chargedPose() {
+    return { Vec3 { 0.55f, -0.02f, -0.38f },
+             glm::angleAxis(glm::radians(-95.0f),
+                            Vec3 { 1.0f, 0.0f, 0.0f }) *
+                 glm::angleAxis(glm::radians(-75.0f),
+                                Vec3 { 0.0f, 0.0f, 1.0f }) };
+}
+
 // Follow-through: mirrored low left, blade still forward; Recovery's
 // interpolation back to guard is what stands the sword upright again.
 SocketPose throughPose() {
@@ -134,11 +168,23 @@ Mat4 swingSocketLocal(const MeleeSwing& swing, const SwingTiming& timing) {
         const f32 t = timing.windup > 0.0f ? swing.t / timing.windup : 1.0f;
         return compose(guardPose(), armedPose(), smooth(t));
     }
-    case SwingPhase::Active:
+    case SwingPhase::Charging:
+        return compose(armedPose(), chargedPose(),
+                       smooth(chargeFraction(swing, timing)));
+    case SwingPhase::Active: {
         // Linear across the damage window: the sweep IS the hit test's
-        // travel — easing here would bunch the samples at the edges.
-        return compose(armedPose(), throughPose(),
-                       swingSweepT(swing, timing));
+        // travel — easing here would bunch the samples at the edges. A
+        // released charge starts from where the hand was held.
+        const SocketPose from = swing.charge > 0.0f
+            ? SocketPose { glm::mix(armedPose().position,
+                                    chargedPose().position,
+                                    smooth(swing.charge)),
+                           glm::slerp(armedPose().rotation,
+                                      chargedPose().rotation,
+                                      smooth(swing.charge)) }
+            : armedPose();
+        return compose(from, throughPose(), swingSweepT(swing, timing));
+    }
     case SwingPhase::Recovery: {
         const f32 t =
             timing.recovery > 0.0f ? swing.t / timing.recovery : 1.0f;
@@ -202,6 +248,15 @@ bool segmentHitsActor(const Vec3& a0, const Vec3& a1, const Vec3& feet,
                       bool crouched) {
     const CapsuleSegment capsule = humanoidCapsule(feet, crouched);
     return segmentHitsCapsule(a0, a1, capsule.a, capsule.b, capsule.radius);
+}
+
+bool segmentHitsHead(const Vec3& a0, const Vec3& a1, const Vec3& feet,
+                     bool crouched) {
+    constexpr f32 kHeadRadius = 0.15f;
+    const CapsuleSegment body = humanoidCapsule(feet, crouched);
+    const Vec3 center { feet.x, body.b.y + body.radius - kHeadRadius, feet.z };
+    // A degenerate capsule (both ends at the center) = a sphere.
+    return segmentHitsCapsule(a0, a1, center, center, kHeadRadius);
 }
 
 BlockResult applyBlock(DamageEvent& event, const Vec3& defenderFacing,

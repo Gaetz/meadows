@@ -95,6 +95,7 @@ Les montures ne comptent pas comme des followers majeurs ou mineurs, même si el
   - Dialogue de consultation : le joueur peut voir l'état de blessure et les stats impactées
   - Timer de guérison par blessure (affiché au joueur)
   - Blessure sur follower déjà blessé → probabilité configurable de blessure aggravée ou mort
+    - Implémenté : règle générale des blessures (docs/STATS.md §5, `inflictInjury`) ; la mort passe par l'inconscience, la chance de mort suit la gravité la plus haute portée
   - Convalescence implique indisponibilité → rotation vers un autre follower
 - Mort et enterrement — trois options :
   - Enterrer sur place → spawn tombe à la position courante
@@ -315,6 +316,7 @@ Quand le follower n'a plus de points de vie en combat, il est considéré comme 
 - État « à terre » (downed) quand PV = 0
   - Le follower est immobilisé, ne peut plus agir, mais n'est pas mort
   - Distinct de la mort permanente (la mort intervient dans d'autres conditions, cf. section 2)
+  - Implémenté : la règle générale d'inconscience de docs/STATS.md §4 (achèvement, stabilisation, mort après constitution heures), commune à tous les acteurs
 - Mécanique de relèvement
   - Le joueur ou un autre follower utilise un objet de soin sur le follower à terre
   - Animation de relèvement

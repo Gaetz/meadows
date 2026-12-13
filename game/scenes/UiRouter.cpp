@@ -12,6 +12,7 @@
 
 #include "data/forms/CoreForms.hpp" // ActorForm, WeaponForm, ArmorForm...
 #include "data/forms/FormDatabase.hpp"
+#include "data/forms/FormQuery.hpp"   // displayNameOf
 #include "data/forms/LocForms.hpp"     // TextTable
 #include "data/forms/Vocabularies.hpp" // kArmorSlots
 #include "engine/core/Log.hpp"
@@ -128,11 +129,14 @@ enum class MenuAction : u8 {
     MainMenu,
     Options,
     Quit,
+    LoadLast, // the newest save slot, straight away
+    Restart,  // a fresh world, back to the main menu
     WaitHours
 };
 constexpr std::string_view kMenuActionNames[] = {
     "resume",   "cancel",       "save",     "loadmenu", "wait",   "play",
-    "play-story", "play-sandbox", "mainmenu", "options",  "quit" };
+    "play-story", "play-sandbox", "mainmenu", "options",  "quit",
+    "loadlast", "restart" };
 constexpr reflect::EnumTable kMenuActions { kMenuActionNames };
 static_assert(std::size(kMenuActionNames) ==
               static_cast<size_t>(MenuAction::WaitHours));
@@ -224,21 +228,7 @@ const data::ActorForm* livingFollower(const UiRouterContext& ctx,
 // An item's display name for the toasts, whatever its form type
 // (reflection — the InteractionController prompt-label pattern).
 str itemDisplayName(const UiRouterContext& ctx, const core::Guid& id) {
-    const data::FormHandle handle = ctx.forms.handleOf(id);
-    if (const data::Form* base = ctx.forms.get(handle)) {
-        if (const reflect::TypeInfo* type = ctx.forms.typeOf(handle)) {
-            if (const reflect::FieldInfo* field =
-                    type->findField("displayName");
-                field && field->kind == reflect::FieldKind::Str) {
-                const str name = std::get<str>(field->get(base));
-                if (!name.empty()) {
-                    return name;
-                }
-            }
-        }
-        return base->editorId;
-    }
-    return "?";
+    return data::displayNameOf(ctx.forms, id);
 }
 
 void toast(const UiRouterContext& ctx, str line) {
@@ -795,6 +785,22 @@ void UiRouter::handleMenuAction(const UiRouterContext& ctx,
         break;
     case MenuAction::Quit:
         ctx.requestQuit();
+        break;
+    case MenuAction::LoadLast: {
+        const vector<SaveSlotInfo> slots = listSaveSlots(); // newest first
+        if (slots.empty()) {
+            toast(ctx, ctx.texts.get("save.none"));
+            break;
+        }
+        ctx.screenStack.closeAll();
+        ctx.requestLoad(slots.front().name);
+        break;
+    }
+    case MenuAction::Restart:
+        ctx.screenStack.closeAll();
+        if (ctx.requestRestart) {
+            ctx.requestRestart();
+        }
         break;
     }
 }

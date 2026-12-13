@@ -8,14 +8,15 @@
 >
 > **Ce qui marche aujourd'hui** : tout ActorForm hostile peut porter un
 > `brainScript` (source Lua qui RETOURNE `function(situation) ->
-> "approach"|"strike"|"strafe"|"flee"`). Le director l'appelle à ~4 Hz
+> "approach"|"strike"|"strafe"|"flee"|"heavy"`). Le director l'appelle à ~4 Hz
 > (jamais par frame), compile UNE fois par form (toutes les instances
 > partagent), exécute le move retourné ; erreur de compilation ou
 > d'exécution → log UNE fois puis repli définitif sur le cerveau C++
 > (`chooseCombatMove`). `self` est lié (hasTag/applyEffect/attributs en
 > lecture) ; la table situation : {distance, attackRange,
 > preferredRange, canSee, swinging, cooldown, healthFraction, courage,
-> aware}. Les événements `OnHitTaken`/`OnStagger`/`OnParried` partent
+> aware, targetOpen}. `"heavy"` = frapper en chargeant le coup lourd (le
+> C++ le choisit seul quand `targetOpen` : cible prostrée, fenêtre critique). Les événements `OnHitTaken`/`OnStagger`/`OnParried` partent
 > sur le bus depuis les deux chemins de dégâts. **L'exemple vivant : le
 > Bandit de village.toml** — même réflexes que le C++ mais il craque à
 > 40 % de santé ; supprimer le champ le rend au C++ pur.

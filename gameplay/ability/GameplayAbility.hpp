@@ -96,10 +96,13 @@ struct AbilityContext {
 // self-buff). Rejects (returns false, no state change) if an activation tag
 // fails, the ability is on cooldown, or the cost is unaffordable. On success:
 // applies cost + cooldown to the caster and the primary effect to the target.
+// `targetBuildup` is the target's StatusBuildup (null only for a target
+// without gauges): a primary effect carrying buildupType routes through it.
+// Cost and cooldown never carry one.
 bool tryActivate(const AbilityForm& ability,
                  AttributeSet& casterSet, AbilitySystem& casterSystem,
                  AttributeSet& targetSet, AbilitySystem& targetSystem,
-                 const AbilityContext& ctx);
+                 StatusBuildup* targetBuildup, const AbilityContext& ctx);
 
 // Pays the ability's cost again without re-activating (a channeled
 // spell's upkeep), scaled by `scale` (an upkeep is a fraction of the

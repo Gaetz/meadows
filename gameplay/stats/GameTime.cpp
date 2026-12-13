@@ -64,22 +64,22 @@ bool applyBuildupResult(GameTimeTickArgs& a, const BuildupTickResult& br,
         grantTimedState(a.combat, a.system, a.tags, TimedState::Paralyzed,
                         a.tuning.glaciationParalysisDuration, Grant::Extend);
     }
-    if (br.deathTriggered) {
-        // Lethal zeroing writes the BASE (§2.9): setting the State.Dead
-        // tag alone would leave health > 0, so the next
-        // life-state sync would resurrect the actor and it would reload
-        // ALIVE across a save.
-        a.vitals.health = 0.0f;
-    }
-    if (a.vitals.health <= 0.0f) {
-        // The current overlay still holds the pre-drain health and
-        // updateLifeState reads CURRENT — refresh it first, or the death
-        // tag lags a full tick behind the kill.
+    if (a.vitals.health <= 0.0f || br.deathTriggered) {
+        // Lethal zeroing writes the BASE (§2.9): the death tag alone would
+        // leave health > 0, so the next life-state sync would resurrect
+        // the actor. The current overlay still holds the pre-drain health
+        // and updateLifeState reads CURRENT — refresh it first, or the
+        // life state lags a full tick behind. A DoT draining to 0 knocks
+        // out; the death status kills outright.
+        a.vitals.health = std::max(0.0f, br.deathTriggered ? 0.0f : a.vitals.health);
         recomputeCurrent(a.vitals, a.system);
-        updateLifeState(a.system, a.tags);
-        return true;
+        if (br.deathTriggered) {
+            killActor(a.system, a.tags, a.combat);
+        } else {
+            updateLifeState(a.system, a.tags, &a.combat);
+        }
     }
-    return false;
+    return isDead(a);
 }
 
 StatModifiers buildCharacterMods(GameTimeTickArgs& a, const StatModifiers& equipmentMods) {
@@ -123,8 +123,9 @@ void tickGameTime(GameTimeTickArgs& a, f64 gameDt, const StatModifiers& mods) {
         a.vitals.essence = std::min(cur("maxEssence"), a.vitals.essence + cur("essenceRegen") * gdt);
     }
 
-    // Survival needs decay (game-time).
-    tickSurvival(a.survival, gameDt, a.tuning);
+    // Survival needs decay (game-time); asleep or unconscious, the body
+    // rests and hunger / thirst slow down.
+    tickSurvival(a.survival, gameDt, a.tuning, a.asleep || isDowned(a));
 
     // Update survival GAS effects to match new need levels.
     updateSurvivalEffects(a.survival, a.system, a.vitals, a.tags, a.tuning);
@@ -165,6 +166,13 @@ void tickGameTime(GameTimeTickArgs& a, f64 gameDt, const StatModifiers& mods) {
     // Accumulate rest time.
     accrueRest(a.combat, gameDt);
 
+    // Unconsciousness (docs/STATS.md §4): the death or wake clock, in game
+    // time so a time skip runs it too.
+    {
+        StatBlock block { a.core, a.vitals, a.system, a.combat };
+        tickUnconscious(block, gameDt, a.rng, a.tags, a.tuning);
+    }
+
     // Re-run the derived formulas after all game-time effects have
     // ticked/expired (the partial recomputes above PRESERVE the previous
     // derived currents — but only a full recompute refreshes
@@ -185,8 +193,11 @@ GameTimeResult waitGameTime(GameClock& clock, GameTimeTickArgs& a, f32 hours,
 GameTimeResult sleepGameTime(GameClock& clock, GameTimeTickArgs& a, f32 hours,
                              const StatModifiers& equipmentMods) {
     const f32 sleepBefore = a.survival.sleep;
+    const bool wasAsleep = a.asleep;
+    a.asleep = true;
     const GameTimeResult result =
         waitGameTime(clock, a, hours, equipmentMods);
+    a.asleep = wasAsleep;
     // Restores the need the skip's survival decay just drained. AFTER the
     // skip, or an 8h night would wake below full.
     a.survival.sleep =

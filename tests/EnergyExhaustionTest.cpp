@@ -7,6 +7,8 @@
 #include "gameplay/ability/Attributes.hpp"
 #include "gameplay/ability/GameplayAbility.hpp"
 #include "gameplay/ability/GameplayEffects.hpp"
+#include "gameplay/stats/CharacterStats.hpp"
+#include "gameplay/stats/CoreAttributes.hpp"
 
 using core::Guid;
 using namespace gameplay;
@@ -70,21 +72,24 @@ TEST_CASE("exhaustion: gate blocks an energy-costed ability via blockedTag") {
     const AbilityContext ctx { db, reg };
 
     // With energy and no gate, the ability activates.
-    CHECK(tryActivate(dodge, set, sys, set, sys, ctx));
+    CHECK(tryActivate(dodge, set, sys, set, sys, nullptr, ctx));
 
     // Drain to zero and run the gate: State.Exhausted engages, activation blocked.
     setBaseValue(set, attr("energy"), 0.0f);
     initializeCurrent(sys, set);
     updateExhaustion(set, sys, reg);
     CHECK(sys.tags.has(*reg.find("State.Exhausted")));
-    CHECK_FALSE(tryActivate(dodge, set, sys, set, sys, ctx));
+    CHECK_FALSE(tryActivate(dodge, set, sys, set, sys, nullptr, ctx));
 }
 
 TEST_CASE("energy regen delay: spending energy pauses regen; bypass opts out") {
     GameplayTagRegistry reg;
+    DerivedStatRegistry derived;
+    registerCoreDerivedStats(derived);
+    CoreAttributes core; // alacrity 6
     AttributeSet set;
     AbilitySystem sys;
-    initializeCurrent(sys, set);
+    recomputeStats(core, set, sys, derived, nullptr);
 
     EffectForm cost;
     cost.attribute = "energy";
@@ -92,10 +97,10 @@ TEST_CASE("energy regen delay: spending energy pauses regen; bypass opts out") {
     cost.magnitude = -20.0f;
     cost.duration = "instant";
 
-    // Spending energy arms the recharge delay.
+    // Spending energy arms the recharge delay: 1.75 − 6 × 0.05 = 1.45 s.
     CHECK(sys.energyRegenDelay == 0.0f);
     CHECK(applyEffect(set, sys, cost, reg));
-    CHECK(sys.energyRegenDelay > 0.0f);
+    CHECK(sys.energyRegenDelay == doctest::Approx(1.45f));
 
     // An effect that opts out does not arm it.
     sys.energyRegenDelay = 0.0f;
@@ -110,5 +115,20 @@ TEST_CASE("energy regen delay: spending energy pauses regen; bypass opts out") {
     gain.magnitude = 10.0f;
     gain.duration = "instant";
     CHECK(applyEffect(set, sys, gain, reg));
+    CHECK(sys.energyRegenDelay == 0.0f);
+}
+
+TEST_CASE("energy regen delay: an actor without derived stats is never paused") {
+    GameplayTagRegistry reg;
+    AttributeSet set;
+    AbilitySystem sys;
+    initializeCurrent(sys, set);
+
+    EffectForm cost;
+    cost.attribute = "energy";
+    cost.op = "add";
+    cost.magnitude = -20.0f;
+    cost.duration = "instant";
+    CHECK(applyEffect(set, sys, cost, reg));
     CHECK(sys.energyRegenDelay == 0.0f);
 }

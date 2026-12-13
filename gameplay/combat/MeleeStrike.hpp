@@ -55,12 +55,14 @@ struct StrikeOutcome {
     BlockResult guard {};
     DamageResult damage {};  // landed on the DEFENDER (empty on a parry)
     DamageResult riposte {}; // perfect parry: the ATTACKER's poise hit
-    bool critical { false }; // the crit execution fired (critical window)
+    bool critical { false }; // the crit execution fired (heavy, critical window)
     bool sneakAttack { false }; // the sneak multiplier applied
 };
 
 // The full melee exchange, both camps (docs/STATS.md §4):
-//   1. a defender in its critical window eats the critical execution;
+//   1. a defender in its critical window eats the critical execution
+//      from a charged heavy (event.heavy),
+//      then gets back up at once (stagger and window end, posture refills);
 //   2. a raised guard (State.Blocking) catches front-cone hits via
 //      applyBlock — including the perfect parry and the empty-guard
 //      punish;

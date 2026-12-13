@@ -502,10 +502,10 @@ void applySavedState(ecs::Entity entity, const SavedActorRecords& saved,
         // §6: currents are DERIVED — seed from the restored bases, fold
         // the restored modifiers back in, then re-derive the life state
         // (a dead actor must load dead; initializeActorStats cleared it).
-        // Re-mirror Follower.Protected from the restored
-        // FollowerState BEFORE the life-state derive — a follower saved
-        // DOWNED (0 HP under protection) must reload downed, not dead.
-        // Owned tags are not captured state; this is their re-derivation.
+        // Owned tags are not captured state; this is their re-derivation:
+        // the Follower.Protected mirror from the restored FollowerState,
+        // the life state from health + the restored CombatState.dead (a
+        // corpse reloads dead, a knocked-out actor reloads down).
         if (entity.has<FollowerState>()) {
             syncStateTag(system, registry, tags::FollowerProtected,
                          entity.get<FollowerState>().followerActive);
@@ -520,7 +520,10 @@ void applySavedState(ecs::Entity entity, const SavedActorRecords& saved,
         // the raw AttributeSet here would stomp maxHealth/... with the
         // authored seeds until that tick.
         recomputeCurrent(set, system);
-        updateLifeState(system, registry);
+        updateLifeState(system, registry,
+                        entity.has<CombatState>()
+                            ? &entity.get_mut<CombatState>()
+                            : nullptr);
     }
 }
 

@@ -23,14 +23,13 @@
 #include "gameplay/actors/FollowerForms.hpp" // FollowerClassForm,
                                              // AffinityRuleForm
 #include "gameplay/actors/Followers.hpp"  // followTuning, adoptOnHit,
-                                          // resolveBleedout,
                                           // affinityDelta
 #include "gameplay/combat/Combat.hpp"     // updateLifeState (revive)
 #include "gameplay/event/EventBus.hpp"    // gameplay::Event (aggro)
 #include "gameplay/interaction/FurnitureForms.hpp" // the grave form
 #include "gameplay/inventory/Inventory.hpp" // the player's bag (revive)
 #include "gameplay/stats/CoreAttributes.hpp" // the 9 bases (level-ups)
-#include "gameplay/stats/Damage.hpp"        // CombatState, updateDowned
+#include "gameplay/stats/Damage.hpp"        // CombatState
 #include "gameplay/stats/GameClock.hpp"     // convalescence stamps
 #include "gameplay/stats/Injuries.hpp"      // Injuries
 #include "world/scene/Components.hpp"

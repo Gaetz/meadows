@@ -80,6 +80,7 @@
 #include "engine/rhi/Device.hpp"
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/GameplayAbility.hpp"
+#include "gameplay/combat/Combat.hpp"     // downedOrDead
 #include "gameplay/combat/MeleeSwing.hpp" // the viewmodel swing arc
 #include "gameplay/cue/GameplayCues.hpp"  // toEmitterParams (fx cmd)
 #include "gameplay/actors/ActorKit.hpp"
@@ -711,6 +712,8 @@ void LandscapeScene::setupGameplay() {
     // cost/cooldown effects (§6) are the only cadence gates.
     attackAbility =
         data::findByEditorId<gameplay::AbilityForm>(forms, "PlayerAttack");
+    heavyAttackAbility =
+        data::findByEditorId<gameplay::AbilityForm>(forms, "HeavyAttack");
     // Dodge: the 2D arena ability, now in 3D —
     // cost/cooldown/i-frames all live in its effects.
     dodgeAbility =
@@ -784,6 +787,8 @@ void LandscapeScene::setupGameplay() {
                        [this](const gameplay::Event& event) {
                            followerController.onHitTaken(
                                makeFollowerContext(), event);
+                           playerDefeat.onHitTaken(makePlayerDefeatContext(),
+                                                   event);
                        });
     eventBus.subscribe(gameplay::eventKind("OnDeath"),
                        [this](const gameplay::Event& event) {
@@ -1043,6 +1048,7 @@ void LandscapeScene::setupWorldAndStreaming() {
     activeWorldspace = overworldHandle;
     interiorMode = false;
     interaction.reset();
+    playerDefeat.reset();
     rideController.reset(); // A scene re-enter starts on foot
     // Start the day at 10:00, ~7.5 real minutes per game
     // hour (timescale 12 — "Animate" boosts it).
@@ -1608,7 +1614,8 @@ void LandscapeScene::updateSim(f32 dt) {
         core::FrameProbe::Scope probe { frameProbe, "charTick" };
         const gameplay::CharacterTickContext tickCtx { derivedStats,
                                                        gameTags,
-                                                       statsTuning };
+                                                       statsTuning,
+                                                       &combatRng };
         gameplay::tickCharacter(playerEntity, dt, gameDt, tickCtx,
                                 playerEquipMods());
     }
@@ -1640,6 +1647,7 @@ void LandscapeScene::updateSim(f32 dt) {
                 ctx.abilitySystem =
                     &actor.get_mut<gameplay::AbilitySystem>();
             }
+            ctx.buildup = actor.try_get_mut<gameplay::StatusBuildup>();
             ctx.tags = &gameTags;
             ctx.forms = &forms;
             if (const auto result = vm->run(code, ctx); !result.ok) {
@@ -1713,11 +1721,10 @@ void LandscapeScene::updateActorsAndFx(f32 dt) {
     // Patrol + graph-driven poses for every Forms-built NPC.
     core::FrameProbe::Scope probe { frameProbe, "npcs" };
     updateNpcs(dt);
-    // After the tick mirrored State.Downed, run the
-    // follower sweep — protection sync, time-together affinity,
-    // bleedout clock, resolution (recover / convalescence dismiss /
-    // real death). A dismiss to a non-resident home despawns the
-    // entity: prune the list NOW.
+    // After the tick mirrored State.Downed / State.Dead, run the
+    // follower sweep — protection sync, time-together affinity, the
+    // wake (convalescence dismiss) and death edges. A dismiss to a
+    // non-resident home despawns the entity: prune the list NOW.
     if (followerController.updateFollowers(makeFollowerContext(), dt)) {
         refreshNpcs(engine->getDevice());
     }
@@ -1753,6 +1760,9 @@ void LandscapeScene::updateActorsAndFx(f32 dt) {
     world::enforceKillZ(world, killZ, gameTags, derivedStats,
                         statsTuning,
                         sweepPlayer ? ecs::Entity {} : playerEntity);
+    // Every blow of the frame has landed: a fall decides the player's
+    // fate, a death takes the game to the death screen.
+    playerDefeat.update(dt, makePlayerDefeatContext());
     // Floating props ride the same water the swimmer feels
     // (world/scene/Floaters — kinematic v1): the unified query,
     // so a floater bobs on a sim spread and dries with it.
@@ -1878,7 +1888,8 @@ void LandscapeScene::extractViewmodel() {
     const data::WeaponForm& weapon = *shown;
     const gameplay::SwingTiming timing { weapon.swingWindup,
                                          weapon.swingActive,
-                                         weapon.swingRecovery };
+                                         weapon.swingRecovery,
+                                         weapon.heavyChargeSeconds };
     const auto& swing = playerEntity.get<gameplay::MeleeSwing>();
     // A raised guard shows the parry pose (sword oblique across the
     // front); otherwise the socket follows the swing arc.
@@ -1938,6 +1949,8 @@ void LandscapeScene::updateInput(f32 dt, bool uiPaused) {
         rideController.update(dt, makeRideContext());
     } else if ((mode == SceneMode::Play) && playerController.body()) {
         playerController.update(dt, makePlayerContext());
+        // A killer coming for the fallen player takes the view.
+        playerDefeat.steerLook(flyCamera.camera, statsTuning);
         // Latent ability scripts (wait(t) between two jets): the
         // scheduler advances here, outside any ECS iteration, and its
         // world actions only queue for the safe point.
@@ -2416,7 +2429,7 @@ InteractionContext LandscapeScene::makeInteractionContext() {
         playerController.body(),
         playerEntity,
         flyCamera.camera.forward(),
-        mode == SceneMode::Play,
+        mode == SceneMode::Play && !playerOutOfFight(),
         [this](const core::Guid& target) { performTravel(target); },
         [this](ecs::Entity partner, const core::Guid& dialogue) {
             questDirector.setDialoguePartner(partner); // the barter vendor
@@ -2566,10 +2579,10 @@ void LandscapeScene::applySleep(f32 hours) {
     }
     // Stats stay transversal: the scene only names the player and its
     // equipment mods; the whole sleep (clock, rest, recovery, needs)
-    // lives in gameplay. A DoT can kill in bed — the death flow picks
-    // the tag up next frame.
+    // lives in gameplay. A DoT can knock out in bed — the life-state
+    // flow picks the tag up next frame.
     const gameplay::CharacterTickContext tickCtx { derivedStats, gameTags,
-                                                   statsTuning };
+                                                   statsTuning, &combatRng };
     gameplay::sleepCharacter(playerEntity, gameClock, hours, tickCtx,
                              playerEquipMods());
 }
@@ -2579,7 +2592,7 @@ void LandscapeScene::applyWait(f32 hours) {
         return;
     }
     const gameplay::CharacterTickContext tickCtx { derivedStats, gameTags,
-                                                   statsTuning };
+                                                   statsTuning, &combatRng };
     gameplay::waitCharacter(playerEntity, gameClock, hours, tickCtx,
                             playerEquipMods());
 }
@@ -3086,14 +3099,15 @@ void LandscapeScene::updateGameUi(f32 dt) {
         const ScreenStack::Screen* top = screenStack.topModal();
         if (top && (top->name == "inventory" || top->name == "container")) {
             screenStack.closeTop();
-        } else if (!screenStack.modalOpen() && playerEntity.is_alive()) {
+        } else if (!screenStack.modalOpen() && playerEntity.is_alive() &&
+                   !playerOutOfFight()) {
             uiRouter.openInventoryScreen(makeUiRouterContext());
         }
     }
     // T: the wait menu — Play only, nothing else open.
     if (!imguiOwnsKeys && !uiSystem.textFieldFocused() && (mode == SceneMode::Play) &&
         actionMap.pressed(input, InputAction::WaitMenu) &&
-        !screenStack.modalOpen()) {
+        !screenStack.modalOpen() && !playerOutOfFight()) {
         hud.updateMenuClockLine(makeHudContext());
         screenStack.show("wait");
     }
@@ -3283,7 +3297,7 @@ HudContext LandscapeScene::makeHudContext() {
         questDirector.dialogueRunner(),
         makeEvalContext(),
         screenStack,
-        playerController.bowCharge(), // The draw gauge
+        playerController.chargeGauge(), // The bow draw / heavy charge gauge
         statsTuning.hudStatPointsScale, // vitals-bar scale
         spiritDirector.currentSpellName(forms, texts), // the spell line over the vitals
         spiritDirector.readingLines(),
@@ -3562,6 +3576,7 @@ UiRouterContext LandscapeScene::makeUiRouterContext() {
         // The transfer guards' toasts (base kit, carry weight,
         // auto-equip) ride the one HUD toast channel.
         [this](str line) { interaction.say(std::move(line), 4.0f); },
+        [this] { saveController.requestRestart(); },
     };
 }
 
@@ -4293,6 +4308,7 @@ PlayerContext LandscapeScene::makePlayerContext() {
             return flow;
         },
         [this] { spiritDirector.cast(makeSpiritContext()); },
+        heavyAttackAbility,
     };
 }
 
@@ -4329,6 +4345,7 @@ script::ScriptContext LandscapeScene::playerScriptContext() {
             ctx.abilitySystem =
                 &playerEntity.get_mut<gameplay::AbilitySystem>();
         }
+        ctx.buildup = playerEntity.try_get_mut<gameplay::StatusBuildup>();
     }
     ctx.tags = &gameTags;
     ctx.forms = &forms;
@@ -4597,6 +4614,7 @@ NpcContext LandscapeScene::makeNpcContext() {
         interiorArrival,
         &spiritDirector,        // the fire the NPCs flee
         &spiritDirector.wind(), // the gusts that shove them
+        heavyAttackAbility,
     };
 }
 
@@ -4616,6 +4634,35 @@ void LandscapeScene::refreshNpcs(rhi::Device& device) {
 
 // Bundle the systems recruit/dismiss touch. Rebuilt per call
 // (cheap). Mirrors the other make*Context builders.
+PlayerDefeatContext LandscapeScene::makePlayerDefeatContext() {
+    return PlayerDefeatContext {
+        forms,
+        texts,
+        gameTags,
+        derivedStats,
+        statsTuning,
+        gameClock,
+        combatRng,
+        npcDirector.npcs(),
+        interaction,
+        screenStack,
+        playerEntity,
+        [this] { return playerEquipMods(); },
+        [this] {
+            interaction.fadeThrough([this] {
+                playerDefeat.waitOut(makePlayerDefeatContext());
+            });
+        },
+    };
+}
+
+bool LandscapeScene::playerOutOfFight() const {
+    return playerEntity.is_alive() &&
+           playerEntity.has<gameplay::AbilitySystem>() &&
+           gameplay::downedOrDead(playerEntity.get<gameplay::AbilitySystem>(),
+                                  gameTags);
+}
+
 FollowerContext LandscapeScene::makeFollowerContext() {
     return FollowerContext {
         world,
@@ -4629,8 +4676,8 @@ FollowerContext LandscapeScene::makeFollowerContext() {
         saveController.pending(),
         playerEntity,
         npcDirector,
-        // Bleedout/convalescence — game clock stamps, the seeded
-        // combat RNG (§8), and the HUD toast for the loc'd feedback.
+        // Convalescence — game clock stamps, the seeded combat RNG
+        // (§8), and the HUD toast for the loc'd feedback.
         gameClock,
         combatRng,
         &texts,
@@ -4793,6 +4840,14 @@ void LandscapeScene::drawUi() {
             { 0.0f, 0.0f }, display,
             ImGui::GetColorU32(
                 ImVec4(0.0f, 0.0f, 0.0f, interaction.fadeAlpha())));
+    }
+    // The death tint. The death screen (RmlUi, drawn under ImGui) brings
+    // its own black: the tint gives way to it.
+    if (const Vec4 veil = playerDefeat.veil(statsTuning);
+        veil.a > 0.0f && !screenStack.modalOpen()) {
+        foreground->AddRectFilled(
+            { 0.0f, 0.0f }, display,
+            ImGui::GetColorU32(ImVec4(veil.r, veil.g, veil.b, veil.a)));
     }
 
     // Mode hotkeys. Play is home: F2 toggles Play<->Spectator, F3 toggles

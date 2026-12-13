@@ -20,6 +20,7 @@
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/GameplayAbility.hpp"
 #include "gameplay/cue/GameplayCues.hpp" // toEmitterParams
+#include "gameplay/stats/StatusBuildup.hpp"
 #include "world/spirit/SpiritWaterMesh.hpp"
 
 namespace game {
@@ -416,8 +417,9 @@ void SpiritDirector::cast(const SpiritContext& ctx) {
     ability.scriptRunner = ctx.runAbilityScript;
     auto& set = ctx.playerEntity.get_mut<gameplay::AttributeSet>();
     auto& system = ctx.playerEntity.get_mut<gameplay::AbilitySystem>();
-    if (!gameplay::tryActivate(*spiritAbility, set, system, set, system,
-                               ability)) {
+    if (!gameplay::tryActivate(
+            *spiritAbility, set, system, set, system,
+            ctx.playerEntity.try_get_mut<gameplay::StatusBuildup>(), ability)) {
         ctx.say(ctx.texts.get("spirit.refused"), 1.5f);
         return;
     }

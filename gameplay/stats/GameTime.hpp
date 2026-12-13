@@ -24,6 +24,10 @@
 // Time-skip (advanceGameTime): converts gameDt to real-time equivalents, runs in
 // 10 s real-time chunks so death/status-expiry are detected mid-skip.
 
+namespace core {
+class Rng;
+}
+
 namespace gameplay {
 
 // Full character state bundle for game-time functions.
@@ -42,9 +46,14 @@ struct GameTimeTickArgs {
     const DerivedStatRegistry& derived;
     const GameplayTagRegistry& tags;
     const StatsTuningForm& tuning;
+    core::Rng* rng { nullptr }; // the self-stabilization roll; null = no roll
+    // Set by sleepGameTime for the night: a sleeping body rests
+    // (tickSurvival's resting rates), like an unconscious one.
+    bool asleep { false };
 };
 
-// Result of a time-skip (advanceGameTime).
+// Result of a time-skip (advanceGameTime). `died` = a real death (the
+// skip stops there); an actor knocked out keeps living through it.
 struct GameTimeResult {
     bool died { false };
 };
@@ -65,12 +74,13 @@ void tickGameTime(GameTimeTickArgs& args, f64 gameDt, const StatModifiers& mods)
 
 // Applies a buildup tick's consequences — DoT drains, bleed burst, status
 // triggers (electrocution stagger+posture, glaciation paralysis) and lethal
-// zeroing — then syncs the life state. ONE implementation shared by the
+// zeroing (the death status kills outright, a DoT draining health to 0
+// knocks out) — then syncs the life state. ONE implementation shared by the
 // real-time path (tickCharacter) and the time-skip path (advanceGameTime)
 // so the two cannot drift apart. §2.9 execution calc: the
 // per-tick amounts are final (resistance acts on buildup accumulation, not
 // the tick), so the drains write BaseValues directly, never re-mitigated
-// through applyDamage. Returns true when the actor is dead (base health 0).
+// through applyDamage. Returns true when the actor is dead (State.Dead).
 bool applyBuildupResult(GameTimeTickArgs& args, const BuildupTickResult& result,
                         const StatModifiers& mods);
 

@@ -10,6 +10,7 @@
 #include "gameplay/ability/GameplayEffects.hpp"
 #include "gameplay/ability/GameplayTags.hpp"
 #include "gameplay/event/EventBus.hpp"
+#include "gameplay/stats/StatusBuildup.hpp"
 #include "script/ScriptVars.hpp"
 #include "script/Vm.hpp"
 
@@ -268,6 +269,31 @@ TEST_CASE("script: a resume survives an archetype move (pointers re-resolved)") 
     CHECK(vm.pendingCoroutines() == 0);
     REQUIRE(vm.getNumber("healthAfter").has_value());
     CHECK(*vm.getNumber("healthAfter") == 42.0); // read the MOVED component
+}
+
+TEST_CASE("script: applyEffect routes a buildup effect into the entity's gauges") {
+    CoroWorldFixture f;
+    const Guid poisonId =
+        *Guid::fromString("d4000000-0000-4000-8000-000000000002");
+    auto effect = std::make_unique<gameplay::EffectForm>();
+    effect->id = poisonId;
+    effect->buildupType = "poison";
+    effect->magnitude = 40.0f;
+    f.db.add(std::move(effect), gameplay::EffectForm::staticTypeInfo());
+
+    ecs::Entity actor = f.makeActor();
+    script::ScriptContext ctx = f.contextFor(actor);
+    // Gauges attached after the context was built: the resume re-resolves.
+    actor.set<gameplay::StatusBuildup>({});
+
+    Vm vm;
+    vm.startCoroutine(
+        "wait(0.5)\n"
+        "self:applyEffect('d4000000-0000-4000-8000-000000000002')",
+        ctx, script::ScriptContext {});
+    vm.tickCoroutines(1.0f);
+    CHECK(vm.pendingCoroutines() == 0);
+    CHECK(actor.get<gameplay::StatusBuildup>().poison == doctest::Approx(40.0f));
 }
 
 TEST_CASE("script: a coroutine erroring on resume is dropped, not retried") {

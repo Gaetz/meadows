@@ -98,7 +98,9 @@ persistence-in-being).
 **Acquisition** `[6 minimal — one source; 7 full]`:
 - Neglecting needs: hunger/thirst → energy (amber) resonance; sleep → essence
   (garnet) resonance; cold/heat → health (onyx) resonance. `[6: hunger,
-  thirst, sleep; temperature → 7]`
+  thirst, sleep; temperature → 7]` A resting body — asleep, or unconscious —
+  hungers and thirsts slower (`restingHungerFactor` 0.5, `restingThirstFactor`
+  0.4); the sleep need keeps its rate (fainting is no restful sleep).
 - Using stats: losing health/energy/essence accrues a matching negative
   resonance; bars won't refill to max until an 8h rest. `[7]`
 - Fighting negative resonance: enduring builds resistance — +0.001 positive
@@ -145,10 +147,12 @@ bypass the humanoid formula. Defaults below assume humanoid attributes 1–20.
   crit damage). 25 − constitution·0.1.
 - **armor/slash · blunt · pierce** `[6]` — % reduction of that physical type.
   0.5·strength / 0.5·constitution / 0.5·grace.
-- **energy regen** — 35 + alacrity per second; pauses during an action, resumes
-  after `0.9 − alacrity·0.1` s idle (min 0.5). Food: small %.
+- **energy regen** — 17.5 + alacrity per second; pauses after an energy spend,
+  resumes after `1.75 − alacrity·0.05` s (min 0.5; the `energyRegenDelay` stat).
+  Food: small %.
 - **dodge** — % chance an incoming hit is nullified. Default 0 (rare/strong).
-- **posture** `[6]` — poise points. 50 + alacrity.
+- **posture** `[6]` — poise points. 50 + alacrity (current value, like every
+  secondary stat: an alacrity buff raises it).
 - **posture regen** `[6]` — 2 + alacrity/3 per second. Food: small %.
 - **vitality** — reduces a status's damage by % once its buildup is met. 1 +
   alacrity/4, capped at 25+alacrity %.
@@ -157,7 +161,8 @@ bypass the humanoid formula. Defaults below assume humanoid attributes 1–20.
 - **endurance/ignition** — 100 + resistFire (= 100 + charisma·0.5).
 - **endurance/glaciation** — 100 + resistCold (= 100 + ego·0.5).
 - **endurance/electrocution** — 100 + resistLightning (= 100 + insight·0.5).
-- **essence regen** — 0.005 · insight per second (slow).
+- **essence regen** — 0.01 + 0.0025 · insight per second (slow; the base keeps
+  a 0-insight character regenerating).
 - **will** — flat non-physical reduction before %. 1 + ego/4, capped at 25+ego %.
 - **resistance/fire · cold · lightning · sonic · chemical · psychic · holy · dark
   · ether** `[6: fire+lightning; 7: cold; 8: sonic/chemical/psychic/holy/dark/ether]`
@@ -215,8 +220,10 @@ fire damage; this is the same stat, not two separate systems.
   / psychic / ether — NPC-only) — flat elemental, added to physical each hit.
 - Each attack channel scales by `k · attribute %` (k usually 0.5–2.0, total per
   classic weapon = 2.0 ⇒ +40% at 20 attribute points; rare/legendary push beyond).
-- **posture damage** `[6]` — per hit. base + base·(strength−5)%.
-- **critical damage** — crit multiplier. 1.5 + (dexterity−0.5). Weapons can raise
+- **posture damage** `[6]` — per hit. base + base·(strength−5)%, whatever
+  attribute scales the weapon's damage channels (strength = stagger power; the
+  `postureDamageScale` stat).
+- **critical damage** — crit multiplier. 1.5 + 0.05·dexterity. Weapons can raise
   the base.
 - **attack speed** — animation speed mult. 95% + 1%/alacrity.
 - **armor penetration** — subtract from armor %, floor 0. (alacrity−5)·0.5%.
@@ -227,6 +234,23 @@ fire damage; this is the same stat, not two separate systems.
 Each attack animation carries **two motion values**: one multiplies weapon
 damage, one multiplies posture damage (usually equal; lunges can be high-damage,
 low-posture). A light-attack combo averages motion value 1.
+*Implemented (2026-12-10) for the two swings that exist:* the light swing = 1;
+the **charged heavy** = `WeaponForm.heavyDamageMult` / `heavyPostureMult`
+(1.5 / 1.5 by default). Per-animation values wait for the attack clips.
+
+**Charged heavy** (2026-12-10, implemented): holding the attack past the
+swing's windup holds the blade back (Charging); released after
+`WeaponForm.heavyChargeSeconds` (0.8 s) it lands as a heavy and pays the
+`HeavyAttack` ability's extra cost (15 energy, on top of the swing's 20);
+released early, or refused (exhausted), it lands light. The HUD shows the
+charge on the bow gauge. NPCs charge one on every prostrate target (the
+`heavy` combat move, also open to Lua brains) and on `npcHeavyChance` (25 %)
+of their ordinary swings.
+
+**Headshot** (2026-12-10, implemented): an arrow through the head (a 0.15 m
+sphere atop the hit capsule) multiplies its damage channels by the shooter's
+critical damage, mitigated as usual — no health % and no armor bypass (that is
+the heavy's execution only).
 
 ### Social (0..100) `[7]`
 - **beauty** — (strength+constitution)/2 + grace + charisma.
@@ -246,7 +270,9 @@ low-posture). A light-attack combo averages motion value 1.
 - **movement speed** — m/s at light jog (walk divides, sprint multiplies).
   90 + (alacrity + strength).
 - **acceleration** — speed ramp; heavier encumbrance ⇒ slower; also braking inertia.
-- **stealth speed** — 80 + alacrity·2 + dexterity + grace.
+- **stealth speed** — 60 + alacrity·2 + dexterity + grace, in movement-speed
+  units (84 vs a 102 jog at 6 everywhere); encumbrance and leg injuries slow it
+  like the jog (the `sneakSpeed` stat).
 - **jump power** — 80 + (grace + dexterity + strength·2).
 - **climb grip / swim speed** — % modifiers.
 - **breath** (apnea) — seconds; at 0, lose health; −2× during sprint.
@@ -257,9 +283,9 @@ low-posture). A light-attack combo averages motion value 1.
   Energy regen halves while parrying.
 - **Sneak** (decided 2026-07-12, implemented): a toggle that crouches the
   character to half height. Moving while sneaked drains energy (3/s, the
-  SneakCost effect); standing still is free. Speed ×0.75; footsteps play
-  softer/lower and carry half as far; sight detection range ×0.5. The
-  0.5 detection factor becomes a function of the sneak SKILL later.
+  SneakCost effect); standing still is free. Speed = stealth speed (§3);
+  footsteps play softer/lower and carry half as far; sight detection range
+  ×0.5. The 0.5 detection factor becomes a function of the sneak SKILL later.
 - **Sneak attack** (2026-07-13, implemented): a sneaking attacker striking
   a target whose perception never left Calm multiplies every damage
   channel and the posture hit by `sneakAttackMultiplier` (default ×3,
@@ -285,13 +311,69 @@ low-posture). A light-attack combo averages motion value 1.
   `docs/PHASE-8.md` step 2); distinct from the **dodge** *stat* (§3, % chance).
 - **States:** normal, **staggered** (can't act/parry/dodge, very slow), **shaken**
   (like stagger but fast recovery, dodge-cancellable), **critical weakness**
-  (posture at 0 → prostrate 5 s; open to a charged heavy = critical attack:
-  removes % health = critical sensitivity + heavy·crit-damage mult, ignores armor;
-  reduced damage from non-crit hits while down, encouraging the crit).
+  (posture at 0 → **knocked down** for `critWindowSeconds` (4 s): can't act,
+  parry, dodge or move, then gets back up over `getUpSeconds` (1 s, still
+  staggered); open to a charged heavy = critical attack:
+  removes critical sensitivity % of max health **plus** the heavy's raw damage ×
+  critical damage, all ignoring armor and defense; non-crit hits while down deal
+  × `proneDamageFactor` (0.5), encouraging the crit). One execution per break:
+  the critical closes the window at once and refills posture (the target gets
+  back up, staggered for `getUpSeconds`). A hit on a target already broken
+  neither re-breaks it nor restarts the window. Knocked down, a swing in flight
+  is lost (a mere stagger lets it finish). The look is data: the character
+  graph (`adventure.toml`) gates a kneel (held on its last frame) / get-up state on
+  `State.CriticalWeakness` (slices of UAL1 `Fixing_Kneeling` through
+  `AnimClipForm.start`/`end`; dying down there falls back with UAL2
+  `Hit_Knockback`), and
+  the first-person eye drops to `prostrateEyeFactor` × `eyeHeight`.
 - **shaken** triggers when posture damage exceeds 15+constitution % of total posture.
-- **death:** health 0 → unconscious; dies after `constitution` hours unless
-  finished (instant) or stabilized (regains 1 health after max(1, 10−constitution/2)
-  minutes). Charged heavy as the killing blow → chance of **dismemberment** (death
+- **death:** health 0 → unconscious (`State.Downed`); dies after `constitution`
+  hours unless finished (instant) or stabilized (`State.Stabilized`, regains 1
+  health after max(1, 10−constitution/2) minutes). An unconscious actor stabilizes
+  himself with constitution / 2 % chance, rolled at the fall then every game
+  hour down (a roll on death's instant is still rolled: ties go to life). Finishing = any hit that lands on him
+  (melee, arrow, attack ability; a DoT does not). The death status, kill-z and
+  a lethal fall kill outright. Knobs: `unconsciousHoursPerConstitution`,
+  `stabilizeWakeMinutes*`, `selfStabilizeChancePerConstitution`,
+  `selfStabilizeRollHours`; the clocks are
+  game-time (`CombatState.unconsciousHours` / `wakeHours`, they run through a
+  time skip) and `CombatState.dead` is what makes a corpse reload dead.
+  Back on his feet (waking, or a heal), the actor is staggered for
+  `wakeGetUpSeconds` while he gets up off the ground. Followers follow the
+  same rule.
+- **the defeated player:** at 0 health he falls unconscious like anyone; his
+  controls lock and his eye drops to the ground. Each hostile within
+  `defeatEngageRadius` (15 m) rolls its own **finish chance**
+  (`ActorForm.finishChance`, 0 by default, 15 % for the bandits) in actor
+  order; the first success is his **killer**: the player's view turns to him
+  over `finishTurnSeconds` (1 s), then he walks up and strikes a charged
+  heavy, by hand even with a bow — the hit on an unconscious actor kills
+  (a blow that never lands kills after `finishTimeoutSeconds`); a killer
+  who falls first leaves the player to the others' spare. Spared, the
+  **nearest robs him**: every
+  **precious** stack (`ItemForm.precious` — the gold coin today) and **one
+  worn piece** drawn at random (unremovable items stay), all into the
+  robber's inventory, where killing him gets them back. The screen fades and
+  the unconscious time skip runs at black under the general rule above (he
+  bleeds out alone unless he stabilizes himself); the world does not move
+  during it. Awake, a toast lists what was taken, and the band leaves him
+  alone for `defeatSpareHours` (1 game hour) — a blow from him ends that
+  enemy's spare. Dead, by any cause, the screen tints red
+  (`deathRedSeconds`), darkens to black (`deathBlackSeconds`), then the
+  **death screen** (load the last save,
+  load a game, main menu on a fresh world, quit) takes the game; it cannot be
+  closed away. A downed player is no target for blades or arrows but his
+  killer's: his fate is the roll, not a stray hit. Not built yet:
+  - **stabilizing is an action** (no item needed), open to anyone standing
+    by the body — a follower can stabilize the player or another ally;
+  - an unconscious body **can be looted**;
+  - the finish chance's **motives** (an animal wants to eat, an enemy
+    avenges a dead relative) as bonuses on the per-actor %;
+  - quests tell three outcomes apart: **kill X**, **molest X** (beaten,
+    never killed) and **capture X** (knock out, tie up, carry, stabilize
+    so he does not die on the way).
+
+  Charged heavy as the killing blow → chance of **dismemberment** (death
   in constitution/2 minutes; head = instant). Player + essential companions are
   immune to dismemberment.
 
@@ -312,7 +394,7 @@ psychoses (essence) follow the same shape (N3).
 Each injury carries an **onyx resonance penalty**, a **per-body-part attribute
 malus** (and a leg **speed** malus), and a **recovery time** (in rest-hours; when
 it elapses the severity drops one rank, then the injury clears). `N2` implements
-this core; **open/infected** cut sub-states, **aggravation**, **treatment items**
+this core, and the **aggravation** roll (below); **open/infected** cut sub-states, **treatment items**
 (compress/herbs, clean/dirty bandage, alcohol, needle & thread, splint) and the
 exact source-probability tables are `[7+]` (a follow-up).
 
@@ -346,7 +428,14 @@ Resonance −10/−20/−30. Recovery 72h/rank.
 | legs  | strength −1/−2/−3 + speed −10% / −25% / −40% |
 
 A second injury of the same type on the same part **aggravates** it (severity +1,
-capped). Maluses feed the stat system through `StatModifiers`; the resonance
+capped). **Aggravation roll** (docs/FOLLOWERS.md §2, for every actor): a wound
+landing on an already-wounded body risks death or a worse wound — first a death
+roll at `aggravationDeathChancePerSeverity` × (worst severity carried + 1), i.e.
+5 / 10 / 15 % by default, then a worse-wound roll at `aggravationWorseChance`
+(40 %: the new wound lands one rank up). Death is never instant: the actor is
+knocked out (`knockOut`) and dies of the unconscious clock unless stabilized (§4).
+A first wound never aggravates and draws nothing (`rollAggravation`,
+`inflictInjury`). Maluses feed the stat system through `StatModifiers`; the resonance
 penalty feeds the onyx channel (so it also resists further injuries, §2). Leg speed
 maluses need a `movementSpeed` derived stat (added with N2; full utility later).
 

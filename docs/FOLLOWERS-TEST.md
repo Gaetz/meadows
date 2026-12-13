@@ -84,10 +84,11 @@ Tu démarres avec **2 Potions de soin** dans l'inventaire (loadout).
 2. Approche-toi → prompt « [E] Soigner Aldric (potion) » → consomme
    une potion, il se relève avec un partiel de vie et te resuit. Sans
    potion : toast d'excuse.
-3. Ne le soigne PAS (~30 s à terre) → tirage seedé : soit il MEURT
-   pour de vrai (mort normale : loot, cadavre), soit il se relève à
-   1 PV avec une **blessure** (torse). Blessé une deuxième fois : le
-   tirage d'aggravation peut empirer la blessure ou le tuer.
+3. Ne le soigne PAS → il suit la règle générale d'inconscience
+   (docs/STATS.md §4) : constitution % de chances de se stabiliser seul
+   en tombant (réveil à 1 PV quelques minutes de jeu plus tard), sinon
+   mort après constitution heures de jeu. Un coup porté sur lui
+   l'achève (la lame du joueur l'épargne tant qu'il est actif).
 4. Blessé → il exige le repos : il rentre CHEZ LUI tout seul
    (auto-renvoi) et refuse le re-recrutement (« Follower.Convalescent »
    — l'option de dialogue le dit) tant que la guérison court.

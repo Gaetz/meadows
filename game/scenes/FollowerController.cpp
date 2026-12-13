@@ -4,6 +4,8 @@
 // TU per trade, the class stays whole in the header.
 #include "game/scenes/FollowerController.hpp"
 
+#include <algorithm>
+
 #include <glm/glm.hpp>
 
 #include "data/forms/CoreForms.hpp" // data::ActorForm, ConsumableForm
@@ -23,14 +25,13 @@
 #include "gameplay/actors/FollowerForms.hpp" // FollowerClassForm,
                                              // AffinityRuleForm
 #include "gameplay/actors/Followers.hpp"  // followTuning, adoptOnHit,
-                                          // resolveBleedout,
                                           // affinityDelta
 #include "gameplay/combat/Combat.hpp"     // updateLifeState (revive)
 #include "gameplay/event/EventBus.hpp"    // gameplay::Event (aggro)
 #include "gameplay/interaction/FurnitureForms.hpp" // the grave form
 #include "gameplay/inventory/Inventory.hpp" // the player's bag (revive)
 #include "gameplay/stats/CoreAttributes.hpp" // the 9 bases (level-ups)
-#include "gameplay/stats/Damage.hpp"        // CombatState, updateDowned
+#include "gameplay/stats/Damage.hpp"        // CombatState
 #include "gameplay/stats/GameClock.hpp"     // convalescence stamps
 #include "gameplay/stats/Injuries.hpp"      // Injuries
 #include "world/scene/Components.hpp"
@@ -219,8 +220,8 @@ void FollowerController::recruit(const FollowerContext& ctx,
     // A fresh recruit always starts on the default stance (a stayed
     // then dismissed follower must not reload wedged in Stay).
     gameplay::setFollowerStance(state, gameplay::FollowerStance::Follow);
-    // Mirror the protection onto HIS tags right away — 0 HP routes
-    // to Downed from the very first hit (updateDowned re-syncs per frame).
+    // Mirror the followerActive tag onto HIS tags right away (the sweep
+    // re-syncs it per frame).
     if (follower.has<gameplay::AbilitySystem>()) {
         gameplay::syncStateTag(follower.get_mut<gameplay::AbilitySystem>(),
                                ctx.gameTags, "Follower.Protected", true);
@@ -378,7 +379,6 @@ void FollowerController::syncActiveTag(const FollowerContext& ctx) {
 
 bool FollowerController::updateFollowers(const FollowerContext& ctx, f32 dt) {
     bool refreshNeeded = false;
-    const auto downedTag = ctx.gameTags.find("State.Downed");
     // The passive-affinity clock — ONE stamp for the whole sweep (the
     // VendorState.lastRestockHours idiom on the shared GameClock). The
     // first frame after enter/reset only stamps.
@@ -390,16 +390,37 @@ bool FollowerController::updateFollowers(const FollowerContext& ctx, f32 dt) {
     lastAccrualHours_ = nowHours;
     for (auto& npcPtr : ctx.npcDirector.npcs()) {
         Npc& npc = *npcPtr;
-        if (npc.dead || !npc.entity.is_alive() ||
+        if (!npc.entity.is_alive() ||
             !npc.entity.has<gameplay::FollowerState>() ||
             !npc.entity.has<gameplay::AbilitySystem>()) {
             continue;
         }
         auto& state = npc.entity.get_mut<gameplay::FollowerState>();
+        const u64 id = npc.entity.id();
+        const auto seenDown =
+            std::find(downedFollowers_.begin(), downedFollowers_.end(), id);
+        if (npc.dead) {
+            // Finished, or bled out unconscious: the follow ends. The
+            // director's dead edge already fired the normal OnDeath flow
+            // (event, cue, death anim, lootable).
+            if (seenDown != downedFollowers_.end()) {
+                downedFollowers_.erase(seenDown);
+            }
+            if (state.followerActive) {
+                state.followerActive = false;
+                syncActiveTag(ctx);
+                if (ctx.texts) {
+                    toast(ctx, ctx.texts->format(
+                                   "follower.died",
+                                   followerDisplayName(ctx, npc.entity)));
+                }
+                LOG_INFO("{} died — the follow ends", npc.editorId);
+            }
+            continue;
+        }
         auto& system = npc.entity.get_mut<gameplay::AbilitySystem>();
-        // The routing mirror, re-synced every frame (F9 reloads drop
-        // owned tags): ONLY an active follower is protected — a bandit
-        // never carries the tag, so he still just dies (iso-behavior).
+        // The followerActive mirror, re-synced every frame (F9 reloads
+        // drop owned tags).
         gameplay::syncStateTag(system, ctx.gameTags, "Follower.Protected",
                                state.followerActive);
         // An ACTIVE, standing follower earns time together (hours +
@@ -471,44 +492,19 @@ bool FollowerController::updateFollowers(const FollowerContext& ctx, f32 dt) {
                 }
             }
         }
-        if (!npc.downed || !downedTag || !system.tags.has(*downedTag)) {
-            continue;
-        }
-        auto& combat = npc.entity.get_mut<gameplay::CombatState>();
-        if (combat.downedSeconds <= 0.0f) {
-            // Odd save / missed edge: re-arm rather than hang downed.
-            combat.downedSeconds = ctx.statsTuning.downedBleedoutSeconds;
-        }
-        if (!gameplay::updateDowned(combat, system, dt, ctx.gameTags)) {
-            continue;
-        }
-        // Bleedout due — resolve on the seeded engine RNG (§8).
-        gameplay::StatBlock block {
-            npc.entity.get_mut<gameplay::CoreAttributes>(),
-            npc.entity.get_mut<gameplay::AttributeSet>(), system, combat
-        };
-        auto& injuries = npc.entity.get_mut<gameplay::Injuries>();
-        const gameplay::BleedoutResult result = gameplay::resolveBleedout(
-            block, injuries, ctx.rng, ctx.gameTags, ctx.statsTuning);
-        const str name = followerDisplayName(ctx, npc.entity);
-        npc.downed = false;
-        npc.sitting = false;
-        if (result.outcome == gameplay::BleedoutOutcome::Died) {
-            // Real death: the protection is lifted, State.Dead is on —
-            // the director's next update mirrors npc.dead and fires the
-            // normal OnDeath edge (event, cue, death anim, lootable).
-            state.followerActive = false;
-            syncActiveTag(ctx);
-            if (ctx.texts) {
-                toast(ctx, ctx.texts->format("follower.died", name));
+        if (npc.downed) {
+            if (seenDown == downedFollowers_.end()) {
+                downedFollowers_.push_back(id);
             }
-            LOG_INFO("{} bled out — real death (aggravation roll)",
-                     npc.editorId);
             continue;
         }
-        // Recovered at 1 HP with a fresh wound (aggravated if rolled).
-        LOG_INFO("{} recovers at 1 HP with a {} wound", npc.editorId,
-                 result.aggravated ? "WORSENED" : "fresh");
+        if (seenDown == downedFollowers_.end()) {
+            continue;
+        }
+        // He just woke (stabilized, or healed back above 0).
+        downedFollowers_.erase(seenDown);
+        const str name = followerDisplayName(ctx, npc.entity);
+        auto& injuries = npc.entity.get_mut<gameplay::Injuries>();
         if (gameplay::needsConvalescence(injuries)) {
             // Wounded past the bar: he demands rest — the dismiss
             // walks him home; the game-hour stamp gates re-recruiting.

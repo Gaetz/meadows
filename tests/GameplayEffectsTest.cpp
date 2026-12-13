@@ -191,6 +191,7 @@ TEST_CASE("effectWarnings flags the silent authoring mistakes") {
 
     effect.buildupType = "";
     effect.attribute = "health";
+    effect.duration = "infinite";
     effect.expiryMode = "decay"; // resonance-only
     warnings = gameplay::effectWarnings(effect);
     REQUIRE(warnings.size() == 1);
@@ -202,4 +203,44 @@ TEST_CASE("effectWarnings flags the silent authoring mistakes") {
     warnings = gameplay::effectWarnings(effect);
     REQUIRE(warnings.size() == 1);
     CHECK(warnings[0].find("unknown op") != str::npos);
+}
+
+TEST_CASE("effectWarnings flags base-value writes that land nowhere") {
+    gameplay::EffectForm effect;
+    effect.attribute = "strength"; // one of the nine: no base-value write
+    auto warnings = gameplay::effectWarnings(effect);
+    REQUIRE(warnings.size() == 1);
+    CHECK(warnings[0].find("does nothing") != str::npos);
+    effect.duration = "infinite";
+    CHECK(gameplay::effectWarnings(effect).empty());
+
+    effect.duration = "periodic";
+    effect.period = 1.0f;
+    effect.durationSeconds = 3.0f;
+    effect.attribute = "maxPosture"; // derived
+    CHECK(gameplay::effectWarnings(effect).size() == 1);
+    effect.attribute = "health";
+    CHECK(gameplay::effectWarnings(effect).empty());
+
+    effect.durationSeconds = 0.0f;
+    effect.durationHours = 2.0f; // game-time periodic never ticks
+    warnings = gameplay::effectWarnings(effect);
+    REQUIRE(warnings.size() == 1);
+    CHECK(warnings[0].find("never ticks") != str::npos);
+
+    effect.duration = "instant";
+    effect.durationHours = 0.0f;
+    effect.period = 0.0f;
+    effect.attribute2 = "strength";
+    warnings = gameplay::effectWarnings(effect);
+    REQUIRE(warnings.size() == 1);
+    CHECK(warnings[0].find("attribute2") != str::npos);
+}
+
+TEST_CASE("effects: a buildup effect without gauges is refused") {
+    Target t;
+    EffectForm poison;
+    poison.buildupType = "poison";
+    poison.magnitude = 40.0f;
+    CHECK_FALSE(applyEffect(t.set, t.system, poison, t.registry));
 }

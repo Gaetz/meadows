@@ -69,10 +69,12 @@ private:
     // The CombatMove executions — one method per move; the switch
     // in update() only dispatches. : all of them work on the resolved
     // CombatTarget's position — player or adopted entity alike.
+    // `heavy` = the Heavy move: the melee swing charges a heavy (an
+    // ordinary Strike still rolls npcHeavyChance).
     void strike(const NpcContext& ctx, Npc& npc, world::Transform& transform,
                 const data::WeaponForm* npcWeapon, bool swinging,
                 bool quiverDry, const Vec3& toTarget,
-                const CombatTarget& target);
+                const CombatTarget& target, bool heavy);
     // An ARCHER looses an arrow (Strike with a ranged weapon).
     void fireArrow(const NpcContext& ctx, Npc& npc,
                    world::Transform& transform,

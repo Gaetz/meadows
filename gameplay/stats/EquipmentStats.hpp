@@ -31,6 +31,15 @@ void applyEquipmentModifiers(const Equipment& equipment,
 DamageEvent weaponDamageEvent(const data::WeaponForm& weapon,
                               const AbilitySystem& attacker);
 
+// A charged heavy swing (docs/STATS.md §4): the weapon's two motion values
+// multiply the damage channels and the posture hit, and the event is
+// marked heavy — the only strike that can execute a critical.
+void applyHeavyMotion(DamageEvent& event, const data::WeaponForm& weapon);
+
+// An arrow headshot (docs/STATS.md §4): the damage channels × the
+// shooter's critical multiplier, mitigated as usual — no execution.
+void applyHeadshot(DamageEvent& event);
+
 // Encumbrance (docs/STATS.md §3 Utility). Categories gate
 // movement: penalties fold through StatModifiers (the §2.9-sanctioned
 // channel), never by writing a stat directly.

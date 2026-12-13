@@ -63,6 +63,9 @@ std::optional<anim::GraphDesc> buildFromForms(const GraphForms& source,
         if (!clip) {
             return std::nullopt;
         }
+        if (clipForm->start > 0.0f || clipForm->end >= 0.0f) {
+            *clip = anim::sliceClip(*clip, clipForm->start, clipForm->end);
+        }
         // Clip-level rate bakes into duration-preserving playback speed at
         // the state level; events come from child records.
         const u32 index = static_cast<u32>(desc.clips.size());

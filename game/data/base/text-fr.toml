@@ -2197,3 +2197,93 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'spell.windDirect'
     text = 'Diriger le vent'
+
+[[records]]
+form = 'b4dea7a6-5c23-4154-b24d-e5998e166009'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'defeat.finished'
+    text = '{} vous achève.'
+
+[[records]]
+form = '6f8b2c55-35a0-47c9-9ebd-d3bed548b898'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'defeat.robbed'
+    text = 'Vous reprenez connaissance. {} vous a dépouillé : {}.'
+
+[[records]]
+form = 'f271ddd8-6fd0-42a9-8b55-4dc536ad5e74'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'defeat.woke'
+    text = 'Vous reprenez connaissance.'
+
+[[records]]
+form = '8ea00d3e-8434-4abb-ac2c-b198aacab57f'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'defeat.bledOut'
+    text = 'Vous succombez à vos blessures.'
+
+[[records]]
+form = '923d7033-04c3-4a74-8c0b-bacd2f4fc560'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'save.none'
+    text = 'Aucune sauvegarde à charger.'
+
+[[records]]
+form = '0cc0bfe6-d5aa-489e-a724-e6f265179277'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.death.title'
+    text = 'Vous êtes mort'
+
+[[records]]
+form = '4a9d25ab-9922-442d-bee6-4a6d5681ae80'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.death.loadlast'
+    text = 'Charger la dernière sauvegarde'
+
+[[records]]
+form = '5cb84f56-4c30-4c5a-ad43-9fd9a15fd53d'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.death.load'
+    text = 'Charger une partie'
+
+[[records]]
+form = '4ff84241-118c-4908-92e9-77df71180c0c'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.death.mainmenu'
+    text = 'Menu principal'
+
+[[records]]
+form = '3e840d98-5dea-426b-953f-4bad6799634c'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.death.quit'
+    text = 'Quitter'

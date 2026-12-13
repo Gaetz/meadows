@@ -29,8 +29,11 @@ struct Survival {
 };
 
 // Decays hunger / thirst / sleep by an in-game time delta (seconds), at the
-// per-point rates in `tuning`. Clamps at 0.
-void tickSurvival(Survival& survival, f64 gameDt, const StatsTuningForm& tuning = {});
+// per-point rates in `tuning`. Clamps at 0. A `resting` body (asleep or
+// unconscious) decays hunger and thirst at restingHungerFactor /
+// restingThirstFactor of the rate.
+void tickSurvival(Survival& survival, f64 gameDt, const StatsTuningForm& tuning = {},
+                  bool resting = false);
 
 // Recomputes the survival GAS effects on amber/garnet to match current need levels.
 // Must be called after tickSurvival() so the effects are up to date for the next

@@ -52,7 +52,12 @@ DamageEvent weaponDamageEvent(const data::WeaponForm& weapon,
             event.channels.push_back({ static_cast<DamageType>(i), base * scale });
         }
     }
-    event.postureAmount = weapon.postureDamage * scale;
+    // Posture scales with strength, not with the weapon's attribute; an
+    // attacker without derived stats deals the weapon's raw posture.
+    const auto postureScale = attacker.current.find(attr("postureDamageScale"));
+    event.postureAmount =
+        weapon.postureDamage *
+        (postureScale != attacker.current.end() ? postureScale->second : 1.0f);
     if (!weapon.buildupType.empty() && weapon.buildupAmount > 0.0f) {
         event.buildupType = weapon.buildupType;
         event.buildupAmount = scaledStatusDamage(
@@ -89,6 +94,20 @@ DamageEvent weaponDamageEvent(const data::WeaponForm& weapon,
         event.criticalMultiplier = critical;
     }
     return event;
+}
+
+void applyHeavyMotion(DamageEvent& event, const data::WeaponForm& weapon) {
+    for (DamageChannel& channel : event.channels) {
+        channel.amount *= weapon.heavyDamageMult;
+    }
+    event.postureAmount *= weapon.heavyPostureMult;
+    event.heavy = true;
+}
+
+void applyHeadshot(DamageEvent& event) {
+    for (DamageChannel& channel : event.channels) {
+        channel.amount *= event.criticalMultiplier;
+    }
 }
 
 f32 itemWeight(const data::FormDatabase& forms, const core::Guid& item) {
@@ -145,6 +164,7 @@ void encumbranceModifiers(EncumbranceCategory category, StatModifiers& mods) {
         }
     };
     fold("movementSpeed", speed);
+    fold("sneakSpeed", speed);
     fold("acceleration", accel);
 }
 

@@ -17,6 +17,7 @@
 namespace gameplay {
 
 struct AttributeSet; // from Attributes.hpp
+struct StatsTuningForm;
 
 enum class InjuryType { Bruise, Cut, Fracture };
 enum class BodyPart { Head, Torso, Arms, Legs };
@@ -53,6 +54,31 @@ f64 injuryBaseChance(InjuryType type, f32 healthFractionRemoved);
 // syncInjuryEffects — caller must do so after this returns true.
 bool rollInjury(Injuries& injuries, InjuryType type, BodyPart part, f64 baseChance,
                 f32 onyxResonance, core::Rng& rng);
+
+// Aggravation (docs/FOLLOWERS.md §2, docs/STATS.md §5): a wound landing on
+// an already-wounded body risks death or a worse wound. Rolled on the
+// injuries carried BEFORE the new wound: none = no aggravation AND no
+// draw (the random stream stays untouched). The death roll comes first,
+// at aggravationDeathChancePerSeverity × (worst severity carried + 1);
+// then the worse-wound roll at aggravationWorseChance. Death is never
+// instant: the caller knocks the actor out (gameplay::knockOut), and he
+// dies of the unconscious clock unless stabilized (docs/STATS.md §4).
+enum class Aggravation : u8 { None, WorseInjury, Death };
+Aggravation rollAggravation(const Injuries& carried, core::Rng& rng,
+                            const StatsTuningForm& tuning);
+
+// A hit's whole injury roll: rollInjury, then — when the wound landed on
+// an already-wounded body — rollAggravation. A worse wound is applied
+// here (the new wound one rank up, addInjury); Death is returned for the
+// caller to knock the actor out. `inflicted` = a wound was added (the
+// caller then runs syncInjuryEffects).
+struct InjuryRoll {
+    bool inflicted { false };
+    Aggravation aggravation { Aggravation::None };
+};
+InjuryRoll inflictInjury(Injuries& injuries, InjuryType type, BodyPart part,
+                         f64 baseChance, f32 onyxResonance, core::Rng& rng,
+                         const StatsTuningForm& tuning);
 
 // Recovers injuries over `restHours` of Rest: counts each timer down; when a rank
 // elapses the severity drops one (the injury clears below light).

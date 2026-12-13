@@ -95,8 +95,10 @@ vector<str> effectWarnings(const EffectForm& effect);
 // Duration/Infinite → an active modifier + granted tag, then a CurrentValue
 // recompute; Periodic → an active entry that re-applies to BaseValue on tick.
 // If effect.durationHours > 0, the effect uses game-time duration (ticked by
-// tickGameTimeEffects). If effect.buildupType is non-empty and buildup != nullptr,
-// routes to tryAddBuildup() instead. outEffectId receives the allocated effect id
+// tickGameTimeEffects). If effect.buildupType is non-empty, routes to
+// tryAddBuildup() instead — refused (false) when buildup is null, so every
+// caller that may carry such an effect passes the target's StatusBuildup.
+// outEffectId receives the allocated effect id
 // (0 on failure or for non-tracked effects).
 bool applyEffect(AttributeSet& set, AbilitySystem& system,
                  const EffectForm& effect, const GameplayTagRegistry& registry,

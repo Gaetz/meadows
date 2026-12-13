@@ -46,6 +46,8 @@
     FactionsTest.cpp
     FollowerFormsTest.cpp
     FollowersTest.cpp
+    UnconsciousTest.cpp
+    DefeatTest.cpp
     FormsTest.cpp
     FormIndexTest.cpp
     HeightFieldTest.cpp

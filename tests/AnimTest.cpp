@@ -64,6 +64,33 @@ TEST_CASE("clip sampling interpolates keys deterministically") {
     CHECK(again[1].rotation.z == doctest::Approx(pose[1].rotation.z));
 }
 
+TEST_CASE("a clip slice plays that stretch of the source; start == end holds one frame") {
+    const anim::Skeleton skeleton = twoBoneSkeleton();
+    const anim::AnimClip clip = armSwingClip();
+    const auto angleAt = [&](const anim::AnimClip& c, f32 t) {
+        anim::Pose pose;
+        anim::bindPose(skeleton, pose);
+        anim::samplePose(c, t, pose);
+        return glm::angle(pose[1].rotation);
+    };
+
+    const anim::AnimClip slice = anim::sliceClip(clip, 0.25f, 0.75f);
+    CHECK(slice.duration == doctest::Approx(0.5f));
+    CHECK(angleAt(slice, 0.0f) == doctest::Approx(angleAt(clip, 0.25f)));
+    CHECK(angleAt(slice, 0.25f) == doctest::Approx(angleAt(clip, 0.5f)));
+    CHECK(angleAt(slice, 0.5f) == doctest::Approx(angleAt(clip, 0.75f)));
+
+    const anim::AnimClip frame = anim::sliceClip(clip, 0.5f, 0.5f);
+    CHECK(frame.duration == 0.0f);
+    CHECK(angleAt(frame, 0.0f) == doctest::Approx(angleAt(clip, 0.5f)));
+    CHECK(angleAt(frame, 3.0f) == doctest::Approx(angleAt(clip, 0.5f)));
+
+    // end < 0 = to the clip's end; bounds clamp to the clip.
+    const anim::AnimClip tail = anim::sliceClip(clip, 0.6f, -1.0f);
+    CHECK(tail.duration == doctest::Approx(0.4f));
+    CHECK(anim::sliceClip(clip, 0.5f, 9.0f).duration == doctest::Approx(0.5f));
+}
+
 TEST_CASE("model matrices chain parents; skin matrices invert the bind") {
     const anim::Skeleton skeleton = twoBoneSkeleton();
     anim::Pose pose;

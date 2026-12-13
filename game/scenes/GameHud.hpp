@@ -66,7 +66,8 @@ struct HudContext {
     gameplay::EvalContext evalContext; // scene-built (player tags/bag); by
                                        //   value — pointers, cheap, no dangling
     ScreenStack& screenStack; // pushDialogueModel closes "dialogue" when done
-    // The bow-draw gauge (0..1 while drawing, < 0 = hidden).
+    // The charge gauge — bow draw or heavy swing (0..1 while charging,
+    // < 0 = hidden).
     f32 bowCharge;
     // Vitals-bar scale — stat points per 1% of the bar container
     // (StatsTuningForm.hudStatPointsScale, filled by the scene).

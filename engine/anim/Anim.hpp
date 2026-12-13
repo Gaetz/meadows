@@ -81,6 +81,13 @@ void modelMatrices(const Skeleton& skeleton, const Pose& pose,
 void skinMatrices(const Skeleton& skeleton, const Pose& pose,
                   vector<Mat4>& out);
 
+// The [start, end] slice of a clip, re-timed to start at 0 (both bounds
+// clamped to the clip; end < 0 = the clip's end). Each channel keeps its
+// keys inside the slice plus a key sampled at each bound, so the slice
+// plays exactly as that stretch of the source. start == end yields a
+// one-frame pose (duration 0).
+AnimClip sliceClip(const AnimClip& clip, f32 start, f32 end);
+
 // --- Graph runtime -------------------------------------------------------------
 
 struct AnimEvent {

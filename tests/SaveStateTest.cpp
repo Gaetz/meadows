@@ -255,7 +255,8 @@ TEST_CASE("save state: a dead actor loads dead (life state re-derived)") {
         auto& system = dead.get_mut<gameplay::AbilitySystem>();
         gameplay::initializeCurrent(system, vitals);
         gameplay::recomputeCurrent(vitals, system);
-        gameplay::updateLifeState(system, tags);
+        gameplay::killActor(system, tags,
+                            dead.get_mut<gameplay::CombatState>());
         REQUIRE(system.tags.has(*tags.find("State.Dead")));
     }
     data::FormTypeRegistry types = makeTypes();
@@ -271,6 +272,43 @@ TEST_CASE("save state: a dead actor loads dead (life state re-derived)") {
                               tags);
     CHECK(loaded.get<gameplay::AbilitySystem>().tags.has(
         *tags.find("State.Dead")));
+}
+
+TEST_CASE("save state: a knocked-out actor loads unconscious, clocks kept") {
+    gameplay::GameplayTagRegistry tags;
+    tags.registerTag("State.Dead");
+    tags.registerTag("State.Downed");
+
+    ecs::World worldA;
+    gameplay::registerGameplayComponents(worldA);
+    ecs::Entity out = makeActor(worldA, true);
+    {
+        auto& vitals = out.get_mut<gameplay::AttributeSet>();
+        vitals.health = 0.0f;
+        auto& system = out.get_mut<gameplay::AbilitySystem>();
+        gameplay::initializeCurrent(system, vitals);
+        gameplay::recomputeCurrent(vitals, system);
+        auto& combat = out.get_mut<gameplay::CombatState>();
+        gameplay::updateLifeState(system, tags, &combat);
+        combat.unconsciousHours = 3.25f;
+        REQUIRE(system.tags.has(*tags.find("State.Downed")));
+    }
+    data::FormTypeRegistry types = makeTypes();
+    data::Plugin save;
+    save.records = gameplay::captureActor(out, kRef, tags);
+    data::FormDatabase db;
+    data::resolve({ &save }, types, db);
+
+    ecs::World worldB;
+    gameplay::registerGameplayComponents(worldB);
+    ecs::Entity loaded = makeActor(worldB, false);
+    gameplay::applySavedState(loaded, gameplay::savedRecordsFor(db, kRef),
+                              tags);
+    const auto& system = loaded.get<gameplay::AbilitySystem>();
+    CHECK(system.tags.has(*tags.find("State.Downed")));
+    CHECK_FALSE(system.tags.has(*tags.find("State.Dead")));
+    CHECK(loaded.get<gameplay::CombatState>().unconsciousHours ==
+          doctest::Approx(3.25f));
 }
 
 TEST_CASE("save state: reference diff patches cell moves, actors only for transforms") {

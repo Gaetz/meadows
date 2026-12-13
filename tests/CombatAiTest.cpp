@@ -55,6 +55,12 @@ TEST_CASE("the combat move follows range, cooldown, sight and courage") {
     // A braver soul (0.9) still fights at 20%.
     s.courage = 0.9f;
     CHECK(chooseCombatMove(s) == CombatMove::Strike);
+
+    // A prostrate target in range: charge the heavy (the execution).
+    s.targetOpen = true;
+    CHECK(chooseCombatMove(s) == CombatMove::Heavy);
+    s.cooldownSeconds = 1.0f; // cooling: still circles
+    CHECK(chooseCombatMove(s) == CombatMove::Strafe);
 }
 
 TEST_CASE("a comrade's call is fresh intel: straight to Alert at the "
@@ -81,6 +87,7 @@ TEST_CASE("brain move names map back to moves; anything else falls "
     CHECK(gameplay::parseCombatMove("strike") == CombatMove::Strike);
     CHECK(gameplay::parseCombatMove("strafe") == CombatMove::Strafe);
     CHECK(gameplay::parseCombatMove("flee") == CombatMove::Flee);
+    CHECK(gameplay::parseCombatMove("heavy") == CombatMove::Heavy);
     CHECK(!gameplay::parseCombatMove("").has_value());
     CHECK(!gameplay::parseCombatMove("Strike").has_value()); // exact names
     CHECK(!gameplay::parseCombatMove("dance").has_value());

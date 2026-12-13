@@ -19,6 +19,7 @@
 #include "gameplay/ability/GameplayTags.hpp"
 #include "gameplay/combat/CombatAi.hpp" // CombatSituation (brain scripts)
 #include "gameplay/event/EventBus.hpp"
+#include "gameplay/stats/StatusBuildup.hpp"
 #include "script/ScriptVars.hpp"
 
 namespace script {
@@ -138,7 +139,7 @@ struct ScriptSelf {
         if (const gameplay::EffectForm* effect =
                 ctx->forms->find<gameplay::EffectForm>(*id)) {
             gameplay::applyEffect(*ctx->attributes, *ctx->abilitySystem, *effect,
-                                  *ctx->tags);
+                                  *ctx->tags, ctx->buildup);
         }
     }
 
@@ -185,6 +186,7 @@ bool refreshEntityPointers(ScriptContext& ctx) {
     ctx.abilitySystem = ctx.entity.has<gameplay::AbilitySystem>()
                             ? &ctx.entity.get_mut<gameplay::AbilitySystem>()
                             : nullptr;
+    ctx.buildup = ctx.entity.try_get_mut<gameplay::StatusBuildup>();
     ctx.scriptVars = ctx.entity.has<ScriptVars>()
                          ? &ctx.entity.get_mut<ScriptVars>()
                          : nullptr;
@@ -315,6 +317,7 @@ str Vm::callBrain(const core::Guid& key, const std::string& code,
     sit["cooldown"] = situation.cooldownSeconds;
     sit["healthFraction"] = situation.healthFraction;
     sit["courage"] = situation.courage;
+    sit["targetOpen"] = situation.targetOpen;
     sit["aware"] = str { awareState };
     impl->lua["self"] = ScriptSelf { &context };
     const sol::protected_function_result result = it->second(sit);

@@ -94,3 +94,37 @@ p {
 	margin: 8dp 0;
 	text-align: left;
 }
+
+/* The death screen (death.rml): the black the death tint ended on. The
+   menu panel sits INSIDE it: an absolute box paints over the static flow,
+   whatever the document order. */
+#deathveil {
+	position: absolute;
+	top: 0dp;
+	left: 0dp;
+	width: 100%;
+	height: 100%;
+	background-color: #000000;
+}
+
+/* The title at the middle of the screen, the menu below it after a gap. */
+#deathtitle {
+	position: absolute;
+	top: 50%;
+	left: 0;
+	width: 100%;
+	margin-top: -26dp;
+	text-align: center;
+	font-size: 42dp;
+	color: #f0ede4;
+	letter-spacing: 4dp;
+}
+
+#menu.death {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	margin: 0;
+	margin-left: -170dp;
+	margin-top: 64dp;
+}

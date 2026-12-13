@@ -90,69 +90,7 @@ bool disengageOnDeath(u64 dead, u64 combatTarget) {
     return combatTarget != 0 && combatTarget == dead;
 }
 
-// ---- Downed, bleedout, aggravation, convalescence ---------------------
-
-Aggravation rollAggravation(bool alreadyInjured, core::Rng& rng,
-                            const StatsTuningForm& tuning) {
-    if (!alreadyInjured) {
-        return Aggravation::None; // no draw: the stream stays untouched
-    }
-    if (rng.chance(static_cast<f64>(tuning.aggravationDeathChance))) {
-        return Aggravation::Death;
-    }
-    if (rng.chance(static_cast<f64>(tuning.aggravationWorseChance))) {
-        return Aggravation::WorseInjury;
-    }
-    return Aggravation::None;
-}
-
-BleedoutResult resolveBleedout(StatBlock& target, Injuries& injuries,
-                               core::Rng& rng,
-                               const GameplayTagRegistry& tags,
-                               const StatsTuningForm& tuning) {
-    BleedoutResult result;
-    const bool alreadyInjured = !injuries.list.empty();
-    bool dies = rng.chance(static_cast<f64>(tuning.downedDeathChance));
-    if (!dies && alreadyInjured) {
-        // A fresh wound on a wounded body: the aggravation table.
-        switch (rollAggravation(true, rng, tuning)) {
-        case Aggravation::Death:       dies = true; break;
-        case Aggravation::WorseInjury: result.aggravated = true; break;
-        case Aggravation::None:        break;
-        }
-    }
-    if (dies) {
-        // Real death: lift the protection and let the SINGLE life-state
-        // write point do the killing (health is already 0; updateLifeState
-        // grants State.Dead and clears State.Downed — the normal OnDeath
-        // flow fires on the game side's dead edge).
-        if (const auto shield = tags.find(tags::FollowerProtected)) {
-            if (target.system.tags.has(*shield)) {
-                target.system.tags.remove(*shield, tags);
-            }
-        }
-        updateLifeState(target.system, tags);
-        result.outcome = BleedoutOutcome::Died;
-        return result;
-    }
-    // Survived: the down always costs a wound (a torso cut — the injuries
-    // system's own record); an aggravation stacks its severity once more.
-    addInjury(injuries, InjuryType::Cut, BodyPart::Torso);
-    if (result.aggravated) {
-        addInjury(injuries, InjuryType::Cut, BodyPart::Torso);
-    }
-    syncInjuryEffects(injuries, target.system, target.vitals, tags);
-    // Back on his feet at a sliver of health — §2.9 execution calculation:
-    // the pipeline's own terminal write (reflected BaseValue + recompute,
-    // the applyBuildupResult idiom), then the life-state derive drops
-    // State.Downed (health > 0).
-    setBaseValue(target.vitals, attr("health"), 1.0f);
-    recomputeCurrent(target.vitals, target.system);
-    updateLifeState(target.system, tags);
-    target.combat.downedSeconds = 0.0f;
-    result.outcome = BleedoutOutcome::Recovered;
-    return result;
-}
+// ---- Convalescence ------------------------------------------------------
 
 bool needsConvalescence(const Injuries& injuries) {
     return std::any_of(

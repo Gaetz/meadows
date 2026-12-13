@@ -79,7 +79,7 @@ void tickCharacter(ecs::Entity entity, f32 dt, f64 gameDt,
     // Phase B — full character mods from GAS resonance + cascade + equipment.
     GameTimeTickArgs args { core, vitals, system, combat, buildup, survival,
                             injuries, resonance, resoDecays,
-                            ctx.derived, ctx.tags, ctx.tuning };
+                            ctx.derived, ctx.tags, ctx.tuning, ctx.rng };
     const StatModifiers mods = buildCharacterMods(args, equipmentMods);
 
     // Phase C — full recompute with cascade mods (maxHealth, attributes, derived).
@@ -146,7 +146,7 @@ GameTimeTickArgs gameTimeArgsFor(ecs::Entity entity,
              entity.get_mut<ResonanceDecays>(),
              ctx.derived,
              ctx.tags,
-             ctx.tuning };
+             ctx.tuning, ctx.rng };
 }
 
 GameTimeResult waitCharacter(ecs::Entity entity, GameClock& clock,
@@ -161,6 +161,24 @@ GameTimeResult sleepCharacter(ecs::Entity entity, GameClock& clock,
                               const StatModifiers& equipmentMods) {
     GameTimeTickArgs args = gameTimeArgsFor(entity, ctx);
     return sleepGameTime(clock, args, hours, equipmentMods);
+}
+
+UnconsciousSkip waitOutUnconscious(ecs::Entity entity, GameClock& clock,
+                                   const CharacterTickContext& ctx,
+                                   const StatModifiers& equipmentMods,
+                                   f32 maxHours) {
+    constexpr f32 kStepHours = 0.25f; // hand-tuned: the skip's resolution
+    const auto holds = [&](std::string_view name) {
+        const auto tag = ctx.tags.find(name);
+        return tag && entity.get<AbilitySystem>().tags.has(*tag);
+    };
+    UnconsciousSkip skip;
+    while (skip.hours < maxHours && holds(tags::Downed)) {
+        waitCharacter(entity, clock, kStepHours, ctx, equipmentMods);
+        skip.hours += kStepHours;
+    }
+    skip.died = holds(tags::Dead);
+    return skip;
 }
 
 void initializeActorStats(ecs::Entity entity,
@@ -188,7 +206,7 @@ void initializeActorStats(ecs::Entity entity,
 
     GameTimeTickArgs args { core, vitals, system, combat, buildup, survival,
                             injuries, resonance, resoDecays,
-                            ctx.derived, ctx.tags, ctx.tuning };
+                            ctx.derived, ctx.tags, ctx.tuning, ctx.rng };
     const StatModifiers mods = buildCharacterMods(args, equipmentMods);
 
     // Phase C — full recompute with cascade mods.
@@ -204,7 +222,7 @@ void initializeActorStats(ecs::Entity entity,
     combat.posture = currentValueOf(system, attr("maxPosture"));
 
     // Clear State.Dead if health was just restored above 0.
-    updateLifeState(system, ctx.tags);
+    updateLifeState(system, ctx.tags, &combat);
 }
 
 } // namespace gameplay

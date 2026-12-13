@@ -21,11 +21,15 @@ struct ItemForm : Form {
     f32 weight { 0.1f };
     i32 goldValue { 0 };
     bool unremovable { false };
+    // What a robber takes off a defeated body before anything else
+    // (docs/STATS.md §4): coin, gems, jewels.
+    bool precious { false };
 
     REFLECT_BEGIN(ItemForm, Form)
         REFLECT_FIELD(weight)
         REFLECT_FIELD(goldValue)
         REFLECT_FIELD(unremovable)
+        REFLECT_FIELD(precious)
     REFLECT_END()
 };
 
@@ -65,6 +69,13 @@ struct WeaponForm : ItemForm {
     f32 swingWindup { 0.25f };    // seconds: raise
     f32 swingActive { 0.20f };    // seconds: the damaging sweep
     f32 swingRecovery { 0.35f };  // seconds: back to guard
+    // The charged heavy swing (docs/STATS.md §4): holding the attack past
+    // the windup charges it; released after heavyChargeSeconds it lands
+    // as a heavy — the only strike that executes a critical. The two
+    // motion values multiply its damage channels and its posture hit.
+    f32 heavyChargeSeconds { 0.8f };
+    f32 heavyDamageMult { 1.5f };
+    f32 heavyPostureMult { 1.5f };
     f32 reach { 2.4f };           // AI engagement distance
     f32 projectileSpeed { 0.0f }; // > 0 = ranged: launch m/s
     // The ITEM one shot consumes;
@@ -100,6 +111,9 @@ struct WeaponForm : ItemForm {
         REFLECT_FIELD(swingWindup)
         REFLECT_FIELD(swingActive)
         REFLECT_FIELD(swingRecovery)
+        REFLECT_FIELD(heavyChargeSeconds)
+        REFLECT_FIELD(heavyDamageMult)
+        REFLECT_FIELD(heavyPostureMult)
         REFLECT_FIELD(reach)
         REFLECT_FIELD(projectileSpeed)
         REFLECT_FIELD(ammo)
@@ -233,6 +247,9 @@ struct ActorForm : Form {
     // Grit in combat — the actor flees below
     // (1 - courage) of its max health (0.75 = runs under 25%).
     f32 courage { 0.75f };
+    // The chance this actor finishes a defeated player instead of robbing
+    // him (docs/STATS.md §4); 0 = never.
+    f32 finishChance { 0.0f };
     // Brain script (docs/BOSS-SCRIPTING.md):
     // Lua source RETURNING a decide(situation) -> move-name function,
     // called on low-frequency decision ticks. Empty = the C++ brain
@@ -271,6 +288,7 @@ struct ActorForm : Form {
         REFLECT_FIELD(buyMult)
         REFLECT_FIELD(sellMult)
         REFLECT_FIELD(courage)
+        REFLECT_FIELD(finishChance)
         REFLECT_FIELD(brainScript)
         REFLECT_FIELD(followerCategory)
         REFLECT_FIELD(followerClass)

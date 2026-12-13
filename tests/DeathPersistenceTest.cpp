@@ -83,14 +83,15 @@ TEST_CASE("death persists across an unload/reload (capture -> respawn -> apply)"
     reviveToFull(bandit, derived, tags);
     REQUIRE_FALSE(bandit.get<AbilitySystem>().tags.has(deadTag));
 
-    // Lethal blow: base health to zero, re-derive the life state (the §2.9
-    // execution-calc terminal write the damage path performs).
+    // Knocked out (base health to zero — the §2.9 execution-calc terminal
+    // write the damage path performs), then finished.
     bandit.get_mut<AttributeSet>().health = 0.0f;
     {
         auto& sys = bandit.get_mut<AbilitySystem>();
         recomputeStats(bandit.get<CoreAttributes>(),
                        bandit.get_mut<AttributeSet>(), sys, derived, nullptr);
-        updateLifeState(sys, tags);
+        updateLifeState(sys, tags, &bandit.get_mut<CombatState>());
+        killActor(sys, tags, bandit.get_mut<CombatState>());
     }
     REQUIRE(bandit.get<AbilitySystem>().tags.has(deadTag));
 
@@ -110,6 +111,8 @@ TEST_CASE("death persists across an unload/reload (capture -> respawn -> apply)"
     }
     REQUIRE(sawStats);
     CHECK(statsForm.get<f32>("health") == doctest::Approx(0.0f));
+    // ...and the death itself: health 0 alone reloads unconscious.
+    CHECK(statsForm.get<bool>("dead"));
 
     SavedActorRecords saved;
     saved.stats = &statsForm;
@@ -156,11 +159,11 @@ TEST_CASE("a slain actor does not regenerate back to life") {
     Resonance resonance;
     ResonanceDecays resoDecays;
 
-    // Kill: base health to 0, State.Dead derived.
+    // Kill: base health to 0, then the death.
     recomputeStats(core, vitals, system, derived, nullptr);
     vitals.health = 0.0f;
     recomputeStats(core, vitals, system, derived, nullptr);
-    updateLifeState(system, tags);
+    killActor(system, tags, combat);
     REQUIRE(system.tags.has(deadTag));
 
     // Many game-hours of ticking — ungated healthRegen would heal it to full.

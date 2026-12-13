@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "gameplay/ability/Attributes.hpp" // AttributeSet
+#include "gameplay/stats/StatsTuning.hpp"
 
 namespace gameplay {
 
@@ -124,16 +125,19 @@ void applyInjuryEffect(const Injury& inj, AbilitySystem& system,
         eff.grantedTag = kInjuryActiveTag;
         applyEffect(vitals, system, eff, tags);
     }
-    // Tertiary: movement speed multiplier (legs only).
+    // Tertiary: movement speed multiplier (legs only) — on the jog and on
+    // the crouched sneak speed alike.
     const f32 speed = speedMalusPercent(inj.type, inj.part, inj.severity);
     if (speed != 0.0f) {
-        EffectForm eff;
-        eff.attribute = "movementSpeed";
-        eff.op = "multiply";
-        eff.magnitude = 1.0f + speed / 100.0f;
-        eff.duration = "infinite";
-        eff.grantedTag = kInjuryActiveTag;
-        applyEffect(vitals, system, eff, tags);
+        for (const char* stat : { "movementSpeed", "sneakSpeed" }) {
+            EffectForm eff;
+            eff.attribute = stat;
+            eff.op = "multiply";
+            eff.magnitude = 1.0f + speed / 100.0f;
+            eff.duration = "infinite";
+            eff.grantedTag = kInjuryActiveTag;
+            applyEffect(vitals, system, eff, tags);
+        }
     }
 }
 
@@ -183,6 +187,42 @@ bool rollInjury(Injuries& injuries, InjuryType type, BodyPart part, f64 baseChan
     }
     addInjury(injuries, type, part);
     return true;
+}
+
+Aggravation rollAggravation(const Injuries& carried, core::Rng& rng,
+                            const StatsTuningForm& tuning) {
+    if (carried.list.empty()) {
+        return Aggravation::None; // no draw: the stream stays untouched
+    }
+    i32 worst = 0;
+    for (const Injury& injury : carried.list) {
+        worst = std::max(worst, injury.severity);
+    }
+    const f64 death = static_cast<f64>(tuning.aggravationDeathChancePerSeverity) *
+                      static_cast<f64>(worst + 1);
+    if (rng.chance(death)) {
+        return Aggravation::Death;
+    }
+    if (rng.chance(static_cast<f64>(tuning.aggravationWorseChance))) {
+        return Aggravation::WorseInjury;
+    }
+    return Aggravation::None;
+}
+
+InjuryRoll inflictInjury(Injuries& injuries, InjuryType type, BodyPart part,
+                         f64 baseChance, f32 onyxResonance, core::Rng& rng,
+                         const StatsTuningForm& tuning) {
+    InjuryRoll roll;
+    const Injuries carried = injuries; // the body the wound lands on
+    roll.inflicted = rollInjury(injuries, type, part, baseChance, onyxResonance, rng);
+    if (!roll.inflicted) {
+        return roll;
+    }
+    roll.aggravation = rollAggravation(carried, rng, tuning);
+    if (roll.aggravation == Aggravation::WorseInjury) {
+        addInjury(injuries, type, part); // the same wound, one rank up
+    }
+    return roll;
 }
 
 void recoverInjuries(Injuries& injuries, f32 restHours) {

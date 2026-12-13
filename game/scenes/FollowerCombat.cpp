@@ -28,9 +28,10 @@
 #include "gameplay/interaction/FurnitureForms.hpp" // the grave form
 #include "gameplay/inventory/Inventory.hpp" // the player's bag (revive)
 #include "gameplay/stats/CoreAttributes.hpp" // the 9 bases (level-ups)
-#include "gameplay/stats/Damage.hpp"        // CombatState, updateDowned
+#include "gameplay/stats/Damage.hpp"        // CombatState
 #include "gameplay/stats/GameClock.hpp"     // convalescence stamps
 #include "gameplay/stats/Injuries.hpp"      // Injuries
+#include "gameplay/stats/StatusBuildup.hpp"
 #include "world/scene/Components.hpp"
 #include "world/streaming/CellLoader.hpp"
 #include "world/worldspace/WorldForms.hpp" // world::ReferenceForm
@@ -197,12 +198,19 @@ void FollowerController::reviveDownedAlly(const FollowerContext& ctx,
     // §2.9: the heal is the consumable's OWN GameplayEffect, applied to
     // the FOLLOWER's stats — partial restoration is the potion's call.
     gameplay::applyEffect(follower.get_mut<gameplay::AttributeSet>(), system,
-                          *heal, ctx.gameTags);
+                          *heal, ctx.gameTags,
+                          follower.try_get_mut<gameplay::StatusBuildup>());
     gameplay::recomputeCurrent(follower.get<gameplay::AttributeSet>(),
                                system);
-    gameplay::updateLifeState(system, ctx.gameTags); // drops State.Downed
-    if (follower.has<gameplay::CombatState>()) {
-        follower.get_mut<gameplay::CombatState>().downedSeconds = 0.0f;
+    // Health above 0 stands him up: drops State.Downed and the clocks;
+    // he reels while he gets up off the ground (the waking rule).
+    auto* combat = follower.try_get_mut<gameplay::CombatState>();
+    gameplay::updateLifeState(system, ctx.gameTags, combat);
+    if (combat) {
+        gameplay::grantTimedState(*combat, system, ctx.gameTags,
+                                  gameplay::TimedState::Staggered,
+                                  ctx.statsTuning.wakeGetUpSeconds,
+                                  gameplay::Grant::Extend);
     }
     if (ctx.texts) {
         toast(ctx, ctx.texts->format("follower.revived",

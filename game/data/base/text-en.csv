@@ -240,3 +240,13 @@ spell.windGust,Gust
 spell.windBlow,Breath
 spell.windCalm,Calm the wind
 spell.windDirect,Steer the wind
+defeat.finished,{} finishes you off.
+defeat.robbed,You come to. {} robbed you: {}.
+defeat.woke,You come to.
+defeat.bledOut,You succumb to your wounds.
+save.none,No save to load.
+ui.death.title,You are dead
+ui.death.loadlast,Load the last save
+ui.death.load,Load game
+ui.death.mainmenu,Main menu
+ui.death.quit,Quit

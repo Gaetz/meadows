@@ -31,9 +31,9 @@ void registerCharacterRuntimeTags(GameplayTagRegistry& tags) {
     // idempotent, so scenes freely add their own vocabulary on top.
     for (std::string_view tag :
          { tags::Dead, tags::Staggered, tags::Paralyzed,
-           tags::Downed,            // 0 HP under protection
-           tags::FollowerProtected, // the followerActive mirror routing
-                                    // 0 HP to Downed (updateLifeState)
+           tags::Downed,            // 0 HP: unconscious (updateLifeState)
+           tags::Stabilized,        // unconscious, no longer dying
+           tags::FollowerProtected, // the followerActive mirror
            tags::Exhausted, tags::Shaken, tags::CriticalWeakness,
            tags::Blocking,  // the raised guard
            tags::Dodging,   // dodge i-frames (grantedTag — a tag the

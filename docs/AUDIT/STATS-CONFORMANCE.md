@@ -37,25 +37,25 @@ avec les constantes de `StatsTuningForm` alignées sur le doc.
 
 | # | Règle du doc | État du code | Impact |
 |---|---|---|---|
-| 1 | 0 PV ⇒ inconscient, mort après `constitution` heures, achèvement / stabilisation (1 PV après `max(1, 10−con/2)` min) | Mort immédiate ; `Downed` réservé aux followers protégés (30 s fixes, jet 35 %) | Élevé — boucle mort/soin entière |
+| 1 | 0 PV ⇒ inconscient, mort après `constitution` heures, achèvement / stabilisation (1 PV après `max(1, 10−con/2)` min) | **Brique sim livrée 2026-12-11** : règle générale pour tous (followers compris), auto-stabilisation constitution / 2 % à la chute puis chaque heure, achèvement par tout coup ; joueur inconscient livré 2026-12-13 (achèvement au % par ennemi, dépouillement or/précieux + une pièce portée, saut de temps, répit, écran de mort) ; reste : `[E] Stabiliser`, fouille d'un corps inconscient, motifs d'achèvement, quêtes Molester / Capturer | Élevé — boucle mort/soin entière |
 | 2 | Les attributs montent via les seuils de skills (+ level-up +5 max) | `applyEffect` ne sait pas écrire les bases de `CoreAttributes` (no-op silencieux) ; aucune data de skills ; aucun code de level-up | Élevé — progression impossible |
 | 3 | Attributs authorables par acteur/origine | `ActorForm` sans champs d'attributs → tous les PNJ à 6/6/6, insight 0 | Élevé — pas de diversité PNJ |
-| 4 | `energy regen = 35 + alacrity`/s | `energyRegenBase = 17.5` | Élevé — cadence de combat ÷2 (tuning volontaire ? doc à mettre à jour sinon) |
-| 5 | Reprise de regen après `0.9 − alacrity·0.1` s (min 0.5) | Constante 1.0 s non scalée (`kEnergyRegenDelay`) | Moyen |
+| 4 | `energy regen = 35 + alacrity`/s | **Tranché 2026-12-10** : 17,5 + alacrité (réglage du dev), doc corrigé | — |
+| 5 | Reprise de regen après `0.9 − alacrity·0.1` s (min 0.5) | **Tranché 2026-12-10** : stat dérivée `energyRegenDelay` = max(0,5 ; 1,75 − 0,05·alacrité), réglages `energyRegenDelay*`, doc corrigé | — |
 | 6 | `shaken` = stagger court annulable au dodge | Tag posé/retiré mais aucun consommateur (décoratif) | Moyen |
-| 7 | `critical damage = 1.5 + (dexterity − 0.5)` | `1.5 + dex·0.05` (commentaire : « surely meant per-point ») | Moyen — trancher, écrire au doc |
-| 8 | `posture damage = base + base·(strength−5)%` | `base × scaling générique de l'arme` | Moyen |
+| 7 | `critical damage = 1.5 + (dexterity − 0.5)` | **Tranché 2026-12-10** : 1,5 + 0,05·dextérité, doc corrigé | — |
+| 8 | `posture damage = base + base·(strength−5)%` | **Tranché 2026-12-10** : code aligné sur le doc (stat dérivée `postureDamageScale`, toujours la force) | — |
 | 9 | Maladies/psychoses infligées en jeu | `inflictEffect` prêt, aucune source ni data | Moyen — décider les sources |
 | 10 | Résonance bornée −100..1500 | Aucun clamp | Moyen |
 | 11 | Tags `Status.Wound/Exhaustion/Stress/Stimulation` (état de résonance) | Inexistants | Moyen — pas de hook UI/IA/dialogue |
 | 12 | Fracture : max deux simultanées | Aucun plafond | Faible-moyen |
-| 13 | `attack speed`, `bonus attack`, `range` (stat), `dodge` (stat), motion values | Absents | Faible-moyen |
-| 14 | Dégâts non-crit réduits pendant la prostration | Absent | Faible |
-| 15 | `essence regen = 0.005·insight` | `0.01 + 0.0025·insight` | Faible |
-| 16 | `maxPosture` lit la base d'alacrité (doc : secondaires en current) | Base | Faible |
+| 13 | `attack speed`, `bonus attack`, `range` (stat), `dodge` (stat), motion values | Absents, sauf les motion values du coup lourd (`heavyDamageMult`/`heavyPostureMult`, 2026-12-10) | Faible-moyen |
+| 14 | Dégâts non-crit réduits pendant la prostration | **Tranché 2026-12-10** : × `proneDamageFactor` (0,5) ; le critique exige un coup lourd chargé (formule littérale du doc), consomme la fenêtre et relève la cible ; tir à la tête des flèches = × critique seulement | — |
+| 15 | `essence regen = 0.005·insight` | **Tranché 2026-12-10** : 0,01 + 0,0025·insight, doc corrigé | — |
+| 16 | `maxPosture` lit la base d'alacrité (doc : secondaires en current) | **Tranché 2026-12-10** : code aligné (valeur courante) | — |
 | 17 | Overencumbered « no jump/sprint/mount » | Un seul point de blocage vérifié | Faible |
 | 18 | Partie du corps des blessures | Figée Torso (tables par partie prêtes dans Injuries.cpp) | Faible |
-| 19 | `stealth speed = 80 + ala·2 + dex + gra` | Facteur forfaitaire 0.75 | Faible |
+| 19 | `stealth speed = 80 + ala·2 + dex + gra` | **Tranché 2026-12-10** : base 60 au doc, stat dérivée `sneakSpeed` (unités de movementSpeed, encombrement et blessures de jambe inclus), facteur 0,75 retiré | — |
 
 ## Le DOC est en retard sur le code (à documenter dans STATS.md)
 

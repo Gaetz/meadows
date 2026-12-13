@@ -24,6 +24,9 @@ name = "true-adventurer-adventure"
 # — 43 in-place clips, 65 joints, authored in meters. Same asset GUID as
 # the B2 fox it replaced: the graph records didn't move (§5 layering).
 "2b5e7d10-0000-4000-8000-0000000000e0" = "models/UAL1_Standard.glb"
+# Its sequel, Universal Animation Library 2 (CC0, in-place export): the
+# SAME 65-joint skeleton, so its clips play on the UAL1 mannequin.
+"2b5e7d10-0000-4000-8000-000000000101" = "models/UAL2_Standard.glb"
 
 # --- World structure (chantier 2, B1) ---------------------------------------
 
@@ -464,6 +467,225 @@ from = "2b5e7d10-0000-4000-8000-0000000000fe"
 to = "2b5e7d10-0000-4000-8000-0000000000f1"
 blockedTag = "State.Attacking"
 blendTime = 0.25
+
+# Posture break (docs/STATS.md §4): State.CriticalWeakness drops the actor
+# to one knee for the prostrate window, then it gets back up (still
+# staggered for StatsTuningForm.getUpSeconds). Slices of UAL1's
+# Fixing_Kneeling: the kneel played fast, the rise. The kneel state holds
+# its last frame (a non-loop clip clamps; the clip's hands keep working
+# after it) — no separate hold state, which the from-any transition below
+# would restart. Dying down there falls on the back (UAL2 Hit_Knockback,
+# which ends lying and holds) — the same lying state unconsciousness uses
+# (below).
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000000010c"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "CharKneelDown"
+asset = "2b5e7d10-0000-4000-8000-0000000000e0"
+animationName = "Fixing_Kneeling"
+loop = false
+start = 0.0
+end = 0.8
+rate = 2.0
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000103"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "CharKneelUp"
+asset = "2b5e7d10-0000-4000-8000-0000000000e0"
+animationName = "Fixing_Kneeling"
+loop = false
+start = 4.3
+end = 5.2
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000102"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "CharFallBack"
+asset = "2b5e7d10-0000-4000-8000-000000000101"
+animationName = "Hit_Knockback"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000104"
+type = "AnimStateForm"
+new = true
+[records.fields]
+editorId = "CharStateKneelDown"
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+clip = "2b5e7d10-0000-4000-8000-00000000010c"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000106"
+type = "AnimStateForm"
+new = true
+[records.fields]
+editorId = "CharStateGetUp"
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+clip = "2b5e7d10-0000-4000-8000-000000000103"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000105"
+type = "AnimStateForm"
+new = true
+[records.fields]
+editorId = "CharStateDown"
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+clip = "2b5e7d10-0000-4000-8000-000000000102"
+
+# From ANY living, conscious state (a corpse or an unconscious body
+# never kneels again).
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000107"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+to = "2b5e7d10-0000-4000-8000-000000000104"
+requiredTag = "State.CriticalWeakness"
+blockedTag = "State.Dead"
+blendTime = 0.1
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000119"
+type = "ConditionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-000000000107"
+kind = "HasTag"
+tag = "State.Downed"
+negate = true
+
+# Death before the get-up: a critical that kills lifts the weakness and
+# grants State.Dead on the same frame — death wins.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000108"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-000000000104"
+to = "2b5e7d10-0000-4000-8000-000000000105"
+requiredTag = "State.Dead"
+blendTime = 0.2
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000109"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-000000000104"
+to = "2b5e7d10-0000-4000-8000-000000000106"
+blockedTag = "State.CriticalWeakness"
+blendTime = 0.15
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000000010a"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-000000000106"
+to = "2b5e7d10-0000-4000-8000-0000000000fb"
+requiredTag = "State.Dead"
+blendTime = 0.15
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000000010b"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-000000000106"
+to = "2b5e7d10-0000-4000-8000-0000000000f1"
+waitForEnd = true
+blendTime = 0.2
+
+# Unconsciousness (docs/STATS.md §4): State.Downed throws the actor on his
+# back into the lying state (CharStateDown, Hit_Knockback held on its last
+# frame). A finishing blow leaves him there: no transition leaves the lying
+# state while State.Dead holds. Waking (Downed dropped, not dead) plays
+# UAL2 LayToIdle, then idle; the sim staggers him for wakeGetUpSeconds
+# meanwhile.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000112"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "CharLayToIdle"
+asset = "2b5e7d10-0000-4000-8000-000000000101"
+animationName = "LayToIdle"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000113"
+type = "AnimStateForm"
+new = true
+[records.fields]
+editorId = "CharStateGetUpFromLying"
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+clip = "2b5e7d10-0000-4000-8000-000000000112"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000114"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+to = "2b5e7d10-0000-4000-8000-000000000105"
+requiredTag = "State.Downed"
+blockedTag = "State.Dead"
+blendTime = 0.15
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000115"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-000000000105"
+to = "2b5e7d10-0000-4000-8000-000000000113"
+blockedTag = "State.Downed"
+blendTime = 0.15
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000116"
+type = "ConditionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-000000000115"
+kind = "HasTag"
+tag = "State.Dead"
+negate = true
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000117"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-000000000113"
+to = "2b5e7d10-0000-4000-8000-0000000000fb"
+requiredTag = "State.Dead"
+blendTime = 0.15
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-000000000118"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-000000000113"
+to = "2b5e7d10-0000-4000-8000-0000000000f1"
+waitForEnd = true
+blendTime = 0.2
 
 # --- The showcase NPC (B6) --------------------------------------------------
 # A full Forms-driven character: ActorForm (the character definition hub,

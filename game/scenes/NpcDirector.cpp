@@ -16,6 +16,7 @@
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/actors/ActorState.hpp" // FollowerState (follow dispatch)
 #include "gameplay/ai/ScheduleSystem.hpp" // updateInterruption edges
+#include "gameplay/combat/MeleeSwing.hpp"   // Charging holds the clip
 #include "gameplay/actors/CharacterTick.hpp"
 #include "gameplay/actors/FollowerParty.hpp"       // followerStance
 #include "gameplay/actors/FollowerProgression.hpp" // foldAgeModifiers
@@ -73,7 +74,8 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         static_cast<f64>(dt) * static_cast<f64>(ctx.gameClock.timescale);
     const gameplay::CharacterTickContext tickCtx { ctx.derivedStats,
                                                    ctx.gameTags,
-                                                   ctx.statsTuning };
+                                                   ctx.statsTuning,
+                                                   &ctx.combatRng };
     const auto deadTag = ctx.gameTags.find("State.Dead");
     const auto downedTag = ctx.gameTags.find("State.Downed");
     // Sneak: a crouched player is HALF the target — sight range, the
@@ -164,26 +166,20 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             continue;
         }
 
-        // A DOWNED actor (an active follower at 0 HP — the
-        // Follower.Protected routing in updateLifeState) is out of the
-        // fight but not dead. The downed EDGE (the dead-edge idiom above)
-        // seeds the bleedout clock and announces it on the bus; the
-        // resolution (revive / recover-with-injury / real death) lives in
-        // FollowerController::updateDowned. Visual v1: the SIT anim gate
-        // stands in for a kneel (the villager graph has no kneel clip).
+        // A DOWNED actor (0 HP — unconscious, docs/STATS.md §4) is out
+        // of the fight but not dead; his death / wake clocks run in the
+        // character tick (gameplay::tickUnconscious). The downed EDGE
+        // (the dead-edge idiom above) announces it on the bus. The anim
+        // graph lays him down on State.Downed and plays the get-up once
+        // it drops; the waking stagger holds him while it plays.
         const bool wasDowned = npc.downed;
         npc.downed = downedTag && npcSys.tags.has(*downedTag);
         if (npc.downed && !wasDowned) {
-            npc.entity.get_mut<gameplay::CombatState>().downedSeconds =
-                ctx.statsTuning.downedBleedoutSeconds;
             npc.combatTarget = ecs::Entity {};
             ctx.eventBus.dispatch(
                 { gameplay::eventKind(gameplay::events::OnDowned),
                   ecs::Entity {}, npc.entity, npc.factionTag });
-            LOG_INFO("{} is DOWN ({:.0f}s bleedout window)",
-                     npc.editorId, ctx.statsTuning.downedBleedoutSeconds);
-        } else if (!npc.downed && wasDowned) {
-            npc.sitting = false; // back up: drop the kneel-proxy pose
+            LOG_INFO("{} is DOWN (unconscious)", npc.editorId);
         }
         if (npc.downed) {
             schedule_.releaseFurniture(ctx, npc);
@@ -191,7 +187,7 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             npc.weaponDrawn = false;
             npc.blocking = false;
             npc.combatMove.reset();
-            npc.sitting = true; // v1 kneel = the sit gate (see above)
+            npc.sitting = false;
             npc.path.clear();
             npc.speed = 0.0f;
             npc.anim->setParam("speed", 0.0f);
@@ -310,7 +306,12 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         // Anim: real speed feeds the param (transitions) AND the
         // referenceSpeed sync (anti-foot-sliding).
         npc.anim->setParam("speed", npc.speed);
-        npc.anim->update(dt, npc.speed);
+        // A charging heavy holds the attack clip where the windup left
+        // it (blade raised) until the release.
+        const bool charging =
+            npc.entity.get<gameplay::MeleeSwing>().phase ==
+            gameplay::SwingPhase::Charging;
+        npc.anim->update(charging ? 0.0f : dt, npc.speed);
         anim::bindPose(npc.rig->skeleton, npc.pose);
         npc.anim->evaluate(npc.pose);
         anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);

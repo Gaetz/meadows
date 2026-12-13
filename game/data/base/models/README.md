@@ -6,6 +6,11 @@
   the coming chantiers), authored in meters, feet at y = 0. Downloaded by
   the dev from quaternius.com; the NPC records in `adventure.toml` point
   at it (asset guid ...e0).
+- `UAL2_Standard.glb` — Quaternius "Universal Animation Library 2"
+  (Standard, in-place export), CC0, downloaded by the dev from
+  quaternius.itch.io. Same 65-joint skeleton (names, order, bind pose) as
+  UAL1, so its 43 clips play on the UAL1 mannequin (asset guid ...101):
+  knockdown / get-up, sword combos, shield, block, farming, zombie...
 - `character_cc0.glb` (chantier 1, B2) — "Fox" by PixelMannen (model, CC0),
   rig + animations by @tomkranis (CC-BY 4.0), from
   KhronosGroup/glTF-Sample-Assets. Rigged sample with embedded clips

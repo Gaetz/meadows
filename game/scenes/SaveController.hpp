@@ -108,6 +108,12 @@ public:
     // for the NEXT beginLoad without the reload machinery — the caller
     // is constructing the scene that consumes it.
     void queueLoad(const str& slot) { pendingLoadSlot_ = slot; }
+    // Queue a reload WITHOUT a save: the next update() re-enters the scene
+    // on the base data alone — a fresh world, booting into the main menu.
+    void requestRestart() {
+        pendingLoadSlot_.clear();
+        reloadRequested_ = true;
+    }
     // update() end: true (once) when a reload is queued — the scene then
     // exits+re-enters.
     bool takeReloadRequest();

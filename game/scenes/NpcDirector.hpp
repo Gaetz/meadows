@@ -153,6 +153,17 @@ struct Npc {
     f32 attackCooldown { 0.0f };
     // Grit from the ActorForm — flees below (1 - courage) health.
     f32 courage { 0.75f };
+    // ActorForm.finishChance: the odds he finishes a defeated player
+    // instead of robbing him (docs/STATS.md §4).
+    f32 finishChance { 0.0f };
+    // Spared a defeated player: he leaves him alone until this game time
+    // (GameClock seconds; 0 = never spared). A blow from the player ends
+    // it. Runtime only.
+    f64 spareUntil { 0.0 };
+    // Picked to finish the defeated player: he keeps him as his quarry,
+    // closes in by hand and strikes a heavy (PlayerDefeatController arms
+    // and clears it). Runtime only.
+    bool finishing { false };
     // ActorForm.age (0 = ageless). Folded per tick into the
     // character mods (gameplay::foldAgeModifiers — the equipmentMods
     // StatModifiers channel): two < 1 multipliers, physical and mental.
@@ -267,6 +278,9 @@ struct NpcContext {
     // The wind (E4): its gusts shove the actors like the player; null =
     // still air.
     const render::terrain::WindField* wind { nullptr };
+    // The charged heavy's extra cost (shared with the player). Null = the
+    // NPCs never charge a heavy.
+    const gameplay::AbilityForm* heavyAttackAbility { nullptr };
 };
 
 // The whole Forms-driven NPC subsystem, extracted from LandscapeScene:

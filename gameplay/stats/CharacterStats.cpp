@@ -74,14 +74,22 @@ void registerCoreDerivedStats(DerivedStatRegistry& registry,
         const f32 a = v.get("alacrity");
         return std::min(1.0f + a / 4.0f, 25.0f + a);
     } });
+    // maxPosture is a secondary stat: it reads the CURRENT alacrity
+    // (no Resonance % applies to it, unlike the primary maxima).
     registry.add({ attr("maxPosture"), core, [t](const StatView& v) {
-        return t.basePosture + v.base("alacrity") * t.posturePerAlacrity;
+        return t.basePosture + v.get("alacrity") * t.posturePerAlacrity;
     } });
     registry.add({ attr("postureRegen"), core, [t](const StatView& v) {
         return t.postureRegenBase + v.get("alacrity") * t.postureRegenPerAlacrity;
     } });
     registry.add({ attr("energyRegen"), core, [t](const StatView& v) {
         return t.energyRegenBase + v.get("alacrity") * t.energyRegenPerAlacrity;
+    } });
+    // Seconds energy regen stays paused after a spend (armed in applyEffect).
+    registry.add({ attr("energyRegenDelay"), core, [t](const StatView& v) {
+        return std::max(t.energyRegenDelayMin,
+                        t.energyRegenDelayBase -
+                            v.get("alacrity") * t.energyRegenDelayPerAlacrity);
     } });
     registry.add({ attr("healthRegen"), core, [t](const StatView& v) {
         return v.get("grace") * t.healthRegenPerGrace;
@@ -102,6 +110,11 @@ void registerCoreDerivedStats(DerivedStatRegistry& registry,
     registry.add({ attr("criticalDamage"), core, [t](const StatView& v) {
         return t.critDamageBase +
                v.get("dexterity") * t.critDamagePerDexterity;
+    } });
+    // Multiplier on a weapon's posture damage (weaponDamageEvent).
+    registry.add({ attr("postureDamageScale"), core, [t](const StatView& v) {
+        return 1.0f + (v.get("strength") - t.postureDamageStrengthPivot) *
+                          t.postureDamagePerStrength / 100.0f;
     } });
     registry.add({ attr("armorPenetration"), core, [t](const StatView& v) {
         return std::max(0.0f,
@@ -145,6 +158,14 @@ void registerCoreDerivedStats(DerivedStatRegistry& registry,
     // have a target; full utility/encumbrance is a later pass.
     registry.add({ attr("movementSpeed"), core, [](const StatView& v) {
         return 90.0f + v.get("alacrity") + v.get("strength");
+    } });
+
+    // Sneak speed (docs/STATS.md §3) — the crouched jog, in movementSpeed
+    // units; encumbrance and leg injuries fold onto it like movementSpeed.
+    registry.add({ attr("sneakSpeed"), core, [t](const StatView& v) {
+        return t.sneakSpeedBase + v.get("alacrity") * t.sneakSpeedPerAlacrity +
+               v.get("dexterity") * t.sneakSpeedPerDexterity +
+               v.get("grace") * t.sneakSpeedPerGrace;
     } });
 
     // Acceleration (docs/STATS.md §3) — the movement speed *ramp*: celerity

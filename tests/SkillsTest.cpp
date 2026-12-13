@@ -135,7 +135,7 @@ TEST_CASE("skills: OnAbilityUsed drives progression through the EventBus") {
     for (int i = 0; i < 2; ++i) {
         auto& set = entity.get_mut<AttributeSet>();
         auto& system = entity.get_mut<AbilitySystem>();
-        CHECK(tryActivate(ability, set, system, set, system, ctx));
+        CHECK(tryActivate(ability, set, system, set, system, nullptr, ctx));
     }
     const auto& progress = entity.get<SkillProgress>();
     REQUIRE(progress.skills.contains(kSkill));

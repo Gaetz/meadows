@@ -14,7 +14,9 @@ namespace {
 // dominant physical channel picks the type — blunt bruises, or fractures
 // past half the health bar in one hit; edges cut. Body part fixed at
 // Torso until the per-part source tables land ([7+]). Resonance gates
-// the roll inside rollInjury (immune at non-negative onyx).
+// the roll inside rollInjury (immune at non-negative onyx); a wound on an
+// already-wounded body rolls its aggravation (inflictInjury) — a worse
+// wound, or a knockout he dies of unless stabilized.
 void maybeRollInjury(StatBlock& defender, ecs::Entity defenderEntity,
                      const DamageEvent& event, const DamageResult& result,
                      const StrikeContext& ctx) {
@@ -42,12 +44,15 @@ void maybeRollInjury(StatBlock& defender, ecs::Entity defenderEntity,
             ? (fraction > 0.5f ? InjuryType::Fracture : InjuryType::Bruise)
             : InjuryType::Cut;
     auto& injuries = defenderEntity.get_mut<Injuries>();
-    if (rollInjury(injuries, type, BodyPart::Torso,
-                   injuryBaseChance(type, fraction),
-                   currentValueOf(defender.system, attr("onyx")),
-                   *ctx.rng)) {
+    const InjuryRoll roll = inflictInjury(
+        injuries, type, BodyPart::Torso, injuryBaseChance(type, fraction),
+        currentValueOf(defender.system, attr("onyx")), *ctx.rng, ctx.tuning);
+    if (roll.inflicted) {
         syncInjuryEffects(injuries, defender.system, defender.vitals,
                           ctx.tags);
+    }
+    if (roll.aggravation == Aggravation::Death) {
+        knockOut(defender, ctx.tags);
     }
 }
 
@@ -124,11 +129,11 @@ StrikeOutcome resolveMeleeStrike(StatBlock& attacker, StatBlock& defender,
             event.postureAmount *= ctx.tuning.sneakAttackMultiplier;
         }
     }
-    // A defender in its critical window eats the critical execution
-    // (both camps go through this one path).
+    // A defender in its critical window eats the critical execution from
+    // a charged HEAVY (both camps go through this one path); a light hit
+    // only lands reduced damage on the prostrate target (applyDamage).
     if (const auto weakness = ctx.tags.find(tags::CriticalWeakness)) {
-        event.critical = defender.system.tags.has(*weakness);
-        out.critical = event.critical;
+        event.critical = event.heavy && defender.system.tags.has(*weakness);
     }
     // A raised guard catches front-cone hits — damage shrinks, the
     // blocked amount runs the guard's POSTURE down instead. A guard
@@ -171,6 +176,16 @@ StrikeOutcome resolveMeleeStrike(StatBlock& attacker, StatBlock& defender,
     out.damage = resolveStrikeDamage(defender, attackerEntity,
                                      defenderEntity, event, geo.impact,
                                      ctx, out.guard.caught);
+    out.critical = event.critical;
+    if (out.critical) {
+        // One execution per posture break: the target gets back up at once
+        // (window closed, posture refilled; staggered only while it rises).
+        endTimedState(defender.combat, defender.system, ctx.tags,
+                      TimedState::CriticalWindow);
+        grantTimedState(defender.combat, defender.system, ctx.tags,
+                        TimedState::Staggered, ctx.tuning.getUpSeconds,
+                        Grant::Overwrite);
+    }
     return out;
 }
 

@@ -145,7 +145,7 @@ void GameHud::updateHudModel(const HudContext& ctx) {
                            !line.empty());
         }
     }
-    // The bow-draw gauge, bottom center while drawing.
+    // The charge gauge (bow draw / heavy swing), bottom center.
     ctx.ui.setBool("hud", "chargeVisible", ctx.bowCharge >= 0.0f);
     ctx.ui.setNumber("hud", "chargePct",
                      glm::clamp(ctx.bowCharge, 0.0f, 1.0f) * 100.0f);

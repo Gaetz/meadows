@@ -168,3 +168,15 @@ editorId = "ScreenLoading"
 screen = "loading"
 document = "loading.rml"
 modal = true
+
+# The death screen: the player is dead — load a save or leave for a fresh
+# main menu. The scene shows it again whenever it is closed away.
+[[records]]
+form = "5e8bac40-0000-4000-8000-000000000011"
+type = "UiScreenForm"
+new = true
+[records.fields]
+editorId = "ScreenDeath"
+screen = "death"
+document = "death.rml"
+modal = true

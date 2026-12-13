@@ -217,14 +217,42 @@ TEST_CASE("strike: an EMPTY guard never parries and eats the posture "
 TEST_CASE("strike: a defender in its critical window eats the critical "
           "execution — both camps") {
     Duel d;
-    d.defender.system.tags.add(*d.tags.find("State.CriticalWeakness"),
-                               d.tags);
+    // A posture break: stagger + critical window, posture at 0.
+    d.defender.combat.posture = 0.0f;
+    grantTimedState(d.defender.combat, d.defender.system, d.tags,
+                    TimedState::Staggered, 1.5f, Grant::Overwrite);
+    grantTimedState(d.defender.combat, d.defender.system, d.tags,
+                    TimedState::CriticalWindow, 5.0f, Grant::Overwrite);
     StatBlock atk = d.attacker.block();
     StatBlock def = d.defender.block();
-    const StrikeOutcome out = resolveMeleeStrike(
+    // A LIGHT hit on the prostrate defender: no execution, half damage,
+    // and the window keeps running.
+    const StrikeOutcome light = resolveMeleeStrike(
         atk, def, {}, {}, slash100(), d.frontal(), d.ctx());
+    CHECK_FALSE(light.critical);
+    CHECK(light.damage.healthDamage == doctest::Approx(40.5f));
+    CHECK(d.defender.combat.critWindowSeconds == doctest::Approx(5.0f));
+
+    // The charged HEAVY executes.
+    DamageEvent heavy = slash100();
+    heavy.heavy = true;
+    const StrikeOutcome out = resolveMeleeStrike(
+        atk, def, {}, {}, heavy, d.frontal(), d.ctx());
     CHECK(out.critical);
     CHECK(out.damage.healthDamage > 81.0f); // the execution bypasses armor
+
+    // One execution per break: the window closes at once and the defender
+    // is only staggered while it gets back up.
+    CHECK(d.defender.combat.staggerSeconds ==
+          doctest::Approx(d.ctx().tuning.getUpSeconds));
+    CHECK(d.defender.combat.critWindowSeconds == 0.0f);
+    CHECK_FALSE(
+        d.defender.system.tags.has(*d.tags.find("State.CriticalWeakness")));
+    CHECK(d.defender.combat.posture ==
+          doctest::Approx(currentValueOf(d.defender.system, attr("maxPosture"))));
+    const StrikeOutcome next = resolveMeleeStrike(
+        atk, def, {}, {}, heavy, d.frontal(), d.ctx());
+    CHECK_FALSE(next.critical);
 }
 
 TEST_CASE("strike tail: the arrow path dispatches OnHitTaken and "

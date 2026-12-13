@@ -153,6 +153,7 @@ void NpcSpawner::refreshNpcs(
             // (sitting from furniture use, dead from the GAS life state).
             npc->schedule = actor.schedule;
             npc->courage = actor.courage; // Flees below (1 - courage)
+            npc->finishChance = actor.finishChance;
             npc->age = actor.age; // Per-tick age mods (0 = ageless)
             // The class combat style steers the special-power use
             // (and the healer's stand-off band) in NpcCombatController.
@@ -193,8 +194,12 @@ void NpcSpawner::refreshNpcs(
                         npc->guard = true; // D2: aggro only while Wanted
                     }
                 });
+            // Runtime gates first (sit point, death, swing), then any tag
+            // the actor's AbilitySystem holds: a graph gates a state on
+            // State.CriticalWeakness, State.Staggered... in data alone.
             npc->anim->setTagCheck(
-                [raw = npc.get()](std::string_view tag) {
+                [raw = npc.get(), &gameTags = ctx.gameTags](
+                    std::string_view tag) {
                     if (raw->sitting && tag == raw->sitGate) {
                         return true; // D1: the claimed point's animTag
                     }
@@ -204,7 +209,14 @@ void NpcSpawner::refreshNpcs(
                     if (tag == "State.Attacking") { // swing gate
                         return raw->attacking;
                     }
-                    return false;
+                    if (!raw->entity.is_alive() ||
+                        !raw->entity.has<gameplay::AbilitySystem>()) {
+                        return false;
+                    }
+                    const auto held = gameTags.find(tag);
+                    return held &&
+                           raw->entity.get<gameplay::AbilitySystem>()
+                               .tags.has(*held);
                 });
             // Full condition-evaluator gate on transitions:
             // the opaque ref is the transition's guid, its
@@ -301,10 +313,9 @@ void NpcSpawner::refreshNpcs(
             }
         }
     }
-    // Same seeding for the downed mirror — a follower
-    // reloaded mid-bleedout (applySavedState re-derived State.Downed)
-    // must not fire a spurious downed edge that would RESET the saved
-    // bleedout clock (CombatState.downedSeconds is captured state).
+    // Same seeding for the downed mirror — an actor reloaded
+    // unconscious (applySavedState re-derived State.Downed) must not
+    // fire a spurious downed edge (OnDowned on the bus).
     if (const auto downedTag = ctx.gameTags.find("State.Downed")) {
         for (auto& npcPtr : npcs) {
             if (npcPtr->entity.is_alive() &&

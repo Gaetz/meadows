@@ -328,18 +328,20 @@ TEST_CASE("buildup result: lethal zeroing writes base health AND State.Dead "
     CHECK(f.sys.tags.has(*f.tags.find("State.Dead")));
 }
 
-TEST_CASE("buildup result: a DoT draining health to zero kills immediately") {
+TEST_CASE("buildup result: a DoT draining health to zero knocks out at once") {
     BuildupFixture f;
+    f.tags.registerTag("State.Downed");
     f.vitals.health = 0.5f;
     GameTimeTickArgs a = f.args();
 
     BuildupTickResult br;
     br.poisonHealthDamage = 1.0f;
-    CHECK(applyBuildupResult(a, br, f.mods));
+    CHECK_FALSE(applyBuildupResult(a, br, f.mods)); // out, not dead
     CHECK(f.vitals.health == 0.0f);
-    // The death tag lands THIS tick (the current overlay is refreshed before
-    // the sync), not a full tick later.
-    CHECK(f.sys.tags.has(*f.tags.find("State.Dead")));
+    // The life state lands THIS tick (the current overlay is refreshed
+    // before the sync), not a full tick later.
+    CHECK(f.sys.tags.has(*f.tags.find("State.Downed")));
+    CHECK_FALSE(f.sys.tags.has(*f.tags.find("State.Dead")));
 }
 
 TEST_CASE("buildup result: electrocution drains posture AND staggers "

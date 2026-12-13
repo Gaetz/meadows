@@ -2188,3 +2188,93 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'spell.windDirect'
     text = 'Steer the wind'
+
+[[records]]
+form = '0f869ec6-cabe-481a-93e6-301c4d8dcd4b'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'defeat.finished'
+    text = '{} finishes you off.'
+
+[[records]]
+form = 'bc1e1186-6858-44cd-be8e-31bf2efac585'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'defeat.robbed'
+    text = 'You come to. {} robbed you: {}.'
+
+[[records]]
+form = '34bbfcf5-3c22-4ce2-80c3-b16db08308b7'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'defeat.woke'
+    text = 'You come to.'
+
+[[records]]
+form = '4d5c8930-f1ec-4d88-8a58-cab72a62b87f'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'defeat.bledOut'
+    text = 'You succumb to your wounds.'
+
+[[records]]
+form = '748e9aba-dc44-414b-b905-a626d8550df4'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'save.none'
+    text = 'No save to load.'
+
+[[records]]
+form = '7b0b5683-ff9e-4bae-a88e-cf07821b62f4'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.death.title'
+    text = 'You are dead'
+
+[[records]]
+form = '38880d7f-5e57-4b1c-93b6-f1ae2b8120b4'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.death.loadlast'
+    text = 'Load the last save'
+
+[[records]]
+form = '6f90b451-745e-4919-af4a-5cd0b694dd3a'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.death.load'
+    text = 'Load game'
+
+[[records]]
+form = 'f07d932b-3be1-40cc-9e59-b1a28be3fbb2'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.death.mainmenu'
+    text = 'Main menu'
+
+[[records]]
+form = 'b25e6e8d-e1de-4f14-95d4-94d9bb787da2'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.death.quit'
+    text = 'Quit'

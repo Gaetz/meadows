@@ -113,10 +113,13 @@ These feed all derived stats. Resonance channel bonuses also add to them.
 |---|---|
 | `maxPosture`   | 50 + alacrity × 1 |
 | `postureRegen` | 2 + alacrity × 0.333 |
-| `energyRegen`  | 35 + alacrity × 1 (pts/s, real-time) |
+| `energyRegen`  | 17.5 + alacrity × 1 (pts/s, real-time) |
+| `energyRegenDelay` | max(0.5, 1.75 − alacrity × 0.05) (s of paused regen after an energy spend) |
 | `healthRegen`  | grace × 0.0002 (pts/s, game-time) |
 | `essenceRegen` | 0.01 + insight × 0.0025 (pts/s, game-time) |
+| `postureDamageScale` | 1 + (strength − 5) × 1% (multiplies a weapon's `postureDamage`) |
 | `movementSpeed`| 90 + alacrity + strength |
+| `sneakSpeed`   | 60 + alacrity × 2 + dexterity + grace (movementSpeed units, while sneaking) |
 
 ### Resonance channels
 These are the hidden synchronization values driving cascade modifiers.
@@ -179,10 +182,10 @@ override  → ignores base and all other modifiers (last override wins)
 
 | Mode | What it does |
 |---|---|
-| `"instant"` | Changes the BaseValue immediately and permanently. Use for potions, level-ups, damage. |
+| `"instant"` | Changes the BaseValue immediately and permanently. Use for potions and damage. Only the vitals (`health`, `energy`, `essence`, their maxima, `damage`, `level`…) take a BaseValue write: on the nine attributes, resonance or a derived stat an instant effect does nothing — use `"infinite"` (a permanent attribute gain, a skill threshold, a level-up). |
 | `"duration"` | Adds a temporary modifier for `durationSeconds` seconds (real-time) or `durationHours` game-hours. |
 | `"infinite"` | Permanent modifier while the effect is active (until removed explicitly). Use for equipment, diseases. |
-| `"periodic"` | Ticks every `period` seconds, each time applying `magnitude` to BaseValue. Use for DoT/HoT. |
+| `"periodic"` | Ticks every `period` seconds, each time applying `magnitude` to BaseValue. Use for DoT/HoT. Same vitals-only rule as `"instant"`; real time only (`durationSeconds`) — with `durationHours` it never ticks. |
 
 > **Tip:** `durationHours > 0` automatically makes the effect game-time (afflictions wear off
 > while the player rests or advances time, not while they stand still in real time).
@@ -614,7 +617,7 @@ magnitude = 7.0    # reduced from 10 to 7; all other fields unchanged
 | `"instant"` | — (applies once) | Ignored |
 | `"duration"` | `tickEffects` (real-time) or `tickGameTimeEffects` (if `durationHours > 0`) | Required |
 | `"infinite"` | Never expires | Ignored |
-| `"periodic"` | `tickEffects` every `period` seconds | Ignored; use `period` instead |
+| `"periodic"` | `tickEffects` every `period` seconds (real time) | `durationSeconds` bounds it; `durationHours` makes it never tick |
 
 ### `buildupType` values and their thresholds
 

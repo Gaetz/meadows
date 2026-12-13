@@ -298,7 +298,8 @@ void CombatArenaScene::updatePlayer(f32 dt) {
         auto& set = player.get_mut<gameplay::AttributeSet>();
         auto& sys = player.get_mut<gameplay::AbilitySystem>();
         const gameplay::AbilityContext ctx { forms, tags };
-        if (gameplay::tryActivate(*dodgeAbility, set, sys, set, sys, ctx)) {
+        if (gameplay::tryActivate(*dodgeAbility, set, sys, set, sys,
+                                  player.try_get_mut<gameplay::StatusBuildup>(), ctx)) {
             dodgeDir = moving ? Vec2 { walk.x, walk.y } : -aimDir;
             dodgeTimer = kDodgeTime;
         }
@@ -350,7 +351,8 @@ void CombatArenaScene::updatePlayerAttack(f32 dt) {
         auto& set = player.get_mut<gameplay::AttributeSet>();
         auto& sys = player.get_mut<gameplay::AbilitySystem>();
         const gameplay::AbilityContext ctx { forms, tags };
-        if (gameplay::tryActivate(*attackAbility, set, sys, set, sys, ctx)) {
+        if (gameplay::tryActivate(*attackAbility, set, sys, set, sys,
+                                  player.try_get_mut<gameplay::StatusBuildup>(), ctx)) {
             attackPhase = AttackPhase::Windup;
             attackTimer = kAttackWindup;
             attackDir = aimDir;

@@ -82,8 +82,9 @@ struct AbilitySystem {
     vector<core::Guid> grantedAbilities; // AbilityForm guids this actor can activate
     u32 nextEffectId { 1 };              // counter for effect ID allocation
     f32 energyRegenDelay { 0.0f };       // seconds before energy regen resumes after
-                                         // a spend (set in applyEffect, counted down
-                                         // in CharacterTick); 0 = regen active
+                                         // a spend (armed in applyEffect from the
+                                         // energyRegenDelay stat, counted down in
+                                         // CharacterTick); 0 = regen active
     // Attr ids whose current is produced by a derived-stat formula, refreshed
     // on every full recomputeCurrent (registry at hand). Partial recomputes
     // (the 2-arg form: applyEffect/tickEffects, no registry) SKIP these in

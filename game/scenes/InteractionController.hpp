@@ -101,6 +101,10 @@ public:
     // dev-start-interior boot uses it directly).
     void beginTravel(const core::Guid& targetReference);
 
+    // Arm any scene action through the fade: out, `atBlack` runs at black,
+    // in (the defeated player's time skip).
+    void fadeThrough(std::function<void()> atBlack);
+
     // The toast line over the HUD (quest updates, saves, crime...).
     void say(str line, f32 seconds);
 
@@ -145,6 +149,7 @@ private:
     f32 talkTimer { 0.0f };
     core::Guid pendingTravel {};    // armed target marker reference
     f32 pendingSleepHours { 0.0f }; // armed rest/sleep, at black
+    std::function<void()> pendingAtBlack_; // armed scene action, at black
     f32 fadeAlpha_ { 0.0f };        // 0 = clear, 1 = black
     i32 fadeDirection { 0 };        // +1 fading out, -1 fading in
     // Travel fade: extra seconds spent holding at black while the arrival

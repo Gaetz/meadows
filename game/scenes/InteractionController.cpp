@@ -385,7 +385,12 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
         fadeAlpha_ += dt * kFadeSpeed;
         if (fadeAlpha_ >= 1.0f) {
             fadeAlpha_ = 1.0f;
-            if (pendingSleepHours > 0.0f) {
+            if (pendingAtBlack_) {
+                const std::function<void()> atBlack =
+                    std::move(pendingAtBlack_);
+                pendingAtBlack_ = nullptr;
+                atBlack();
+            } else if (pendingSleepHours > 0.0f) {
                 rest(pendingSleepHours, ctx);
                 pendingSleepHours = 0.0f;
             } else {
@@ -446,6 +451,11 @@ void InteractionController::beginTravel(const core::Guid& targetReference) {
     fadeDirection = 1;
 }
 
+void InteractionController::fadeThrough(std::function<void()> atBlack) {
+    pendingAtBlack_ = std::move(atBlack);
+    fadeDirection = 1;
+}
+
 void InteractionController::say(str line, f32 seconds) {
     talkLine_ = std::move(line);
     talkTimer = seconds;
@@ -459,6 +469,7 @@ void InteractionController::reset() {
     talkTimer = 0.0f;
     pendingTravel = core::Guid {};
     pendingSleepHours = 0.0f;
+    pendingAtBlack_ = nullptr;
     fadeAlpha_ = 0.0f;
     fadeDirection = 0;
     fadeHoldSeconds = 0.0f;

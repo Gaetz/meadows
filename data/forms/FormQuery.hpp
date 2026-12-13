@@ -111,4 +111,24 @@ const T* findByEditorId(const FormDatabase& database,
     return found;
 }
 
+// The player-facing name of any form: its `displayName` field when the type
+// has one and it is set, else its editorId; "?" for an unknown guid.
+inline str displayNameOf(const FormDatabase& database, const core::Guid& id) {
+    const FormHandle handle = database.handleOf(id);
+    const Form* form = database.get(handle);
+    if (!form) {
+        return "?";
+    }
+    if (const reflect::TypeInfo* type = database.typeOf(handle)) {
+        if (const reflect::FieldInfo* field = type->findField("displayName");
+            field && field->kind == reflect::FieldKind::Str) {
+            str name = std::get<str>(field->get(form));
+            if (!name.empty()) {
+                return name;
+            }
+        }
+    }
+    return form->editorId;
+}
+
 } // namespace data

@@ -20,6 +20,8 @@
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/GameplayAbility.hpp" // tryActivate
 #include "gameplay/ability/GameplayEffects.hpp"
+#include "gameplay/ability/Tags.hpp" // CriticalWeakness
+#include "gameplay/combat/Combat.hpp"           // downedOrDead
 #include "gameplay/combat/MeleeStrike.hpp"      // the ONE strike resolution
 #include "gameplay/combat/MeleeSwing.hpp"       // the blade-touch swing
 #include "gameplay/cue/GameplayCues.hpp"        // Cue.Hit/Block/Parry
@@ -29,6 +31,7 @@
 #include "gameplay/stats/CoreAttributes.hpp"
 #include "gameplay/stats/Damage.hpp"
 #include "gameplay/stats/EquipmentStats.hpp"
+#include "gameplay/stats/StatusBuildup.hpp"
 #include "world/scene/Components.hpp"
 
 namespace game {
@@ -106,8 +109,10 @@ void PlayerController::tryAttack(const PlayerContext& ctx) {
     if (ctx.attackAbility) {
         auto& set = ctx.playerEntity.get_mut<gameplay::AttributeSet>();
         auto& system = ctx.playerEntity.get_mut<gameplay::AbilitySystem>();
-        if (!gameplay::tryActivate(*ctx.attackAbility, set, system, set,
-                                   system, playerAbilityContext(ctx))) {
+        if (!gameplay::tryActivate(
+                *ctx.attackAbility, set, system, set, system,
+                ctx.playerEntity.try_get_mut<gameplay::StatusBuildup>(),
+                playerAbilityContext(ctx))) {
             return; // on cooldown or exhausted
         }
     }
@@ -132,9 +137,10 @@ void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
             auto& set = ctx.playerEntity.get_mut<gameplay::AttributeSet>();
             auto& system =
                 ctx.playerEntity.get_mut<gameplay::AbilitySystem>();
-            if (!gameplay::tryActivate(*ctx.attackAbility, set, system,
-                                       set, system,
-                                       playerAbilityContext(ctx))) {
+            if (!gameplay::tryActivate(
+                    *ctx.attackAbility, set, system, set, system,
+                    ctx.playerEntity.try_get_mut<gameplay::StatusBuildup>(),
+                    playerAbilityContext(ctx))) {
                 return;
             }
         }
@@ -218,7 +224,12 @@ void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
 // +Y) rides the simulated camera socket through the Active sweep and is
 // tested ANALYTICALLY against the NPC capsules: CharacterVirtual bodies
 // are outside the Jolt broadphase, no physics cast can do this.
+f32 PlayerController::chargeGauge() const {
+    return bowCharge_ >= 0.0f ? bowCharge_ : meleeCharge_;
+}
+
 void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
+    meleeCharge_ = -1.0f;
     if (!ctx.playerEntity.is_alive()) {
         return;
     }
@@ -229,8 +240,30 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
     }
     const gameplay::SwingTiming timing { swingWeapon_->swingWindup,
                                          swingWeapon_->swingActive,
-                                         swingWeapon_->swingRecovery };
+                                         swingWeapon_->swingRecovery,
+                                         swingWeapon_->heavyChargeSeconds };
+    // The charged heavy (docs/STATS.md §4): the attack still held when the
+    // windup ends holds the blade back; releasing a FULL charge pays the
+    // heavy's extra cost — refused, or released early, it lands light.
+    const bool attackHeld =
+        ctx.actions && ctx.actions->down(ctx.input, InputAction::Attack);
+    swing.holdCharge = attackHeld && ctx.heavyAttackAbility;
+    if (swing.phase == gameplay::SwingPhase::Charging && !attackHeld) {
+        bool heavy = gameplay::chargeFraction(swing, timing) >= 1.0f;
+        if (heavy) {
+            auto& set = ctx.playerEntity.get_mut<gameplay::AttributeSet>();
+            auto& system = ctx.playerEntity.get_mut<gameplay::AbilitySystem>();
+            heavy = gameplay::tryActivate(
+                *ctx.heavyAttackAbility, set, system, set, system,
+                ctx.playerEntity.try_get_mut<gameplay::StatusBuildup>(),
+                playerAbilityContext(ctx));
+        }
+        gameplay::releaseCharge(swing, timing, heavy);
+    }
     gameplay::updateSwing(swing, dt, timing);
+    if (swing.phase == gameplay::SwingPhase::Charging) {
+        meleeCharge_ = gameplay::chargeFraction(swing, timing);
+    }
     if (swing.phase == gameplay::SwingPhase::Active) {
         const render::Camera3D& cam = ctx.flyCamera.camera;
         const Vec3 fwd = cam.forward();
@@ -247,9 +280,14 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
                                             swingWeapon_->hitTolerance);
         for (auto& npcPtr : ctx.npcs) {
             Npc& npc = *npcPtr;
-            // A DOWNED ally is no target — the blade passes (revive
-            // him with [E] instead; aggravation is the bleedout's job).
-            if (npc.dead || npc.downed || !npc.entity.is_alive()) {
+            // An unconscious actor IS a target — the hit finishes him
+            // (docs/STATS.md §4) — except an active follower: the blade
+            // passes (help him up with [E] instead).
+            if (npc.dead || !npc.entity.is_alive()) {
+                continue;
+            }
+            if (npc.downed && npc.entity.has<gameplay::FollowerState>() &&
+                npc.entity.get<gameplay::FollowerState>().followerActive) {
                 continue;
             }
             const Vec3 feet = npc.entity.get<world::Transform>().position;
@@ -304,9 +342,15 @@ void PlayerController::applyHit(const PlayerContext& ctx, Npc& target,
     const gameplay::StrikeContext strike { ctx.gameTags, ctx.derivedStats,
                                            ctx.statsTuning, ctx.eventBus,
                                            ctx.cues, &ctx.combatRng };
+    gameplay::DamageEvent event =
+        gameplay::weaponDamageEvent(weapon, attacker.system);
+    if (ctx.playerEntity.get<gameplay::MeleeSwing>().kind ==
+        gameplay::SwingKind::Heavy) {
+        gameplay::applyHeavyMotion(event, weapon);
+    }
     const gameplay::StrikeOutcome outcome = gameplay::resolveMeleeStrike(
-        attacker, defender, ctx.playerEntity, target.entity,
-        gameplay::weaponDamageEvent(weapon, attacker.system), geo, strike);
+        attacker, defender, ctx.playerEntity, target.entity, event, geo,
+        strike);
     if (outcome.sneakAttack) {
         LOG_INFO("SNEAK ATTACK — x{:.1f}",
                  ctx.statsTuning.sneakAttackMultiplier);
@@ -318,8 +362,9 @@ void PlayerController::applyHit(const PlayerContext& ctx, Npc& target,
         if (outcome.guard.caught) {
             LOG_INFO("Blocked!");
         }
-        LOG_INFO("You hit for {:.0f} damage{}{} (target health {:.0f})",
+        LOG_INFO("You hit for {:.0f} damage{}{}{} (target health {:.0f})",
                  outcome.damage.healthDamage,
+                 event.heavy ? " (heavy)" : "",
                  outcome.critical ? " — CRITICAL!" : "",
                  outcome.damage.staggered ? " — staggered!" : "",
                  gameplay::currentValueOf(
@@ -503,6 +548,24 @@ PlayerController::StanceFrame
 PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
     platform::Input& input = ctx.input;
     StanceFrame frame;
+    // Unconscious or dead (docs/STATS.md §4): the body lies on the ground
+    // and nothing the player presses acts — the swing in flight is lost,
+    // the guard and the bow draw drop.
+    if (ctx.playerEntity.is_alive() &&
+        gameplay::downedOrDead(
+            ctx.playerEntity.get<gameplay::AbilitySystem>(), ctx.gameTags)) {
+        frame.fallen = true;
+        frame.prostrate = true;
+        auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
+        if (swing.phase != gameplay::SwingPhase::Idle) {
+            gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
+        }
+        gameplay::syncStateTag(
+            ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
+            ctx.gameTags, "State.Blocking", false);
+        bowCharge_ = -1.0f;
+        return frame;
+    }
     // RMB held = raised guard — the State.Blocking tag is the §6
     // vocabulary the damage paths read (both camps). Guarding excludes
     // swinging (and vice versa: the guard waits for the swing to land).
@@ -541,6 +604,18 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
             frame.staggered =
                 ctx.playerEntity.get<gameplay::AbilitySystem>().tags.has(
                     *tag);
+        }
+        if (const auto tag =
+                ctx.gameTags.find(gameplay::tags::CriticalWeakness)) {
+            frame.prostrate =
+                ctx.playerEntity.get<gameplay::AbilitySystem>().tags.has(
+                    *tag);
+        }
+        // Knocked down: the swing in flight is lost (a mere stagger lets
+        // it finish its arc).
+        auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
+        if (frame.prostrate && swing.phase != gameplay::SwingPhase::Idle) {
+            gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
         }
     }
     const data::WeaponForm* held = equippedWeapon(ctx);
@@ -621,7 +696,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     const f32 yaw = flyCamera.camera.yaw;
     const Vec3 forward { std::sin(yaw), 0.0f, -std::cos(yaw) };
     const Vec3 right { std::cos(yaw), 0.0f, std::sin(yaw) };
-    const Vec2 axis = platform::moveAxis(input);
+    const Vec2 axis = frame.fallen ? Vec2 { 0.0f } : platform::moveAxis(input);
     const Vec3 wish = forward * axis.y + right * axis.x;
     const bool moving = glm::dot(wish, wish) > 0.0f;
 
@@ -632,12 +707,16 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     // a Player actor.
     const gameplay::StatsTuningForm& tuning = ctx.statsTuning;
     f32 jog = 100.0f * tuning.movementSpeedScale3D;
+    f32 sneakSpeed = tuning.sneakSpeedBase * tuning.movementSpeedScale3D;
     f32 accelRate = 100.0f * tuning.accelerationRate3D;
     f32 energy = 100.0f;
     if (ctx.playerEntity.is_alive()) {
         const auto& sys = ctx.playerEntity.get<gameplay::AbilitySystem>();
         jog = gameplay::currentValueOf(sys, gameplay::attr("movementSpeed")) *
               tuning.movementSpeedScale3D;
+        sneakSpeed =
+            gameplay::currentValueOf(sys, gameplay::attr("sneakSpeed")) *
+            tuning.movementSpeedScale3D;
         accelRate =
             gameplay::currentValueOf(sys, gameplay::attr("acceleration")) *
             tuning.accelerationRate3D;
@@ -668,7 +747,8 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     } else {
         if (shiftHeldSeconds > 0.0f &&
             shiftHeldSeconds <= tuning.dodgeTapSeconds &&
-            dodgeTimer <= 0.0f && ctx.playerEntity.is_alive()) {
+            dodgeTimer <= 0.0f && ctx.playerEntity.is_alive() &&
+            !frame.fallen) {
             // The tap is only a REQUEST — the same arbiter that owns
             // every exclusion (stagger, swing in flight, guard, draw)
             // answers it; no guard is re-checked here. Swing state is
@@ -693,6 +773,8 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                         ctx.playerEntity.get_mut<gameplay::AbilitySystem>();
                     activated = gameplay::tryActivate(
                         *ctx.dodgeAbility, set, system, set, system,
+                        ctx.playerEntity
+                            .try_get_mut<gameplay::StatusBuildup>(),
                         playerAbilityContext(ctx));
                 }
                 if (activated) {
@@ -711,15 +793,17 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                                              InputAction::SprintDodge) &&
                            energy > 1.0f && !ctx.overencumbered &&
                            !blocking;
-    f32 targetSpeed = sprinting ? jog * tuning.sprintMultiplier : jog;
+    // Crouched, the base pace is the sneakSpeed stat instead of the jog.
+    const f32 pace = sneaking_ ? sneakSpeed : jog;
+    f32 targetSpeed = sprinting ? pace * tuning.sprintMultiplier : pace;
     if (blocking) {
         targetSpeed *= tuning.blockSpeedFactor; // guarding is careful
     }
-    if (sneaking_) {
-        targetSpeed *= tuning.sneakSpeedFactor; // crouched = deliberate
-    }
     if (staggered) {
         targetSpeed *= tuning.staggerSpeedFactor; // §4: reeling is slow
+    }
+    if (frame.prostrate) {
+        targetSpeed = 0.0f; // on the ground
     }
     const Vec3 target =
         moving ? glm::normalize(wish) * targetSpeed : Vec3 { 0.0f };
@@ -732,7 +816,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         velocity = dodgeDir * (jog * tuning.dodgeSpeedMultiplier);
     }
     if (ctx.actions->pressed(input, InputAction::Jump) &&
-        !ctx.overencumbered) {
+        !ctx.overencumbered && !frame.prostrate) {
         // Jump velocity from the jumpPower stat (default sheet 104
         // → the previous hand-tuned 5.0 m/s via jumpPowerScale3D).
         f32 jump = jumpSpeed; // fallback without a Player actor
@@ -827,12 +911,22 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
 
     // Eyes above the feet (eyeHeight, §5-tunable; a crouch halves it —
     // give the sneaker a hair over the capsule's half height); the
-    // ENTITY transform tracks the capsule (the sim's view).
+    // ENTITY transform tracks the capsule (the sim's view). Knocked down,
+    // the eye drops to the ground fast and rises with the get-up.
+    constexpr f32 kFallSeconds = 0.3f; // hand-tuned
+    if (frame.prostrate) {
+        prostrateBlend_ = glm::min(1.0f, prostrateBlend_ + dt / kFallSeconds);
+    } else {
+        prostrateBlend_ = glm::max(
+            0.0f, prostrateBlend_ -
+                      dt / glm::max(ctx.statsTuning.getUpSeconds, 0.05f));
+    }
+    const f32 eyeFactor =
+        glm::mix(sneaking_ ? 0.5f : 1.0f,
+                 ctx.statsTuning.prostrateEyeFactor, prostrateBlend_);
     flyCamera.camera.position =
         body_->position() +
-        Vec3 { 0.0f,
-               ctx.statsTuning.eyeHeight * (sneaking_ ? 0.5f : 1.0f),
-               0.0f };
+        Vec3 { 0.0f, ctx.statsTuning.eyeHeight * eyeFactor, 0.0f };
     if (ctx.playerEntity.is_alive()) {
         auto& transform = ctx.playerEntity.get_mut<world::Transform>();
         transform.position = body_->position();

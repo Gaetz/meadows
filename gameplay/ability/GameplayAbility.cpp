@@ -55,7 +55,7 @@ void grantAbility(AbilitySystem& system, const core::Guid& ability) {
 bool tryActivate(const AbilityForm& ability,
                  AttributeSet& casterSet, AbilitySystem& casterSystem,
                  AttributeSet& targetSet, AbilitySystem& targetSystem,
-                 const AbilityContext& ctx) {
+                 StatusBuildup* targetBuildup, const AbilityContext& ctx) {
     // Activation tag requirements (on the caster).
     if (!ability.requiredTag.empty()) {
         const auto tag = ctx.tags.find(ability.requiredTag);
@@ -104,7 +104,8 @@ bool tryActivate(const AbilityForm& ability,
     }
     if (ability.effect.isValid()) {
         if (const EffectForm* primary = ctx.forms.find<EffectForm>(ability.effect)) {
-            applyEffect(targetSet, targetSystem, *primary, ctx.tags);
+            applyEffect(targetSet, targetSystem, *primary, ctx.tags,
+                        targetBuildup);
         }
     }
     // The Lua script (latent logic, world actions): only on a committed

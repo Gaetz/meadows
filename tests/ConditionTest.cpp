@@ -137,11 +137,11 @@ TEST_CASE("condition: gates ability activation through AbilityContext.eval") {
     const AbilityForm& form = *db.find<AbilityForm>(abilityId);
     AbilityContext ctx { db, tags, &eval };
 
-    CHECK(tryActivate(form, attributes, system, attributes, system, ctx)); // energy 100 >= 50
+    CHECK(tryActivate(form, attributes, system, attributes, system, nullptr, ctx)); // energy 100 >= 50
 
     setBaseValue(attributes, attr("energy"), 10.0f);
     initializeCurrent(system, attributes);
-    CHECK_FALSE(tryActivate(form, attributes, system, attributes, system, ctx)); // 10 < 50
+    CHECK_FALSE(tryActivate(form, attributes, system, attributes, system, nullptr, ctx)); // 10 < 50
 }
 
 // The editor's one-line clause reading (shared by the condition

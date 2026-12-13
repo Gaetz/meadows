@@ -1,0 +1,19 @@
+<rml>
+<head>
+	<link type="text/rcss" href="theme.rcss"/>
+	<link type="text/rcss" href="menus.rcss"/>
+</head>
+<body>
+	<div id="deathveil">
+		<div id="deathtitle" data-loc="ui.death.title">You are dead</div>
+		<div id="menu" class="panel death" data-model="menu">
+			<div class="menu-buttons">
+				<button data-event-click="menuAction('loadlast')" data-loc="ui.death.loadlast">Load the last save</button>
+				<button data-event-click="menuAction('loadmenu')" data-loc="ui.death.load">Load game</button>
+				<button data-event-click="menuAction('restart')" data-loc="ui.death.mainmenu">Main menu</button>
+				<button data-event-click="menuAction('quit')" data-loc="ui.death.quit">Quit</button>
+			</div>
+		</div>
+	</div>
+</body>
+</rml>

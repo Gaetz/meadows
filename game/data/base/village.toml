@@ -743,6 +743,8 @@ new = true
 editorId = "Bandit"
 displayName = "Bandit"
 maxHealth = 45.0
+# Robs a defeated player rather than killing him, most of the time.
+finishChance = 0.15
 appearance = "2b5e7d10-0000-4000-8000-0000000000b0"
 animGraph = "2b5e7d10-0000-4000-8000-0000000000f0"
 # Brain script (docs/BOSS-SCRIPTING.md — the modder example): Lua RETURNS
@@ -797,6 +799,7 @@ maxHealth = 35.0
 appearance = "2b5e7d10-0000-4000-8000-0000000000b0"
 animGraph = "2b5e7d10-0000-4000-8000-0000000000f0"
 courage = 0.6
+finishChance = 0.15
 
 [[records]]
 form = "4d7a9b30-0000-4000-8000-000000000221"
@@ -1263,6 +1266,7 @@ editorId = "GoldCoin"
 displayName = "Gold"
 weight = 0.0
 goldValue = 1
+precious = true
 
 # Loadouts (chantier 4 B5 — §C.1 LoadoutEntryForm children, rolled at
 # spawn on the seeded engine RNG): the Villager's stock + purse, the

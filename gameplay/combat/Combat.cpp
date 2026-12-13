@@ -1,52 +1,88 @@
 #include "gameplay/combat/Combat.hpp"
 
 #include "gameplay/ability/Tags.hpp"
+#include "gameplay/stats/Damage.hpp" // CombatState
 
 namespace gameplay {
 
-void updateLifeState(AbilitySystem& system, const GameplayTagRegistry& registry) {
+namespace {
+
+void dropTag(AbilitySystem& system, const GameplayTagRegistry& registry,
+             std::string_view name) {
+    if (const auto tag = registry.find(name); tag && system.tags.has(*tag)) {
+        system.tags.remove(*tag, registry);
+    }
+}
+
+void grantTag(AbilitySystem& system, const GameplayTagRegistry& registry,
+              std::string_view name) {
+    if (const auto tag = registry.find(name); tag && !system.tags.has(*tag)) {
+        system.tags.add(*tag, registry);
+    }
+}
+
+} // namespace
+
+void updateLifeState(AbilitySystem& system, const GameplayTagRegistry& registry,
+                     CombatState* combat) {
     const auto dead = registry.find(tags::Dead);
     if (!dead) {
         return;
     }
     const bool atZero = currentValueOf(system, attr("health")) <= 0.0f;
-    const bool tagged = system.tags.has(*dead);
-    // The follower-protection routing gate, in THE single life-state
-    // write point: an actor carrying the Follower.Protected mirror
-    // (synced from FollowerState.followerActive — active followers only)
-    // goes DOWNED at 0 HP instead of dead. Real death still happens HERE:
-    // the bleedout resolution lifts the protection and calls back in.
-    // With neither tag registered/held, 0 HP is a plain death (bandits
-    // still just die).
-    const auto downed = registry.find(tags::Downed);
-    const auto shield = registry.find(tags::FollowerProtected);
-    const bool isProtected = shield && system.tags.has(*shield);
-    if (atZero && !tagged) {
-        if (isProtected && downed) {
-            if (!system.tags.has(*downed)) {
-                system.tags.add(*downed, registry);
-            }
-        } else {
-            system.tags.add(*dead, registry);
+    if (!atZero) {
+        dropTag(system, registry, tags::Dead);
+        dropTag(system, registry, tags::Downed);
+        dropTag(system, registry, tags::Stabilized);
+        if (combat) {
+            combat->dead = false;
+            combat->unconsciousHours = 0.0f;
+            combat->wakeHours = 0.0f;
+            combat->selfStabilizeRollHours = 0.0f;
         }
-    } else if (!atZero && tagged) {
-        system.tags.remove(*dead, registry);
+        return;
     }
-    // Downed ⇔ (0 HP under protection): a heal above 0 stands him up, and
-    // a corpse is never also downed (the real-death path relies on this).
-    if (downed && system.tags.has(*downed) &&
-        (!atZero || system.tags.has(*dead))) {
-        system.tags.remove(*downed, registry);
+    if (system.tags.has(*dead) || (combat && combat->dead)) {
+        // A corpse is never also down (the dead-edge consumers rely on it).
+        killActor(system, registry, combat);
+        return;
+    }
+    grantTag(system, registry, tags::Downed);
+}
+
+bool downedOrDead(const AbilitySystem& system,
+                  const GameplayTagRegistry& registry) {
+    const auto downed = registry.find(tags::Downed);
+    const auto dead = registry.find(tags::Dead);
+    return (downed && system.tags.has(*downed)) ||
+           (dead && system.tags.has(*dead));
+}
+
+void killActor(AbilitySystem& system, const GameplayTagRegistry& registry,
+               CombatState* combat) {
+    grantTag(system, registry, tags::Dead);
+    dropTag(system, registry, tags::Downed);
+    dropTag(system, registry, tags::Stabilized);
+    if (combat) {
+        combat->dead = true;
+        combat->unconsciousHours = 0.0f;
+        combat->wakeHours = 0.0f;
+        combat->selfStabilizeRollHours = 0.0f;
     }
 }
 
 bool performAttack(const AbilityForm& ability,
                    AttributeSet& casterSet, AbilitySystem& casterSystem,
                    AttributeSet& targetSet, AbilitySystem& targetSystem,
-                   const AbilityContext& ctx) {
+                   StatusBuildup* targetBuildup, const AbilityContext& ctx) {
+    const auto downed = ctx.tags.find(tags::Downed);
+    const bool wasDowned = downed && targetSystem.tags.has(*downed);
     const bool activated = tryActivate(ability, casterSet, casterSystem,
-                                       targetSet, targetSystem, ctx);
-    if (activated) {
+                                       targetSet, targetSystem, targetBuildup,
+                                       ctx);
+    if (activated && wasDowned) {
+        killActor(targetSystem, ctx.tags, nullptr); // finishing (§4)
+    } else if (activated) {
         updateLifeState(targetSystem, ctx.tags);
     }
     return activated;

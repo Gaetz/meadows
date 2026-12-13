@@ -31,6 +31,9 @@ struct CharacterTickContext {
     const DerivedStatRegistry& derived;
     const GameplayTagRegistry& tags;
     const StatsTuningForm&     tuning;
+    // The seeded engine RNG (§8) for the rolls a tick makes (the
+    // self-stabilization of an actor falling unconscious); null = no roll.
+    core::Rng*                 rng { nullptr };
 };
 
 // Full real-time + game-time tick for one actor entity.
@@ -67,5 +70,19 @@ GameTimeResult waitCharacter(ecs::Entity entity, GameClock& clock,
 GameTimeResult sleepCharacter(ecs::Entity entity, GameClock& clock,
                               f32 hours, const CharacterTickContext& ctx,
                               const StatModifiers& equipmentMods = {});
+
+// The unconscious time skip (docs/STATS.md §4): game time passes in
+// waitCharacter steps while the actor lies unconscious — the death clock,
+// the hourly self-stabilization rolls and the wake clock run exactly as
+// they do frame by frame — until he is back on his feet or dead, at most
+// `maxHours`. Not down = no time passes.
+struct UnconsciousSkip {
+    f32 hours { 0.0f }; // game hours skipped
+    bool died { false };
+};
+UnconsciousSkip waitOutUnconscious(ecs::Entity entity, GameClock& clock,
+                                   const CharacterTickContext& ctx,
+                                   const StatModifiers& equipmentMods = {},
+                                   f32 maxHours = 240.0f);
 
 } // namespace gameplay

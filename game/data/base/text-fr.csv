@@ -241,3 +241,13 @@ spell.windGust,Rafale
 spell.windBlow,Souffle
 spell.windCalm,Calmer le vent
 spell.windDirect,Diriger le vent
+defeat.finished,{} vous achève.
+defeat.robbed,Vous reprenez connaissance. {} vous a dépouillé : {}.
+defeat.woke,Vous reprenez connaissance.
+defeat.bledOut,Vous succombez à vos blessures.
+save.none,Aucune sauvegarde à charger.
+ui.death.title,Vous êtes mort
+ui.death.loadlast,Charger la dernière sauvegarde
+ui.death.load,Charger une partie
+ui.death.mainmenu,Menu principal
+ui.death.quit,Quitter

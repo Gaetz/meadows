@@ -102,7 +102,7 @@ void AbilityPanel::drawEditor(const core::Guid& abilityId) {
         const gameplay::AbilityContext ctx { forms, testActor.tags };
         const bool activated =
             gameplay::tryActivate(*ability, testActor.set, testActor.system, testActor.set,
-                                  testActor.system, ctx);
+                                  testActor.system, nullptr, ctx);
         testActor.lastResult = activated
                          ? "activated"
                          : "REFUSED (tags / cooldown / cost — see wiring)";
