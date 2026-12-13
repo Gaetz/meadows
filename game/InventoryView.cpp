@@ -80,11 +80,7 @@ void InventoryView::build(const data::FormDatabase& forms,
             row.name = base->editorId;
         }
         if (equipment) {
-            row.equipped = equipment->weapon == row.id ||
-                           equipment->head == row.id ||
-                           equipment->torso == row.id ||
-                           equipment->arms == row.id ||
-                           equipment->legs == row.id;
+            row.equipped = gameplay::wears(*equipment, row.id);
         }
         total += row.weight * static_cast<f32>(row.count);
         all.push_back(std::move(row));

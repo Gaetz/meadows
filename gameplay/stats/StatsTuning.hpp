@@ -140,6 +140,18 @@ struct StatsTuningForm : data::Form {
     // waits for him up to aidWaitSeconds before his time skip.
     f32 aidSearchRadius { 30.0f };
     f32 aidWaitSeconds { 30.0f };
+    // Picking a pocket (gameplay::pickpocketChance): one roll per stack,
+    // on the thief's stealth against the victim's perception, the stack's
+    // weight and value; halved (the faced factor) when the victim looks
+    // toward him (within pickpocketFacedDegrees of his facing).
+    f32 pickpocketBaseChance { 0.75f };
+    f32 pickpocketPerStealth { 0.04f };
+    f32 pickpocketPerKg { 0.05f };
+    f32 pickpocketPerValue { 0.002f };
+    f32 pickpocketFacedFactor { 0.5f };
+    f32 pickpocketFacedDegrees { 120.0f };
+    f32 pickpocketMinChance { 0.05f };
+    f32 pickpocketMaxChance { 0.95f };
     // Damage a prostrate target (critical window) takes from anything but
     // the charged heavy's execution (docs/STATS.md §4).
     f32 proneDamageFactor { 0.5f };
@@ -159,6 +171,7 @@ struct StatsTuningForm : data::Form {
     f32 interactionRange { 3.0f };      // [E] prompt reach (m)
     f32 travelFadeSeconds { 0.3f };     // door/travel fade to black (s)
     f32 crimeBountyAssault { 40.0f };   // bounty per witnessed assault
+    f32 crimeBountyPickpocket { 25.0f }; // bounty when a victim catches him
     f32 crimeWitnessRange { 20.0f };    // witness detection radius (m)
     f32 vendorRestockHours { 24.0f };   // vendor inventory restock period
     // Footsteps: the first-person player has no walk anim, so they fire
@@ -361,13 +374,21 @@ struct StatsTuningForm : data::Form {
         REFLECT_FIELD(wakeGetUpSeconds)
         REFLECT_FIELD(defeatEngageRadius)
         REFLECT_FIELD(defeatSpareHours)
-REFLECT_FIELD(finishTurnSeconds)
-REFLECT_FIELD(finishTimeoutSeconds)
-REFLECT_FIELD(deathRedSeconds)
-REFLECT_FIELD(deathBlackSeconds)
-REFLECT_FIELD(stabilizeActionSeconds)
-REFLECT_FIELD(aidSearchRadius)
-REFLECT_FIELD(aidWaitSeconds)
+        REFLECT_FIELD(finishTurnSeconds)
+        REFLECT_FIELD(finishTimeoutSeconds)
+        REFLECT_FIELD(deathRedSeconds)
+        REFLECT_FIELD(deathBlackSeconds)
+        REFLECT_FIELD(stabilizeActionSeconds)
+        REFLECT_FIELD(aidSearchRadius)
+        REFLECT_FIELD(aidWaitSeconds)
+        REFLECT_FIELD(pickpocketBaseChance)
+        REFLECT_FIELD(pickpocketPerStealth)
+        REFLECT_FIELD(pickpocketPerKg)
+        REFLECT_FIELD(pickpocketPerValue)
+        REFLECT_FIELD(pickpocketFacedFactor)
+        REFLECT_FIELD(pickpocketFacedDegrees)
+        REFLECT_FIELD(pickpocketMinChance)
+        REFLECT_FIELD(pickpocketMaxChance)
         REFLECT_FIELD(proneDamageFactor)
         REFLECT_FIELD(npcHeavyChance)
         REFLECT_FIELD(movementSpeedScale3D)
@@ -380,6 +401,7 @@ REFLECT_FIELD(aidWaitSeconds)
         REFLECT_FIELD(interactionRange)
         REFLECT_FIELD(travelFadeSeconds)
         REFLECT_FIELD(crimeBountyAssault)
+        REFLECT_FIELD(crimeBountyPickpocket)
         REFLECT_FIELD(crimeWitnessRange)
         REFLECT_FIELD(vendorRestockHours)
         REFLECT_FIELD(strideLength)

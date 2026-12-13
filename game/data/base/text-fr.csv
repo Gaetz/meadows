@@ -255,3 +255,7 @@ prompt.finishHold, — [F maintenu] Achever
 stabilize.done,{} est stabilisé.
 prompt.stabilized,{} (stabilisé)
 defeat.tended,{} vous a stabilisé. Vous reprenez connaissance.
+prompt.pickpocket,[E] Voler {}
+pickpocket.caught,"{} vous surprend la main dans sa poche ! Prime : {} pièces d'or."
+pickpocket.worn,Impossible de voler ce qui est porté.
+ui.cols.chance,Chance

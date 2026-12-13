@@ -283,8 +283,11 @@ void GameHud::pushItemModels(const HudContext& ctx) {
 
     // In barter mode the value column shows the PRICE at the relevant
     // multiplier (sell on the player side, buy on the vendor side).
+    // `col3`, when set, replaces the power column (the pickpocket odds).
+    using Col3 = std::function<str(const InventoryView::Row&)>;
     const auto pushRows = [&ctx](const InventoryView& view,
-                                 const str& model, f32 priceMult) {
+                                 const str& model, f32 priceMult,
+                                 const Col3& col3 = {}) {
         vector<::ui::UiRow> rows;
         rows.reserve(view.rows().size());
         char buffer[32];
@@ -299,7 +302,8 @@ void GameHud::pushItemModels(const HudContext& ctx) {
             out.c2 = std::to_string(
                 priceMult > 0.0f ? barterPrice(row.value, priceMult)
                                  : row.value);
-            out.c3 = row.power > 0.0f
+            out.c3 = col3 ? col3(row)
+                     : row.power > 0.0f
                          ? std::to_string(
                                static_cast<i32>(row.power + 0.5f))
                          : str { "-" };
@@ -383,7 +387,24 @@ void GameHud::pushItemModels(const HudContext& ctx) {
                         gameplay::itemCount(*bag, ctx.goldForm->id)));
             }
         } else {
-            pushRows(lootView, "container", 0.0f);
+            if (ctx.pickpocketChance) {
+                pushRows(lootView, "container", 0.0f,
+                         [&ctx](const InventoryView::Row& row) {
+                             const std::optional<f32> chance =
+                                 ctx.pickpocketChance(row.id);
+                             return chance
+                                        ? std::to_string(static_cast<i32>(
+                                              *chance * 100.0f + 0.5f)) +
+                                              " %"
+                                        : str { "-" };
+                         });
+            } else {
+                pushRows(lootView, "container", 0.0f);
+            }
+            ctx.ui.setString("container", "col3",
+                             ctx.texts.get(ctx.pickpocketChance
+                                               ? "ui.cols.chance"
+                                               : "ui.cols.power"));
             // An ACTOR's panel is titled with his name (a follower's
             // gear, a corpse) — plain containers keep the loot title.
             str title = ctx.texts.get("ui.container.loot");

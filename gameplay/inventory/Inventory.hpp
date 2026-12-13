@@ -58,5 +58,7 @@ void transferAllItems(Inventory& from, Inventory& to);
 
 void equip(Equipment& equipment, const core::Guid& weapon);
 void unequip(Equipment& equipment);
+// The item sits in one of the equipment's slots.
+bool wears(const Equipment& equipment, const core::Guid& item);
 
 } // namespace gameplay

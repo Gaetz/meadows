@@ -257,7 +257,8 @@ the heavy's execution only).
 - **prestige** (apparat) — status/wealth impression. Default 0.
 - **menace** — danger impression. Default 0.
 - **suspicion** — dishonesty impression (draws guards). Default 0.
-- **stealth** (discrétion) — (dexterity+alacrity)/2.
+- **stealth** (discrétion) — (dexterity+alacrity)/2 (the `stealth` stat;
+  the thief's side of a pickpocket roll, §4).
 - **erudition** — (grace+insight+alacrity)/3 + 80·(1 − e^(−x/k)), x = books read.
 - **faction reputation** — per-faction score −100..100, geographically located;
   one location's faction reputation partially influences another's.
@@ -286,6 +287,18 @@ the heavy's execution only).
   SneakCost effect); standing still is free. Speed = stealth speed (§3);
   footsteps play softer/lower and carry half as far; sight detection range
   ×0.5. The 0.5 detection factor becomes a function of the sneak SKILL later.
+- **Pickpocket** (implemented): crouched, [E] on a living, conscious,
+  peaceful actor who is not a follower and is still Calm or Suspicious
+  opens his bag in pickpocket mode (the container screen, "Take all"
+  hidden, nothing put in). Each stack is one roll on the engine RNG for
+  the whole stack: `pickpocketBaseChance` (75 %) + (thief's **stealth** −
+  victim's **perception**) × `pickpocketPerStealth` (4 %/pt) − the stack's
+  weight × `pickpocketPerKg` (5 %/kg) − its value × `pickpocketPerValue`
+  (0.2 %/gold), × `pickpocketFacedFactor` (½) when the thief stands in
+  the victim's `pickpocketFacedDegrees` (120°) facing cone, clamped to
+  5–95 %; the odds show in the panel's last column. What he wears cannot
+  be lifted. A failed roll closes the screen: the victim's faction puts
+  `crimeBountyPickpocket` (25) on the player and the victim turns Alert.
 - **Sneak attack** (2026-07-13, implemented): a sneaking attacker striking
   a target whose perception never left Calm multiplies every damage
   channel and the posture hit by `sneakAttackMultiplier` (default ×3,
@@ -389,8 +402,8 @@ the heavy's execution only).
   (30 s) and only while such a follower stands within reach; then the
   fade and the time skip run as before (stabilized, he wakes; the toast
   names who knelt by him). Not built yet:
-  - crouched **[E] pickpockets**; **[E] held grabs** (moves objects and
-    bodies), **Shift+[E] held carries**;
+  - **[E] held grabs** (moves objects and bodies), **Shift+[E] held
+    carries**;
   - the finish chance's **motives** (an animal wants to eat, an enemy
     avenges a dead relative) as bonuses on the per-actor %;
   - quests tell three outcomes apart: **kill X**, **molest X** (beaten,

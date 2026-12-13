@@ -11,7 +11,7 @@
 				<div class="col name" data-loc="ui.cols.name">Name</div>
 				<div class="col num" data-loc="ui.cols.weight">Weight</div>
 				<div class="col num" data-loc="ui.cols.value">Value</div>
-				<div class="col num" data-loc="ui.cols.power">Power</div>
+				<div class="col num">{{ col3 }}</div>
 			</div>
 			<!-- C9.3: lootlist/btn-takeall = the pad's exit out of the
 			     scrollable list (theme.rcss #lootlist .row). -->
@@ -23,7 +23,7 @@
 					<div class="col num">{{ row.c3 }}</div>
 				</div>
 			</div>
-			<button id="btn-takeall" data-event-click="takeAll()" data-loc="ui.container.takeAll">Take all</button>
+			<button id="btn-takeall" data-if="!pickpocket" data-event-click="takeAll()" data-loc="ui.container.takeAll">Take all</button>
 		</div>
 		<div class="panel side" data-model="inventory">
 			<div class="title" data-loc="ui.common.you">You</div>

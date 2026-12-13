@@ -69,6 +69,13 @@ void equip(Equipment& equipment, const core::Guid& weapon) {
     equipment.weapon = weapon;
 }
 
+bool wears(const Equipment& equipment, const core::Guid& item) {
+    return item.isValid() &&
+           (equipment.weapon == item || equipment.head == item ||
+            equipment.torso == item || equipment.arms == item ||
+            equipment.legs == item);
+}
+
 void unequip(Equipment& equipment) {
     equipment.weapon = {};
 }

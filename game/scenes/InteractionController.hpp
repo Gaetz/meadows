@@ -88,6 +88,9 @@ struct InteractionContext {
     std::function<void(ecs::Entity body)> finishActor;
     // The player holds a weapon: bare hands finish no one (no [F]).
     bool playerArmed { true };
+    // Crouched [E] on an unaware peaceful actor: his pockets (the
+    // container screen in pickpocket mode, UiRouter).
+    std::function<void(ecs::Entity victim)> pickpocket;
 };
 
 // Generic interaction extracted from LandscapeScene: the aim

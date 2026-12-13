@@ -168,6 +168,12 @@ void registerCoreDerivedStats(DerivedStatRegistry& registry,
                v.get("grace") * t.sneakSpeedPerGrace;
     } });
 
+    // Stealth (docs/STATS.md §3, discrétion) — the thief's side of a
+    // pickpocket roll (gameplay::pickpocketChance).
+    registry.add({ attr("stealth"), core, [](const StatView& v) {
+        return (v.get("dexterity") + v.get("alacrity")) * 0.5f;
+    } });
+
     // Acceleration (docs/STATS.md §3) — the movement speed *ramp*: celerity
     // (alacrity) governs how fast you reach movementSpeed. Encumbrance
     // penalties fold onto both as ×-modifiers (EquipmentStats).

@@ -1,6 +1,10 @@
 #pragma once
 
+#include <functional>
+#include <optional>
+
 #include "engine/core/Defines.hpp"
+#include "engine/core/Guid.hpp"
 #include "engine/ecs/World.hpp" // ecs::Entity
 #include "game/InventoryView.hpp"
 #include "gameplay/condition/Condition.hpp" // gameplay::EvalContext (by value)
@@ -77,6 +81,10 @@ struct HudContext {
     // Understand x Water: the reading block, one line per slot (the
     // first is the title); empty = hidden.
     vector<str> readingLines;
+    // A picked pocket (UiRouter pickpocket mode): the odds on each stack
+    // of the open container, nullopt = cannot be lifted. Empty otherwise.
+    std::function<std::optional<f32>(const core::Guid& item)>
+        pickpocketChance;
 };
 
 // The RmlUi presenter extracted from LandscapeScene: every

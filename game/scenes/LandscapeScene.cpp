@@ -60,6 +60,7 @@
 #include "game/ui/RenderTuningPanels.hpp"
 #include "engine/assets/AssetDatabase.hpp"
 #include "engine/dungeon/DungeonBake.hpp"
+#include "game/scenes/Pickpocket.hpp"
 #include "world/ai/Perception.hpp" // fugitive re-aggro on exit
 #include "world/dungeon/DungeonRecords.hpp"
 #include "engine/assets/GltfMesh.hpp"
@@ -2553,6 +2554,10 @@ InteractionContext LandscapeScene::makeInteractionContext() {
         },
         // Bare hands finish no one.
         wieldedWeapon(forms, playerEntity, playerWeapon) != nullptr,
+        [this](ecs::Entity victim) {
+            uiRouter.openContainerScreen(makeUiRouterContext(), victim,
+                                         /*pickpocket=*/true);
+        },
     };
 }
 
@@ -2897,7 +2902,8 @@ void LandscapeScene::createGameUi(rhi::Device& device) {
           .events = { "tab", "sortCol", "pick", "equipAction",
                       "useAction" } });
     uiSystem.createModel({ .name = "container",
-                           .strings = { "title" },
+                           .strings = { "title", "col3" },
+                           .bools = { "pickpocket" },
                            .rows = true,
                            .events = { "pickLoot", "takeAll" } });
     // Dialogue — the NPC line + the player options as rows.
@@ -3306,6 +3312,15 @@ HudContext LandscapeScene::makeHudContext() {
         statsTuning.hudStatPointsScale, // vitals-bar scale
         spiritDirector.currentSpellName(forms, texts), // the spell line over the vitals
         spiritDirector.readingLines(),
+        uiRouter.pickpocketMode()
+            ? std::function<std::optional<f32>(const core::Guid&)> {
+                  [this](const core::Guid& item) {
+                      return pickpocketChanceFor(forms, statsTuning,
+                                                 playerEntity,
+                                                 uiRouter.containerEntity(),
+                                                 item);
+                  } }
+            : nullptr,
     };
 }
 
@@ -3582,7 +3597,49 @@ UiRouterContext LandscapeScene::makeUiRouterContext() {
         // auto-equip) ride the one HUD toast channel.
         [this](str line) { interaction.say(std::move(line), 4.0f); },
         [this] { saveController.requestRestart(); },
+        [this](ecs::Entity victim) { pickpocketCaught(victim); },
     };
+}
+
+void LandscapeScene::pickpocketCaught(ecs::Entity victim) {
+    const Npc* npc = nullptr;
+    for (const auto& candidate : npcDirector.npcs()) {
+        if (candidate->entity == victim) {
+            npc = candidate.get();
+            break;
+        }
+    }
+    if (!npc || !playerEntity.is_alive()) {
+        return;
+    }
+    // The victim is the witness: the bounty goes to his faction.
+    auto& bounty = playerEntity.get_mut<gameplay::Bounty>();
+    gameplay::addBounty(bounty, npc->factionTag,
+                        statsTuning.crimeBountyPickpocket);
+    questDirector.syncWantedTag(makeQuestContext());
+    if (victim.has<world::Perception>() && playerEntity.has<world::Transform>()) {
+        auto& perception = victim.get_mut<world::Perception>();
+        perception.state = static_cast<i32>(world::AwareState::Alert);
+        perception.stateSeconds = 0.0f;
+        perception.lastKnownPos = playerEntity.get<world::Transform>().position;
+        perception.sinceSeen = 0.0f;
+    }
+    str name = npc->editorId;
+    if (victim.has<world::RefId>()) {
+        if (const data::Form* base =
+                forms.get(victim.get<world::RefId>().base)) {
+            const str display = data::displayNameOf(forms, base->id);
+            if (!display.empty()) {
+                name = display;
+            }
+        }
+    }
+    interaction.say(
+        texts.format("pickpocket.caught",
+                     { name, std::to_string(static_cast<i32>(bounty.bounty)) }),
+        5.0f);
+    LOG_INFO("pickpocket: {} caught the player — bounty {:.0f}", npc->editorId,
+             bounty.bounty);
 }
 
 // The options screen's slice — the settings + the ActionMap plus

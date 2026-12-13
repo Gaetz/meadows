@@ -2314,3 +2314,39 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'defeat.tended'
     text = '{} stabilized you. You come to.'
+
+[[records]]
+form = '4edf68c8-610d-40e6-824f-1e86eaabb89b'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.pickpocket'
+    text = '[E] Pickpocket {}'
+
+[[records]]
+form = '3aecbfae-29d1-4a8b-a558-c54cf4cc2115'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'pickpocket.caught'
+    text = '{} caught your hand in their pocket! Bounty: {} gold pieces.'
+
+[[records]]
+form = '2f7aecd0-c1c3-41a3-816b-be3acc8ff37b'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'pickpocket.worn'
+    text = 'That is being worn.'
+
+[[records]]
+form = '02a70c27-2238-4703-90da-96b3424bfbd6'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.cols.chance'
+    text = 'Chance'

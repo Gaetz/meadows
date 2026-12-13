@@ -389,6 +389,9 @@ private:
     // router's accessors; dialogue OPENING stays here (quest territory).
     UiRouter uiRouter;
     UiRouterContext makeUiRouterContext();
+    // A failed pickpocket roll: the victim's faction puts a bounty on the
+    // player (crimeBountyPickpocket) and the victim turns on him (Alert).
+    void pickpocketCaught(ecs::Entity victim);
 
     // The options screen (look/volume steppers, bindings table,
     // press-to-rebind capture). While a capture is armed it owns the

@@ -2323,3 +2323,39 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'defeat.tended'
     text = '{} vous a stabilisé. Vous reprenez connaissance.'
+
+[[records]]
+form = 'f9721560-80c1-463e-9005-3cf6d4c611b6'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.pickpocket'
+    text = '[E] Voler {}'
+
+[[records]]
+form = '7b9ba15e-a750-4495-b1fe-1a3b04bd2e50'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'pickpocket.caught'
+    text = "{} vous surprend la main dans sa poche ! Prime : {} pièces d'or."
+
+[[records]]
+form = '6ac2d14f-5346-4d29-80c6-494465737a23'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'pickpocket.worn'
+    text = 'Impossible de voler ce qui est porté.'
+
+[[records]]
+form = 'ffd1ba77-b4af-41d2-8347-78bc76e7bb17'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.cols.chance'
+    text = 'Chance'

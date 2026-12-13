@@ -48,6 +48,7 @@
     FollowersTest.cpp
     UnconsciousTest.cpp
     DefeatTest.cpp
+    PickpocketTest.cpp
     FormsTest.cpp
     FormIndexTest.cpp
     HeightFieldTest.cpp

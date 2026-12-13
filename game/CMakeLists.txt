@@ -67,6 +67,7 @@ add_executable(true-adventurer
     scenes/OptionsController.cpp
     scenes/PlayerController.cpp
     scenes/PlayerDefeat.cpp
+    scenes/Pickpocket.cpp
     scenes/ProjectileDirector.cpp
     scenes/QuestDirector.cpp
     scenes/RenderTuningIo.cpp

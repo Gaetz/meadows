@@ -25,6 +25,7 @@
 #include "gameplay/stats/Rest.hpp"
 #include "gameplay/stats/StatsTuning.hpp"
 #include "gameplay/stats/Survival.hpp"
+#include "world/ai/Perception.hpp" // the pickpocket's unaware victim
 
 namespace game {
 
@@ -67,6 +68,32 @@ bool bodyHolds(const InteractionContext& ctx, ecs::Entity body,
 bool activeFollower(ecs::Entity entity) {
     return entity.is_alive() && entity.has<gameplay::FollowerState>() &&
            entity.get<gameplay::FollowerState>().followerActive;
+}
+
+// Crouched, the player may pick this actor's pocket: a living, conscious,
+// peaceful actor who is not his follower and suspects nothing yet.
+bool pocketable(const InteractionContext& ctx, ecs::Entity entity) {
+    if (!ctx.gameTags || !ctx.pickpocket ||
+        !bodyHolds(ctx, ctx.playerEntity, gameplay::tags::Sneaking) ||
+        activeFollower(entity) || !entity.has<gameplay::Inventory>()) {
+        return false;
+    }
+    for (const auto& npc : ctx.npcs) {
+        if (npc->entity != entity) {
+            continue;
+        }
+        if (npc->dead || npc->downed || npc->hostile || npc->weaponDrawn) {
+            return false;
+        }
+        if (entity.has<world::Perception>()) {
+            const auto state = static_cast<world::AwareState>(
+                entity.get<world::Perception>().state);
+            return state == world::AwareState::Calm ||
+                   state == world::AwareState::Suspicious;
+        }
+        return true;
+    }
+    return false;
 }
 
 // The base form as furniture; null when the handle is not a FurnitureForm.
@@ -214,6 +241,11 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 promptLabel_ = label("prompt.take", "prompt.take.name");
                 break;
             case PromptKind::Actor:
+                if (pocketable(ctx, promptEntity)) {
+                    promptLabel_ =
+                        label("prompt.pickpocket", "prompt.talk.name");
+                    break;
+                }
                 promptLabel_ = label("prompt.talk", "prompt.talk.name");
                 // A LIVING follower actor also offers his gear on the
                 // alternate action — the hint rides the same label (least
@@ -300,6 +332,10 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 break;
             }
             case PromptKind::Actor: {
+                if (pocketable(ctx, promptEntity)) {
+                    ctx.pickpocket(promptEntity); // crouched: his pockets
+                    break;
+                }
                 // Actors with a DialogueForm talk for real; the rest
                 // keep the placeholder line.
                 const auto& ref = promptEntity.get<world::RefId>();

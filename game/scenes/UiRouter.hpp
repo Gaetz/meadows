@@ -72,6 +72,9 @@ struct UiRouterContext {
     // A fresh world into the main menu: the scene re-enters without a
     // save (the death screen's way out).
     std::function<void()> requestRestart;
+    // A pickpocket roll failed: the victim caught the player's hand in his
+    // bag (the scene applies the crime and his reaction).
+    std::function<void(ecs::Entity victim)> pickpocketCaught;
 };
 
 // The UI action router extracted from LandscapeScene: the
@@ -97,12 +100,18 @@ public:
 
     // Item screens: player-only, loot, and the barter screen.
     void openInventoryScreen(const UiRouterContext& ctx);
-    void openContainerScreen(const UiRouterContext& ctx, ecs::Entity container);
+    // `pickpocket`: the container is a living actor's bag picked while
+    // crouched — each stack taken is a roll (pickpocketChanceFor), nothing
+    // is put in, nothing is taken all at once, and a failed roll closes
+    // the screen on pickpocketCaught.
+    void openContainerScreen(const UiRouterContext& ctx, ecs::Entity container,
+                             bool pickpocket = false);
     void openBarterScreen(const UiRouterContext& ctx, ecs::Entity vendor);
 
     // GameHud reads these when pricing/building the item tables.
     ecs::Entity containerEntity() const { return containerEntity_; }
     bool barterMode() const { return barterMode_; }
+    bool pickpocketMode() const { return pickpocket_; }
     f32 vendorBuyMult() const { return vendorBuyMult_; }
     f32 vendorSellMult() const { return vendorSellMult_; }
 
@@ -137,9 +146,12 @@ private:
     void useConsumable(const UiRouterContext& ctx, const core::Guid& id);
     void transferItem(const UiRouterContext& ctx, const core::Guid& id,
                       bool fromContainer);
+    // One pickpocket roll on the whole stack of `id`.
+    void stealStack(const UiRouterContext& ctx, const core::Guid& id);
 
     ecs::Entity containerEntity_ {};
     bool barterMode_ { false };
+    bool pickpocket_ { false };
     // D1: the OPEN vendor's effective multipliers (ActorForm override or
     // the global tuning), captured by openBarterScreen.
     f32 vendorBuyMult_ { 1.5f };

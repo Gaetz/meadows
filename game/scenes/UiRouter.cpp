@@ -23,6 +23,7 @@
 #include "game/SaveGame.hpp" // listSaveSlots
 #include "game/ScreenStack.hpp"
 #include "game/scenes/GameHud.hpp"
+#include "game/scenes/Pickpocket.hpp"
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/stats/StatusBuildup.hpp"
 #include "gameplay/ability/GameplayEffects.hpp"
@@ -272,15 +273,18 @@ void reequipFromInventory(const UiRouterContext& ctx,
 void UiRouter::openInventoryScreen(const UiRouterContext& ctx) {
     containerEntity_ = ecs::Entity {};
     barterMode_ = false;
+    pickpocket_ = false;
     ctx.ui.setBool("inventory", "transferMode", false);
     ctx.pushItemModels();
     ctx.screenStack.show("inventory");
 }
 
 void UiRouter::openContainerScreen(const UiRouterContext& ctx,
-                                   ecs::Entity container) {
+                                   ecs::Entity container, bool pickpocket) {
     containerEntity_ = container;
     barterMode_ = false;
+    pickpocket_ = pickpocket;
+    ctx.ui.setBool("container", "pickpocket", pickpocket);
     if (containerEntity_.is_alive() &&
         !containerEntity_.has<gameplay::Inventory>()) {
         containerEntity_.set<gameplay::Inventory>({});
@@ -298,6 +302,7 @@ void UiRouter::openBarterScreen(const UiRouterContext& ctx,
     }
     containerEntity_ = vendor;
     barterMode_ = true;
+    pickpocket_ = false;
     if (!containerEntity_.has<gameplay::Inventory>()) {
         containerEntity_.set<gameplay::Inventory>({});
     }
@@ -598,6 +603,8 @@ void UiRouter::onInventoryPick(const UiRouterContext& ctx,
     }
     if (barterMode_) {
         barterTrade(ctx, *id, /*playerBuys=*/false); // sell
+    } else if (pickpocket_) {
+        // Nothing goes into a picked pocket.
     } else if (containerEntity_.is_alive()) {
         transferItem(ctx, *id, /*fromContainer=*/false);
     } else {
@@ -618,13 +625,54 @@ void UiRouter::onInventoryUse(const UiRouterContext& ctx,
 void UiRouter::onContainerPickLoot(const UiRouterContext& ctx,
                                    const vector<str>& args) {
     if (const auto id = argGuid(args)) {
-        transferItem(ctx, *id, /*fromContainer=*/true);
+        if (pickpocket_) {
+            stealStack(ctx, *id);
+        } else {
+            transferItem(ctx, *id, /*fromContainer=*/true);
+        }
+    }
+}
+
+void UiRouter::stealStack(const UiRouterContext& ctx, const core::Guid& id) {
+    if (!containerEntity_.is_alive() || !ctx.playerEntity.is_alive() ||
+        !ctx.playerEntity.has<gameplay::Inventory>()) {
+        return;
+    }
+    const std::optional<f32> chance = pickpocketChanceFor(
+        ctx.forms, ctx.statsTuning, ctx.playerEntity, containerEntity_, id);
+    if (!chance) {
+        if (containerEntity_.has<gameplay::Equipment>() &&
+            gameplay::wears(containerEntity_.get<gameplay::Equipment>(), id)) {
+            toast(ctx, ctx.texts.get("pickpocket.worn"));
+        }
+        return;
+    }
+    if (!ctx.lootRng.chance(*chance)) {
+        // Caught: the screen closes on his hand in the bag.
+        const ecs::Entity victim = containerEntity_;
+        LOG_INFO("pickpocket: caught ({:.0f} %)", *chance * 100.0f);
+        pickpocket_ = false;
+        containerEntity_ = ecs::Entity {};
+        ctx.screenStack.closeAll();
+        if (ctx.pickpocketCaught) {
+            ctx.pickpocketCaught(victim);
+        }
+        return;
+    }
+    auto& loot = containerEntity_.get_mut<gameplay::Inventory>();
+    const i32 count = gameplay::itemCount(loot, id);
+    if (gameplay::removeItem(loot, id, count)) {
+        gameplay::addItem(ctx.playerEntity.get_mut<gameplay::Inventory>(), id,
+                          count);
+        LOG_INFO("pickpocket: lifted {} x{} ({:.0f} %)",
+                 itemDisplayName(ctx, id), count, *chance * 100.0f);
     }
 }
 
 void UiRouter::onContainerTakeAll(const UiRouterContext& ctx,
                                   const vector<str>& /*args*/) {
-    if (!containerEntity_.is_alive() || !ctx.playerEntity.is_alive()) {
+    if (pickpocket_ || !containerEntity_.is_alive() ||
+        !ctx.playerEntity.is_alive()) {
         return;
     }
     auto& loot = containerEntity_.get_mut<gameplay::Inventory>();
@@ -809,6 +857,7 @@ void UiRouter::handleMenuAction(const UiRouterContext& ctx,
 void UiRouter::reset() {
     containerEntity_ = ecs::Entity {};
     barterMode_ = false;
+    pickpocket_ = false;
     vendorBuyMult_ = 1.5f;
     vendorSellMult_ = 0.5f;
 }

@@ -254,3 +254,7 @@ prompt.finishHold, — [Hold F] Finish
 stabilize.done,{} is stabilized.
 prompt.stabilized,{} (stabilized)
 defeat.tended,{} stabilized you. You come to.
+prompt.pickpocket,[E] Pickpocket {}
+pickpocket.caught,"{} caught your hand in their pocket! Bounty: {} gold pieces."
+pickpocket.worn,That is being worn.
+ui.cols.chance,Chance
