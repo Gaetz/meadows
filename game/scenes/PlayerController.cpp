@@ -703,6 +703,28 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         bowCharge_ = -1.0f;
         return frame;
     }
+    // A body on the shoulder (InteractionController owns it): weapon
+    // away, no guard, no swing, no draw, standing up.
+    if (ctx.interaction.carrying()) {
+        frame.carrying = true;
+        weaponDrawn_ = false;
+        bowCharge_ = -1.0f;
+        if (sneaking_ && body_->setCrouched(false)) {
+            sneaking_ = false;
+        }
+        if (ctx.playerEntity.is_alive()) {
+            auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
+            if (swing.phase != gameplay::SwingPhase::Idle) {
+                gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
+            }
+            auto& system = ctx.playerEntity.get_mut<gameplay::AbilitySystem>();
+            gameplay::syncStateTag(system, ctx.gameTags, "State.Blocking",
+                                   false);
+            gameplay::syncStateTag(system, ctx.gameTags, "State.Sneaking",
+                                   sneaking_);
+        }
+        return frame;
+    }
     // RMB held = raised guard — the State.Blocking tag is the §6
     // vocabulary the damage paths read (both camps). Guarding excludes
     // swinging (and vice versa: the guard waits for the swing to land).
@@ -892,7 +914,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         if (shiftHeldSeconds > 0.0f &&
             shiftHeldSeconds <= tuning.dodgeTapSeconds &&
             dodgeTimer <= 0.0f && ctx.playerEntity.is_alive() &&
-            !frame.fallen && !frame.kneeling) {
+            !frame.fallen && !frame.kneeling && !frame.carrying) {
             // The tap is only a REQUEST — the same arbiter that owns
             // every exclusion (stagger, swing in flight, guard, draw)
             // answers it; no guard is re-checked here. Swing state is
@@ -936,7 +958,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                            ctx.actions->down(input,
                                              InputAction::SprintDodge) &&
                            energy > 1.0f && !ctx.overencumbered &&
-                           !blocking;
+                           !blocking && !frame.carrying;
     // Crouched, the base pace is the sneakSpeed stat instead of the jog.
     const f32 pace = sneaking_ ? sneakSpeed : jog;
     f32 targetSpeed = sprinting ? pace * tuning.sprintMultiplier : pace;
@@ -945,6 +967,9 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     }
     if (staggered) {
         targetSpeed *= tuning.staggerSpeedFactor; // §4: reeling is slow
+    }
+    if (frame.carrying) {
+        targetSpeed *= tuning.carrySpeedFactor; // a body on the shoulder
     }
     if (frame.prostrate) {
         targetSpeed = 0.0f; // on the ground
@@ -960,7 +985,8 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         velocity = dodgeDir * (jog * tuning.dodgeSpeedMultiplier);
     }
     if (ctx.actions->pressed(input, InputAction::Jump) &&
-        !ctx.overencumbered && !frame.prostrate && !frame.kneeling) {
+        !ctx.overencumbered && !frame.prostrate && !frame.kneeling &&
+        !frame.carrying) {
         // Jump velocity from the jumpPower stat (default sheet 104
         // → the previous hand-tuned 5.0 m/s via jumpPowerScale3D).
         f32 jump = jumpSpeed; // fallback without a Player actor

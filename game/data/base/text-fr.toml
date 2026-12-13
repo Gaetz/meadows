@@ -2359,3 +2359,30 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'ui.cols.chance'
     text = 'Chance'
+
+[[records]]
+form = 'e64df7c9-c085-4648-9580-537bf5dda03f'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.carryHold'
+    text = ' — [Maj+E maintenu] Porter'
+
+[[records]]
+form = '2c988aa8-8d40-4b55-b5a3-f1a7da912b4a'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.drop'
+    text = '[E] Poser {}'
+
+[[records]]
+form = '2cfc1d38-8e1c-466d-959b-c9e879deaadd'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.stabilizeShift'
+    text = '[Maj+E] Stabiliser {}'

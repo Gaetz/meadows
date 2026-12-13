@@ -258,3 +258,6 @@ prompt.pickpocket,[E] Pickpocket {}
 pickpocket.caught,"{} caught your hand in their pocket! Bounty: {} gold pieces."
 pickpocket.worn,That is being worn.
 ui.cols.chance,Chance
+prompt.carryHold, — [Hold Shift+E] Carry
+prompt.drop,[E] Put down {}
+prompt.stabilizeShift,[Shift+E] Stabilize {}

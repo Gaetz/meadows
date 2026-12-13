@@ -138,6 +138,11 @@ struct StatsTuningForm : data::Form {
     // ally (the player or another follower) within aidSearchRadius, on
     // his knees for stabilizeActionSeconds as well. The defeated player
     // waits for him up to aidWaitSeconds before his time skip.
+    // A body on the shoulder: Shift+[E] held interactHoldSeconds lifts him
+    // (released sooner, it searches him); carried, the player moves at
+    // carrySpeedFactor of his pace, no sprint, jump, dodge or sneak.
+    f32 interactHoldSeconds { 0.5f };
+    f32 carrySpeedFactor { 0.5f };
     f32 aidSearchRadius { 30.0f };
     f32 aidWaitSeconds { 30.0f };
     // Picking a pocket (gameplay::pickpocketChance): one roll per stack,
@@ -379,6 +384,8 @@ struct StatsTuningForm : data::Form {
         REFLECT_FIELD(deathRedSeconds)
         REFLECT_FIELD(deathBlackSeconds)
         REFLECT_FIELD(stabilizeActionSeconds)
+        REFLECT_FIELD(interactHoldSeconds)
+        REFLECT_FIELD(carrySpeedFactor)
         REFLECT_FIELD(aidSearchRadius)
         REFLECT_FIELD(aidWaitSeconds)
         REFLECT_FIELD(pickpocketBaseChance)

@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp> // the carried body's facing
 
 #include "data/forms/CoreForms.hpp"   // data::ActorForm
 #include "data/forms/FormDatabase.hpp"
@@ -127,9 +128,12 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
     if (talkTimer > 0.0f) {
         talkTimer -= dt;
     }
-    // On his knees, the player has his hands full: no prompt meanwhile.
+    // On his knees or under a body, the player has his hands full: no
+    // prompt meanwhile (but the one that lays the body down).
     const bool kneelingNow = updateKneel(dt, ctx);
-    if (fadeDirection == 0 && ctx.playMode && ctx.player && !kneelingNow) {
+    const bool carryingNow = updateCarry(dt, ctx);
+    if (fadeDirection == 0 && ctx.playMode && ctx.player && !kneelingNow &&
+        !carryingNow) {
         // Aim test: nearest interactable within reach, roughly in front
         // of the eye. One scorer for every kind. The base reach and
         // the eye height are §5-tunable; the per-kind reach RATIOS stay
@@ -141,7 +145,16 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
         f32 bestScore = 0.55f; // minimum facing alignment
         const auto consider = [&](flecs::entity e, const Vec3& position,
                                   PromptKind kind, f32 reach) {
-            const Vec3 to = position + Vec3 { 0.0f, 1.1f, 0.0f } - eye;
+            // A standing target is aimed at the chest, a body on the
+            // ground at the ground: close by, the chest of a lying body
+            // sat outside the facing cone.
+            const bool lying =
+                kind == PromptKind::Unconscious || kind == PromptKind::Corpse;
+            constexpr f32 kChestHeight = 1.1f; // hand-tuned
+            constexpr f32 kLyingHeight = 0.3f; // hand-tuned
+            const Vec3 to =
+                position +
+                Vec3 { 0.0f, lying ? kLyingHeight : kChestHeight, 0.0f } - eye;
             const f32 distance = glm::length(to);
             if (distance > reach || distance < 1e-3f) {
                 return;
@@ -255,6 +268,12 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 }
                 break;
             case PromptKind::Corpse:
+                if (ctx.actions->down(ctx.input, InputAction::SprintDodge)) {
+                    promptLabel_ =
+                        label("prompt.searchBody", "prompt.body.name") +
+                        ctx.texts.get("prompt.carryHold");
+                    break;
+                }
                 promptLabel_ = label("prompt.search", "prompt.search.name");
                 // A dead FOLLOWER's corpse offers the burial on the
                 // alternate action (the gear-suffix idiom).
@@ -265,22 +284,35 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
             case PromptKind::Furniture:
                 promptLabel_ = label("prompt.use", "prompt.use.name");
                 break;
-            case PromptKind::Unconscious:
-                // "[E] Stabiliser {} — [F maintenu] Achever"; once
-                // stabilized, only his name. Shift shows its own layer.
-                if (ctx.actions->down(ctx.input, InputAction::SprintDodge)) {
+            case PromptKind::Unconscious: {
+                // Each layer names its BodyAction (a companion: stabilize
+                // then search, anyone else: search then stabilize; once
+                // stabilized, only his name). Shift shows its own layer,
+                // with the carry; the finishing blow spares companions.
+                const bool companion = activeFollower(promptEntity);
+                const bool stabilized =
+                    bodyHolds(ctx, promptEntity, gameplay::tags::Stabilized);
+                const bool shift =
+                    ctx.actions->down(ctx.input, InputAction::SprintDodge);
+                if (companion == shift) {
+                    promptLabel_ = label(shift ? "prompt.searchBody"
+                                               : "prompt.search",
+                                         "prompt.body.name");
+                } else if (stabilized) {
                     promptLabel_ =
-                        label("prompt.searchBody", "prompt.body.name");
+                        label("prompt.stabilized", "prompt.body.name");
                 } else {
-                    promptLabel_ =
-                        bodyHolds(ctx, promptEntity, gameplay::tags::Stabilized)
-                            ? label("prompt.stabilized", "prompt.body.name")
-                            : label("prompt.stabilize", "prompt.body.name");
-                    if (ctx.playerArmed && !activeFollower(promptEntity)) {
-                        promptLabel_ += ctx.texts.get("prompt.finishHold");
-                    }
+                    promptLabel_ = label(shift ? "prompt.stabilizeShift"
+                                               : "prompt.stabilize",
+                                         "prompt.body.name");
+                }
+                if (shift) {
+                    promptLabel_ += ctx.texts.get("prompt.carryHold");
+                } else if (ctx.playerArmed && !companion) {
+                    promptLabel_ += ctx.texts.get("prompt.finishHold");
                 }
                 break;
+            }
             case PromptKind::Grave: // "[E] Pay respects — [F] Deposit"
                 promptLabel_ = label("prompt.homage", "prompt.homage.name");
                 promptLabel_ += ctx.texts.get("prompt.grave");
@@ -355,19 +387,24 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 break;
             }
             case PromptKind::Corpse:
-                ctx.openContainer(promptEntity);
-                break;
-            case PromptKind::Unconscious:
+            case PromptKind::Unconscious: {
+                const bool tendFirst = promptKind == PromptKind::Unconscious &&
+                                       activeFollower(promptEntity);
+                const bool searchOnly = promptKind == PromptKind::Corpse;
                 if (ctx.actions->down(ctx.input, InputAction::SprintDodge)) {
-                    if (ctx.openContainer) {
-                        ctx.openContainer(promptEntity); // Shift+[E] search
-                    }
-                } else if (!bodyHolds(ctx, promptEntity,
-                                      gameplay::tags::Stabilized)) {
-                    kneelTarget_ = promptEntity; // down on his knees
-                    kneelSeconds_ = 0.0f;
+                    // Shift+[E]: a tap runs the Shift layer's action, a
+                    // hold carries (updateHold settles which).
+                    holdTarget_ = promptEntity;
+                    holdSeconds_ = 0.0f;
+                    holdTap_ = searchOnly || tendFirst ? BodyAction::Search
+                                                       : BodyAction::Stabilize;
+                } else {
+                    startBodyAction(tendFirst ? BodyAction::Stabilize
+                                              : BodyAction::Search,
+                                    promptEntity, ctx);
                 }
                 break;
+            }
             case PromptKind::Grave: // [E] = the homage, NOT the loot
                 if (ctx.homage) {
                     ctx.homage(promptEntity);
@@ -417,6 +454,8 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 break;
             }
         }
+
+        updateHold(dt, ctx);
 
         // [F] on an unconscious body: the finishing blow, charged while
         // [F] stays held (the player controller owns the swing).
@@ -568,8 +607,12 @@ bool InteractionController::updateKneel(f32 dt,
         return stop();
     }
     // The player breaks it off: a step, a swing, a jump.
-    if (glm::dot(platform::moveAxis(ctx.input), platform::moveAxis(ctx.input)) >
-            0.0f ||
+    const Vec2 axis = platform::moveAxis(ctx.input);
+    const bool stepping = glm::dot(axis, axis) > 0.0f;
+    if (!stepping) {
+        kneelMoveReleased_ = true;
+    }
+    if ((stepping && kneelMoveReleased_) ||
         ctx.actions->pressed(ctx.input, InputAction::Attack) ||
         ctx.actions->pressed(ctx.input, InputAction::Jump)) {
         return stop();
@@ -622,6 +665,137 @@ void InteractionController::onHitTaken(const gameplay::Event& event,
     }
 }
 
+void InteractionController::startBodyAction(BodyAction action,
+                                            ecs::Entity body,
+                                            const InteractionContext& ctx) {
+    switch (action) {
+    case BodyAction::Search:
+        if (ctx.openContainer) {
+            ctx.openContainer(body);
+        }
+        break;
+    case BodyAction::Stabilize:
+        if (bodyHolds(ctx, body, gameplay::tags::Downed) &&
+            !bodyHolds(ctx, body, gameplay::tags::Stabilized)) {
+            kneelTarget_ = body; // down on his knees
+            kneelSeconds_ = 0.0f;
+            kneelMoveReleased_ = false;
+        }
+        break;
+    }
+}
+
+void InteractionController::updateHold(f32 dt,
+                                       const InteractionContext& ctx) {
+    if (holdTarget_.id() == 0) {
+        return;
+    }
+    const auto disarm = [this] {
+        holdTarget_ = ecs::Entity {};
+        holdSeconds_ = 0.0f;
+    };
+    // Walking on while the key is down keeps the gesture: only a body
+    // gone or out of reach drops it (the kneel's leash).
+    if (!holdTarget_.is_alive() || !holdTarget_.has<world::Transform>() ||
+        glm::length(holdTarget_.get<world::Transform>().position -
+                    ctx.player->position()) >
+            ctx.statsTuning.interactionRange * 1.5f) { // hand-tuned
+        disarm();
+        return;
+    }
+    const f32 threshold = glm::max(ctx.statsTuning.interactHoldSeconds, 0.05f);
+    if (!ctx.actions->down(ctx.input, InputAction::Interact)) {
+        // Released early: the tap.
+        if (holdSeconds_ < threshold) {
+            startBodyAction(holdTap_, holdTarget_, ctx);
+        }
+        disarm();
+        return;
+    }
+    holdSeconds_ += dt;
+    // The ring shows past a beat, so a tap never flashes it.
+    constexpr f32 kRingDelay = 0.15f; // hand-tuned
+    if (holdSeconds_ >= kRingDelay) {
+        actionProgress_ = glm::min(holdSeconds_ / threshold, 1.0f);
+    }
+    if (holdSeconds_ >= threshold) {
+        carried_ = holdTarget_;
+        kneelTarget_ = ecs::Entity {};
+        LOG_INFO("Carry: lifted a body");
+        disarm();
+    }
+}
+
+bool InteractionController::updateCarry(f32 /*dt*/,
+                                        const InteractionContext& ctx) {
+    if (carried_.id() == 0) {
+        return false;
+    }
+    if (!carried_.is_alive() || !carried_.has<world::Transform>()) {
+        carried_ = ecs::Entity {};
+        return false;
+    }
+    // A fall, a fade (doors, sleep) or [E]: he is laid down.
+    if (!ctx.playMode || !ctx.player || fadeDirection != 0 ||
+        bodyHolds(ctx, ctx.playerEntity, gameplay::tags::Downed) ||
+        bodyHolds(ctx, ctx.playerEntity, gameplay::tags::Dead) ||
+        ctx.actions->pressed(ctx.input, InputAction::Interact)) {
+        dropCarried(ctx);
+        return true; // the press is spent
+    }
+    // Over the right shoulder, legs ahead of the eye, head down the back:
+    // the lying pose stretches along the body's -Z from its feet.
+    Vec3 forward { ctx.cameraForward.x, 0.0f, ctx.cameraForward.z };
+    forward = glm::length(forward) > 1.0e-3f ? glm::normalize(forward)
+                                             : Vec3 { 0.0f, 0.0f, 1.0f };
+    const Vec3 right { -forward.z, 0.0f, forward.x };
+    const Vec3 eye = ctx.player->position() +
+                     Vec3 { 0.0f, ctx.statsTuning.eyeHeight, 0.0f };
+    constexpr f32 kShoulderDrop = 0.55f; // hand-tuned
+    constexpr f32 kShoulderSide = 0.3f;  // hand-tuned
+    constexpr f32 kLegsAhead = 0.75f;    // hand-tuned
+    auto& transform = carried_.get_mut<world::Transform>();
+    transform.position = eye - Vec3 { 0.0f, kShoulderDrop, 0.0f } +
+                         right * kShoulderSide + forward * kLegsAhead;
+    transform.rotation = glm::angleAxis(std::atan2(forward.x, forward.z),
+                                        Vec3 { 0.0f, 1.0f, 0.0f });
+    // The only prompt: lay him down.
+    promptEntity = carried_;
+    promptKind = PromptKind::None;
+    str name;
+    if (carried_.has<world::RefId>()) {
+        if (const data::Form* base =
+                ctx.forms.get(carried_.get<world::RefId>().base)) {
+            name = data::displayNameOf(ctx.forms, base->id);
+        }
+    }
+    promptLabel_ = ctx.texts.format(
+        "prompt.drop", name.empty() ? ctx.texts.get("prompt.body.name") : name);
+    return true;
+}
+
+void InteractionController::dropCarried(const InteractionContext& ctx) {
+    if (carried_.is_alive() && carried_.has<world::Transform>() &&
+        ctx.player) {
+        // Laid across in front of the player, on the ground he stands on.
+        Vec3 forward { ctx.cameraForward.x, 0.0f, ctx.cameraForward.z };
+        forward = glm::length(forward) > 1.0e-3f ? glm::normalize(forward)
+                                                 : Vec3 { 0.0f, 0.0f, 1.0f };
+        const Vec3 right { -forward.z, 0.0f, forward.x };
+        constexpr f32 kLayAhead = 0.9f;  // hand-tuned
+        constexpr f32 kLayAcross = 0.8f; // hand-tuned
+        auto& transform = carried_.get_mut<world::Transform>();
+        transform.position =
+            ctx.player->position() + forward * kLayAhead + right * kLayAcross;
+        transform.rotation = glm::angleAxis(std::atan2(right.x, right.z),
+                                            Vec3 { 0.0f, 1.0f, 0.0f });
+        LOG_INFO("Carry: laid a body down");
+    }
+    carried_ = ecs::Entity {};
+    promptEntity = ecs::Entity {};
+    promptLabel_.clear();
+}
+
 void InteractionController::reset() {
     promptEntity = ecs::Entity {};
     promptKind = PromptKind::None;
@@ -636,6 +810,9 @@ void InteractionController::reset() {
     fadeHoldSeconds = 0.0f;
     kneelTarget_ = ecs::Entity {};
     kneelSeconds_ = 0.0f;
+    holdTarget_ = ecs::Entity {};
+    holdSeconds_ = 0.0f;
+    carried_ = ecs::Entity {};
     actionProgress_ = -1.0f;
 }
 

@@ -259,3 +259,6 @@ prompt.pickpocket,[E] Voler {}
 pickpocket.caught,"{} vous surprend la main dans sa poche ! Prime : {} pièces d'or."
 pickpocket.worn,Impossible de voler ce qui est porté.
 ui.cols.chance,Chance
+prompt.carryHold, — [Maj+E maintenu] Porter
+prompt.drop,[E] Poser {}
+prompt.stabilizeShift,[Maj+E] Stabiliser {}

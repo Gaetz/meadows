@@ -123,6 +123,10 @@ public:
     // On his knees by an unconscious body, stabilizing it: the player
     // controller holds him still and lowers his eye.
     bool kneeling() const { return kneelTarget_.is_alive(); }
+    // A body over the shoulder (Shift+[E] held on it): the player
+    // controller sheathes, slows him down and forbids sprint, jump, dodge
+    // and sneak; [E] lays the body down in front of him.
+    bool carrying() const { return carried_.is_alive(); }
     // The progress ring at the crosshair: the stabilizing under way, 0..1;
     // negative = no ring.
     f32 actionProgress() const { return actionProgress_; }
@@ -152,10 +156,29 @@ private:
     // slot check and warp forward.
     void rest(f32 hours, const InteractionContext& ctx);
 
-    // The stabilizing on the knees: advances it, breaks it off (moving,
-    // attacking, jumping, the body no longer in need or out of reach) or
-    // completes it (gameplay::stabilize). True while the player kneels.
+    // The stabilizing on the knees: advances it, breaks it off (a step
+    // taken once kneeling, attacking, jumping, the body no longer in need
+    // or out of reach) or completes it (gameplay::stabilize). True while
+    // the player kneels.
     bool updateKneel(f32 dt, const InteractionContext& ctx);
+
+    // The two hands-on actions on a body. A companion (active follower)
+    // is tended first — [E] stabilizes, Shift+[E] searches — anyone else
+    // searched first — [E] searches, Shift+[E] stabilizes; a corpse is
+    // searched either way.
+    enum class BodyAction : u8 { Search, Stabilize };
+    void startBodyAction(BodyAction action, ecs::Entity body,
+                         const InteractionContext& ctx);
+
+    // The Shift+[E] gesture on a body, armed on the press: released before
+    // interactHoldSeconds it runs that layer's action (holdTap_), held
+    // that long it lifts him onto the shoulder (the ring shows the hold).
+    // Dropped when he gets out of reach.
+    void updateHold(f32 dt, const InteractionContext& ctx);
+    // The body on the shoulder follows the eye; [E] (a fall, a fade)
+    // lays him down. True while carrying: the scan stays off.
+    bool updateCarry(f32 dt, const InteractionContext& ctx);
+    void dropCarried(const InteractionContext& ctx);
 
     // GENERIC interaction (E) — doors travel, items land
     // in the inventory, actors talk, furniture rests.
@@ -177,6 +200,14 @@ private:
     // The body being stabilized and the time on the knees.
     ecs::Entity kneelTarget_ {};
     f32 kneelSeconds_ { 0.0f };
+    // A move key still held from the walk up does not break the kneel:
+    // only a step pressed once every move key was let go.
+    bool kneelMoveReleased_ { false };
+    // The body the Shift+[E] press armed, and how long it has been held.
+    ecs::Entity holdTarget_ {};
+    f32 holdSeconds_ { 0.0f };
+    BodyAction holdTap_ { BodyAction::Search };
+    ecs::Entity carried_ {}; // over the shoulder
     f32 actionProgress_ { -1.0f };
     f32 fadeAlpha_ { 0.0f };        // 0 = clear, 1 = black
     i32 fadeDirection { 0 };        // +1 fading out, -1 fading in

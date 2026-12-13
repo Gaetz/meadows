@@ -378,12 +378,17 @@ the heavy's execution only).
   load a game, main menu on a fresh world, quit) takes the game; it cannot be
   closed away. A downed player is no target for blades or arrows but his
   killer's: his fate is the roll, not a stray hit.
-- **hands on an unconscious body** (any actor, ally or enemy): **[E]
-  stabilizes** him, no item needed — the player kneels for
-  `stabilizeActionSeconds` (3 s; a step, a swing, a jump or a blow breaks
-  it off; a ring at the crosshair shows the progress). **Shift+[E]
-  searches** him (the container screen; the Shift layer of the prompt
-  shows only while Shift is held, and a Shift+[E] never dodges); what he
+- **hands on an unconscious body** (any actor, ally or enemy): he can
+  be **stabilized**, no item needed — the player kneels for
+  `stabilizeActionSeconds` (3 s; a step taken once kneeling — not the
+  key still held from the walk up —, a swing, a jump or a blow breaks
+  it off; a ring at the crosshair shows the progress) — or **searched**
+  (the container screen). A companion (active follower) is tended
+  first: **[E] stabilizes, Shift+[E] searches**; anyone else is searched
+  first: **[E] searches, Shift+[E] stabilizes** (the Shift layer of the
+  prompt shows only while Shift is held, and a Shift+[E] never dodges;
+  the prompt aims at a lying body on the ground, not at a standing
+  chest); what he
   wore and loses leaves his hands — an actor fights only with the weapon
   his Equipment holds (and still carries); an empty hand strikes with the
   Fists (`WeaponForm` "Fists", no model), an NPC with bare hands flees an
@@ -401,9 +406,15 @@ the heavy's execution only).
   waits for this in real time under a dark veil, up to `aidWaitSeconds`
   (30 s) and only while such a follower stands within reach; then the
   fade and the time skip run as before (stabilized, he wakes; the toast
-  names who knelt by him). Not built yet:
-  - **[E] held grabs** (moves objects and bodies), **Shift+[E] held
-    carries**;
+  names who knelt by him). **Shift+[E] on a body** (unconscious or
+  dead) is a tap-or-hold gesture: released before `interactHoldSeconds`
+  (0.5 s) it runs the Shift layer's action (a corpse is searched on
+  both layers), held that long (the ring shows it) it lifts him onto
+  the shoulder. Carried, the player moves at `carrySpeedFactor`
+  (½) of his pace, weapon away, no sprint, jump, dodge or sneak; [E]
+  lays the body down across in front of him, and so does his own fall or
+  a fade (a door, sleep). Not built yet:
+  - **[E] held grabs** (moves loose objects and small props);
   - the finish chance's **motives** (an animal wants to eat, an enemy
     avenges a dead relative) as bonuses on the per-actor %;
   - quests tell three outcomes apart: **kill X**, **molest X** (beaten,

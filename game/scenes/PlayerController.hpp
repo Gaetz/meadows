@@ -173,6 +173,7 @@ private:
         bool prostrate { false };    // State.CriticalWeakness: knocked down
         bool fallen { false };       // unconscious or dead: no control
         bool kneeling { false };     // stabilizing a body: held still
+    bool carrying { false };     // a body on the shoulder: slow, hands full
         bool rangedWeapon { false }; // equipped weapon fires projectiles
     };
     // The stance half of the frame — R draw/sheathe (the ONLY
