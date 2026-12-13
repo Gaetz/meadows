@@ -196,6 +196,9 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             LOG_INFO("{} is DOWN (unconscious)", npc.editorId);
         }
         if (npc.downed) {
+            if (npc.tendTarget.id() != 0) {
+                schedule_.stopTending(ctx, npc);
+            }
             schedule_.releaseFurniture(ctx, npc);
             npc.attacking = false;
             npc.weaponDrawn = false;
@@ -282,6 +285,11 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         case gameplay::ScheduleSignal::None:
             break;
         }
+        // Anything but the follow breaks off a tending follower.
+        if (npc.tendTarget.id() != 0 &&
+            (inCombat || inDialogue || fleeingFire || !following)) {
+            schedule_.stopTending(ctx, npc);
+        }
         if (inCombat) {
             // combat overrode the schedule this frame
         } else if (inDialogue) {
@@ -291,6 +299,8 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             // running from the flames (steered above)
         } else if (staying) {
             // stand where ordered (no follow, no schedule)
+        } else if (following && schedule_.tendAlly(dt, ctx, npc, npcs_)) {
+            // on his way to an unconscious ally, or kneeling by him
         } else if (following) {
             schedule_.followPlayer(dt, ctx, npc);
         } else if (npc.schedule.isValid()) {

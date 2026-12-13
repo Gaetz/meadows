@@ -16,6 +16,7 @@
 #include "game/scenes/NpcDirector.hpp" // Npc
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/Tags.hpp"
+#include "gameplay/actors/ActorState.hpp" // FollowerState (the aid wait)
 #include "gameplay/actors/CharacterTick.hpp" // waitOutUnconscious
 #include "gameplay/combat/Combat.hpp"        // killActor
 #include "gameplay/combat/Defeat.hpp"        // rollFinisher, robDefeated
@@ -119,12 +120,20 @@ void PlayerDefeatController::update(f32 dt, const PlayerDefeatContext& ctx) {
         }
         break;
     case Phase::Unconscious:
-        // The fade runs; waitOut settles it at black. Revived meanwhile
-        // (a potion, a heal), he simply stands back up.
+        // A follower may come first; then the fade runs and waitOut
+        // settles it at black. Revived meanwhile (a heal), he simply
+        // stands back up.
         if (dead) {
+            awaitingAid_ = false;
             die();
         } else if (!downed) {
+            awaitingAid_ = false;
             phase_ = Phase::Standing;
+        } else if (awaitingAid_ && aidSettled(dt, ctx)) {
+            awaitingAid_ = false;
+            if (ctx.fadeToSkip) {
+                ctx.fadeToSkip();
+            }
         }
         break;
     case Phase::Dead:
@@ -271,9 +280,44 @@ void PlayerDefeatController::spare(const PlayerDefeatContext& ctx,
     }
     robber_ = std::move(robber);
     phase_ = Phase::Unconscious;
-    if (ctx.fadeToSkip) {
-        ctx.fadeToSkip();
+    // The skip waits for a follower who may stabilize him (aidSettled).
+    awaitingAid_ = true;
+    aidSeconds_ = 0.0f;
+    tender_.clear();
+    if (aidSettled(0.0f, ctx)) {
+        awaitingAid_ = false;
+        if (ctx.fadeToSkip) {
+            ctx.fadeToSkip();
+        }
     }
+}
+
+bool PlayerDefeatController::aidSettled(f32 dt,
+                                        const PlayerDefeatContext& ctx) {
+    aidSeconds_ += dt;
+    if (holds(ctx, gameplay::tags::Stabilized)) {
+        return true;
+    }
+    if (aidSeconds_ >= ctx.statsTuning.aidWaitSeconds) {
+        return true;
+    }
+    const Vec3 at = ctx.playerEntity.get<world::Transform>().position;
+    bool helpAround = false;
+    for (const auto& npc : ctx.npcs) {
+        if (npc->dead || npc->downed || !npc->entity.is_alive() ||
+            !npc->entity.has<gameplay::FollowerState>() ||
+            !npc->entity.get<gameplay::FollowerState>().followerActive) {
+            continue;
+        }
+        if (npc->tendTarget == ctx.playerEntity) {
+            tender_ = actorName(ctx, *npc);
+            helpAround = true;
+        } else if (glm::length(npc->entity.get<world::Transform>().position -
+                               at) <= ctx.statsTuning.aidSearchRadius) {
+            helpAround = true;
+        }
+    }
+    return !helpAround;
 }
 
 void PlayerDefeatController::waitOut(const PlayerDefeatContext& ctx) {
@@ -307,7 +351,10 @@ void PlayerDefeatController::waitOut(const PlayerDefeatContext& ctx) {
     }
     spared_.clear();
     if (taken_.empty()) {
-        ctx.interaction.say(ctx.texts.get("defeat.woke"), 5.0f);
+        ctx.interaction.say(
+            tender_.empty() ? ctx.texts.get("defeat.woke")
+                            : ctx.texts.format("defeat.tended", tender_),
+            5.0f);
     } else {
         str list;
         for (const gameplay::ItemStack& stack : taken_) {
@@ -328,6 +375,7 @@ void PlayerDefeatController::waitOut(const PlayerDefeatContext& ctx) {
 
 void PlayerDefeatController::die() {
     LOG_INFO("defeat: the player is dead");
+    awaitingAid_ = false;
     spared_.clear();
     taken_.clear();
     deathSeconds_ = 0.0f;
@@ -363,6 +411,13 @@ void PlayerDefeatController::steerLook(render::Camera3D& camera,
 }
 
 Vec4 PlayerDefeatController::veil(const gameplay::StatsTuningForm& tuning) const {
+    if (phase_ == Phase::Unconscious && awaitingAid_) {
+        // Unconscious, the world still runs: a dark veil, not the black.
+        constexpr f32 kDazeAlpha = 0.65f;  // hand-tuned
+        constexpr f32 kDazeSeconds = 1.0f; // hand-tuned
+        return Vec4 { Vec3 { 0.0f },
+                      kDazeAlpha * glm::min(aidSeconds_ / kDazeSeconds, 1.0f) };
+    }
     if (phase_ != Phase::Dead) {
         return Vec4 { 0.0f };
     }
@@ -401,6 +456,9 @@ void PlayerDefeatController::reset() {
     finishLanded_ = false;
     lookArmed_ = false;
     deathSeconds_ = 0.0f;
+    awaitingAid_ = false;
+    aidSeconds_ = 0.0f;
+    tender_.clear();
     spared_.clear();
     taken_.clear();
     robber_.clear();

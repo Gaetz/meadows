@@ -16,6 +16,10 @@
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/actors/FollowerFollow.hpp"  // decideFollow
 #include "gameplay/ability/GameplayEffects.hpp" // applyEffect/removeById (D1)
+#include "gameplay/ability/Tags.hpp"
+#include "gameplay/actors/ActorState.hpp" // FollowerState (the tend package)
+#include "gameplay/stats/CoreAttributes.hpp"
+#include "gameplay/stats/Damage.hpp" // stabilize
 #include "gameplay/ai/AiForms.hpp"
 #include "gameplay/ai/ScheduleSystem.hpp"
 #include "gameplay/interaction/Furniture.hpp"
@@ -306,6 +310,135 @@ void NpcScheduleController::followPlayer(f32 dt, const NpcContext& ctx,
         transform.rotation =
             glm::angleAxis(npc.yaw, Vec3 { 0.0f, 1.0f, 0.0f });
     }
+}
+
+namespace {
+
+// Down, alive and still dying: the body a follower comes to stabilize.
+bool needsAid(const NpcContext& ctx, ecs::Entity body) {
+    if (!body.is_alive() || !body.has<gameplay::AbilitySystem>() ||
+        !body.has<world::Transform>()) {
+        return false;
+    }
+    const auto& owned = body.get<gameplay::AbilitySystem>().tags;
+    const auto holds = [&](std::string_view name) {
+        const auto tag = ctx.gameTags.find(name);
+        return tag && owned.has(*tag);
+    };
+    return holds(gameplay::tags::Downed) && !holds(gameplay::tags::Dead) &&
+           !holds(gameplay::tags::Stabilized);
+}
+
+bool activeFollower(const Npc& npc) {
+    return npc.entity.is_alive() &&
+           npc.entity.has<gameplay::FollowerState>() &&
+           npc.entity.get<gameplay::FollowerState>().followerActive;
+}
+
+// How close he kneels to the body (m).
+constexpr f32 kTendReach = 1.0f; // hand-tuned
+
+} // namespace
+
+void NpcScheduleController::stopTending(const NpcContext& ctx, Npc& npc) {
+    npc.tendTarget = ecs::Entity {};
+    npc.tendSeconds = 0.0f;
+    if (npc.entity.is_alive() && npc.entity.has<gameplay::AbilitySystem>()) {
+        gameplay::syncStateTag(npc.entity.get_mut<gameplay::AbilitySystem>(),
+                               ctx.gameTags, gameplay::tags::Tending, false);
+    }
+}
+
+bool NpcScheduleController::tendAlly(f32 dt, const NpcContext& ctx, Npc& npc,
+                                     const vector<uptr<Npc>>& npcs) {
+    if (npc.tendTarget.id() != 0 && !needsAid(ctx, npc.tendTarget)) {
+        stopTending(ctx, npc); // stabilized by another, woken, or dead
+    }
+    auto& transform = npc.entity.get_mut<world::Transform>();
+    if (npc.tendTarget.id() == 0) {
+        // The nearest body in reach that nobody else tends.
+        f32 best = ctx.statsTuning.aidSearchRadius;
+        ecs::Entity pick {};
+        const auto consider = [&](ecs::Entity body) {
+            if (!needsAid(ctx, body)) {
+                return;
+            }
+            for (const auto& other : npcs) {
+                if (other.get() != &npc && other->tendTarget == body &&
+                    !other->dead && !other->downed) {
+                    return;
+                }
+            }
+            const f32 distance = glm::length(
+                body.get<world::Transform>().position - transform.position);
+            if (distance < best) {
+                best = distance;
+                pick = body;
+            }
+        };
+        consider(ctx.playerEntity);
+        for (const auto& other : npcs) {
+            if (other.get() != &npc && other->downed && activeFollower(*other)) {
+                consider(other->entity);
+            }
+        }
+        if (pick.id() == 0) {
+            return false;
+        }
+        npc.tendTarget = pick;
+        npc.tendSeconds = 0.0f;
+        npc.repathTimer = 0.0f;
+    }
+    if (npc.furnitureClaimed || npc.sitting) {
+        releaseFurniture(ctx, npc);
+    }
+    auto& system = npc.entity.get_mut<gameplay::AbilitySystem>();
+    const Vec3 bodyPos = npc.tendTarget.get<world::Transform>().position;
+    Vec3 to = bodyPos - transform.position;
+    to.y = 0.0f;
+    if (glm::length(to) > kTendReach) {
+        // On his way: runs to the body (the follow package's repath).
+        gameplay::syncStateTag(system, ctx.gameTags, gameplay::tags::Tending,
+                               false);
+        npc.tendSeconds = 0.0f;
+        npc.repathTimer -= dt;
+        if (npc.repathTimer <= 0.0f) {
+            nav::PathResult found;
+            if (ctx.navigator) {
+                found = ctx.navigator->findPath(
+                    { transform.position, bodyPos, kTendReach * 0.8f });
+            }
+            npc.path = found.success ? found.waypoints : vector<Vec3> { bodyPos };
+            npc.pathIndex = 0;
+            npc.repathTimer = ctx.statsTuning.followRepathSeconds;
+        }
+        moveNpcAlongPath(ctx, npc, dt, 1.0f);
+        return true;
+    }
+    // By the body: on his knees, facing him.
+    npc.path.clear();
+    npc.pathIndex = 0;
+    if (glm::length(to) > 0.1f) {
+        smoothYawToward(npc.yaw, std::atan2(to.x, to.z), 8.0f, dt);
+        transform.rotation = glm::angleAxis(npc.yaw, Vec3 { 0.0f, 1.0f, 0.0f });
+    }
+    gameplay::syncStateTag(system, ctx.gameTags, gameplay::tags::Tending, true);
+    npc.tendSeconds += dt;
+    if (npc.tendSeconds < ctx.statsTuning.stabilizeActionSeconds) {
+        return true;
+    }
+    ecs::Entity body = npc.tendTarget;
+    gameplay::StatBlock block { body.get_mut<gameplay::CoreAttributes>(),
+                                body.get_mut<gameplay::AttributeSet>(),
+                                body.get_mut<gameplay::AbilitySystem>(),
+                                body.get_mut<gameplay::CombatState>() };
+    if (gameplay::stabilize(block, ctx.gameTags, ctx.statsTuning)) {
+        LOG_INFO("{} stabilizes {}", npc.editorId,
+                 body == ctx.playerEntity ? str { "the player" }
+                                          : str { "an ally" });
+    }
+    stopTending(ctx, npc);
+    return true;
 }
 
 void NpcScheduleController::patrol(f32 dt, const NpcContext& ctx, Npc& npc,

@@ -32,6 +32,18 @@ public:
     // player when idle-near, teleport-near when lost.
     void followPlayer(f32 dt, const NpcContext& ctx, Npc& npc);
 
+    // --- The `tend` package (docs/STATS.md §4) --- an active follower out
+    // of combat runs to the nearest unconscious ally within aidSearchRadius
+    // (the player or another active follower, down, not yet stabilized,
+    // not already claimed by another follower), kneels by him
+    // (State.Tending) for stabilizeActionSeconds and stabilizes him.
+    // True while he tends: the dispatch skips the follow package.
+    bool tendAlly(f32 dt, const NpcContext& ctx, Npc& npc,
+                  const vector<uptr<Npc>>& npcs);
+    // Drops the body he was tending (combat, a dialogue, the fire, a
+    // Stay order or his own fall broke it off).
+    void stopTending(const NpcContext& ctx, Npc& npc);
+
     // D1: the ONE way out of furniture — frees the occupancy point,
     // removes the furniture's GAS effect, clears the anim gate. Public:
     // combat and death stand the NPC up too (director / combat side).

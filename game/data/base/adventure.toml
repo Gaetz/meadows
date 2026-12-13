@@ -687,6 +687,51 @@ to = "2b5e7d10-0000-4000-8000-0000000000f1"
 waitForEnd = true
 blendTime = 0.2
 
+# Tending an unconscious ally (docs/STATS.md §4): a follower who stabilizes
+# a body kneels by him (State.Tending) — the posture break's kneel clip in a
+# state of its own, so the weakness transitions never pull him out; he
+# rises through the same get-up once the tag drops.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000000011a"
+type = "AnimStateForm"
+new = true
+[records.fields]
+editorId = "CharStateTend"
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+clip = "2b5e7d10-0000-4000-8000-00000000010c"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000000011b"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+to = "2b5e7d10-0000-4000-8000-00000000011a"
+requiredTag = "State.Tending"
+blockedTag = "State.Dead"
+blendTime = 0.15
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000000011c"
+type = "ConditionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000000011b"
+kind = "HasTag"
+tag = "State.Downed"
+negate = true
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000000011d"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000000011a"
+to = "2b5e7d10-0000-4000-8000-000000000106"
+blockedTag = "State.Tending"
+blendTime = 0.15
+
 # --- The showcase NPC (B6) --------------------------------------------------
 # A full Forms-driven character: ActorForm (the character definition hub,
 # MEADOWS-PLAN §C.1) -> AppearanceForm (rig + body mesh + tint) + the B3

@@ -168,6 +168,11 @@ struct Npc {
     // closes in by hand and strikes a heavy (PlayerDefeatController arms
     // and clears it). Runtime only.
     bool finishing { false };
+    // The unconscious ally an active follower is on his way to stabilize,
+    // and how long he has knelt by him (NpcScheduleController::tendAlly).
+    // Runtime only.
+    ecs::Entity tendTarget {};
+    f32 tendSeconds { 0.0f };
     // ActorForm.age (0 = ageless). Folded per tick into the
     // character mods (gameplay::foldAgeModifiers — the equipmentMods
     // StatModifiers channel): two < 1 multipliers, physical and mental.

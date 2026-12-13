@@ -253,3 +253,4 @@ prompt.body.name,the wounded
 prompt.finishHold, — [Hold F] Finish
 stabilize.done,{} is stabilized.
 prompt.stabilized,{} (stabilized)
+defeat.tended,{} stabilized you. You come to.

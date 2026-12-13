@@ -379,9 +379,16 @@ the heavy's execution only).
   same ring) and strikes at full charge, landing on him whatever the
   blade's path; released early, it is called off; the crime pass applies.
   An active follower on the ground is spared (no [F], the blade passes).
-  Not built yet:
-  - a **follower stabilizes** the player or another ally (in real time,
-    before the player's time skip);
+  **A follower stabilizes** too: an active follower out of combat (not
+  on a Stay order) runs to the nearest unconscious ally within
+  `aidSearchRadius` (30 m) — the player or another active follower, still
+  dying, not already tended by another — kneels by him
+  (`State.Tending`) for `stabilizeActionSeconds` and stabilizes him; a
+  fight, a dialogue or his own fall breaks it off. The defeated player
+  waits for this in real time under a dark veil, up to `aidWaitSeconds`
+  (30 s) and only while such a follower stands within reach; then the
+  fade and the time skip run as before (stabilized, he wakes; the toast
+  names who knelt by him). Not built yet:
   - crouched **[E] pickpockets**; **[E] held grabs** (moves objects and
     bodies), **Shift+[E] held carries**;
   - the finish chance's **motives** (an animal wants to eat, an enemy

@@ -134,6 +134,12 @@ struct StatsTuningForm : data::Form {
     // his knees for stabilizeActionSeconds (moving, attacking or a blow
     // breaks it off).
     f32 stabilizeActionSeconds { 3.0f };
+    // An active follower out of combat comes to stabilize an unconscious
+    // ally (the player or another follower) within aidSearchRadius, on
+    // his knees for stabilizeActionSeconds as well. The defeated player
+    // waits for him up to aidWaitSeconds before his time skip.
+    f32 aidSearchRadius { 30.0f };
+    f32 aidWaitSeconds { 30.0f };
     // Damage a prostrate target (critical window) takes from anything but
     // the charged heavy's execution (docs/STATS.md §4).
     f32 proneDamageFactor { 0.5f };
@@ -360,6 +366,8 @@ REFLECT_FIELD(finishTimeoutSeconds)
 REFLECT_FIELD(deathRedSeconds)
 REFLECT_FIELD(deathBlackSeconds)
 REFLECT_FIELD(stabilizeActionSeconds)
+REFLECT_FIELD(aidSearchRadius)
+REFLECT_FIELD(aidWaitSeconds)
         REFLECT_FIELD(proneDamageFactor)
         REFLECT_FIELD(npcHeavyChance)
         REFLECT_FIELD(movementSpeedScale3D)

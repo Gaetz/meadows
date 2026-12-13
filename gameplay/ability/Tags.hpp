@@ -15,6 +15,7 @@ inline constexpr std::string_view CriticalWeakness = "State.CriticalWeakness";
 inline constexpr std::string_view Shaken = "State.Shaken";
 inline constexpr std::string_view Downed = "State.Downed";
 inline constexpr std::string_view Stabilized = "State.Stabilized";
+inline constexpr std::string_view Tending = "State.Tending"; // kneels by a body
 inline constexpr std::string_view Blocking = "State.Blocking";
 inline constexpr std::string_view Dodging = "State.Dodging";
 inline constexpr std::string_view Sneaking = "State.Sneaking";

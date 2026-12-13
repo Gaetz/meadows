@@ -2314,3 +2314,12 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'prompt.stabilized'
     text = '{} (stabilisé)'
+
+[[records]]
+form = '9415758c-8eff-4c9e-a5b0-327e3bd08bbe'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'defeat.tended'
+    text = '{} vous a stabilisé. Vous reprenez connaissance.'

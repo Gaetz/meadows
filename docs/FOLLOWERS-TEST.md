@@ -84,6 +84,11 @@ Tu démarres avec **2 Potions de soin** dans l'inventaire (loadout).
 2. Approche-toi → prompt « [E] Stabiliser Aldric » → 3 s à genoux, il
    est stabilisé et se relève à 1 PV quelques minutes de jeu plus tard
    (docs/STATS.md §4). La relève immédiate par potion est retirée.
+   Avec deux compagnons, l'autre vient le stabiliser lui-même une fois
+   le combat fini (3 s à genoux). Tombe toi-même avec un compagnon
+   debout près de toi : l'écran s'assombrit sans noircir, il vient
+   s'agenouiller près de toi, puis le fondu et le réveil (« Aldric vous a
+   stabilisé »). Sans compagnon en état, le fondu part tout de suite.
 3. Ne le stabilise PAS → il suit la règle générale d'inconscience
    (docs/STATS.md §4) : constitution % de chances de se stabiliser seul
    en tombant (réveil à 1 PV quelques minutes de jeu plus tard), sinon

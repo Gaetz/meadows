@@ -33,6 +33,7 @@ void registerCharacterRuntimeTags(GameplayTagRegistry& tags) {
          { tags::Dead, tags::Staggered, tags::Paralyzed,
            tags::Downed,            // 0 HP: unconscious (updateLifeState)
            tags::Stabilized,        // unconscious, no longer dying
+           tags::Tending,           // kneeling by an unconscious ally
            tags::FollowerProtected, // the followerActive mirror
            tags::Exhausted, tags::Shaken, tags::CriticalWeakness,
            tags::Blocking,  // the raised guard

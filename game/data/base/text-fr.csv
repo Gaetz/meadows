@@ -254,3 +254,4 @@ prompt.body.name,le blessé
 prompt.finishHold, — [F maintenu] Achever
 stabilize.done,{} est stabilisé.
 prompt.stabilized,{} (stabilisé)
+defeat.tended,{} vous a stabilisé. Vous reprenez connaissance.

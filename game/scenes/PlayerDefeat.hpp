@@ -61,8 +61,11 @@ struct PlayerDefeatContext {
 // finishTurnSeconds, then he closes in and strikes (Npc::finishing; a hit
 // on an unconscious actor kills him). A killer who falls before the blow
 // lets the others spare him. Spared, the nearest robs him (the robbery rule
-// is gameplay::robDefeated), the screen fades and the unconscious time skip
-// runs at black — the general rule, he wakes or dies alone; awake, his
+// is gameplay::robDefeated). An active follower able to come (alive,
+// standing, within aidSearchRadius) gets aidWaitSeconds of real time to
+// stabilize him (NpcScheduleController::tendAlly) under a dark veil; then
+// the screen fades and the unconscious time skip runs at black — the
+// general rule, he wakes or dies alone, stabilized or not; awake, his
 // enemies leave him alone for defeatSpareHours. Dead, by any cause, the
 // screen tints red, then black, then the death screen takes the game.
 class PlayerDefeatController {
@@ -98,6 +101,10 @@ private:
     void finish(f32 dt, const PlayerDefeatContext& ctx);
     void stopFinish(const PlayerDefeatContext& ctx);
     void spare(const PlayerDefeatContext& ctx, const vector<Npc*>& band);
+    // While he lies unconscious waiting for a follower: true once the
+    // skip should run (stabilized, no follower can come, or the wait is
+    // over).
+    bool aidSettled(f32 dt, const PlayerDefeatContext& ctx);
     void die();
 
     Phase phase_ { Phase::Standing };
@@ -107,6 +114,9 @@ private:
     bool lookArmed_ { false };       // lookFrom_ holds the turn's start
     Vec2 lookFrom_ { 0.0f };         // camera yaw, pitch when it began
     f32 deathSeconds_ { 0.0f };      // since death, drives the veil
+    bool awaitingAid_ { false };     // unconscious, the fade held back
+    f32 aidSeconds_ { 0.0f };        // since the wait began
+    str tender_;                     // the follower who knelt by him
     vector<u64> spared_;                  // entity ids of the robbers' band
     vector<gameplay::ItemStack> taken_;   // what was robbed, for the toast
     str robber_;                          // who robbed him, for the toast
