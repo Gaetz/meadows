@@ -1074,33 +1074,6 @@ type = 'LocStringForm'
     text = 'Hameau'
 
 [[records]]
-form = 'fa53034a-8a44-4859-a3f0-2563133a3db5'
-new = true
-type = 'LocStringForm'
-
-    [records.fields]
-    editorId = 'prompt.heal'
-    text = '[E] Soigner {} (potion)'
-
-[[records]]
-form = '22e3ca29-dded-4b12-9f31-ecbd63946d43'
-new = true
-type = 'LocStringForm'
-
-    [records.fields]
-    editorId = 'prompt.heal.name'
-    text = 'votre allié'
-
-[[records]]
-form = '4b8befe7-d483-42a4-bd5f-7e909f779005'
-new = true
-type = 'LocStringForm'
-
-    [records.fields]
-    editorId = 'follower.noPotion'
-    text = "Vous n'avez aucun objet de soin."
-
-[[records]]
 form = '67c7880d-f6d7-4cb5-a403-870e6bd61143'
 new = true
 type = 'LocStringForm'
@@ -2287,3 +2260,57 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'ui.death.quit'
     text = 'Quitter'
+
+[[records]]
+form = '33ed2665-5a14-476a-9e26-6596858c53df'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.stabilize'
+    text = '[E] Stabiliser {}'
+
+[[records]]
+form = '10aeb8aa-3a12-4ca7-89b3-489965d096ab'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.searchBody'
+    text = '[Maj+E] Fouiller {}'
+
+[[records]]
+form = 'c86ae23d-a0f3-4558-83ef-36b4f4c77243'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.body.name'
+    text = 'le blessé'
+
+[[records]]
+form = 'f2020cd7-9637-48a5-a0e0-0ef7f1243322'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.finishHold'
+    text = ' — [F maintenu] Achever'
+
+[[records]]
+form = 'bc792d6a-b9c7-4f70-90a6-bb0233ed28a4'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'stabilize.done'
+    text = '{} est stabilisé.'
+
+[[records]]
+form = '0a5bbd18-252f-4128-8585-6086b13a9287'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.stabilized'
+    text = '{} (stabilisé)'

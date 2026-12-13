@@ -237,7 +237,7 @@ void toast(const UiRouterContext& ctx, str line) {
     }
 }
 
-// After items LEFT a follower, his equipment re-aims — a slot whose
+// After items LEFT an actor, his equipment re-aims — a slot whose
 // item is gone empties, then the best remaining piece per slot re-equips
 // (the auto-equip comparison, reused; his unremovable base kit is the
 // usual floor it lands back on).
@@ -435,10 +435,10 @@ void UiRouter::transferItem(const UiRouterContext& ctx, const core::Guid& id,
         // power datum the UI's Power column shows (gearPower). The base
         // kit is a floor, not a lock: better replaces it in-slot, the
         // base item just stays in his inventory (unremovable).
-        if (follower && containerEntity_.has<gameplay::Equipment>()) {
+        if (containerEntity_.has<gameplay::Equipment>()) {
             auto& equipment =
                 containerEntity_.get_mut<gameplay::Equipment>();
-            if (!fromContainer) {
+            if (follower && !fromContainer) {
                 if (const auto slot =
                         gameplay::isUpgrade(ctx.forms, id, equipment)) {
                     gameplay::gearSlotRef(equipment, *slot) = id;
@@ -447,8 +447,9 @@ void UiRouter::transferItem(const UiRouterContext& ctx, const core::Guid& id,
                                   { follower->displayName,
                                     itemDisplayName(ctx, id) }));
                 }
-            } else {
-                // Taking back what he wore: never leave a dangling slot.
+            } else if (fromContainer) {
+                // Taking what he wore (a follower's gear, a robbed body):
+                // never leave a dangling slot — he would still wield it.
                 reequipFromInventory(ctx, loot, equipment);
             }
         }
@@ -643,7 +644,7 @@ void UiRouter::onContainerTakeAll(const UiRouterContext& ctx,
         gameplay::addItem(bag, stack.item, stack.count);
     }
     loot.items = std::move(kept);
-    if (follower && containerEntity_.has<gameplay::Equipment>()) {
+    if (containerEntity_.has<gameplay::Equipment>()) {
         reequipFromInventory(ctx, loot,
                              containerEntity_.get_mut<gameplay::Equipment>());
     }

@@ -149,7 +149,11 @@ void PlayerDefeatController::fall(const PlayerDefeatContext& ctx) {
     vector<f32> chances;
     chances.reserve(band.size());
     for (const Npc* npc : band) {
-        chances.push_back(npc->finishChance);
+        // Bare hands cannot finish him.
+        chances.push_back(
+            wieldedWeapon(ctx.forms, npc->entity, ctx.npcFallbackWeapon)
+                ? npc->finishChance
+                : 0.0f);
     }
     if (const auto finisher = gameplay::rollFinisher(chances, ctx.combatRng)) {
         Npc& killer = *band[*finisher];

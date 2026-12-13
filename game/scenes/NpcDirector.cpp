@@ -31,6 +31,20 @@
 
 namespace game {
 
+const data::WeaponForm* wieldedWeapon(const data::FormDatabase& forms,
+                                      ecs::Entity actor,
+                                      const data::WeaponForm* fallback) {
+    if (!actor.is_alive() || !actor.has<gameplay::Equipment>()) {
+        return fallback;
+    }
+    const core::Guid equipped = actor.get<gameplay::Equipment>().weapon;
+    const bool carried =
+        equipped.isValid() &&
+        (!actor.has<gameplay::Inventory>() ||
+         gameplay::itemCount(actor.get<gameplay::Inventory>(), equipped) > 0);
+    return carried ? forms.find<data::WeaponForm>(equipped) : nullptr;
+}
+
 // The stat-space -> world mapping and the NPC gait now come from
 // StatsTuningForm (§5 moddable) — the same scale the player uses, no more
 // hand-mirrored copy.
@@ -202,18 +216,11 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         // The NPC fights with the weapon it EQUIPPED (the loadout equips
         // the first weapon it rolled — the inventory link): stats, reach,
         // timings AND the drawn model all come from this one form.
-        // banditWeapon stays the armed-and-equipmentless fallback.
-        const data::WeaponForm* npcWeapon = ctx.banditWeapon;
-        if (npc.entity.has<gameplay::Equipment>()) {
-            const core::Guid equipped =
-                npc.entity.get<gameplay::Equipment>().weapon;
-            if (equipped.isValid()) {
-                if (const auto* form =
-                        ctx.forms.find<data::WeaponForm>(equipped)) {
-                    npcWeapon = form;
-                }
-            }
-        }
+        const data::WeaponForm* wielded =
+            wieldedWeapon(ctx.forms, npc.entity, ctx.banditWeapon);
+        npc.bareHanded = wielded == nullptr;
+        const data::WeaponForm* npcWeapon =
+            wielded ? wielded : ctx.fistsWeapon;
         npc.weaponModel = npcWeapon && npcWeapon->model.isValid()
                               ? npcWeapon->model
                               : core::Guid {};
@@ -354,8 +361,9 @@ void NpcDirector::extract(RenderSnapshot& out) const {
         // hand_r — the very blade the hit test follows (blade-touch
         // combat). Drawn only while the sim says so (weaponDrawn);
         // kSwordGrip stands it up out of the fist; a raised guard turns
-        // it oblique across the front.
-        if (npc.weaponDrawn && !npc.dead && npc.handJoint >= 0) {
+        // it oblique across the front. Bare hands draw nothing.
+        if (npc.weaponDrawn && !npc.dead && !npc.bareHanded &&
+            npc.handJoint >= 0) {
             anim::modelMatrices(npc.rig->skeleton, npc.pose, jointScratch);
             out.meshes.push_back(
                 { npc.weaponModel.isValid() ? npc.weaponModel

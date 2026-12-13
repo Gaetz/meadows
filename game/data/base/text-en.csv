@@ -115,9 +115,6 @@ ui.options.action.pause,Pause
 ui.map.title,Map
 ui.map.close,Close
 ui.map.interior,You are inside — the map shows the world above.
-prompt.heal,[E] Heal {} (potion)
-prompt.heal.name,your ally
-follower.noPotion,You carry nothing that can heal.
 follower.revived,{} is back on his feet.
 follower.died,{} has succumbed to his wounds.
 follower.convalescence,{} returns home to recover ({} h).
@@ -250,3 +247,9 @@ ui.death.loadlast,Load the last save
 ui.death.load,Load game
 ui.death.mainmenu,Main menu
 ui.death.quit,Quit
+prompt.stabilize,[E] Stabilize {}
+prompt.searchBody,[Shift+E] Search {}
+prompt.body.name,the wounded
+prompt.finishHold, — [Hold F] Finish
+stabilize.done,{} is stabilized.
+prompt.stabilized,{} (stabilized)

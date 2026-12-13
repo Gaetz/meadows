@@ -52,6 +52,17 @@ bool targetOpen(const NpcContext& ctx, const CombatTarget& target) {
            target.entity.get<gameplay::AbilitySystem>().tags.has(*weakness);
 }
 
+// The combat target holds a weapon (wieldedWeapon): the player by his
+// Equipment, an NPC by the director's mirror.
+bool targetArmed(const NpcContext& ctx, const CombatTarget& target,
+                 const std::unordered_map<u64, Npc*>& npcByEntity) {
+    if (target.entity == ctx.playerEntity) {
+        return wieldedWeapon(ctx.forms, ctx.playerEntity, nullptr) != nullptr;
+    }
+    const auto it = npcByEntity.find(target.entity.id());
+    return it != npcByEntity.end() && !it->second->bareHanded;
+}
+
 // The player lies unconscious or dead.
 bool playerOutOfFight(const NpcContext& ctx) {
     return ctx.playerEntity.is_alive() &&
@@ -181,8 +192,7 @@ void NpcCombatController::tryUsePower(
                                   targetSet, targetSystem,
                                   target.try_get_mut<gameplay::StatusBuildup>(),
                                   abilityCtx)) {
-            // Instant heals write the BaseValue; re-derive the currents
-            // (the reviveDownedAlly idiom).
+            // Instant heals write the BaseValue; re-derive the currents.
             gameplay::recomputeCurrent(targetSet, targetSystem);
             LOG_INFO("{} casts her power on {} (heal)", npc.editorId,
                      pick == ctx.playerEntity.id()
@@ -451,6 +461,15 @@ bool NpcCombatController::update(
                            ? gameplay::CombatMove::Flee
                            : gameplay::CombatMove::Strafe;
             }
+        }
+        // Bare hands against a weapon: he runs instead of closing in (a
+        // strafing band, the healer's, holds as it is). Against bare hands
+        // he fights with his fists.
+        if (npc.bareHanded && targetArmed(ctx, target, npcByEntity) &&
+            (move == gameplay::CombatMove::Strike ||
+             move == gameplay::CombatMove::Heavy ||
+             move == gameplay::CombatMove::Approach)) {
+            move = gameplay::CombatMove::Flee;
         }
         // The finisher neither flees nor circles: he walks up and strikes
         // the charged heavy.

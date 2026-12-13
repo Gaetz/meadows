@@ -344,8 +344,9 @@ the heavy's execution only).
 - **the defeated player:** at 0 health he falls unconscious like anyone; his
   controls lock and his eye drops to the ground. Each hostile within
   `defeatEngageRadius` (15 m) rolls its own **finish chance**
-  (`ActorForm.finishChance`, 0 by default, 15 % for the bandits) in actor
-  order; the first success is his **killer**: the player's view turns to him
+  (`ActorForm.finishChance`, 0 by default, 15 % for the bandits; none for a
+  bare-handed one — he cannot finish anyone) in actor order; the first
+  success is his **killer**: the player's view turns to him
   over `finishTurnSeconds` (1 s), then he walks up and strikes a charged
   heavy, by hand even with a bow — the hit on an unconscious actor kills
   (a blow that never lands kills after `finishTimeoutSeconds`); a killer
@@ -363,10 +364,26 @@ the heavy's execution only).
   **death screen** (load the last save,
   load a game, main menu on a fresh world, quit) takes the game; it cannot be
   closed away. A downed player is no target for blades or arrows but his
-  killer's: his fate is the roll, not a stray hit. Not built yet:
-  - **stabilizing is an action** (no item needed), open to anyone standing
-    by the body — a follower can stabilize the player or another ally;
-  - an unconscious body **can be looted**;
+  killer's: his fate is the roll, not a stray hit.
+- **hands on an unconscious body** (any actor, ally or enemy): **[E]
+  stabilizes** him, no item needed — the player kneels for
+  `stabilizeActionSeconds` (3 s; a step, a swing, a jump or a blow breaks
+  it off; a ring at the crosshair shows the progress). **Shift+[E]
+  searches** him (the container screen; the Shift layer of the prompt
+  shows only while Shift is held, and a Shift+[E] never dodges); what he
+  wore and loses leaves his hands — an actor fights only with the weapon
+  his Equipment holds (and still carries); an empty hand strikes with the
+  Fists (`WeaponForm` "Fists", no model), an NPC with bare hands flees an
+  armed opponent, and fists finish no one. **[F] finishes**
+  him: a heavy of the equipped weapon charges while [F] stays held (the
+  same ring) and strikes at full charge, landing on him whatever the
+  blade's path; released early, it is called off; the crime pass applies.
+  An active follower on the ground is spared (no [F], the blade passes).
+  Not built yet:
+  - a **follower stabilizes** the player or another ally (in real time,
+    before the player's time skip);
+  - crouched **[E] pickpockets**; **[E] held grabs** (moves objects and
+    bodies), **Shift+[E] held carries**;
   - the finish chance's **motives** (an animal wants to eat, an enemy
     avenges a dead relative) as bonuses on the per-actor %;
   - quests tell three outcomes apart: **kill X**, **molest X** (beaten,

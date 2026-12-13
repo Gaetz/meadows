@@ -229,13 +229,6 @@ public:
         downedFollowers_.clear();
     }
 
-    // [E] on a downed ally: the useConsumable path re-aimed at HIM — the
-    // first health-restoring ConsumableForm in the PLAYER's bag is
-    // consumed and its own EffectForm applies to the follower's stats
-    // (§2.9: healing through applyEffect); the life-state derive then
-    // drops State.Downed and he stands back up. No potion = a toast.
-    void reviveDownedAlly(const FollowerContext& ctx, ecs::Entity follower);
-
     // Consultation dialogue ("Comment te sens-tu ?" -> OnFollowerStatus):
     // v1 = a HUD toast (TextTable N-args) with health %, injury count and
     // remaining recovery hours — no new screen.

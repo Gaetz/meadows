@@ -62,6 +62,7 @@ struct PlayerContext {
     const data::TextTable& texts; // Player-facing strings by key
     const gameplay::EffectForm* sprintCostEffect; // §2.9: energy only moves here
     const data::WeaponForm* fallbackWeapon;       // pre-equipment default
+    const data::WeaponForm* fistsWeapon;          // bare hands (empty slot)
     // The melee attack ability (energy cost + cooldown effects, §6)
     // gates every swing; the swing itself is the MeleeSwing component.
     const gameplay::AbilityForm* attackAbility;
@@ -171,6 +172,7 @@ private:
         bool staggered { false };    // State.Staggered, read once (§4)
         bool prostrate { false };    // State.CriticalWeakness: knocked down
         bool fallen { false };       // unconscious or dead: no control
+        bool kneeling { false };     // stabilizing a body: held still
         bool rangedWeapon { false }; // equipped weapon fires projectiles
     };
     // The stance half of the frame — R draw/sheathe (the ONLY
@@ -203,6 +205,20 @@ private:
     // Fires once per target per swing.
     void applyHit(const PlayerContext& ctx, Npc& target,
                   const data::WeaponForm& weapon);
+public:
+    // [F] on an unconscious body: the finishing blow. A heavy swing
+    // charges while [F] stays held and strikes at full charge (released
+    // early, it is called off); its Active window lands on the body
+    // whatever the blade's path (a hit on an unconscious actor kills,
+    // docs/STATS.md §4). Bare hands finish no one.
+    void beginFinish(const PlayerContext& ctx, Npc& target);
+    // The finishing blow's charge, 0..1 (the crosshair ring); -1 = none.
+    f32 finishCharge() const;
+
+private:
+    // The finishing hit itself: the equipped weapon's blow, the crime pass
+    // included; a harmless blow kills all the same.
+    void finishBody(const PlayerContext& ctx, Npc& target);
     // Crime v1: hitting a peaceful NPC in front of a witness raises
     // the bounty.
     void witnessCrime(const PlayerContext& ctx, const Npc& target,
@@ -235,6 +251,12 @@ private:
     // 0 standing -> 1 lying: the eye drops on a posture break and rises
     // over getUpSeconds.
     f32 prostrateBlend_ { 0.0f };
+    // 0 standing -> 1 on the knees (stabilizing a body).
+    f32 kneelBlend_ { 0.0f };
+    // The unconscious body the swing in flight is meant to finish, and
+    // that swing's progress to the blow (windup + charge, 0..1).
+    ecs::Entity finishTarget_ {};
+    f32 finishCharge_ { -1.0f };
     // The bow draw (charge -1 = idle) + its drain accumulator.
     f32 bowCharge_ { -1.0f };
     f32 bowDrawAccumulator { 0.0f };

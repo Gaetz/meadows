@@ -153,6 +153,10 @@ struct Npc {
     f32 attackCooldown { 0.0f };
     // Grit from the ActorForm — flees below (1 - courage) health.
     f32 courage { 0.75f };
+    // No weapon in hand (wieldedWeapon): he strikes with the Fists, flees
+    // an armed opponent and finishes no one. The director mirrors it each
+    // frame.
+    bool bareHanded { false };
     // ActorForm.finishChance: the odds he finishes a defeated player
     // instead of robbing him (docs/STATS.md §4).
     f32 finishChance { 0.0f };
@@ -220,6 +224,15 @@ struct Npc {
     f32 powerRetryTimer { 0.0f };
 };
 
+// The weapon an actor (NPC or player) holds: the one his Equipment names,
+// provided the item is still in his bag; an empty slot (or a lost item) is
+// bare hands, null — he fights with the Fists, flees an armed opponent if
+// he is an NPC, and finishes no one. `fallback` arms only an actor with no
+// Equipment at all.
+const data::WeaponForm* wieldedWeapon(const data::FormDatabase& forms,
+                                      ecs::Entity actor,
+                                      const data::WeaponForm* fallback);
+
 // The scene systems the NPC subsystem touches, bundled so the whole NPC
 // director (build / AI / schedule / combat / draw) is decoupled from
 // LandscapeScene. The scene rebuilds it each call from its own
@@ -242,6 +255,7 @@ struct NpcContext {
     phys::CharacterBody* player;
     bool playMode;                     // mode == Play (combat hunts the player)
     const data::WeaponForm* banditWeapon;
+    const data::WeaponForm* fistsWeapon; // bare hands (wieldedWeapon null)
     // The shared melee attack ability — NPCs pay the same energy
     // cost / cooldown effects as the player (§6).
     const gameplay::AbilityForm* attackAbility;

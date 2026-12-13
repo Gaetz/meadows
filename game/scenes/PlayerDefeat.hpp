@@ -19,6 +19,7 @@ class Rng;
 namespace data {
 class FormDatabase;
 class TextTable;
+struct WeaponForm;
 }
 namespace render {
 struct Camera3D;
@@ -49,10 +50,13 @@ struct PlayerDefeatContext {
     // Arms the fade whose black runs waitOut (the scene owns the wiring:
     // the closure re-enters this controller with a fresh context).
     std::function<void()> fadeToSkip;
+    // What arms an NPC with no Equipment at all (wieldedWeapon).
+    const data::WeaponForm* npcFallbackWeapon { nullptr };
 };
 
 // The defeated player (docs/STATS.md §4). When he falls unconscious, the
-// hostiles within defeatEngageRadius each roll their finish chance. The
+// hostiles within defeatEngageRadius each roll their finish chance (none
+// for one with bare hands: he cannot finish anyone). The
 // first success is his killer: the player's view turns to him over
 // finishTurnSeconds, then he closes in and strikes (Npc::finishing; a hit
 // on an unconscious actor kills him). A killer who falls before the blow

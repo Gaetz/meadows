@@ -22,6 +22,8 @@ class CharacterBody;
 namespace gameplay {
 struct GameClock;
 struct StatsTuningForm;
+class GameplayTagRegistry;
+struct Event;
 }
 
 namespace game {
@@ -56,9 +58,6 @@ struct InteractionContext {
         openDialogue;
     std::function<void(ecs::Entity container)> openContainer;
     std::function<bool(const str& screen)> tryShowScreen; // workstation UI
-    // [E] on a DOWNED ally — the scene routes it to
-    // FollowerController::reviveDownedAlly (potion from the player's bag).
-    std::function<void(ecs::Entity ally)> reviveAlly;
     // [E]/[X] fires through the action layer, never a raw key.
     const ActionMap* actions { nullptr };
     // [E] on a grave = the homage (toast + cue —
@@ -82,6 +81,13 @@ struct InteractionContext {
     std::function<void(f32 hours)> applySleep;
     // Wait (campfire): same skip WITHOUT the sleep-need restore.
     std::function<void(f32 hours)> applyWait;
+    // The tags the unconscious-body actions read (Downed, Stabilized).
+    const gameplay::GameplayTagRegistry* gameTags { nullptr };
+    // [F] on an unconscious body: the player's finishing blow — a heavy
+    // charged while [F] is held (PlayerController::beginFinish).
+    std::function<void(ecs::Entity body)> finishActor;
+    // The player holds a weapon: bare hands finish no one (no [F]).
+    bool playerArmed { true };
 };
 
 // Generic interaction extracted from LandscapeScene: the aim
@@ -108,6 +114,16 @@ public:
     // The toast line over the HUD (quest updates, saves, crime...).
     void say(str line, f32 seconds);
 
+    // A blow on the player breaks off the stabilizing he was kneeling at.
+    void onHitTaken(const gameplay::Event& event, ecs::Entity playerEntity);
+
+    // On his knees by an unconscious body, stabilizing it: the player
+    // controller holds him still and lowers his eye.
+    bool kneeling() const { return kneelTarget_.is_alive(); }
+    // The progress ring at the crosshair: the stabilizing under way, 0..1;
+    // negative = no ring.
+    f32 actionProgress() const { return actionProgress_; }
+
     // onEnter re-init: clear fade, pending actions, prompt and toast.
     void reset();
 
@@ -133,11 +149,16 @@ private:
     // slot check and warp forward.
     void rest(f32 hours, const InteractionContext& ctx);
 
+    // The stabilizing on the knees: advances it, breaks it off (moving,
+    // attacking, jumping, the body no longer in need or out of reach) or
+    // completes it (gameplay::stabilize). True while the player kneels.
+    bool updateKneel(f32 dt, const InteractionContext& ctx);
+
     // GENERIC interaction (E) — doors travel, items land
     // in the inventory, actors talk, furniture rests.
     enum class PromptKind : u8 { None, Door, Item, Actor, Corpse,
                                  Furniture,
-                                 DownedAlly, // heal a downed follower
+                                 Unconscious, // stabilize, search, finish
                                  Grave,      // homage [E] / deposit [F]
                                  Mount,      // ride it
                                  Container,  // loot it (mine chest)
@@ -150,6 +171,10 @@ private:
     core::Guid pendingTravel {};    // armed target marker reference
     f32 pendingSleepHours { 0.0f }; // armed rest/sleep, at black
     std::function<void()> pendingAtBlack_; // armed scene action, at black
+    // The body being stabilized and the time on the knees.
+    ecs::Entity kneelTarget_ {};
+    f32 kneelSeconds_ { 0.0f };
+    f32 actionProgress_ { -1.0f };
     f32 fadeAlpha_ { 0.0f };        // 0 = clear, 1 = black
     i32 fadeDirection { 0 };        // +1 fading out, -1 fading in
     // Travel fade: extra seconds spent holding at black while the arrival

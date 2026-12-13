@@ -1,11 +1,10 @@
-// Follower COMBAT: aggro adoption on hits, disengage on death,
-// reviving a downed ally. Split from FollowerController.cpp (one TU
+// Follower COMBAT: aggro adoption on hits, disengage on death. Split from FollowerController.cpp (one TU
 // per trade).
 #include "game/scenes/FollowerController.hpp"
 
 #include <glm/glm.hpp>
 
-#include "data/forms/CoreForms.hpp" // data::ActorForm, ConsumableForm
+#include "data/forms/CoreForms.hpp" // data::ActorForm
 #include "data/forms/FormDatabase.hpp"
 #include "data/forms/FormQuery.hpp" // collectChildren (affinity rules)
 #include "data/forms/LocForms.hpp"  // data::TextTable (toasts)
@@ -17,16 +16,13 @@
 #include "game/scenes/NpcDirector.hpp"
 #include "game/scenes/NpcMovement.hpp" // groundAt
 #include "gameplay/ability/AbilitySystem.hpp"
-#include "gameplay/ability/GameplayEffects.hpp" // applyEffect (revive)
 #include "gameplay/actors/ActorState.hpp" // gameplay::FollowerState
 #include "gameplay/actors/FollowerForms.hpp" // FollowerClassForm,
                                              // AffinityRuleForm
 #include "gameplay/actors/FollowerFollow.hpp" // AggroRoles, adoptOnHit, disengageOnDeath
 #include "gameplay/actors/FollowerParty.hpp"  // followerStance
-#include "gameplay/combat/Combat.hpp"     // updateLifeState (revive)
 #include "gameplay/event/EventBus.hpp"    // gameplay::Event (aggro)
 #include "gameplay/interaction/FurnitureForms.hpp" // the grave form
-#include "gameplay/inventory/Inventory.hpp" // the player's bag (revive)
 #include "gameplay/stats/CoreAttributes.hpp" // the 9 bases (level-ups)
 #include "gameplay/stats/Damage.hpp"        // CombatState
 #include "gameplay/stats/GameClock.hpp"     // convalescence stamps
@@ -146,76 +142,5 @@ void FollowerController::disengage(const FollowerContext& ctx, u64 gone) {
     if (playerTarget_.id() == gone) {
         playerTarget_ = ecs::Entity {};
     }
-}
-
-
-void FollowerController::reviveDownedAlly(const FollowerContext& ctx,
-                                          ecs::Entity follower) {
-    if (!follower.is_alive() || !follower.has<gameplay::AbilitySystem>() ||
-        !follower.has<gameplay::AttributeSet>()) {
-        return;
-    }
-    auto& system = follower.get_mut<gameplay::AbilitySystem>();
-    const auto downedTag = ctx.gameTags.find("State.Downed");
-    if (!downedTag || !system.tags.has(*downedTag)) {
-        return; // he already stood up (or was never down)
-    }
-    // The first health-restoring consumable in the PLAYER's bag — the
-    // UiRouter::useConsumable identification (a ConsumableForm whose
-    // EffectForm adds health), re-aimed at the follower.
-    const data::ConsumableForm* potion = nullptr;
-    const gameplay::EffectForm* heal = nullptr;
-    if (ctx.playerEntity.is_alive() &&
-        ctx.playerEntity.has<gameplay::Inventory>()) {
-        for (const gameplay::ItemStack& stack :
-             ctx.playerEntity.get<gameplay::Inventory>().items) {
-            if (stack.count <= 0) {
-                continue;
-            }
-            const auto* consumable =
-                ctx.forms.find<data::ConsumableForm>(stack.item);
-            if (!consumable || !consumable->effect.isValid()) {
-                continue;
-            }
-            const auto* effect =
-                ctx.forms.find<gameplay::EffectForm>(consumable->effect);
-            if (effect && effect->attribute == "health" &&
-                effect->op == "add" && effect->magnitude > 0.0f) {
-                potion = consumable;
-                heal = effect;
-                break;
-            }
-        }
-    }
-    if (!potion) {
-        if (ctx.texts) {
-            toast(ctx, ctx.texts->get("follower.noPotion"));
-        }
-        return;
-    }
-    gameplay::removeItem(ctx.playerEntity.get_mut<gameplay::Inventory>(),
-                         potion->id, 1);
-    // §2.9: the heal is the consumable's OWN GameplayEffect, applied to
-    // the FOLLOWER's stats — partial restoration is the potion's call.
-    gameplay::applyEffect(follower.get_mut<gameplay::AttributeSet>(), system,
-                          *heal, ctx.gameTags,
-                          follower.try_get_mut<gameplay::StatusBuildup>());
-    gameplay::recomputeCurrent(follower.get<gameplay::AttributeSet>(),
-                               system);
-    // Health above 0 stands him up: drops State.Downed and the clocks;
-    // he reels while he gets up off the ground (the waking rule).
-    auto* combat = follower.try_get_mut<gameplay::CombatState>();
-    gameplay::updateLifeState(system, ctx.gameTags, combat);
-    if (combat) {
-        gameplay::grantTimedState(*combat, system, ctx.gameTags,
-                                  gameplay::TimedState::Staggered,
-                                  ctx.statsTuning.wakeGetUpSeconds,
-                                  gameplay::Grant::Extend);
-    }
-    if (ctx.texts) {
-        toast(ctx, ctx.texts->format("follower.revived",
-                                     followerDisplayName(ctx, follower)));
-    }
-    LOG_INFO("revived downed ally with '{}'", potion->editorId);
 }
 } // namespace game

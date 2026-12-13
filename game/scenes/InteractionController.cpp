@@ -12,7 +12,12 @@
 #include "engine/platform/Input.hpp"
 #include "game/SaveGame.hpp" // PendingSaveLayer
 #include "game/scenes/NpcDirector.hpp" // Npc (dead-actor check)
+#include "data/forms/FormQuery.hpp"        // displayNameOf
+#include "gameplay/ability/AbilitySystem.hpp"
+#include "gameplay/ability/Tags.hpp"       // Downed, Dead, Stabilized
 #include "gameplay/actors/ActorState.hpp" // FollowerState (gear access)
+#include "gameplay/event/EventBus.hpp"     // gameplay::Event
+#include "gameplay/stats/CoreAttributes.hpp"
 #include "gameplay/interaction/FurnitureForms.hpp"
 #include "gameplay/inventory/Inventory.hpp"
 #include "gameplay/stats/Damage.hpp" // gameplay::CombatState
@@ -46,6 +51,24 @@ const data::ActorForm* followerActor(const InteractionContext& ctx,
     return actor->followerCategory.empty() ? nullptr : actor;
 }
 
+// The body holds this tag (an AbilitySystem tag by name).
+bool bodyHolds(const InteractionContext& ctx, ecs::Entity body,
+               std::string_view name) {
+    if (!ctx.gameTags || !body.is_alive() ||
+        !body.has<gameplay::AbilitySystem>()) {
+        return false;
+    }
+    const auto tag = ctx.gameTags->find(name);
+    return tag && body.get<gameplay::AbilitySystem>().tags.has(*tag);
+}
+
+// An active follower: the player's blade spares him on the ground, and so
+// does the finishing blow.
+bool activeFollower(ecs::Entity entity) {
+    return entity.is_alive() && entity.has<gameplay::FollowerState>() &&
+           entity.get<gameplay::FollowerState>().followerActive;
+}
+
 // The base form as furniture; null when the handle is not a FurnitureForm.
 const gameplay::FurnitureForm* furnitureOf(const InteractionContext& ctx,
                                            const data::FormHandle& base) {
@@ -73,10 +96,13 @@ gameplay::FurnitureInteraction furnitureInteractionOf(
 void InteractionController::update(f32 dt, const InteractionContext& ctx) {
     promptEntity = ecs::Entity {};
     promptKind = PromptKind::None;
+    actionProgress_ = -1.0f;
     if (talkTimer > 0.0f) {
         talkTimer -= dt;
     }
-    if (fadeDirection == 0 && ctx.playMode && ctx.player) {
+    // On his knees, the player has his hands full: no prompt meanwhile.
+    const bool kneelingNow = updateKneel(dt, ctx);
+    if (fadeDirection == 0 && ctx.playMode && ctx.player && !kneelingNow) {
         // Aim test: nearest interactable within reach, roughly in front
         // of the eye. One scorer for every kind. The base reach and
         // the eye height are §5-tunable; the per-kind reach RATIOS stay
@@ -114,8 +140,8 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                              reach * (2.4f / 3.0f));
                 } else if (entity.has<world::ActorMarker>() &&
                            entity != ctx.playerEntity) {
-                    // A dead actor is searched, not talked
-                    // to. A DOWNED one (follower at 0 HP) is healed.
+                    // A dead actor is searched, not talked to; an
+                    // unconscious one offers the body actions.
                     bool isDead = false;
                     bool isDowned = false;
                     for (const auto& npc : ctx.npcs) {
@@ -126,7 +152,7 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                         }
                     }
                     consider(e, transform.position,
-                             isDowned ? PromptKind::DownedAlly
+                             isDowned ? PromptKind::Unconscious
                              : isDead ? PromptKind::Corpse
                                       : PromptKind::Actor,
                              reach * (2.8f / 3.0f));
@@ -207,8 +233,21 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
             case PromptKind::Furniture:
                 promptLabel_ = label("prompt.use", "prompt.use.name");
                 break;
-            case PromptKind::DownedAlly: // "[E] Soigner {} (potion)"
-                promptLabel_ = label("prompt.heal", "prompt.heal.name");
+            case PromptKind::Unconscious:
+                // "[E] Stabiliser {} — [F maintenu] Achever"; once
+                // stabilized, only his name. Shift shows its own layer.
+                if (ctx.actions->down(ctx.input, InputAction::SprintDodge)) {
+                    promptLabel_ =
+                        label("prompt.searchBody", "prompt.body.name");
+                } else {
+                    promptLabel_ =
+                        bodyHolds(ctx, promptEntity, gameplay::tags::Stabilized)
+                            ? label("prompt.stabilized", "prompt.body.name")
+                            : label("prompt.stabilize", "prompt.body.name");
+                    if (ctx.playerArmed && !activeFollower(promptEntity)) {
+                        promptLabel_ += ctx.texts.get("prompt.finishHold");
+                    }
+                }
                 break;
             case PromptKind::Grave: // "[E] Pay respects — [F] Deposit"
                 promptLabel_ = label("prompt.homage", "prompt.homage.name");
@@ -282,9 +321,15 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
             case PromptKind::Corpse:
                 ctx.openContainer(promptEntity);
                 break;
-            case PromptKind::DownedAlly: // Heal him back up
-                if (ctx.reviveAlly) {
-                    ctx.reviveAlly(promptEntity);
+            case PromptKind::Unconscious:
+                if (ctx.actions->down(ctx.input, InputAction::SprintDodge)) {
+                    if (ctx.openContainer) {
+                        ctx.openContainer(promptEntity); // Shift+[E] search
+                    }
+                } else if (!bodyHolds(ctx, promptEntity,
+                                      gameplay::tags::Stabilized)) {
+                    kneelTarget_ = promptEntity; // down on his knees
+                    kneelSeconds_ = 0.0f;
                 }
                 break;
             case PromptKind::Grave: // [E] = the homage, NOT the loot
@@ -335,6 +380,16 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
             default:
                 break;
             }
+        }
+
+        // [F] on an unconscious body: the finishing blow, charged while
+        // [F] stays held (the player controller owns the swing).
+        if (promptEntity.is_alive() &&
+            promptKind == PromptKind::Unconscious && ctx.playerArmed &&
+            !activeFollower(promptEntity) &&
+            ctx.actions->pressed(ctx.input, InputAction::InteractAlt) &&
+            ctx.finishActor) {
+            ctx.finishActor(promptEntity);
         }
 
         // [F] on a LIVING follower actor opens his
@@ -461,6 +516,76 @@ void InteractionController::say(str line, f32 seconds) {
     talkTimer = seconds;
 }
 
+bool InteractionController::updateKneel(f32 dt,
+                                        const InteractionContext& ctx) {
+    if (!kneelTarget_.is_alive()) {
+        kneelTarget_ = ecs::Entity {};
+        return false;
+    }
+    const auto stop = [this] {
+        kneelTarget_ = ecs::Entity {};
+        kneelSeconds_ = 0.0f;
+        return false;
+    };
+    if (fadeDirection != 0 || !ctx.playMode || !ctx.player ||
+        !ctx.gameTags) {
+        return stop();
+    }
+    // The player breaks it off: a step, a swing, a jump.
+    if (glm::dot(platform::moveAxis(ctx.input), platform::moveAxis(ctx.input)) >
+            0.0f ||
+        ctx.actions->pressed(ctx.input, InputAction::Attack) ||
+        ctx.actions->pressed(ctx.input, InputAction::Jump)) {
+        return stop();
+    }
+    // The body no longer needs him: up, dead, or stabilized by another.
+    if (!bodyHolds(ctx, kneelTarget_, gameplay::tags::Downed) ||
+        bodyHolds(ctx, kneelTarget_, gameplay::tags::Dead) ||
+        bodyHolds(ctx, kneelTarget_, gameplay::tags::Stabilized) ||
+        !kneelTarget_.has<world::Transform>()) {
+        return stop();
+    }
+    const f32 distance =
+        glm::length(kneelTarget_.get<world::Transform>().position -
+                    ctx.player->position());
+    if (distance > ctx.statsTuning.interactionRange * 1.5f) { // hand-tuned
+        return stop();
+    }
+    kneelSeconds_ += dt;
+    const f32 duration =
+        glm::max(ctx.statsTuning.stabilizeActionSeconds, 1.0e-3f);
+    actionProgress_ = glm::min(kneelSeconds_ / duration, 1.0f);
+    if (kneelSeconds_ < duration) {
+        return true;
+    }
+    gameplay::StatBlock body {
+        kneelTarget_.get_mut<gameplay::CoreAttributes>(),
+        kneelTarget_.get_mut<gameplay::AttributeSet>(),
+        kneelTarget_.get_mut<gameplay::AbilitySystem>(),
+        kneelTarget_.get_mut<gameplay::CombatState>()
+    };
+    if (gameplay::stabilize(body, *ctx.gameTags, ctx.statsTuning)) {
+        str name = "?";
+        if (kneelTarget_.has<world::RefId>()) {
+            if (const data::Form* base =
+                    ctx.forms.get(kneelTarget_.get<world::RefId>().base)) {
+                name = data::displayNameOf(ctx.forms, base->id);
+            }
+        }
+        say(ctx.texts.format("stabilize.done", name), 4.0f);
+        LOG_INFO("stabilized {}", name);
+    }
+    return stop();
+}
+
+void InteractionController::onHitTaken(const gameplay::Event& event,
+                                       ecs::Entity playerEntity) {
+    if (kneelTarget_.is_alive() && event.target == playerEntity) {
+        kneelTarget_ = ecs::Entity {}; // a blow breaks it off
+        kneelSeconds_ = 0.0f;
+    }
+}
+
 void InteractionController::reset() {
     promptEntity = ecs::Entity {};
     promptKind = PromptKind::None;
@@ -473,6 +598,9 @@ void InteractionController::reset() {
     fadeAlpha_ = 0.0f;
     fadeDirection = 0;
     fadeHoldSeconds = 0.0f;
+    kneelTarget_ = ecs::Entity {};
+    kneelSeconds_ = 0.0f;
+    actionProgress_ = -1.0f;
 }
 
 } // namespace game

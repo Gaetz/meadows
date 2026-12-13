@@ -77,17 +77,10 @@ void PlayerController::destroyBody() {
 // blade must touch).
 const data::WeaponForm* PlayerController::equippedWeapon(
     const PlayerContext& ctx) const {
-    // The EQUIPPED weapon (the inventory screen swaps it);
-    // the context fallback covers a bagless bootstrap.
-    const data::WeaponForm* weapon = ctx.fallbackWeapon;
-    if (ctx.playerEntity.is_alive() &&
-        ctx.playerEntity.has<gameplay::Equipment>()) {
-        const auto& equipment = ctx.playerEntity.get<gameplay::Equipment>();
-        weapon = equipment.weapon.isValid()
-                     ? ctx.forms.find<data::WeaponForm>(equipment.weapon)
-                     : nullptr;
-    }
-    return weapon;
+    // The EQUIPPED weapon still in the bag (the inventory screen swaps
+    // it); the context fallback covers a bagless bootstrap; null = bare
+    // hands.
+    return wieldedWeapon(ctx.forms, ctx.playerEntity, ctx.fallbackWeapon);
 }
 
 void PlayerController::tryAttack(const PlayerContext& ctx) {
@@ -97,9 +90,12 @@ void PlayerController::tryAttack(const PlayerContext& ctx) {
     // The first press on a holstered weapon DRAWS instead — that
     // path now lives in updateStance (the one weaponDrawn_ writer); the
     // dispatch never sends a sheathed press here.
+    // Bare hands strike with the Fists.
     const data::WeaponForm* weapon = equippedWeapon(ctx);
     if (!weapon) {
-        LOG_INFO("Swing: no weapon equipped");
+        weapon = ctx.fistsWeapon;
+    }
+    if (!weapon) {
         return;
     }
     auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
@@ -228,6 +224,32 @@ f32 PlayerController::chargeGauge() const {
     return bowCharge_ >= 0.0f ? bowCharge_ : meleeCharge_;
 }
 
+f32 PlayerController::finishCharge() const {
+    return finishTarget_.id() != 0 ? finishCharge_ : -1.0f;
+}
+
+void PlayerController::beginFinish(const PlayerContext& ctx, Npc& target) {
+    if (!ctx.playerEntity.is_alive() || !body_ || !target.entity.is_alive() ||
+        target.dead) {
+        return;
+    }
+    const data::WeaponForm* weapon = equippedWeapon(ctx);
+    if (!weapon) {
+        return; // bare hands finish no one
+    }
+    auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
+    if (swing.phase != gameplay::SwingPhase::Idle || bowCharge_ >= 0.0f) {
+        return; // hands already busy
+    }
+    // A deliberate blow on a helpless body: no attack cost, the weapon
+    // comes out by itself.
+    weaponDrawn_ = true;
+    swingWeapon_ = weapon;
+    finishTarget_ = target.entity;
+    finishCharge_ = 0.0f;
+    gameplay::startSwing(swing);
+}
+
 void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
     meleeCharge_ = -1.0f;
     if (!ctx.playerEntity.is_alive()) {
@@ -236,19 +258,54 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
     auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
     if (swing.phase == gameplay::SwingPhase::Idle || !swingWeapon_) {
         swingWeapon_ = nullptr;
+        finishTarget_ = ecs::Entity {};
         return;
     }
     const gameplay::SwingTiming timing { swingWeapon_->swingWindup,
                                          swingWeapon_->swingActive,
                                          swingWeapon_->swingRecovery,
                                          swingWeapon_->heavyChargeSeconds };
+    // The finishing blow: [F] holds the charge, a full one strikes as a
+    // heavy, an early release calls it off — as does the body getting up
+    // or dying meanwhile.
+    if (finishTarget_.id() != 0) {
+        const bool held = ctx.actions &&
+                          ctx.actions->down(ctx.input, InputAction::InteractAlt);
+        bool bodyDown = false;
+        if (finishTarget_.is_alive() &&
+            finishTarget_.has<gameplay::AbilitySystem>()) {
+            const auto& tags =
+                finishTarget_.get<gameplay::AbilitySystem>().tags;
+            const auto downed = ctx.gameTags.find(gameplay::tags::Downed);
+            const auto dead = ctx.gameTags.find(gameplay::tags::Dead);
+            bodyDown = downed && tags.has(*downed) &&
+                       !(dead && tags.has(*dead));
+        }
+        const bool beforeBlow =
+            swing.phase == gameplay::SwingPhase::Windup ||
+            swing.phase == gameplay::SwingPhase::Charging;
+        if (beforeBlow && (!held || !bodyDown)) {
+            gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
+            swingWeapon_ = nullptr;
+            finishTarget_ = ecs::Entity {};
+            return;
+        }
+        swing.holdCharge = true;
+        if (swing.phase == gameplay::SwingPhase::Charging &&
+            gameplay::chargeFraction(swing, timing) >= 1.0f) {
+            gameplay::releaseCharge(swing, timing, true);
+        }
+    }
     // The charged heavy (docs/STATS.md §4): the attack still held when the
     // windup ends holds the blade back; releasing a FULL charge pays the
     // heavy's extra cost — refused, or released early, it lands light.
     const bool attackHeld =
         ctx.actions && ctx.actions->down(ctx.input, InputAction::Attack);
-    swing.holdCharge = attackHeld && ctx.heavyAttackAbility;
-    if (swing.phase == gameplay::SwingPhase::Charging && !attackHeld) {
+    if (finishTarget_.id() == 0) {
+        swing.holdCharge = attackHeld && ctx.heavyAttackAbility;
+    }
+    if (finishTarget_.id() == 0 &&
+        swing.phase == gameplay::SwingPhase::Charging && !attackHeld) {
         bool heavy = gameplay::chargeFraction(swing, timing) >= 1.0f;
         if (heavy) {
             auto& set = ctx.playerEntity.get_mut<gameplay::AttributeSet>();
@@ -263,6 +320,37 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
     gameplay::updateSwing(swing, dt, timing);
     if (swing.phase == gameplay::SwingPhase::Charging) {
         meleeCharge_ = gameplay::chargeFraction(swing, timing);
+    }
+    if (finishTarget_.id() != 0) {
+        const f32 total = glm::max(timing.windup + timing.charge, 1.0e-3f);
+        switch (swing.phase) {
+        case gameplay::SwingPhase::Windup:
+            finishCharge_ = glm::min(swing.t / total, 1.0f);
+            break;
+        case gameplay::SwingPhase::Charging:
+            finishCharge_ =
+                (timing.windup + gameplay::chargeFraction(swing, timing) *
+                                     timing.charge) /
+                total;
+            break;
+        default:
+            finishCharge_ = 1.0f;
+            break;
+        }
+    }
+    // The finishing blow lands on its body the moment the blade comes
+    // down (the sweep below then skips him: struck once per swing).
+    if (swing.phase == gameplay::SwingPhase::Active &&
+        finishTarget_.id() != 0) {
+        const ecs::Entity body = finishTarget_;
+        finishTarget_ = ecs::Entity {};
+        for (auto& npcPtr : ctx.npcs) {
+            if (npcPtr->entity == body &&
+                gameplay::registerStrike(swing, body.id())) {
+                finishBody(ctx, *npcPtr);
+                break;
+            }
+        }
     }
     if (swing.phase == gameplay::SwingPhase::Active) {
         const render::Camera3D& cam = ctx.flyCamera.camera;
@@ -282,12 +370,16 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
             Npc& npc = *npcPtr;
             // An unconscious actor IS a target — the hit finishes him
             // (docs/STATS.md §4) — except an active follower: the blade
-            // passes (help him up with [E] instead).
+            // passes (stabilize him with [E] instead).
             if (npc.dead || !npc.entity.is_alive()) {
                 continue;
             }
             if (npc.downed && npc.entity.has<gameplay::FollowerState>() &&
                 npc.entity.get<gameplay::FollowerState>().followerActive) {
+                continue;
+            }
+            // Fists finish no one: the blow passes over the body.
+            if (npc.downed && swingWeapon_ == ctx.fistsWeapon) {
                 continue;
             }
             const Vec3 feet = npc.entity.get<world::Transform>().position;
@@ -376,6 +468,34 @@ void PlayerController::applyHit(const PlayerContext& ctx, Npc& target,
     if (!target.hostile) {
         witnessCrime(ctx, target, eye);
     }
+}
+
+void PlayerController::finishBody(const PlayerContext& ctx, Npc& target) {
+    if (!ctx.playerEntity.is_alive() || !body_ || !target.entity.is_alive() ||
+        target.dead) {
+        return;
+    }
+    const data::WeaponForm* weapon = equippedWeapon(ctx);
+    if (!weapon) {
+        weapon = ctx.fallbackWeapon;
+    }
+    if (weapon) {
+        applyHit(ctx, target, *weapon);
+    }
+    auto& system = target.entity.get_mut<gameplay::AbilitySystem>();
+    if (const auto dead = ctx.gameTags.find(gameplay::tags::Dead);
+        !dead || system.tags.has(*dead)) {
+        return; // the blow did it
+    }
+    // No weapon, or a blow that did no harm: he dies all the same.
+    gameplay::killActor(system, ctx.gameTags,
+                        target.entity.get_mut<gameplay::CombatState>());
+    if (!weapon && !target.hostile) {
+        witnessCrime(ctx, target,
+                     body_->position() +
+                         Vec3 { 0.0f, ctx.statsTuning.eyeHeight, 0.0f });
+    }
+    LOG_INFO("finished {}", target.editorId);
 }
 
 // D2 — crime v1: assaulting a peaceful NPC in front of a witness.
@@ -556,6 +676,7 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
             ctx.playerEntity.get<gameplay::AbilitySystem>(), ctx.gameTags)) {
         frame.fallen = true;
         frame.prostrate = true;
+        finishTarget_ = ecs::Entity {};
         auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
         if (swing.phase != gameplay::SwingPhase::Idle) {
             gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
@@ -563,6 +684,22 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         gameplay::syncStateTag(
             ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
             ctx.gameTags, "State.Blocking", false);
+        bowCharge_ = -1.0f;
+        return frame;
+    }
+    // On his knees by an unconscious body (InteractionController owns the
+    // action): hands busy, no guard, no swing, no draw.
+    if (ctx.interaction.kneeling()) {
+        frame.kneeling = true;
+        if (ctx.playerEntity.is_alive()) {
+            auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
+            if (swing.phase != gameplay::SwingPhase::Idle) {
+                gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
+            }
+            gameplay::syncStateTag(
+                ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
+                ctx.gameTags, "State.Blocking", false);
+        }
         bowCharge_ = -1.0f;
         return frame;
     }
@@ -696,7 +833,9 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     const f32 yaw = flyCamera.camera.yaw;
     const Vec3 forward { std::sin(yaw), 0.0f, -std::cos(yaw) };
     const Vec3 right { std::cos(yaw), 0.0f, std::sin(yaw) };
-    const Vec2 axis = frame.fallen ? Vec2 { 0.0f } : platform::moveAxis(input);
+    const Vec2 axis = frame.fallen || frame.kneeling
+                          ? Vec2 { 0.0f }
+                          : platform::moveAxis(input);
     const Vec3 wish = forward * axis.y + right * axis.x;
     const bool moving = glm::dot(wish, wish) > 0.0f;
 
@@ -744,11 +883,16 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     // State.Dodging i-frames are the Dodge ability's effects (§6).
     if (ctx.actions->down(input, InputAction::SprintDodge)) {
         shiftHeldSeconds += dt;
+        // Shift is also the modifier of the body actions (Shift+[E]): a
+        // press under it spends the tap, no dodge on release.
+        if (ctx.actions->pressed(input, InputAction::Interact)) {
+            shiftHeldSeconds = tuning.dodgeTapSeconds + 1.0f;
+        }
     } else {
         if (shiftHeldSeconds > 0.0f &&
             shiftHeldSeconds <= tuning.dodgeTapSeconds &&
             dodgeTimer <= 0.0f && ctx.playerEntity.is_alive() &&
-            !frame.fallen) {
+            !frame.fallen && !frame.kneeling) {
             // The tap is only a REQUEST — the same arbiter that owns
             // every exclusion (stagger, swing in flight, guard, draw)
             // answers it; no guard is re-checked here. Swing state is
@@ -816,7 +960,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         velocity = dodgeDir * (jog * tuning.dodgeSpeedMultiplier);
     }
     if (ctx.actions->pressed(input, InputAction::Jump) &&
-        !ctx.overencumbered && !frame.prostrate) {
+        !ctx.overencumbered && !frame.prostrate && !frame.kneeling) {
         // Jump velocity from the jumpPower stat (default sheet 104
         // → the previous hand-tuned 5.0 m/s via jumpPowerScale3D).
         f32 jump = jumpSpeed; // fallback without a Player actor
@@ -921,9 +1065,14 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
             0.0f, prostrateBlend_ -
                       dt / glm::max(ctx.statsTuning.getUpSeconds, 0.05f));
     }
-    const f32 eyeFactor =
-        glm::mix(sneaking_ ? 0.5f : 1.0f,
-                 ctx.statsTuning.prostrateEyeFactor, prostrateBlend_);
+    kneelBlend_ = frame.kneeling
+                      ? glm::min(1.0f, kneelBlend_ + dt / kFallSeconds)
+                      : glm::max(0.0f, kneelBlend_ - dt / kFallSeconds);
+    // On the knees the eye sits at the crouch height.
+    const f32 standing =
+        glm::mix(sneaking_ ? 0.5f : 1.0f, 0.5f, kneelBlend_);
+    const f32 eyeFactor = glm::mix(
+        standing, ctx.statsTuning.prostrateEyeFactor, prostrateBlend_);
     flyCamera.camera.position =
         body_->position() +
         Vec3 { 0.0f, ctx.statsTuning.eyeHeight * eyeFactor, 0.0f };

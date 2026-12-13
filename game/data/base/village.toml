@@ -732,6 +732,26 @@ attackCooldown = 1.6
 # The procedural club mesh (game/WeaponMeshes, injected at scene boot).
 model = "a2b1ade0-0000-4000-8000-00000000501e"
 
+# Bare hands: what anyone whose weapon slot is empty strikes with (never an
+# item in a bag, no model). Fists never finish an unconscious body.
+[[records]]
+form = "4d7a9b30-0000-4000-8000-0000000002a0"
+type = "WeaponForm"
+new = true
+[records.fields]
+editorId = "Fists"
+displayName = "Fists"
+weight = 0.0
+goldValue = 0
+bluntAttack = 3.0
+postureDamage = 12.0
+bladeLength = 0.45
+swingWindup = 0.55
+swingActive = 0.4
+swingRecovery = 0.58
+reach = 1.5
+attackCooldown = 1.2
+
 # The bandit: same rig as the villager, a darker soul (Faction.Bandits
 # child tag makes it hostile — §C.1 tag records). Lurks east of the
 # village, in the next cell.
@@ -846,6 +866,17 @@ new = true
 parent = "4d7a9b30-0000-4000-8000-000000000220"   # BanditArcher
 item = "5e8bac40-0000-4000-8000-000000000010"     # GoldCoin
 count = 8
+
+# The guard fights with what he carries: an actor's weapon is the one his
+# Equipment holds, an empty slot is bare hands.
+[[records]]
+form = "4d7a9b30-0000-4000-8000-000000000226"
+type = "LoadoutEntryForm"
+new = true
+[records.fields]
+parent = "4d7a9b30-0000-4000-8000-000000000100"   # VillageGuard
+item = "4d7a9b30-0000-4000-8000-000000000091"     # BanditClub
+count = 1
 
 # --- The villager's day (chantier 3 B3) --------------------------------------
 # Spot markers, a seat, packages, the schedule — and a §5 CROSS-PLUGIN

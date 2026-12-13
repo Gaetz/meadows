@@ -116,9 +116,6 @@ ui.options.action.pause,Pause
 ui.map.title,Carte
 ui.map.close,Fermer
 ui.map.interior,Vous êtes à l'intérieur — la carte montre le monde du dehors.
-prompt.heal,[E] Soigner {} (potion)
-prompt.heal.name,votre allié
-follower.noPotion,Vous n'avez aucun objet de soin.
 follower.revived,{} se relève.
 follower.died,{} a succombé à ses blessures.
 follower.convalescence,{} rentre se soigner ({} h).
@@ -251,3 +248,9 @@ ui.death.loadlast,Charger la dernière sauvegarde
 ui.death.load,Charger une partie
 ui.death.mainmenu,Menu principal
 ui.death.quit,Quitter
+prompt.stabilize,[E] Stabiliser {}
+prompt.searchBody,[Maj+E] Fouiller {}
+prompt.body.name,le blessé
+prompt.finishHold, — [F maintenu] Achever
+stabilize.done,{} est stabilisé.
+prompt.stabilized,{} (stabilisé)

@@ -81,10 +81,10 @@ Tu démarres avec **2 Potions de soin** dans l'inventaire (loadout).
 1. Laisse Aldric encaisser jusqu'à 0 PV → il tombe **à terre**
    (posture assise v1 — pas d'anim agenouillé en stock), sort du
    combat, les ennemis le LÂCHENT et se retournent vers toi.
-2. Approche-toi → prompt « [E] Soigner Aldric (potion) » → consomme
-   une potion, il se relève avec un partiel de vie et te resuit. Sans
-   potion : toast d'excuse.
-3. Ne le soigne PAS → il suit la règle générale d'inconscience
+2. Approche-toi → prompt « [E] Stabiliser Aldric » → 3 s à genoux, il
+   est stabilisé et se relève à 1 PV quelques minutes de jeu plus tard
+   (docs/STATS.md §4). La relève immédiate par potion est retirée.
+3. Ne le stabilise PAS → il suit la règle générale d'inconscience
    (docs/STATS.md §4) : constitution % de chances de se stabiliser seul
    en tombant (réveil à 1 PV quelques minutes de jeu plus tard), sinon
    mort après constitution heures de jeu. Un coup porté sur lui
@@ -203,8 +203,8 @@ jours, la gratuité mercenaire (É10).
 Tu démarres avec **2 Fleurs** (loadout). La tombe utilise le rocher
 moussu en placeholder de stèle (l'asset viendra).
 
-**À tester (il faut une VRAIE mort — laisse Aldric à terre sans potion
-et perds le tirage, ou recommence) :**
+**À tester (il faut une VRAIE mort — laisse Aldric à terre sans le
+stabiliser et perds le tirage, ou recommence) :**
 1. Sur son cadavre : [E] = fouiller (comme avant) ; **[F] = « Enterrer
    ici »** → une tombe apparaît sur place, TOUT son inventaire y est
    transféré, le cadavre disparaît.
@@ -321,7 +321,7 @@ coin de la taverne (62, 377).
 É0→É10 COMPLÈTES + É11 v1, un commit par étape (`git log --oneline`
 pour les points de retour). Suite : 445 → 497 cas / 81 760 assertions.
 Le tour complet à jouer : recruter Aldric et Maela, consignes de
-groupe, combat au camp (pouvoirs !), Aldric à terre → potion, blessure
+groupe, combat au camp (pouvoirs !), Aldric à terre → stabiliser, blessure
 → convalescence → rotation vers Corvin (contrat), équipement [F] +
 forge, une vraie mort → tombe → fleur, F5/F9 partout. Bonne session !
 

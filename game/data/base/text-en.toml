@@ -1065,33 +1065,6 @@ type = 'LocStringForm'
     text = 'Hamlet'
 
 [[records]]
-form = '3d027de9-c5f3-41ac-b5e8-1093ea815f60'
-new = true
-type = 'LocStringForm'
-
-    [records.fields]
-    editorId = 'prompt.heal'
-    text = '[E] Heal {} (potion)'
-
-[[records]]
-form = '3f29d4fb-348f-4b77-b263-0b9d3f038d59'
-new = true
-type = 'LocStringForm'
-
-    [records.fields]
-    editorId = 'prompt.heal.name'
-    text = 'your ally'
-
-[[records]]
-form = '11a1b688-8cb6-4546-9791-84da6daf3bfd'
-new = true
-type = 'LocStringForm'
-
-    [records.fields]
-    editorId = 'follower.noPotion'
-    text = 'You carry nothing that can heal.'
-
-[[records]]
 form = 'b925076c-0b5a-40f9-97a7-1b4719b07fb2'
 new = true
 type = 'LocStringForm'
@@ -2278,3 +2251,57 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'ui.death.quit'
     text = 'Quit'
+
+[[records]]
+form = 'db22ded3-a36f-4ffe-ae33-5238a0e7be4e'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.stabilize'
+    text = '[E] Stabilize {}'
+
+[[records]]
+form = 'f1c104c3-5018-4662-87d3-65762944e67c'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.searchBody'
+    text = '[Shift+E] Search {}'
+
+[[records]]
+form = '30308916-faf8-4a49-9118-741a00d03778'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.body.name'
+    text = 'the wounded'
+
+[[records]]
+form = '5069ea60-9630-4c84-bff0-b9e8933ea588'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.finishHold'
+    text = ' — [Hold F] Finish'
+
+[[records]]
+form = '9c4c5a86-0e3e-4284-a899-b553e9436665'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'stabilize.done'
+    text = '{} is stabilized.'
+
+[[records]]
+form = '7c835fa7-f07d-403c-aa9a-df193fa9a1e8'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.stabilized'
+    text = '{} (stabilized)'

@@ -485,6 +485,7 @@ private:
     // the shared attack ability; damage lands where the blade passes.
     const data::WeaponForm* playerWeapon { nullptr };
     const data::WeaponForm* banditWeapon { nullptr };
+    const data::WeaponForm* fistsWeapon { nullptr }; // bare hands
     const gameplay::AbilityForm* attackAbility { nullptr };
     const gameplay::AbilityForm* heavyAttackAbility { nullptr }; // the charged heavy's cost
     const gameplay::AbilityForm* dodgeAbility { nullptr };

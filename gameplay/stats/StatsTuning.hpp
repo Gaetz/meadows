@@ -130,6 +130,10 @@ struct StatsTuningForm : data::Form {
     // black over deathBlackSeconds; the death screen follows.
     f32 deathRedSeconds { 0.6f };
     f32 deathBlackSeconds { 1.4f };
+    // Hands on an unconscious body: stabilizing him keeps the player on
+    // his knees for stabilizeActionSeconds (moving, attacking or a blow
+    // breaks it off).
+    f32 stabilizeActionSeconds { 3.0f };
     // Damage a prostrate target (critical window) takes from anything but
     // the charged heavy's execution (docs/STATS.md §4).
     f32 proneDamageFactor { 0.5f };
@@ -355,6 +359,7 @@ REFLECT_FIELD(finishTurnSeconds)
 REFLECT_FIELD(finishTimeoutSeconds)
 REFLECT_FIELD(deathRedSeconds)
 REFLECT_FIELD(deathBlackSeconds)
+REFLECT_FIELD(stabilizeActionSeconds)
         REFLECT_FIELD(proneDamageFactor)
         REFLECT_FIELD(npcHeavyChance)
         REFLECT_FIELD(movementSpeedScale3D)

@@ -35,6 +35,7 @@
 #include <sstream>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/constants.hpp>
 #include <imgui.h>
 #include <ImGuizmo.h>
 
@@ -708,6 +709,7 @@ void LandscapeScene::setupGameplay() {
         data::findByEditorId<data::WeaponForm>(forms, "RustySword");
     banditWeapon =
         data::findByEditorId<data::WeaponForm>(forms, "BanditClub");
+    fistsWeapon = data::findByEditorId<data::WeaponForm>(forms, "Fists");
     // The melee attack ability — SHARED by player and NPCs; its
     // cost/cooldown effects (§6) are the only cadence gates.
     attackAbility =
@@ -789,6 +791,7 @@ void LandscapeScene::setupGameplay() {
                                makeFollowerContext(), event);
                            playerDefeat.onHitTaken(makePlayerDefeatContext(),
                                                    event);
+                           interaction.onHitTaken(event, playerEntity);
                        });
     eventBus.subscribe(gameplay::eventKind("OnDeath"),
                        [this](const gameplay::Event& event) {
@@ -1873,17 +1876,13 @@ void LandscapeScene::extractViewmodel() {
     // The viewmodel shows the EQUIPPED weapon (loot a club, equip
     // it, see it) — the swing's weapon while one is in flight, the
     // scene fallback only without any equipment.
-    const data::WeaponForm* shown = playerWeapon;
-    if (playerController.swingWeapon()) {
-        shown = playerController.swingWeapon();
-    } else if (playerEntity.has<gameplay::Equipment>()) {
-        const auto& equipment = playerEntity.get<gameplay::Equipment>();
-        if (equipment.weapon.isValid()) {
-            if (const auto* form =
-                    forms.find<data::WeaponForm>(equipment.weapon)) {
-                shown = form;
-            }
-        }
+    // Bare hands show nothing (the Fists have no model).
+    const data::WeaponForm* shown =
+        playerController.swingWeapon()
+            ? playerController.swingWeapon()
+            : wieldedWeapon(forms, playerEntity, playerWeapon);
+    if (!shown || shown == fistsWeapon) {
+        return;
     }
     const data::WeaponForm& weapon = *shown;
     const gameplay::SwingTiming timing { weapon.swingWindup,
@@ -2445,12 +2444,6 @@ InteractionContext LandscapeScene::makeInteractionContext() {
             screenStack.show(screen);
             return true;
         },
-        // [E] on a downed follower — potion from the bag, his own
-        // heal effect through applyEffect (§2.9), back on his feet.
-        [this](ecs::Entity ally) {
-            followerController.reviveDownedAlly(makeFollowerContext(),
-                                                ally);
-        },
         &actionMap, // [E]/[X] through the action layer
         // [E] on a grave — the homage: the buried follower's name is
         // re-derived from the grave guid (no persisted state), the toast
@@ -2548,6 +2541,18 @@ InteractionContext LandscapeScene::makeInteractionContext() {
         },
         [this](f32 hours) { applySleep(hours); },
         [this](f32 hours) { applyWait(hours); },
+        &gameTags,
+        // [F] on an unconscious body — the player's finishing blow.
+        [this](ecs::Entity body) {
+            for (const auto& npc : npcDirector.npcs()) {
+                if (npc->entity == body) {
+                    playerController.beginFinish(makePlayerContext(), *npc);
+                    return;
+                }
+            }
+        },
+        // Bare hands finish no one.
+        wieldedWeapon(forms, playerEntity, playerWeapon) != nullptr,
     };
 }
 
@@ -4246,6 +4251,7 @@ PlayerContext LandscapeScene::makePlayerContext() {
         texts,
         sprintCostEffect,
         playerWeapon,
+        fistsWeapon,
         attackAbility,
         dodgeAbility,
         npcDirector.npcs(),
@@ -4595,6 +4601,7 @@ NpcContext LandscapeScene::makeNpcContext() {
         playerController.body(),
         mode == SceneMode::Play,
         banditWeapon,
+        fistsWeapon,
         attackAbility,
         combatRng,
         sceneConsole.vm(), // brain scripts (docs/BOSS-SCRIPTING.md)
@@ -4653,6 +4660,7 @@ PlayerDefeatContext LandscapeScene::makePlayerDefeatContext() {
                 playerDefeat.waitOut(makePlayerDefeatContext());
             });
         },
+        banditWeapon,
     };
 }
 
@@ -4840,6 +4848,25 @@ void LandscapeScene::drawUi() {
             { 0.0f, 0.0f }, display,
             ImGui::GetColorU32(
                 ImVec4(0.0f, 0.0f, 0.0f, interaction.fadeAlpha())));
+    }
+    // The progress ring at the crosshair: stabilizing a body, or the
+    // finishing blow charging while [F] is held.
+    if (const f32 progress = glm::max(interaction.actionProgress(),
+                                      playerController.finishCharge());
+        progress >= 0.0f && mode == SceneMode::Play &&
+        !screenStack.modalOpen()) {
+        constexpr f32 kRadius = 18.0f;   // hand-tuned
+        constexpr f32 kThickness = 4.0f; // hand-tuned
+        const ImVec2 center { display.x * 0.5f, display.y * 0.5f };
+        foreground->AddCircle(center, kRadius,
+                              ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.45f)),
+                              48, kThickness);
+        const f32 start = -glm::half_pi<f32>();
+        foreground->PathArcTo(center, kRadius, start,
+                              start + glm::two_pi<f32>() * progress, 48);
+        foreground->PathStroke(
+            ImGui::GetColorU32(ImVec4(0.94f, 0.93f, 0.89f, 0.95f)),
+            ImDrawFlags_None, kThickness);
     }
     // The death tint. The death screen (RmlUi, drawn under ImGui) brings
     // its own black: the tint gives way to it.
