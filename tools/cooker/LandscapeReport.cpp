@@ -2821,10 +2821,10 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                 drift.push_back(std::abs(axis - mid.y));
             }
             lengths.push_back(path.length);
-            // A path that leaves the map (to == from) ends on its line:
-            // its crow line runs to its last point.
+            // A path that leaves the map ends on its line: its crow line
+            // runs to its last point.
             const Vec3& last = path.points.back();
-            const bool leaves = path.to == path.from;
+            const bool leaves = path.end == render::terraingen::PathEnd::MapLine;
             if (leaves) {
                 leaving += fmt::format("{}({:.0f}, {:.0f}) {:.1f} km",
                                        leaving.empty() ? "" : ", ", last.x,
@@ -2980,7 +2980,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                     glm::max(std::hypot(last.x - first.x, last.z - first.z), 1.0f));
                 sOver.push_back(100.0f * steep / glm::max(dry, 1.0f));
                 sKm += path.length * 0.001f;
-                if (path.to == path.from || path.to >= sites) {
+                if (path.end == render::terraingen::PathEnd::Path || path.to >= sites) {
                     ++toPath;
                 } else if (path.to < villages.size()) {
                     ++toVillage;

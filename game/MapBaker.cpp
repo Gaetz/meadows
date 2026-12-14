@@ -1016,6 +1016,13 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
             // damaged file reads as a chemin.
             path.tier = static_cast<render::terraingen::PathTier>(
                 std::min(tier, static_cast<u32>(render::terraingen::PathTier::Chemin)));
+            // A path that lands on no settlement repeats `from` as `to`: a
+            // sentier then joins a path, a chemin leaves on the map's line.
+            using render::terraingen::PathEnd;
+            path.end = path.to != path.from ? PathEnd::Settlement
+                       : path.tier == render::terraingen::PathTier::Sentier
+                           ? PathEnd::Path
+                           : PathEnd::MapLine;
             // A count no map holds: a damaged file, not an allocation.
             constexpr size_t kMostPoints = 1u << 20;
             if (!file || count > kMostPoints || crossings > kMostPoints) {

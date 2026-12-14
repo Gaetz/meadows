@@ -6263,7 +6263,9 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    `WetRun`, `kFordedFifths` nommé ; TileBake lit le type au lieu de
    deviner le fleuve à 0,5 m ; sol des cinq cartes identique, seuls
    leurs gués de fleuve passent de 1 à 3 au sidecar, relivré Release et
-   Debug) :
+   Debug), `PathEnd { Settlement, MapLine, Path }` (`MapPath::end`, posé
+   à la naissance du chemin ; le sidecar garde `to == from` et la
+   relecture rétablit la fin par le rang) :
    - `enum WaterClass` non scopé dont l'ordre numérique fait sens
      (`before < Fleuve`, `w >= Riviere`, `w - 1u`, index de `kEnter[4]`
      que `Still = 4` dépasse) → `enum class` + `waterOfTier()` /

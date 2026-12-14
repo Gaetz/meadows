@@ -114,7 +114,7 @@ vector<PathRun> pathRunsOf(const vector<MapPath>& paths) {
         }
         // A sentier ends ON the path it joins, a path that leaves the
         // map on the line its neighbour's goes on from.
-        flush(path.tier == PathTier::Sentier || path.to == path.from);
+        flush(path.tier == PathTier::Sentier || path.end == PathEnd::MapLine);
     }
     return runs;
 }

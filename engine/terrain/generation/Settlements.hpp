@@ -119,6 +119,13 @@ constexpr bool isFord(CrossingKind kind) {
     return kind == CrossingKind::RiviereFord || kind == CrossingKind::FleuveFord;
 }
 
+// Where a path's far end lands: on a settlement's heart (`to` names
+// it), on the map's line where its neighbour's path goes on (a chemin
+// out to a gate), or on another path (a sentier joining one on its
+// way). The settlements sidecar writes `to` = `from` for the last two
+// and tells them apart by the tier.
+enum class PathEnd : u8 { Settlement, MapLine, Path };
+
 // What a path's point stands on: its bench (cut by carvePaths), the
 // water (a rivière, a fleuve or a lake — the water pass owns that
 // ground) or a village's terraces (they are the ground). Saved by value
@@ -140,10 +147,11 @@ struct MapPath {
         Vec3 at { 0.0f };
         CrossingKind kind { CrossingKind::Step };
     };
-    // Indices into the map's villages. A sentier that joins another
-    // path on its way (not a settlement's heart) has to == from.
+    // Indices into the map's villages; `to` only when `end` is
+    // PathEnd::Settlement (else it repeats `from`).
     u32 from { 0 };
     u32 to { 0 };
+    PathEnd end { PathEnd::Settlement };
     PathTier tier { PathTier::Chemin };
     f32 length { 0.0f };
     vector<Vec3> points;

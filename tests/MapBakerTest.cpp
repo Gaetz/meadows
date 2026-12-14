@@ -350,6 +350,7 @@ TEST_CASE("map settlements: the sidecar round-trips paths and wet flags") {
     REQUIRE(paths.size() == 1);
     CHECK(paths[0].footing == path.footing);
     CHECK(paths[0].tier == render::terraingen::PathTier::Chemin);
+    CHECK(paths[0].end == render::terraingen::PathEnd::MapLine); // to == from
     CHECK(paths[0].points.size() == 7);
     CHECK(paths[0].country.size() == 7);
     CHECK(paths[0].country[3] == doctest::Approx(0.125f));

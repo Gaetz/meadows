@@ -419,7 +419,8 @@ VillagePlan placeBuildings(const vector<Village>& villages,
         // terraces, then a few steps onto the lane of the terrace it
         // meets, trodden from there to the main street.
         for (const MapPath& path : paths) {
-            if (path.from != index && path.to != index) {
+            const bool arrives = path.end == PathEnd::Settlement && path.to == index;
+            if (path.from != index && !arrives) {
                 continue;
             }
             const size_t count = path.points.size();

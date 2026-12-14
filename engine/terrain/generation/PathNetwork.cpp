@@ -273,12 +273,13 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
         vector<std::pair<u32, u32>> ownCells;
         f32 shared { 0.0f };
     };
-    const auto compose = [&](size_t a, size_t to, Vec2 end,
+    const auto compose = [&](size_t a, size_t to, PathEnd ending, Vec2 end,
                              const f32* endLevel, const vector<u32>& cells) {
         Composed made;
         MapPath& path = made.path;
         path.from = static_cast<u32>(a);
         path.to = static_cast<u32>(to);
+        path.end = ending;
         DeepCut& deepCut = made.deepCut;
         vector<std::pair<u32, u32>>& ownCells = made.ownCells;
         // The stretch being gathered: its cells, where it starts.
@@ -447,7 +448,10 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             if (cells.size() < 2) {
                 break;
             }
-            Composed made = compose(a, gate != nullptr ? a : b, goal,
+            Composed made = compose(a, gate != nullptr ? a : b,
+                                    gate != nullptr ? PathEnd::MapLine
+                                                    : PathEnd::Settlement,
+                                    goal,
                                     gate != nullptr ? &gate->level : nullptr,
                                     cells);
             vector<Vec2> spots =
@@ -671,6 +675,7 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
                                      kRouteTexel, &cut);
             line.from = index;
             line.to = joined.site == kNone ? index : joined.site;
+            line.end = joined.site == kNone ? PathEnd::Path : PathEnd::Settlement;
             line.tier = PathTier::Sentier;
             vector<Vec2> spots = crowdedSpots(line, self, traces, traced, params);
             const size_t crowded = spots.size();
