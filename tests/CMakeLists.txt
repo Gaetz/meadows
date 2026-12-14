@@ -88,6 +88,7 @@
     BuildingTest.cpp
     MapRasterTest.cpp
     PathFieldTest.cpp
+    PathRoutingTest.cpp
     MapRecordsTest.cpp
     MapBakerTest.cpp
     MapLineTest.cpp

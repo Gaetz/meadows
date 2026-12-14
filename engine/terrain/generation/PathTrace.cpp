@@ -13,63 +13,6 @@
 
 namespace render::terraingen::pathing {
 
-namespace {
-
-// What holds a point of a path's profile where it is: nothing (the
-// profile moves it), the water or a village's terraces (the ground
-// there is theirs, PathFooting), a brook's ford (held at the brook's
-// water) or the band of the map's lines (held on the ground: no bench
-// is cut there). A ford and the band start a ramp.
-enum class Hold : u8 { Free, Water, Terrace, BrookFord, LineBand };
-constexpr bool isHeld(Hold hold) { return hold != Hold::Free; }
-constexpr bool rampsFrom(Hold hold) {
-    return hold == Hold::BrookFord || hold == Hold::LineBand;
-}
-constexpr Hold holdOf(PathFooting footing) {
-    switch (footing) {
-    case PathFooting::Water:
-        return Hold::Water;
-    case PathFooting::Terrace:
-        return Hold::Terrace;
-    case PathFooting::Bench:
-        return Hold::Free;
-    }
-    return Hold::Free;
-}
-
-// What a long profile holds to: the grade, the bound of the cut and
-// fill, the steepest it may climb past that bound (0 = no steep pass)
-// and the deepest it then cuts; `pinFront` / `pinBack` hold an end at
-// the level it comes with (the path it leaves or joins there); `low` /
-// `high`, when given, are the lowest and the highest ground under the
-// line around each point: the fill is bounded from the lowest, the
-// deepest cut from the highest.
-struct ProfileSpec {
-    f32 gradeMax { 0.0f };
-    f32 cutMax { 0.0f };
-    f32 steepMax { 0.0f };
-    f32 steepCutMax { 0.0f };
-    bool pinFront { false };
-    bool pinBack { false };
-    const vector<f32>* low { nullptr };
-    const vector<f32>* high { nullptr };
-};
-
-// The path's long profile (ProfileSpec): the ground along the line held under
-// `gradeMax` — the mean of the lowest profile of that grade over the
-// ground and the highest under it (cut = fill), smoothed, then kept
-// within `cutMax` of the ground and ON the ground where the path is in
-// the water. Past the cut bound the stretch would stay steep: with
-// `steepMax` > 0 the dry points are then lowered — never raised —
-// until no step of the profile climbs faster (the highest profile
-// under it at that grade, the water and the terraces being fixed
-// points): a ledge is cut through, a bank is ramped down to the water.
-// A brook's ford is a fixed point at the brook's water (the bed the
-// water pass cuts there is as deep as it takes — a bench that passes
-// over level is cut through and left a slot across the path); the band
-// of the map's lines is held on the ground; both start a ramp.
-// `level` comes in as the ground under each point (Hold says what holds
-// it) and leaves as the profile.
 void gradeProfile(const vector<Vec2>& line, const vector<Hold>& holds,
                   const ProfileSpec& spec, vector<f32>& level) {
     const f32 gradeMax = spec.gradeMax;
@@ -169,6 +112,8 @@ void gradeProfile(const vector<Vec2>& line, const vector<Hold>& holds,
     }
 }
 
+namespace {
+
 constexpr f32 kCrowdStep = 2.5f;  // the levels apart two strips may overlap at
 constexpr f32 kCrowdSlope = 0.5f; // and what a meter between the lines allows
 constexpr u32 kCrowdApart = 6;    // the points of its own line a point neighbours
@@ -265,10 +210,6 @@ void logDeepCut(const MapPath& path, const DeepCut& cut) {
     }
 }
 
-namespace {
-
-// The crossings of a route, on its own cells (the smoothed line grazes
-// the bands' edges): one per wet run, at its entry.
 vector<MapPath::Crossing> crossingsOf(const RouteField& field, const vector<u32>& cells) {
     vector<MapPath::Crossing> crossed;
     // The wet run being walked: the water it met, its fleuve cells,
@@ -343,6 +284,8 @@ vector<MapPath::Crossing> crossingsOf(const RouteField& field, const vector<u32>
     close();
     return crossed;
 }
+
+namespace {
 
 // A route's line and its length: the cells' staircase smoothed lightly
 // (a switchback keeps its turn), then a point every route texel; the

@@ -211,6 +211,11 @@ bool reached(const RouteField& f, const RouteGoal& goal, i32 row, i32 c) {
 
 } // namespace
 
+f32 movePrice(const RouteField& f, const Walker& walker, u32 from, u32 to, f32 run,
+              f32 grade) {
+    return moveCost(moveCodeOf(f, walker, from, to, run), walker, run, grade);
+}
+
 RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                       const HydrologyResult& hydro, f32 seaLevel, f32 minX,
                       f32 minZ, f32 size, const FinalizeParams& params) {

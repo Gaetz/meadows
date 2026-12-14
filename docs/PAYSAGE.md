@@ -6322,11 +6322,23 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    sites de village lit le même champ. Chiffres du rapport seuls : sur
    (0,0), détour médian x1,34 → x2,04, sol à plus de 30° 143 → 401 m
    par km, marches de visibilité recalculées sur les nouvelles routes.
-7. **Tests** : seuls `pathGatesOf` et `pathRunsOf` ont des tests
-   unitaires, le reste n'est couvert que par le golden. À ajouter :
-   bornes de pente et de coupe de `gradeProfile` et ses points fixes,
-   table de prix de `moveCost`, classement des franchissements, lacets
-   de `routeCells` sur un cône synthétique, aller-retour du sidecar.
+7. **Tests** — **fait** (`tests/PathRoutingTest.cpp`, suite doctest
+   `paths`, 11 cas, rapides). `gradeProfile`, `Hold` et `ProfileSpec`,
+   `crossingsOf` passent dans l'en-tête interne `PathRouting.hpp`, et
+   `movePrice` y expose le prix d'un pas tel que `routeCells` le paie.
+   Couvert : le profil (un sol sous la pente est un point fixe, coupe
+   et remblai dans leur borne, points tenus et bouts épinglés immobiles,
+   pente raide bornée et profil seulement abaissé, rampe vers le gué
+   d'un ruisseau) ; le prix d'un pas (un mètre plat coûte un mètre,
+   deux à la pente, croissance raide au-delà, falaise, ordre des eaux
+   et de leurs gués, traînée seule une fois dedans, fleuve entré depuis
+   la bande d'un ruisseau, mur intenable = pont) ; les franchissements
+   (un par course mouillée, gué de fleuve aux quatre cinquièmes, course
+   finie dans l'eau) ; une route sur un cône de 40 % (pente moyenne
+   tenue 0,14, 2,5 fois la ligne droite, même route deux fois) ;
+   l'aller-retour du sidecar champ par champ et le refus d'un fichier
+   abîmé. Les tests vérifient des relations, pas les valeurs réglées.
+   Cartes (0,0) et (1,0) recuites identiques à l'octet.
 8. **Réglages et nombres** — ~~profils de marcheur, coût d'épingle, gués de
    fleuve, foule, coupe raide, marge de route → FinalizeParams~~ —
    **fait** : `pathOverGrade` / `pathTurnCost`, `sentierOverGrade` /
