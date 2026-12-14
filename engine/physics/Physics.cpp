@@ -127,6 +127,17 @@ struct PhysicsWorld::Impl {
     uptr<JPH::JobSystemSingleThreaded> jobSystem;
     JPH::PhysicsSystem system;
     f32 accumulator { 0.0f };
+    // The held kinematic bodies' poses (holdKinematic), replayed before
+    // every fixed step.
+    struct Hold {
+        JPH::BodyID body;
+        JPH::RVec3 position;
+        JPH::Quat rotation;
+    };
+    vector<Hold> holds;
+    void dropHold(JPH::BodyID body) {
+        std::erase_if(holds, [&](const Hold& hold) { return hold.body == body; });
+    }
 };
 
 PhysicsWorld::PhysicsWorld() {
@@ -148,6 +159,10 @@ PhysicsWorld::~PhysicsWorld() {
 void PhysicsWorld::tick(f32 dt) {
     pimpl->accumulator += dt;
     while (pimpl->accumulator >= kFixedStep) {
+        for (const Impl::Hold& hold : pimpl->holds) {
+            pimpl->system.GetBodyInterface().MoveKinematic(
+                hold.body, hold.position, hold.rotation, kFixedStep);
+        }
         pimpl->system.Update(kFixedStep, 1, pimpl->tempAllocator.get(),
                              pimpl->jobSystem.get());
         pimpl->accumulator -= kFixedStep;
@@ -267,16 +282,25 @@ BodyId PhysicsWorld::addDynamicConvex(const Vec3* vertices, u32 vertexCount,
 
 void PhysicsWorld::setKinematic(BodyId body, bool kinematic) {
     const JPH::BodyID id = toJphBody(body);
+    if (!kinematic) {
+        pimpl->dropHold(id);
+    }
     pimpl->system.GetBodyInterface().SetMotionType(
         id, kinematic ? JPH::EMotionType::Kinematic : JPH::EMotionType::Dynamic,
         JPH::EActivation::Activate);
 }
 
-void PhysicsWorld::moveKinematic(BodyId body, const Vec3& position,
-                                 const Quat& rotation, f32 dt) {
+void PhysicsWorld::holdKinematic(BodyId body, const Vec3& position,
+                                 const Quat& rotation) {
     const JPH::BodyID id = toJphBody(body);
-    pimpl->system.GetBodyInterface().MoveKinematic(
-        id, toJph(position), toJph(rotation), glm::max(dt, 1e-4f));
+    for (Impl::Hold& hold : pimpl->holds) {
+        if (hold.body == id) {
+            hold.position = toJph(position);
+            hold.rotation = toJph(rotation);
+            return;
+        }
+    }
+    pimpl->holds.push_back({ id, toJph(position), toJph(rotation) });
 }
 
 void PhysicsWorld::setLinearVelocity(BodyId body, const Vec3& velocity) {
@@ -300,6 +324,7 @@ PhysicsWorld::BodyPose PhysicsWorld::bodyPose(BodyId body) const {
 
 void PhysicsWorld::removeBody(BodyId body) {
     const JPH::BodyID id = toJphBody(body);
+    pimpl->dropHold(id);
     pimpl->system.GetBodyInterface().RemoveBody(id);
     pimpl->system.GetBodyInterface().DestroyBody(id);
 }

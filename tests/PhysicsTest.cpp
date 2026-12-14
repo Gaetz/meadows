@@ -199,8 +199,8 @@ TEST_CASE("a dynamic convex rock falls onto the floor, rests, and can be carried
     // Carried: kinematic, driven to a target in the air, gravity off.
     world.setKinematic(rock, true);
     const Vec3 target { 3.0f, 4.0f, 0.0f };
+    world.holdKinematic(rock, target, { 1.0f, 0.0f, 0.0f, 0.0f });
     for (int i = 0; i < 60; ++i) {
-        world.moveKinematic(rock, target, { 1.0f, 0.0f, 0.0f, 0.0f }, dt);
         world.tick(dt);
     }
     pose = world.bodyPose(rock);
@@ -217,4 +217,40 @@ TEST_CASE("a dynamic convex rock falls onto the floor, rests, and can be carried
     CHECK(pose.position.x > 4.0f);
     CHECK(pose.position.y == doctest::Approx(0.5f).epsilon(0.2));
     world.removeBody(rock);
+}
+
+TEST_CASE("a held kinematic body sits on its pose whatever the frame's step count") {
+    phys::PhysicsWorld world;
+    const Vec3 corners[8] = { { -1, -1, -1 }, { 1, -1, -1 }, { 1, 1, -1 },
+                              { -1, 1, -1 },  { -1, -1, 1 }, { 1, -1, 1 },
+                              { 1, 1, 1 },    { -1, 1, 1 } };
+    const Quat identity { 1.0f, 0.0f, 0.0f, 0.0f };
+    const phys::BodyId body = world.addDynamicConvex(
+        corners, 8, { 0.0f, 2.0f, 0.0f }, identity, { 0.3f, 0.3f, 0.3f },
+        50.0f);
+    REQUIRE(body != 0);
+    world.setKinematic(body, true);
+    // Frames of uneven length: 2 fixed steps, then none, then one — the
+    // body ends each stepping frame on the pose held, no over- or
+    // undershoot.
+    const Vec3 poses[3] = { { 1.0f, 2.0f, 0.0f },
+                            { 1.0f, 2.0f, 3.0f },
+                            { -2.0f, 1.0f, 3.0f } };
+    const f32 frames[3] = { 1.0f / 25.0f, 1.0f / 200.0f, 1.0f / 50.0f };
+    for (int i = 0; i < 3; ++i) {
+        world.holdKinematic(body, poses[i], identity);
+        world.tick(frames[i]);
+        if (i == 1) {
+            world.tick(1.0f / 60.0f); // the step the short frame skipped
+        }
+        const phys::PhysicsWorld::BodyPose pose = world.bodyPose(body);
+        CHECK(glm::length(pose.position - poses[i]) < 1.0e-3f);
+    }
+    // Dynamic again: the hold ends, gravity takes it.
+    world.setKinematic(body, false);
+    for (int i = 0; i < 30; ++i) {
+        world.tick(1.0f / 60.0f);
+    }
+    CHECK(world.bodyPose(body).position.y < 1.0f);
+    world.removeBody(body);
 }

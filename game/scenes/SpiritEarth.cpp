@@ -15,6 +15,7 @@
 #include "engine/render/landscape/TerrainSystem.hpp" // kChunkSize
 #include "engine/terrain/WaterQuery.hpp"
 #include "game/scenes/AmbientFxController.hpp"
+#include "game/scenes/LooseProps.hpp"
 #include "game/scenes/NpcDirector.hpp" // Npc
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/GameplayAbility.hpp"
@@ -206,22 +207,14 @@ void SpiritDirector::seizeRock(const SpiritContext& ctx,
         return;
     }
     const auto& transform = best.get<world::Transform>();
-    const render::MeshCache::CpuMesh* cpu =
-        ctx.meshes->cpuMesh(best.get<world::MeshRender>().model);
-    const Vec3 extent = (cpu->boundsMax - cpu->boundsMin) * transform.scale;
-    const f32 mass = glm::max(extent.x * extent.y * extent.z, 0.05f) * 2000.0f;
-    const phys::BodyId body = ctx.physics->addDynamicConvex(
-        cpu->positions.data(), static_cast<u32>(cpu->positions.size()),
-        transform.position, transform.rotation, transform.scale, mass);
+    constexpr f32 kRockDensity = 2000.0f; // kg/m³ over the bounding box, hand-tuned
+    const phys::BodyId body =
+        ctx.looseProps.loosen(*ctx.physics, *ctx.meshes, &ctx.terrainParams,
+                              best, kRockDensity, ctx.retireCollider);
     if (body == 0) {
         return;
     }
-    ctx.retireCollider(best);
     ctx.physics->setKinematic(body, true);
-    best.set<world::Displaced>({ transform.position.y -
-                                 render::terrain::height(ctx.terrainParams,
-                                                         transform.position.x,
-                                                         transform.position.z) });
     SpiritRock rock;
     rock.entity = best;
     rock.body = body;
@@ -276,39 +269,19 @@ void SpiritDirector::updateRocks(const SpiritContext& ctx, f32 dt) {
         const Vec3 previous = rock.lastTarget;
         rock.lastTarget = target;
         const Quat rotation = rock.entity.get<world::Transform>().rotation;
-        ctx.physics->moveKinematic(rock.body, target, rotation, dt);
+        ctx.physics->holdKinematic(rock.body, target, rotation);
         (void)previous;
     }
 }
 
-void SpiritDirector::releaseRocks(const SpiritContext& ctx) {
-    if (ctx.physics) {
-        for (const SpiritRock& rock : spiritRocks) {
-            ctx.physics->removeBody(rock.body);
-        }
-    }
+void SpiritDirector::releaseRocks() {
     spiritRocks.clear();
 }
 
-void SpiritDirector::syncRocks(phys::PhysicsWorld& physics,
-                               const render::TerrainParams& terrain) {
-    for (auto it = spiritRocks.begin(); it != spiritRocks.end();) {
-        if (!it->entity.is_alive()) {
-            physics.removeBody(it->body); // its cell unloaded
-            it = spiritRocks.erase(it);
-            continue;
-        }
-        const phys::PhysicsWorld::BodyPose pose = physics.bodyPose(it->body);
-        auto& transform = it->entity.get_mut<world::Transform>();
-        transform.position = pose.position;
-        transform.rotation = pose.rotation;
-        if (it->entity.has<world::Displaced>()) {
-            it->entity.get_mut<world::Displaced>().groundOffsetY =
-                pose.position.y -
-                render::terrain::height(terrain, pose.position.x, pose.position.z);
-        }
-        ++it;
-    }
+void SpiritDirector::pruneRocks() {
+    std::erase_if(spiritRocks, [](const SpiritRock& rock) {
+        return !rock.entity.is_alive();
+    });
 }
 
 void SpiritDirector::updateLine(const SpiritContext& ctx) {

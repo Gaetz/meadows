@@ -76,10 +76,13 @@ public:
                             const Vec3& scale, f32 mass);
     // Kinematic (held: driven to a target, moves through the world and
     // shoves what it meets) vs dynamic (free: gravity, collisions).
+    // Turning a body dynamic ends its hold.
     void setKinematic(BodyId body, bool kinematic);
-    // Kinematic drive: reach `position`/`rotation` over `dt` seconds.
-    void moveKinematic(BodyId body, const Vec3& position,
-                       const Quat& rotation, f32 dt);
+    // A kinematic body held at a pose: every fixed step of tick() drives
+    // it there over that step, so it sits exactly on the pose whatever the
+    // frame rate (a frame runs 0, 1 or 2 steps). Called again to move it.
+    void holdKinematic(BodyId body, const Vec3& position,
+                       const Quat& rotation);
     void setLinearVelocity(BodyId body, const Vec3& velocity);
     struct BodyPose {
         Vec3 position { 0.0f };

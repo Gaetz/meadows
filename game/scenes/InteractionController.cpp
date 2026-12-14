@@ -8,10 +8,14 @@
 #include "data/forms/CoreForms.hpp"   // data::ActorForm
 #include "data/forms/FormDatabase.hpp"
 #include "data/forms/LocForms.hpp"
+#include "data/forms/VisualForms.hpp" // StaticForm (the grab's props)
 #include "engine/core/Log.hpp"
 #include "engine/physics/Physics.hpp"
+#include "engine/render/MeshCache.hpp"
+#include "engine/terrain/TerrainNoise.hpp" // the ground under a held object
 #include "engine/platform/Input.hpp"
 #include "game/SaveGame.hpp" // PendingSaveLayer
+#include "game/scenes/LooseProps.hpp"
 #include "game/scenes/NpcDirector.hpp" // Npc (dead-actor check)
 #include "data/forms/FormQuery.hpp"        // displayNameOf
 #include "gameplay/ability/AbilitySystem.hpp"
@@ -132,8 +136,9 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
     // prompt meanwhile (but the one that lays the body down).
     const bool kneelingNow = updateKneel(dt, ctx);
     const bool carryingNow = updateCarry(dt, ctx);
+    const bool grabbingNow = updateGrab(dt, ctx);
     if (fadeDirection == 0 && ctx.playMode && ctx.player && !kneelingNow &&
-        !carryingNow) {
+        !carryingNow && !grabbingNow) {
         // Aim test: nearest interactable within reach, roughly in front
         // of the eye. One scorer for every kind. The base reach and
         // the eye height are §5-tunable; the per-kind reach RATIOS stay
@@ -143,13 +148,17 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                          Vec3 { 0.0f, ctx.statsTuning.eyeHeight, 0.0f };
         const Vec3 forward = ctx.cameraForward;
         f32 bestScore = 0.55f; // minimum facing alignment
+        const auto always = [] { return true; };
         const auto consider = [&](flecs::entity e, const Vec3& position,
-                                  PromptKind kind, f32 reach) {
+                                  PromptKind kind, f32 reach,
+                                  const auto& accept) {
             // A standing target is aimed at the chest, a body on the
             // ground at the ground: close by, the chest of a lying body
             // sat outside the facing cone.
-            const bool lying =
-                kind == PromptKind::Unconscious || kind == PromptKind::Corpse;
+            const bool lying = kind == PromptKind::Unconscious ||
+                               kind == PromptKind::Corpse ||
+                               kind == PromptKind::Item ||
+                               kind == PromptKind::Prop;
             constexpr f32 kChestHeight = 1.1f; // hand-tuned
             constexpr f32 kLyingHeight = 0.3f; // hand-tuned
             const Vec3 to =
@@ -160,7 +169,7 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 return;
             }
             const f32 facing = glm::dot(to / distance, forward);
-            if (facing > bestScore) {
+            if (facing > bestScore && accept()) {
                 bestScore = facing;
                 promptEntity = ecs::Entity { e };
                 promptKind = kind;
@@ -169,7 +178,7 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
         ctx.doorQuery.each([&](flecs::entity e,
                                const world::Transform& transform,
                                const world::DoorTarget&) {
-            consider(e, transform.position, PromptKind::Door, reach);
+            consider(e, transform.position, PromptKind::Door, reach, always);
         });
         ctx.interactQuery.each([&](flecs::entity e,
                                    const world::Transform& transform,
@@ -177,7 +186,7 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 const ecs::Entity entity { e };
                 if (entity.has<world::ItemMarker>()) {
                     consider(e, transform.position, PromptKind::Item,
-                             reach * (2.4f / 3.0f));
+                             reach * (2.4f / 3.0f), always);
                 } else if (entity.has<world::ActorMarker>() &&
                            entity != ctx.playerEntity) {
                     // A dead actor is searched, not talked to; an
@@ -195,7 +204,7 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                              isDowned ? PromptKind::Unconscious
                              : isDead ? PromptKind::Corpse
                                       : PromptKind::Actor,
-                             reach * (2.8f / 3.0f));
+                             reach * (2.8f / 3.0f), always);
                 } else if (entity.has<world::FurnitureMarker>()) {
                     // The furniture's interaction picks the prompt: a
                     // grave prompts homage, a mount the ride, a container
@@ -220,7 +229,14 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                         break;
                     }
                     consider(e, transform.position, kind,
-                             reach * (2.4f / 3.0f));
+                             reach * (2.4f / 3.0f), always);
+                } else if (ctx.looseProps && entity.has<world::MeshRender>()) {
+                    // A small prop the hand can move — its mesh is read
+                    // only for the one that would win the aim.
+                    consider(e, transform.position, PromptKind::Prop,
+                             reach * (2.4f / 3.0f), [&] {
+                                 return grabRadius(ctx, entity) >= 0.0f;
+                             });
                 }
             });
 
@@ -252,6 +268,12 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 break;
             case PromptKind::Item:
                 promptLabel_ = label("prompt.take", "prompt.take.name");
+                if (grabRadius(ctx, promptEntity) >= 0.0f) {
+                    promptLabel_ += ctx.texts.get("prompt.grabHold");
+                }
+                break;
+            case PromptKind::Prop:
+                promptLabel_ = label("prompt.grab", "prompt.grab.name");
                 break;
             case PromptKind::Actor:
                 if (pocketable(ctx, promptEntity)) {
@@ -285,7 +307,7 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 promptLabel_ = label("prompt.use", "prompt.use.name");
                 break;
             case PromptKind::Unconscious: {
-                // Each layer names its BodyAction (a companion: stabilize
+                // Each layer names its TapAction (a companion: stabilize
                 // then search, anyone else: search then stabilize; once
                 // stabilized, only his name). Shift shows its own layer,
                 // with the carry; the finishing blow spares companions.
@@ -339,30 +361,24 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                     promptEntity.get<world::DoorTarget>().targetReference;
                 fadeDirection = 1;
                 break;
-            case PromptKind::Item: {
-                // Into the inventory; the entity leaves the world and the
-                // PENDING layer remembers: the reference
-                // stays disabled when its cell reloads, and the disk save
-                // flushes enabled = false.
-                const auto& ref = promptEntity.get<world::RefId>();
-                if (const data::Form* base = ctx.forms.get(ref.base)) {
-                    if (!ctx.playerEntity.has<gameplay::Inventory>()) {
-                        ctx.playerEntity.set<gameplay::Inventory>({});
-                    }
-                    gameplay::addItem(
-                        ctx.playerEntity.get_mut<gameplay::Inventory>(),
-                        base->id, 1);
-                    LOG_INFO("Taken: {}", base->editorId);
+            case PromptKind::Item:
+                // A tap takes it, a hold grabs it (updateHold settles
+                // which); what the hand cannot grab is taken at once.
+                if (grabRadius(ctx, promptEntity) >= 0.0f) {
+                    holdTarget_ = promptEntity;
+                    holdSeconds_ = 0.0f;
+                    holdTap_ = TapAction::Take;
+                    holdAction_ = HoldAction::Grab;
+                } else {
+                    takeItem(promptEntity, ctx);
                 }
-                if (ref.referenceId.isValid()) {
-                    ctx.pendingSave.disableReference(ref.referenceId,
-                                                     ctx.forms,
-                                                     promptEntity);
-                }
-                promptEntity.destruct();
-                promptEntity = ecs::Entity {};
                 break;
-            }
+            case PromptKind::Prop:
+                holdTarget_ = promptEntity;
+                holdSeconds_ = 0.0f;
+                holdTap_ = TapAction::None;
+                holdAction_ = HoldAction::Grab;
+                break;
             case PromptKind::Actor: {
                 if (pocketable(ctx, promptEntity)) {
                     ctx.pickpocket(promptEntity); // crouched: his pockets
@@ -396,12 +412,13 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                     // hold carries (updateHold settles which).
                     holdTarget_ = promptEntity;
                     holdSeconds_ = 0.0f;
-                    holdTap_ = searchOnly || tendFirst ? BodyAction::Search
-                                                       : BodyAction::Stabilize;
+                    holdTap_ = searchOnly || tendFirst ? TapAction::Search
+                                                       : TapAction::Stabilize;
+                    holdAction_ = HoldAction::Carry;
                 } else {
-                    startBodyAction(tendFirst ? BodyAction::Stabilize
-                                              : BodyAction::Search,
-                                    promptEntity, ctx);
+                    startTapAction(tendFirst ? TapAction::Stabilize
+                                             : TapAction::Search,
+                                   promptEntity, ctx);
                 }
                 break;
             }
@@ -665,24 +682,245 @@ void InteractionController::onHitTaken(const gameplay::Event& event,
     }
 }
 
-void InteractionController::startBodyAction(BodyAction action,
-                                            ecs::Entity body,
-                                            const InteractionContext& ctx) {
+void InteractionController::startTapAction(TapAction action,
+                                           ecs::Entity target,
+                                           const InteractionContext& ctx) {
     switch (action) {
-    case BodyAction::Search:
+    case TapAction::None:
+        break;
+    case TapAction::Take:
+        takeItem(target, ctx);
+        break;
+    case TapAction::Search:
         if (ctx.openContainer) {
-            ctx.openContainer(body);
+            ctx.openContainer(target);
         }
         break;
-    case BodyAction::Stabilize:
-        if (bodyHolds(ctx, body, gameplay::tags::Downed) &&
-            !bodyHolds(ctx, body, gameplay::tags::Stabilized)) {
-            kneelTarget_ = body; // down on his knees
+    case TapAction::Stabilize:
+        if (bodyHolds(ctx, target, gameplay::tags::Downed) &&
+            !bodyHolds(ctx, target, gameplay::tags::Stabilized)) {
+            kneelTarget_ = target; // down on his knees
             kneelSeconds_ = 0.0f;
             kneelMoveReleased_ = false;
         }
         break;
     }
+}
+
+void InteractionController::takeItem(ecs::Entity item,
+                                     const InteractionContext& ctx) {
+    if (!item.is_alive() || !item.has<world::RefId>()) {
+        return;
+    }
+    // Into the inventory; the entity leaves the world and the PENDING
+    // layer remembers: the reference stays disabled when its cell
+    // reloads, and the disk save flushes enabled = false. A loose body
+    // goes with the entity (LooseProps::sync).
+    const auto& ref = item.get<world::RefId>();
+    if (const data::Form* base = ctx.forms.get(ref.base)) {
+        if (!ctx.playerEntity.has<gameplay::Inventory>()) {
+            ctx.playerEntity.set<gameplay::Inventory>({});
+        }
+        gameplay::addItem(ctx.playerEntity.get_mut<gameplay::Inventory>(),
+                          base->id, 1);
+        LOG_INFO("Taken: {}", base->editorId);
+    }
+    if (ref.referenceId.isValid()) {
+        ctx.pendingSave.disableReference(ref.referenceId, ctx.forms, item);
+    }
+    if (promptEntity == item) {
+        promptEntity = ecs::Entity {};
+    }
+    item.destruct();
+}
+
+f32 InteractionController::grabRadius(const InteractionContext& ctx,
+                                       ecs::Entity target) const {
+    if (!ctx.looseProps || !ctx.meshes || !ctx.physics ||
+        !target.is_alive() || !target.has<world::MeshRender>() ||
+        !target.has<world::Transform>() || !target.has<world::RefId>()) {
+        return -1.0f;
+    }
+    if (!target.has<world::ItemMarker>()) {
+        const data::FormHandle base = target.get<world::RefId>().base;
+        const reflect::TypeInfo* type = ctx.forms.typeOf(base);
+        if (!type || !type->isA(data::StaticForm::staticTypeInfo().id)) {
+            return -1.0f;
+        }
+        const auto* form =
+            static_cast<const data::StaticForm*>(ctx.forms.get(base));
+        if (!form || !form->snapToGround || form->light.isValid() ||
+            form->flameParticles.isValid() || form->smokeParticles.isValid() ||
+            form->hazeParticles.isValid() || form->sound.isValid()) {
+            return -1.0f; // a building piece, a torch, a hearth
+        }
+    }
+    const render::MeshCache::CpuMesh* cpu =
+        ctx.meshes->cpuMesh(target.get<world::MeshRender>().model);
+    if (!cpu) {
+        return -1.0f;
+    }
+    const Vec3 half = (cpu->boundsMax - cpu->boundsMin) * 0.5f *
+                      target.get<world::Transform>().scale;
+    const f32 radius = glm::max(half.x, glm::max(half.y, half.z));
+    return radius <= ctx.statsTuning.grabMaxRadius ? radius : -1.0f;
+}
+
+void InteractionController::startGrab(ecs::Entity target,
+                                      const InteractionContext& ctx) {
+    const f32 radius = grabRadius(ctx, target);
+    if (radius < 0.0f) {
+        return;
+    }
+    const phys::BodyId body = ctx.looseProps->loosen(
+        *ctx.physics, *ctx.meshes, ctx.terrain, target,
+        ctx.statsTuning.grabDensity, ctx.retireCollider);
+    if (body == 0) {
+        return;
+    }
+    const auto& transform = target.get<world::Transform>();
+    ctx.physics->setKinematic(body, true);
+    ctx.physics->holdKinematic(body, transform.position, transform.rotation);
+    grabbed_ = target;
+    grabBody_ = body;
+    grabRadius_ = radius;
+    grabBelow_ = 0.0f;
+    if (const render::MeshCache::CpuMesh* cpu =
+            ctx.meshes->cpuMesh(target.get<world::MeshRender>().model)) {
+        grabBelow_ = glm::max(-cpu->boundsMin.y * transform.scale.y, 0.0f);
+    }
+    throwCharge_ = -1.0f;
+    setDownSeconds_ = -1.0f;
+    LOG_INFO("Grab: took hold of an object");
+}
+
+bool InteractionController::updateGrab(f32 dt,
+                                       const InteractionContext& ctx) {
+    if (grabbed_.id() == 0) {
+        return false;
+    }
+    if (!grabbed_.is_alive() || !ctx.looseProps || !ctx.physics ||
+        ctx.looseProps->bodyOf(grabbed_) != grabBody_) {
+        grabbed_ = ecs::Entity {}; // gone with its cell
+        grabBody_ = 0;
+        return false;
+    }
+    // A fall or a fade (doors, sleep) drops it where it is.
+    if (!ctx.playMode || !ctx.player || fadeDirection != 0 ||
+        bodyHolds(ctx, ctx.playerEntity, gameplay::tags::Downed) ||
+        bodyHolds(ctx, ctx.playerEntity, gameplay::tags::Dead)) {
+        releaseGrab(ctx, Vec3 { 0.0f });
+        return true;
+    }
+    // [E] sets it down: it is lowered to the ground ahead over
+    // kSetDownSeconds, then leaves the hand at rest.
+    constexpr f32 kSetDownSeconds = 0.25f; // hand-tuned
+    if (setDownSeconds_ < 0.0f && throwCharge_ < 0.0f &&
+        ctx.actions->pressed(ctx.input, InputAction::Interact)) {
+        setDownSeconds_ = 0.0f;
+    } else if (setDownSeconds_ >= 0.0f) {
+        setDownSeconds_ += dt;
+        if (setDownSeconds_ >= kSetDownSeconds) {
+            releaseGrab(ctx, Vec3 { 0.0f }); // on the ground since last frame
+            return true;
+        }
+    }
+    // [F] throws along the look, a little lofted; held, it charges from
+    // throwMinSpeed to throwMaxSpeed over throwChargeSeconds.
+    const gameplay::StatsTuningForm& tuning = ctx.statsTuning;
+    if (throwCharge_ < 0.0f && setDownSeconds_ < 0.0f &&
+        ctx.actions->pressed(ctx.input, InputAction::InteractAlt)) {
+        throwCharge_ = 0.0f;
+    }
+    if (throwCharge_ >= 0.0f) {
+        if (ctx.actions->down(ctx.input, InputAction::InteractAlt)) {
+            throwCharge_ = glm::min(
+                throwCharge_ + dt / glm::max(tuning.throwChargeSeconds, 0.05f),
+                1.0f);
+            actionProgress_ = throwCharge_;
+        } else {
+            constexpr f32 kLoft = 0.15f; // hand-tuned
+            const f32 speed = glm::mix(tuning.throwMinSpeed,
+                                       tuning.throwMaxSpeed, throwCharge_);
+            const Vec3 direction = glm::normalize(
+                ctx.cameraForward + Vec3 { 0.0f, kLoft, 0.0f });
+            LOG_INFO("Grab: thrown at {:.1f} m/s", speed);
+            releaseGrab(ctx, direction * speed);
+            return true;
+        }
+    }
+    // Ahead of the eye along the look; out of the player's capsule (seen
+    // from above) and above the ground under it — a kinematic body inside
+    // either is shoved out violently once it is let go.
+    constexpr f32 kHoldReach = 1.1f;      // hand-tuned, plus the half extent
+    constexpr f32 kCapsuleClear = 0.55f;  // hand-tuned, plus the half extent
+    constexpr f32 kGroundClear = 0.05f;   // hand-tuned
+    const Vec3 feet = ctx.player->position();
+    const Vec3 eye = feet + Vec3 { 0.0f, tuning.eyeHeight, 0.0f };
+    Vec3 target = eye + ctx.cameraForward * (kHoldReach + grabRadius_);
+    Vec2 ahead { target.x - feet.x, target.z - feet.z };
+    const f32 clearance = kCapsuleClear + grabRadius_;
+    if (glm::length(ahead) < clearance) {
+        Vec2 flat { ctx.cameraForward.x, ctx.cameraForward.z };
+        flat = glm::length(flat) > 1.0e-3f ? glm::normalize(flat)
+                                           : Vec2 { 0.0f, 1.0f };
+        ahead = flat * clearance;
+        target.x = feet.x + ahead.x;
+        target.z = feet.z + ahead.y;
+    }
+    f32 ground = feet.y;
+    if (ctx.terrain) {
+        ground = glm::max(ground,
+                          render::terrain::height(*ctx.terrain, target.x,
+                                                  target.z));
+    }
+    const f32 floor = ground + grabBelow_ + kGroundClear;
+    target.y = glm::max(target.y, floor);
+    if (setDownSeconds_ >= 0.0f) {
+        target.y = glm::mix(target.y, floor,
+                            glm::min(setDownSeconds_ / (kSetDownSeconds * 0.8f),
+                                     1.0f));
+    }
+    ctx.physics->holdKinematic(grabBody_, target,
+                               grabbed_.get<world::Transform>().rotation);
+    // The only prompt: set it down or throw it.
+    promptEntity = grabbed_;
+    promptKind = PromptKind::None;
+    str name;
+    if (const data::Form* base =
+            ctx.forms.get(grabbed_.get<world::RefId>().base)) {
+        name = data::displayNameOf(ctx.forms, base->id);
+    }
+    promptLabel_ =
+        ctx.texts.format("prompt.drop",
+                         name.empty() ? ctx.texts.get("prompt.grab.name")
+                                      : name) +
+        ctx.texts.get("prompt.throwHold");
+    return true;
+}
+
+void InteractionController::releaseGrab(const InteractionContext& ctx,
+                                        const Vec3& velocity) {
+    if (grabbed_.is_alive() && ctx.physics && ctx.looseProps &&
+        ctx.looseProps->bodyOf(grabbed_) == grabBody_) {
+        ctx.physics->setKinematic(grabBody_, false);
+        ctx.physics->setLinearVelocity(grabBody_, velocity);
+    }
+    grabbed_ = ecs::Entity {};
+    grabBody_ = 0;
+    throwCharge_ = -1.0f;
+    setDownSeconds_ = -1.0f;
+    promptEntity = ecs::Entity {};
+    promptLabel_.clear();
+}
+
+void InteractionController::dropHeld(const InteractionContext& ctx) {
+    releaseGrab(ctx, Vec3 { 0.0f });
+    if (carried_.id() != 0) {
+        dropCarried(ctx);
+    }
+    holdTarget_ = ecs::Entity {};
+    holdSeconds_ = 0.0f;
 }
 
 void InteractionController::updateHold(f32 dt,
@@ -707,7 +945,7 @@ void InteractionController::updateHold(f32 dt,
     if (!ctx.actions->down(ctx.input, InputAction::Interact)) {
         // Released early: the tap.
         if (holdSeconds_ < threshold) {
-            startBodyAction(holdTap_, holdTarget_, ctx);
+            startTapAction(holdTap_, holdTarget_, ctx);
         }
         disarm();
         return;
@@ -719,9 +957,16 @@ void InteractionController::updateHold(f32 dt,
         actionProgress_ = glm::min(holdSeconds_ / threshold, 1.0f);
     }
     if (holdSeconds_ >= threshold) {
-        carried_ = holdTarget_;
-        kneelTarget_ = ecs::Entity {};
-        LOG_INFO("Carry: lifted a body");
+        switch (holdAction_) {
+        case HoldAction::Carry:
+            carried_ = holdTarget_;
+            kneelTarget_ = ecs::Entity {};
+            LOG_INFO("Carry: lifted a body");
+            break;
+        case HoldAction::Grab:
+            startGrab(holdTarget_, ctx);
+            break;
+        }
         disarm();
     }
 }
@@ -813,6 +1058,10 @@ void InteractionController::reset() {
     holdTarget_ = ecs::Entity {};
     holdSeconds_ = 0.0f;
     carried_ = ecs::Entity {};
+    grabbed_ = ecs::Entity {};
+    grabBody_ = 0;
+    throwCharge_ = -1.0f;
+    setDownSeconds_ = -1.0f;
     actionProgress_ = -1.0f;
 }
 

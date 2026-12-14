@@ -58,6 +58,7 @@ class WorldRenderer;
 namespace game {
 
 class AmbientFxController;
+class LooseProps;
 struct Npc;
 
 // The scene systems the spirit gestures read and act on, bundled so the
@@ -109,6 +110,9 @@ struct SpiritContext {
     std::function<void(const gameplay::AbilityForm&)> runAbilityScript;
     // A prop handed to the spirit: its static collider leaves the world.
     std::function<void(ecs::Entity prop)> retireCollider;
+    // The physical props' bodies (shared with the player's grab): a seized
+    // rock is loosened there, and stays loose once let go.
+    LooseProps& looseProps;
 };
 
 // The scene-side owner of the spirit framework (docs/CHANTIER-ESPRITS.md):
@@ -275,9 +279,9 @@ public:
     // ability activation — cost/cooldown are its effects (§6), its
     // script or its compiled SpellForm acts on the world.
     void cast(const SpiritContext& ctx);
-    // Right after the physics tick: the seized rocks' entities follow
-    // their bodies (rolling, resting); a rock whose cell unloaded goes.
-    void syncRocks(phys::PhysicsWorld& physics, const render::TerrainParams& terrain);
+    // Right after the physics tick (LooseProps::sync moved them): a rock
+    // whose cell unloaded leaves the spirit's list.
+    void pruneRocks();
     // Right after the weather crossfade, every frame (paused or not): the
     // calmed / steered wind eases toward its target or back to the weather's.
     void updateWindHold(const SpiritContext& ctx, f32 dt);
@@ -501,7 +505,7 @@ private:
     vector<SpiritRock> spiritRocks;
     void seizeRock(const SpiritContext& ctx, const PendingAction& action);
     void updateRocks(const SpiritContext& ctx, f32 dt);
-    void releaseRocks(const SpiritContext& ctx); // map swap: bodies go with the world
+    void releaseRocks(); // map swap: the rocks go with the world
     // The wall gesture: the press spot, the release spot builds the ridge.
     struct SpiritLine {
         Vec3 start { 0.0f };

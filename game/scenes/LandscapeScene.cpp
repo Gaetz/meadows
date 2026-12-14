@@ -1493,8 +1493,11 @@ void LandscapeScene::tickPhysics(f32 dt) {
     // in Play mode, the camera in Fly); the debug capsule free-falls.
     core::FrameProbe::Scope probe { frameProbe, "physics" };
     physics->tick(dt);
-    // Seized rocks: the entity follows its body (rolling, resting).
-    spiritDirector.syncRocks(*physics, terrainParams);
+    // Loose props (seized rocks, grabbed objects): each entity follows its
+    // body (held, flying, rolling, resting).
+    looseProps.sync(*physics,
+                    policy().snapsToTerrain ? &terrainParams : nullptr);
+    spiritDirector.pruneRocks();
     if (policy().snapsToTerrain) { // interiors have no terrain to collide with
         const Vec3 focus =
             (mode == SceneMode::Play) && playerController.body()
@@ -2558,6 +2561,10 @@ InteractionContext LandscapeScene::makeInteractionContext() {
             uiRouter.openContainerScreen(makeUiRouterContext(), victim,
                                          /*pickpocket=*/true);
         },
+        &looseProps,
+        meshCache.get(),
+        policy().snapsToTerrain ? &terrainParams : nullptr,
+        [this](ecs::Entity prop) { retireStaticCollider(prop); },
     };
 }
 
@@ -4536,11 +4543,8 @@ SpiritContext LandscapeScene::makeSpiritContext() {
         },
         // A seized rock: its static collider leaves the world (the body
         // the spirit made stands in for it).
-        [this](ecs::Entity prop) {
-            if (const phys::BodyId old = streaming.takeStaticCollider(prop.id())) {
-                physics->removeBody(old);
-            }
-        },
+        [this](ecs::Entity prop) { retireStaticCollider(prop); },
+        looseProps,
     };
 }
 
@@ -4611,8 +4615,18 @@ AmbientFxContext LandscapeScene::makeAmbientFxContext() {
     };
 }
 
+void LandscapeScene::retireStaticCollider(ecs::Entity prop) {
+    if (const phys::BodyId old = streaming.takeStaticCollider(prop.id())) {
+        physics->removeBody(old);
+    }
+}
+
 void LandscapeScene::resetWorldFx(SpiritDirector::ResetReason reason) {
     spiritDirector.resetGestures(makeSpiritContext(), reason);
+    if (reason != SpiritDirector::ResetReason::ConsoleClear) {
+        interaction.dropHeld(makeInteractionContext());
+        looseProps.clear(physics.get()); // the world goes, its bodies too
+    }
     fire.reset(makeFireContext());
     ambientFx.reset(makeAmbientFxContext());
     if (reason == SpiritDirector::ResetReason::SceneExit) {

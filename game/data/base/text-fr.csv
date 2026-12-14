@@ -262,3 +262,7 @@ ui.cols.chance,Chance
 prompt.carryHold, — [Maj+E maintenu] Porter
 prompt.drop,[E] Poser {}
 prompt.stabilizeShift,[Maj+E] Stabiliser {}
+prompt.grabHold, — [E maintenu] Saisir
+prompt.grab,[E maintenu] Saisir {}
+prompt.grab.name,l'objet
+prompt.throwHold, — [F] Lancer (maintenu : plus loin)

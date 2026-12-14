@@ -27,6 +27,7 @@
 #include "game/scenes/GameHud.hpp"
 #include "game/scenes/InteractionController.hpp"
 #include "game/scenes/MapController.hpp"
+#include "game/scenes/LooseProps.hpp"
 #include "game/scenes/SpiritDirector.hpp"
 #include "game/scenes/BuildingGenTool.hpp"
 #include "game/scenes/VillageBuildings.hpp"
@@ -597,6 +598,11 @@ private:
     // sources through pushRuntimeWaterSources.
     SpiritDirector spiritDirector;
     SpiritContext makeSpiritContext();
+    // The props turned physical (seized rocks, grabbed objects), synced
+    // after the physics tick, dropped with the world.
+    LooseProps looseProps;
+    // A prop's static collider leaves the world: its loose body stands in.
+    void retireStaticCollider(ecs::Entity prop);
     void pushRuntimeWaterSources();
     core::Guid activeWorldspaceGuid() const;
     // Chunks whose ground the spirits (or a Play-mode stroke) reshaped —

@@ -703,13 +703,14 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         bowCharge_ = -1.0f;
         return frame;
     }
-    // A body on the shoulder (InteractionController owns it): weapon
-    // away, no guard, no swing, no draw, standing up.
-    if (ctx.interaction.carrying()) {
-        frame.carrying = true;
+    // A body on the shoulder or an object in hand (InteractionController
+    // owns them): weapon away, no guard, no swing, no draw; a body also
+    // stands him up.
+    if (ctx.interaction.carrying() || ctx.interaction.grabbing()) {
+        frame.carrying = ctx.interaction.carrying();
         weaponDrawn_ = false;
         bowCharge_ = -1.0f;
-        if (sneaking_ && body_->setCrouched(false)) {
+        if (frame.carrying && sneaking_ && body_->setCrouched(false)) {
             sneaking_ = false;
         }
         if (ctx.playerEntity.is_alive()) {

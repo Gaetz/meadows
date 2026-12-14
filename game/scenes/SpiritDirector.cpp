@@ -839,7 +839,7 @@ void SpiritDirector::resetGestures(const SpiritContext& ctx, ResetReason reason)
     resetWind(ctx);
     if (worldGone) {
         spiritLine.reset();
-        releaseRocks(ctx);
+        releaseRocks();
     }
     ctx.pushWaterSources();
 }

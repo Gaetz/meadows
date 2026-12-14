@@ -143,6 +143,16 @@ struct StatsTuningForm : data::Form {
     // carrySpeedFactor of his pace, no sprint, jump, dodge or sneak.
     f32 interactHoldSeconds { 0.5f };
     f32 carrySpeedFactor { 0.5f };
+    // [E] held interactHoldSeconds on an object on the ground or a small
+    // prop grabs it: no larger than grabMaxRadius (its largest half
+    // extent, m); its body weighs its bounding box × grabDensity (kg/m³).
+    // It stays up by itself; [F] throws it at throwMinSpeed (m/s), held
+    // throwChargeSeconds at throwMaxSpeed.
+    f32 grabMaxRadius { 0.6f };
+    f32 grabDensity { 500.0f };
+    f32 throwMinSpeed { 4.0f };
+    f32 throwMaxSpeed { 14.0f };
+    f32 throwChargeSeconds { 1.0f };
     f32 aidSearchRadius { 30.0f };
     f32 aidWaitSeconds { 30.0f };
     // Picking a pocket (gameplay::pickpocketChance): one roll per stack,
@@ -386,6 +396,11 @@ struct StatsTuningForm : data::Form {
         REFLECT_FIELD(stabilizeActionSeconds)
         REFLECT_FIELD(interactHoldSeconds)
         REFLECT_FIELD(carrySpeedFactor)
+        REFLECT_FIELD(grabMaxRadius)
+        REFLECT_FIELD(grabDensity)
+        REFLECT_FIELD(throwMinSpeed)
+        REFLECT_FIELD(throwMaxSpeed)
+        REFLECT_FIELD(throwChargeSeconds)
         REFLECT_FIELD(aidSearchRadius)
         REFLECT_FIELD(aidWaitSeconds)
         REFLECT_FIELD(pickpocketBaseChance)

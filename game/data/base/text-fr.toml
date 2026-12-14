@@ -2386,3 +2386,39 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'prompt.stabilizeShift'
     text = '[Maj+E] Stabiliser {}'
+
+[[records]]
+form = '096f02c9-2c25-450c-8fdc-944e5b943591'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.grabHold'
+    text = ' — [E maintenu] Saisir'
+
+[[records]]
+form = '8685f4e9-119c-42b0-b348-8602ce5f2b29'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.grab'
+    text = '[E maintenu] Saisir {}'
+
+[[records]]
+form = '16d3706b-38e8-436c-ba9b-d001f76d68e6'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.grab.name'
+    text = "l'objet"
+
+[[records]]
+form = '37fb8663-169b-4aab-b878-c25fc49ab3e5'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.throwHold'
+    text = ' — [F] Lancer (maintenu : plus loin)'

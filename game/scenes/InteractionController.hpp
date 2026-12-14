@@ -5,6 +5,7 @@
 #include "engine/core/Defines.hpp"
 #include "engine/core/Guid.hpp"
 #include "engine/ecs/World.hpp"       // ecs::Entity, flecs::query
+#include "engine/physics/Physics.hpp" // phys::BodyId
 #include "game/InputActions.hpp"      // game::ActionMap
 #include "world/scene/Components.hpp" // world::Transform, DoorTarget, RefId
 
@@ -15,9 +16,9 @@ namespace data {
 class FormDatabase;
 class TextTable;
 }
-namespace phys {
-class PhysicsWorld;
-class CharacterBody;
+namespace render {
+class MeshCache;
+struct TerrainParams;
 }
 namespace gameplay {
 struct GameClock;
@@ -29,6 +30,7 @@ struct Event;
 namespace game {
 
 struct Npc;
+class LooseProps;
 class PendingSaveLayer;
 
 // The scene systems the generic [E] interaction touches, bundled so the
@@ -91,6 +93,14 @@ struct InteractionContext {
     // Crouched [E] on an unaware peaceful actor: his pockets (the
     // container screen in pickpocket mode, UiRouter).
     std::function<void(ecs::Entity victim)> pickpocket;
+    // [E] held on an object on the ground or a small prop: the grab. Its
+    // body comes from the shared LooseProps (cooked from its mesh); the
+    // scene retires its static collider. Null = no grab. The terrain is
+    // null indoors (no ground snap there).
+    LooseProps* looseProps { nullptr };
+    const render::MeshCache* meshes { nullptr };
+    const render::TerrainParams* terrain { nullptr };
+    std::function<void(ecs::Entity prop)> retireCollider;
 };
 
 // Generic interaction extracted from LandscapeScene: the aim
@@ -127,6 +137,14 @@ public:
     // controller sheathes, slows him down and forbids sprint, jump, dodge
     // and sneak; [E] lays the body down in front of him.
     bool carrying() const { return carried_.is_alive(); }
+    // An object held in front of the eye ([E] held on it, then it stays
+    // up by itself): the player controller keeps his hands off the
+    // weapon; [E] sets it down, [F] throws it — held, [F] charges the
+    // throw (the ring) and lets fly on release.
+    bool grabbing() const { return grabbed_.is_alive(); }
+    // The world goes (map swap, scene exit): the grabbed object and the
+    // carried body are let go.
+    void dropHeld(const InteractionContext& ctx);
     // The progress ring at the crosshair: the stabilizing under way, 0..1;
     // negative = no ring.
     f32 actionProgress() const { return actionProgress_; }
@@ -162,19 +180,38 @@ private:
     // the player kneels.
     bool updateKneel(f32 dt, const InteractionContext& ctx);
 
-    // The two hands-on actions on a body. A companion (active follower)
-    // is tended first — [E] stabilizes, Shift+[E] searches — anyone else
-    // searched first — [E] searches, Shift+[E] stabilizes; a corpse is
-    // searched either way.
-    enum class BodyAction : u8 { Search, Stabilize };
-    void startBodyAction(BodyAction action, ecs::Entity body,
-                         const InteractionContext& ctx);
+    // What a quick press does on a target whose hold does something
+    // else. On a body, a companion (active follower) is tended first —
+    // [E] stabilizes, Shift+[E] searches — anyone else searched first —
+    // [E] searches, Shift+[E] stabilizes; a corpse is searched either
+    // way. An object on the ground is taken; a prop has no tap.
+    enum class TapAction : u8 { None, Take, Search, Stabilize };
+    void startTapAction(TapAction action, ecs::Entity target,
+                        const InteractionContext& ctx);
+    // Into the inventory; the reference stays disabled (pending layer).
+    void takeItem(ecs::Entity item, const InteractionContext& ctx);
+    // What the hold does: Shift+[E] lifts a body onto the shoulder, [E]
+    // grabs an object or a prop.
+    enum class HoldAction : u8 { Carry, Grab };
 
-    // The Shift+[E] gesture on a body, armed on the press: released before
-    // interactHoldSeconds it runs that layer's action (holdTap_), held
-    // that long it lifts him onto the shoulder (the ring shows the hold).
-    // Dropped when he gets out of reach.
+    // The tap-or-hold gesture, armed on the press: released before
+    // interactHoldSeconds it runs holdTap_, held that long it runs
+    // holdAction_ (the ring shows the hold). Dropped when the target gets
+    // out of reach.
     void updateHold(f32 dt, const InteractionContext& ctx);
+    // An object the hand can take: on the ground or a small prop (a
+    // StaticForm that snaps to the ground and carries no light, flame or
+    // sound), its mesh resident and no larger than grabMaxRadius (its
+    // largest half extent). Returns that half extent, negative when not.
+    f32 grabRadius(const InteractionContext& ctx, ecs::Entity target) const;
+    void startGrab(ecs::Entity target, const InteractionContext& ctx);
+    // The grabbed object follows the eye, kinematic (it shoves what it
+    // meets), kept out of the player's capsule and off the ground under
+    // it; [E], [F], a fall or a fade let it go. True while grabbing: the
+    // scan stays off and the prompt names the two ways out.
+    bool updateGrab(f32 dt, const InteractionContext& ctx);
+    // Dynamic again, at `velocity` (zero = set down).
+    void releaseGrab(const InteractionContext& ctx, const Vec3& velocity);
     // The body on the shoulder follows the eye; [E] (a fall, a fade)
     // lays him down. True while carrying: the scan stays off.
     bool updateCarry(f32 dt, const InteractionContext& ctx);
@@ -185,6 +222,7 @@ private:
     enum class PromptKind : u8 { None, Door, Item, Actor, Corpse,
                                  Furniture,
                                  Unconscious, // stabilize, search, finish
+                                 Prop,        // a small static to grab
                                  Grave,      // homage [E] / deposit [F]
                                  Mount,      // ride it
                                  Container,  // loot it (mine chest)
@@ -206,7 +244,17 @@ private:
     // The body the Shift+[E] press armed, and how long it has been held.
     ecs::Entity holdTarget_ {};
     f32 holdSeconds_ { 0.0f };
-    BodyAction holdTap_ { BodyAction::Search };
+    TapAction holdTap_ { TapAction::None };
+    HoldAction holdAction_ { HoldAction::Carry };
+    // The object in hand, its body, its half extent, how far its mesh
+    // reaches below its pivot, and the throw's charge (0..1 while [F] is
+    // held; negative = not charging).
+    ecs::Entity grabbed_ {};
+    phys::BodyId grabBody_ { 0 };
+    f32 grabRadius_ { 0.0f };
+    f32 grabBelow_ { 0.0f };
+    f32 throwCharge_ { -1.0f };
+    f32 setDownSeconds_ { -1.0f }; // the [E] lowering under way; negative = none
     ecs::Entity carried_ {}; // over the shoulder
     f32 actionProgress_ { -1.0f };
     f32 fadeAlpha_ { 0.0f };        // 0 = clear, 1 = black

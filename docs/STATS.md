@@ -413,8 +413,21 @@ the heavy's execution only).
   the shoulder. Carried, the player moves at `carrySpeedFactor`
   (½) of his pace, weapon away, no sprint, jump, dodge or sneak; [E]
   lays the body down across in front of him, and so does his own fall or
-  a fade (a door, sleep). Not built yet:
-  - **[E] held grabs** (moves loose objects and small props);
+  a fade (a door, sleep). **[E] held grabs**: an object on the ground
+  (a tap still takes it) or a small prop (a StaticForm that snaps to the
+  ground and carries no light, flame or sound) no larger than
+  `grabMaxRadius` (0.6 m, its largest half extent) is lifted ahead of
+  the eye and stays up by itself — weapon away, his pace unchanged, kept
+  out of his capsule and above the ground under it. **[E] sets it
+  down** (lowered to the ground ahead, then left at rest); **[F] throws it** along the look,
+  a little lofted, at `throwMinSpeed` (4 m/s) — held, [F] charges the
+  throw (the ring) up to `throwMaxSpeed` (14 m/s) over
+  `throwChargeSeconds` (1 s) and lets fly on release. A fall or a fade
+  drops it. The
+  grabbed thing becomes physical for good: a dynamic body cooked from
+  its mesh (`grabDensity` kg/m³ over its bounding box) — the same loose
+  props the earth spirit's seized rocks are (`game/scenes/LooseProps`) —
+  and the save keeps where it came to rest. Not built yet:
   - the finish chance's **motives** (an animal wants to eat, an enemy
     avenges a dead relative) as bonuses on the per-actor %;
   - quests tell three outcomes apart: **kill X**, **molest X** (beaten,

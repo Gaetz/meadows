@@ -261,3 +261,7 @@ ui.cols.chance,Chance
 prompt.carryHold, — [Hold Shift+E] Carry
 prompt.drop,[E] Put down {}
 prompt.stabilizeShift,[Shift+E] Stabilize {}
+prompt.grabHold, — [Hold E] Grab
+prompt.grab,[Hold E] Grab {}
+prompt.grab.name,the object
+prompt.throwHold, — [F] Throw (hold to throw farther)

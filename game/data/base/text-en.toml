@@ -2377,3 +2377,39 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'prompt.stabilizeShift'
     text = '[Shift+E] Stabilize {}'
+
+[[records]]
+form = 'af8d366a-a178-4ecb-90f4-e2dfcc47cad6'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.grabHold'
+    text = ' — [Hold E] Grab'
+
+[[records]]
+form = '2d726bb1-5560-464c-b40a-59305dbd6190'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.grab'
+    text = '[Hold E] Grab {}'
+
+[[records]]
+form = '10b1e4cc-ca53-4489-8113-d85f389ddfcf'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.grab.name'
+    text = 'the object'
+
+[[records]]
+form = '3f223296-2b12-4846-ba05-41cefcc7b18a'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.throwHold'
+    text = ' — [F] Throw (hold to throw farther)'

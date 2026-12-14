@@ -63,6 +63,7 @@ add_executable(true-adventurer
     scenes/NpcDirector.cpp
     scenes/NpcMovement.cpp
     scenes/NpcScheduleController.cpp
+    scenes/LooseProps.cpp
     scenes/NpcSpawner.cpp
     scenes/OptionsController.cpp
     scenes/PlayerController.cpp
