@@ -6294,25 +6294,34 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    - le verdict `link` des hameaux (`reached`, `apart`, `why`) →
      `enum class SentierVerdict` tranché dans un `switch`, sur le modèle
      de `enum class Link` de `lay` ; `LotKind::role` 0/1/2 → enum.
-4. **Fonctions-dieu** : `tracePath` (248 l., 14 paramètres) →
-   `crossingsOf`, `lineOf`, `surveyLine`, `settleLine`, `gradeProfile`
-   avec un `TraceSpec` ; `routeVillagePaths` (412 l., lambdas `compose`
-   ~96 l. et `lay` ~84 l. qui capturent ~15 locales) ; `placeHamlets`
-   (270 l., `link` 120 l.) ; `placeBuildings` (`VillageLots`, 466 l.) ;
-   `gradeProfile` (11 paramètres dont deux bools et des pointeurs
-   nullables) → `ProfileSpec`.
-5. **Doublons** : la boucle de re-routage autour des points encombrés
-   (deux copies) → `routeAvoiding()` ; lissage 1-2-1 (×4 + rapport),
-   projection point-segment (×3 + rapport), boucle de boîte de cellules
-   bornée (×6 : `RouteField` devrait être un `GridSpec` + `cellRange`),
-   sous-échantillonnage (×2), âge / ruine des lots (×2) ; constantes
-   `kBankFoot` (×2), `kBankRun` local qui masque celui du village,
-   `kAspect` / `roll01` recopiés dans `VillageLots` → exportés.
-6. **Le rapport a son propre routeur** (`LandscapeReport.cpp`
-   ~1515-1720 : autre enum, fleuve à 3 000 contre 10 000, 8 voisins
-   contre 16, sans base de pente ni coût d'épingle) : l'instrument
-   `paths` mesure un cousin du routeur livré (§2.11). Le brancher sur
-   `routeCells` par l'en-tête interne (chiffres du rapport seuls).
+4. ~~**Fonctions-dieu**~~ — **fait**, une fonction par commit, sol
+   identique à l'octet : `tracePath` (13 paramètres → `TraceGround` +
+   `TraceSpec`) enchaîne `crossingsOf`, `lineOf`, `surveyLine`,
+   `settleLine`, `gradeProfile` (`ProfileSpec`) et `measureDeepCut` ;
+   `routeVillagePaths` → classe locale `VillageNetwork` (`route`,
+   `compose`, `lay`, `groupOf`) et `villageLinksOf` / `gateLinksOf` ;
+   `placeHamlets` → classe locale `HamletNetwork` (`link`,
+   `trySentier`, les buts du réseau), la fonction ne garde que les tours
+   de placement ; `placeBuildings` → `VillageLayout` (`mainStreet`,
+   `laneLines`, `joinCountryPath`, `rows`, `ring`, `streetRuns`) et
+   `drawVillageKinds`.
+5. ~~**Doublons**~~ — **fait** : `routeAvoiding()` (la boucle des essais
+   autour des points encombrés, villages et hameaux), `smooth121()`,
+   `segmentT()` (rapport compris), `RouteField` est un `GridSpec` et
+   les boîtes de cellules passent par `cellRange()` +
+   `GridSpec::forCells()`, `drawLot()` / `drawDecay()` (âge et ruine),
+   `take()` (le test de place d'un lot), `kBankFoot` partagé,
+   `kBenchBankRun` (ne masque plus le `kBankRun` du village),
+   `kVillageAspect` et `core::roll01` exportés. Restent deux
+   rééchantillonnages voisins (la ligne d'un tracé, qui note aussi le
+   point de chaque cellule, et celle du rapport à 25 m) : laissés tels
+   quels, leur partage coûterait plus qu'il ne rend.
+6. ~~**Le rapport a son propre routeur**~~ — **fait** : l'instrument
+   `paths` bâtit un `RouteField` sur le raster publié (16 m) et route
+   par `routeCells` avec le marcheur d'un chemin ; l'instrument des
+   sites de village lit le même champ. Chiffres du rapport seuls : sur
+   (0,0), détour médian x1,34 → x2,04, sol à plus de 30° 143 → 401 m
+   par km, marches de visibilité recalculées sur les nouvelles routes.
 7. **Tests** : seuls `pathGatesOf` et `pathRunsOf` ont des tests
    unitaires, le reste n'est couvert que par le golden. À ajouter :
    bornes de pente et de coupe de `gradeProfile` et ses points fixes,
