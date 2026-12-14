@@ -8,6 +8,7 @@
 // Not a public interface: Settlements.hpp is.
 
 #include <atomic>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 
@@ -15,6 +16,40 @@
 #include "engine/terrain/generation/Settlements.hpp"
 
 namespace render::terraingen::pathing {
+
+// ---- Shared geometry ------------------------------------------------
+
+// `passes` passes of the 1-2-1 smoothing over `values`, the first and
+// last `margin` left as they are: each value becomes half its own and a
+// quarter of each neighbour's; where `zeroAt(i)` it becomes 0.
+template <typename T, typename ZeroAt>
+void smooth121(vector<T>& values, u32 passes, size_t margin, const ZeroAt& zeroAt) {
+    for (u32 pass = 0; pass < passes; ++pass) {
+        vector<T> smooth = values;
+        for (size_t i = margin; i + margin < values.size(); ++i) {
+            smooth[i] = zeroAt(i) ? T { 0.0f }
+                                  : 0.25f * values[i - 1] + 0.5f * values[i] +
+                                        0.25f * values[i + 1];
+        }
+        values.swap(smooth);
+    }
+}
+template <typename T>
+void smooth121(vector<T>& values, u32 passes, size_t margin = 1) {
+    smooth121(values, passes, margin, [](size_t) { return false; });
+}
+
+// Where along a segment the point nearest to another lies, in [0, 1]:
+// `offset` runs from the segment's start to the point, `along` is the
+// segment, `len2` its squared length (0 for a point: its start).
+inline f32 segmentT(Vec2 offset, Vec2 along, f32 len2) {
+    return len2 > 0.0f ? glm::clamp(glm::dot(offset, along) / len2, 0.0f, 1.0f)
+                       : 0.0f;
+}
+
+// The foot of a bench's bank: the meters past the bench's edge where
+// its bank meets the ground.
+inline constexpr f32 kBankFoot = 2.0f;
 
 // ---- Villages (Settlements.cpp) -------------------------------------
 
@@ -85,11 +120,11 @@ constexpr bool unbenched(WaterClass w) {
            w == WaterClass::Still;
 }
 
-// The window at the route texel: its ground (and the same ground
-// smoothed over 24 m, what the grade of a step is read on — the path
-// is benched, it does not follow every bump), its water by class, its
-// fords.
-struct RouteField {
+// The window at the route texel (the grid it is): its ground (and the
+// same ground smoothed over 24 m, what the grade of a step is read on —
+// the path is benched, it does not follow every bump), its water by
+// class, its fords.
+struct RouteField : GridSpec {
     // The deepest a profile cuts to stay walkable
     // (FinalizeParams::steepCutMax).
     f32 steepCutMax { 0.0f };
@@ -97,10 +132,6 @@ struct RouteField {
     // link out of reach already is), so a cancelled bake unwinds
     // through the ordinary paths; its result is discarded.
     const std::atomic<bool>* cancel { nullptr };
-    u32 n { 0 };
-    f32 step { 0.0f };
-    f32 originX { 0.0f };
-    f32 originZ { 0.0f };
     vector<f32> h;
     vector<f32> smooth;
     // Per cell, whether the smoothed ground stands steeper than
@@ -156,12 +187,7 @@ struct RouteField {
         for (u32 k = first; k <= last; ++k) {
             const BrookSegment& seg = brooks[k];
             const Vec2 along = seg.b - seg.a;
-            const f32 len2 = glm::dot(along, along);
-            const f32 t = len2 > 0.0f
-                              ? glm::clamp(glm::dot(Vec2 { wx, wz } - seg.a, along) /
-                                               len2,
-                                           0.0f, 1.0f)
-                              : 0.0f;
+            const f32 t = segmentT(Vec2 { wx, wz } - seg.a, along, glm::dot(along, along));
             const f32 d = glm::distance(Vec2 { wx, wz }, seg.a + along * t);
             if (d < nearest &&
                 d <= glm::max(glm::mix(seg.halfA, seg.halfB, t), kBrookFordHalf)) {
@@ -172,14 +198,13 @@ struct RouteField {
         }
         return found;
     }
-    f32 x(u32 c) const { return originX + static_cast<f32>(c) * step; }
-    f32 z(u32 r) const { return originZ + static_cast<f32>(r) * step; }
+    // The nearest cell of a world point, clamped to the window.
     u32 cellAt(f32 wx, f32 wz) const {
         const u32 c = static_cast<u32>(glm::clamp(
-            static_cast<i32>(std::lround((wx - originX) / step)), 0,
+            static_cast<i32>(std::lround((wx - originX) / texelSize)), 0,
             static_cast<i32>(n) - 1));
         const u32 r = static_cast<u32>(glm::clamp(
-            static_cast<i32>(std::lround((wz - originZ) / step)), 0,
+            static_cast<i32>(std::lround((wz - originZ) / texelSize)), 0,
             static_cast<i32>(n) - 1));
         return r * n + c;
     }
@@ -297,26 +322,22 @@ struct Crowd {
         if (price.empty()) {
             price.assign(f.h.size(), 0.0f);
         }
-        const i32 reach = static_cast<i32>(std::ceil(kReach / f.step));
-        const i32 last = static_cast<i32>(f.n) - 1;
+        const i32 reach = static_cast<i32>(std::ceil(kReach / f.texelSize));
         for (const Vec2& spot : spots) {
             const u32 at = f.cellAt(spot.x, spot.y);
             const i32 row = static_cast<i32>(at / f.n), col = static_cast<i32>(at % f.n);
-            for (i32 r = glm::max(row - reach, 0); r <= glm::min(row + reach, last); ++r) {
-                for (i32 c = glm::max(col - reach, 0); c <= glm::min(col + reach, last);
-                     ++c) {
-                    if (dmath::hypot(f.x(static_cast<u32>(c)) - spot.x,
-                                   f.z(static_cast<u32>(r)) - spot.y) > kReach) {
-                        continue;
+            f.forCells({ col - reach, col + reach, row - reach, row + reach },
+                       [&](u32 c, u32 r, size_t index) {
+                    if (dmath::hypot(f.x(c) - spot.x, f.z(r) - spot.y) > kReach) {
+                        return;
                     }
-                    const u32 cell = static_cast<u32>(r) * f.n + static_cast<u32>(c);
+                    const u32 cell = static_cast<u32>(index);
                     if (price[cell] == 0.0f) {
                         raised.push_back(cell);
                     }
                     price[cell] =
                         glm::max(price[cell], cost * static_cast<f32>(attempt));
-                }
-            }
+                });
         }
     }
     void clear() {
@@ -326,6 +347,54 @@ struct Crowd {
         raised.clear();
     }
 };
+
+// The best of a line's tries around its crowded spots (routeAvoiding):
+// none when no try found a way.
+template <typename Try>
+struct Avoided {
+    std::optional<Try> best;
+    size_t crowded { 0 };  // the stretches it still crowds
+    vector<Vec2> walls;    // the walls its own level still holds
+    bool rerouted { false }; // its first try crowded or walled
+};
+
+// A line routed again around the spots it crowds or walls, priced in
+// `crowd`, up to FinalizeParams::routeCrowdTries times: the try with the
+// fewest such spots stands. `attempt(price)` routes and traces one try
+// (the crowd's price from the second on; nullopt: no way), `lineOf`
+// gives a try's line.
+template <typename Attempt, typename LineOf>
+auto routeAvoiding(const RouteField& field, Crowd& crowd, u32 self, const Traces& traces,
+                   const TracedLines& lines, const FinalizeParams& params,
+                   const Attempt& attempt, const LineOf& lineOf) {
+    using Try = typename std::invoke_result_t<Attempt, const vector<f32>*>::value_type;
+    Avoided<Try> out;
+    size_t fewest = ~size_t { 0 };
+    for (u32 tried = 0; tried <= params.routeCrowdTries; ++tried) {
+        std::optional<Try> made = attempt(tried > 0 ? &crowd.price : nullptr);
+        if (!made) {
+            break;
+        }
+        const MapPath& line = lineOf(*made);
+        vector<Vec2> spots = crowdedSpots(line, self, traces, lines, params);
+        const size_t crowded = spots.size();
+        vector<Vec2> walls = wallSpots(line);
+        spots.insert(spots.end(), walls.begin(), walls.end());
+        if (spots.size() < fewest) {
+            fewest = spots.size();
+            out.crowded = crowded;
+            out.walls = std::move(walls);
+            out.best = std::move(made);
+        }
+        if (spots.empty()) {
+            break;
+        }
+        out.rerouted = out.rerouted || tried == 0;
+        crowd.raise(field, spots, tried + 1);
+    }
+    crowd.clear();
+    return out;
+}
 
 // The stretch of a path a walkable profile cut past the cut bound.
 struct DeepCut {

@@ -23,6 +23,10 @@
 
 namespace render::terraingen {
 
+// A village's footprint is an ellipse this much longer across its axis
+// than along it.
+constexpr f32 kVillageAspect = 1.2f;
+
 struct Village {
     f32 x { 0.0f };
     f32 z { 0.0f };

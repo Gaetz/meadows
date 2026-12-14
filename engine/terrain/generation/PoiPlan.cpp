@@ -110,10 +110,7 @@ PoiType pick(const PoiWeight* table, size_t n, f32 roll) {
     return table[n - 1].type;
 }
 
-f32 roll01(u32 h, u32 k) {
-    return static_cast<f32>(core::hashU32(h + k * 0x9e3779b9u)) *
-           (1.0f / 4294967295.0f);
-}
+using core::roll01;
 
 PoiType poiTypeByName(std::string_view name) {
     for (size_t i = 0; i < std::size(kPoiTypes); ++i) {

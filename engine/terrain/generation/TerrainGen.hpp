@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 
 #include "engine/core/Defines.hpp"
@@ -58,6 +59,18 @@ struct GridSpec {
             static_cast<i32>(std::floor((minZ - originZ) / texelSize)),
             static_cast<i32>(std::ceil((maxZ - originZ) / texelSize)),
         };
+    }
+    // Visits the cells of a range inside the grid, row by row:
+    // fn(col, row, index).
+    template <typename Fn>
+    void forCells(const CellRange& range, Fn&& fn) const {
+        const i32 last = static_cast<i32>(n) - 1;
+        for (i32 row = std::max(range.r0, 0); row <= std::min(range.r1, last); ++row) {
+            for (i32 col = std::max(range.c0, 0); col <= std::min(range.c1, last); ++col) {
+                fn(static_cast<u32>(col), static_cast<u32>(row),
+                   static_cast<size_t>(row) * n + static_cast<size_t>(col));
+            }
+        }
     }
 };
 

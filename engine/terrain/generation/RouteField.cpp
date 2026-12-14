@@ -155,7 +155,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
     const u32 stride = glm::max(
         1u, static_cast<u32>(std::lround(kRouteTexel / window.texelSize)));
     f.n = (window.n - 1) / stride + 1;
-    f.step = window.texelSize * static_cast<f32>(stride);
+    f.texelSize = window.texelSize * static_cast<f32>(stride);
     f.originX = window.originX;
     f.originZ = window.originZ;
     const size_t cells = static_cast<size_t>(f.n) * f.n;
@@ -192,7 +192,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
             const f32 hx = f.smooth[i + 1] - f.smooth[i - 1];
             const f32 hz = f.smooth[i + f.n] - f.smooth[i - f.n];
             f.cliff[i] =
-                std::sqrt(hx * hx + hz * hz) / (2.0f * f.step) > kCliffSlope;
+                std::sqrt(hx * hx + hz * hz) / (2.0f * f.texelSize) > kCliffSlope;
         }
     }
     // Still water: the sea, and the lakes through their bounds first
@@ -206,37 +206,25 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
         }
     }
     for (const Lake& lake : hydro.lakes) {
-        const i32 c0 = static_cast<i32>(std::floor((lake.minX - f.originX) / f.step));
-        const i32 c1 = static_cast<i32>(std::ceil((lake.maxX - f.originX) / f.step));
-        const i32 r0 = static_cast<i32>(std::floor((lake.minZ - f.originZ) / f.step));
-        const i32 r1 = static_cast<i32>(std::ceil((lake.maxZ - f.originZ) / f.step));
-        for (i32 r = glm::max(r0, 0); r <= glm::min(r1, static_cast<i32>(f.n) - 1); ++r) {
-            for (i32 c = glm::max(c0, 0); c <= glm::min(c1, static_cast<i32>(f.n) - 1); ++c) {
-                if (lake.covers(f.x(static_cast<u32>(c)), f.z(static_cast<u32>(r)))) {
-                    const size_t i = static_cast<size_t>(r) * f.n + static_cast<size_t>(c);
-                    f.water[i] = WaterClass::Still;
-                    f.surface[i] = glm::min(f.surface[i], lake.level);
-                }
-            }
-        }
+        f.forCells(f.cellRange(lake.minX, lake.minZ, lake.maxX, lake.maxZ),
+                   [&](u32 c, u32 r, size_t i) {
+                       if (lake.covers(f.x(c), f.z(r))) {
+                           f.water[i] = WaterClass::Still;
+                           f.surface[i] = glm::min(f.surface[i], lake.level);
+                       }
+                   });
     }
     // Raises the cells within `radius` of (x, z) to `v`: each keeps the
     // highest value stamped on it (for the water, its class's rank: a
     // lake stays a lake under its course).
     const auto stamp = [&](auto& grid, f32 x, f32 z, f32 radius, auto v) {
-        const i32 c0 = static_cast<i32>(std::floor((x - radius - f.originX) / f.step));
-        const i32 c1 = static_cast<i32>(std::ceil((x + radius - f.originX) / f.step));
-        const i32 r0 = static_cast<i32>(std::floor((z - radius - f.originZ) / f.step));
-        const i32 r1 = static_cast<i32>(std::ceil((z + radius - f.originZ) / f.step));
-        for (i32 r = glm::max(r0, 0); r <= glm::min(r1, static_cast<i32>(f.n) - 1); ++r) {
-            for (i32 c = glm::max(c0, 0); c <= glm::min(c1, static_cast<i32>(f.n) - 1); ++c) {
-                if (dmath::hypot(f.x(static_cast<u32>(c)) - x,
-                               f.z(static_cast<u32>(r)) - z) <= radius) {
-                    auto& cell = grid[static_cast<size_t>(r) * f.n + static_cast<size_t>(c)];
-                    cell = cell > v ? cell : v;
-                }
-            }
-        }
+        f.forCells(f.cellRange(x - radius, z - radius, x + radius, z + radius),
+                   [&](u32 c, u32 r, size_t i) {
+                       if (dmath::hypot(f.x(c) - x, f.z(r) - z) <= radius) {
+                           auto& cell = grid[i];
+                           cell = cell > v ? cell : v;
+                       }
+                   });
     };
     // A band at least 12 m of half-width: no move slips through a brook.
     for (const River& river : hydro.rivers) {
@@ -259,48 +247,24 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                 const f32 radius =
                     glm::max(glm::mix(p.halfWidth, q.halfWidth, t), 12.0f);
                 if (brook) {
-                    const f32 reach = radius + f.step;
-                    const i32 last = static_cast<i32>(f.n) - 1;
-                    for (i32 r = glm::max(static_cast<i32>(std::floor(
-                                              (z - reach - f.originZ) / f.step)), 0);
-                         r <= glm::min(static_cast<i32>(std::ceil(
-                                           (z + reach - f.originZ) / f.step)), last);
-                         ++r) {
-                        for (i32 c = glm::max(static_cast<i32>(std::floor(
-                                                  (x - reach - f.originX) / f.step)), 0);
-                             c <= glm::min(static_cast<i32>(std::ceil(
-                                               (x + reach - f.originX) / f.step)), last);
-                             ++c) {
-                            const size_t i = static_cast<size_t>(r) * f.n +
-                                             static_cast<size_t>(c);
-                            const f32 d = dmath::hypot(f.x(static_cast<u32>(c)) - x,
-                                                     f.z(static_cast<u32>(r)) - z);
-                            if (d < brookAway[i]) {
-                                brookAway[i] = d;
-                                f.brook[i] = static_cast<u32>(f.brooks.size());
-                            }
-                        }
-                    }
+                    const f32 reach = radius + f.texelSize;
+                    f.forCells(f.cellRange(x - reach, z - reach, x + reach, z + reach),
+                               [&](u32 c, u32 r, size_t i) {
+                                   const f32 d = dmath::hypot(f.x(c) - x, f.z(r) - z);
+                                   if (d < brookAway[i]) {
+                                       brookAway[i] = d;
+                                       f.brook[i] = static_cast<u32>(f.brooks.size());
+                                   }
+                               });
                 }
                 stamp(f.water, x, z, radius, waterOfTier(p.tier));
                 const f32 level = glm::mix(p.surface, q.surface, t);
-                const GridSpec::CellRange range { 
-                    static_cast<i32>(std::floor((x - radius - f.originX) / f.step)),
-                    static_cast<i32>(std::ceil((x + radius - f.originX) / f.step)),
-                    static_cast<i32>(std::floor((z - radius - f.originZ) / f.step)),
-                    static_cast<i32>(std::ceil((z + radius - f.originZ) / f.step)) };
-                const i32 last = static_cast<i32>(f.n) - 1;
-                for (i32 r = glm::max(range.r0, 0); r <= glm::min(range.r1, last); ++r) {
-                    for (i32 c = glm::max(range.c0, 0); c <= glm::min(range.c1, last);
-                         ++c) {
-                        if (dmath::hypot(f.x(static_cast<u32>(c)) - x,
-                                       f.z(static_cast<u32>(r)) - z) <= radius) {
-                            f32& cell = f.surface[static_cast<size_t>(r) * f.n +
-                                                  static_cast<size_t>(c)];
-                            cell = glm::min(cell, level);
-                        }
-                    }
-                }
+                f.forCells(f.cellRange(x - radius, z - radius, x + radius, z + radius),
+                           [&](u32 c, u32 r, size_t i) {
+                               if (dmath::hypot(f.x(c) - x, f.z(r) - z) <= radius) {
+                                   f.surface[i] = glm::min(f.surface[i], level);
+                               }
+                           });
             }
         }
         for (const Vec2& spot : river.fords) {
@@ -325,9 +289,9 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
             }
             f.fleuveFords.push_back(best.at);
             const u16 id = static_cast<u16>(f.fleuveFords.size());
-            const f32 reach = best.half + 2.0f * f.step;
+            const f32 reach = best.half + 2.0f * f.texelSize;
             const f32 band = fordCoreRadius(params, 2, best.half);
-            for (f32 s = -reach; s <= reach; s += 0.5f * f.step) {
+            for (f32 s = -reach; s <= reach; s += 0.5f * f.texelSize) {
                 const f32 x = best.at.x + best.across.x * s;
                 const f32 z = best.at.z + best.across.y * s;
                 stamp(f.ford, x, z, band, u8 { 1 });
@@ -373,7 +337,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
             ++quiet;
             const Vec2 across { -(down.z - up.z) / len, (down.x - up.x) / len };
             f32 deepest = 0.0f;
-            for (f32 s = -p.halfWidth; s <= p.halfWidth; s += 0.5f * f.step) {
+            for (f32 s = -p.halfWidth; s <= p.halfWidth; s += 0.5f * f.texelSize) {
                 deepest = glm::max(
                     deepest, p.surface - f.h[f.cellAt(p.x + across.x * s,
                                                       p.z + across.y * s)]);
@@ -382,7 +346,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                 continue;
             }
             ++shallow;
-            const f32 side = p.halfWidth + 2.0f * f.step;
+            const f32 side = p.halfWidth + 2.0f * f.texelSize;
             const f32 bank =
                 glm::max(f.h[f.cellAt(p.x + across.x * side, p.z + across.y * side)],
                          f.h[f.cellAt(p.x - across.x * side, p.z - across.y * side)]) -
@@ -419,8 +383,8 @@ void surveyFine(RouteField& f, const GroundRead& fine, f32 minX, f32 minZ,
             for (u32 tz = 0; tz < kTaps; ++tz) {
                 for (u32 tx = 0; tx < kTaps; ++tx) {
                     const f32 g = fine(
-                        x + ((static_cast<f32>(tx) + 0.5f) / kTaps - 0.5f) * f.step,
-                        z + ((static_cast<f32>(tz) + 0.5f) / kTaps - 0.5f) * f.step);
+                        x + ((static_cast<f32>(tx) + 0.5f) / kTaps - 0.5f) * f.texelSize,
+                        z + ((static_cast<f32>(tz) + 0.5f) / kTaps - 0.5f) * f.texelSize);
                     lo = glm::min(lo, g);
                     hi = glm::max(hi, g);
                 }
@@ -443,7 +407,7 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
     const f32 cheapest = laid != nullptr ? glm::min(laid->cost, 1.0f) : 1.0f;
     const i32 n = static_cast<i32>(f.n);
     const auto cellOf = [&](f32 v, f32 lo) {
-        return glm::clamp(static_cast<i32>(std::lround((v - lo) / f.step)), 0, n - 1);
+        return glm::clamp(static_cast<i32>(std::lround((v - lo) / f.texelSize)), 0, n - 1);
     };
     const i32 c0 = cellOf(lowX, f.originX);
     const i32 c1 = cellOf(highX, f.originX);
@@ -468,7 +432,7 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
     for (u32 m = 0; m < kHeadings; ++m) {
         heading[m] = dmath::atan2(static_cast<f32>(kMoves[m][1]),
                                 static_cast<f32>(kMoves[m][0]));
-        run[m] = f.step * dmath::hypot(static_cast<f32>(kMoves[m][0]),
+        run[m] = f.texelSize * dmath::hypot(static_cast<f32>(kMoves[m][0]),
                                      static_cast<f32>(kMoves[m][1]));
         keep[m] = dmath::exp(-run[m] / walker.baseline);
         // No move costs less than its run at the cheapest meter.

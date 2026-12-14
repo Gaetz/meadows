@@ -251,7 +251,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     // A route keeps out of the band of the map's lines, where no bench
     // is cut.
     constexpr f32 kInset = kMapLineBand;
-    const f32 goalRadius = 2.0f * field.step;
+    const f32 goalRadius = 2.0f * field.texelSize;
     // The route of a link: the two ends' window grown by the margin,
     // kept inside the rect.
     const auto route = [&](size_t a, Vec2 goal, const Laid* laid,
@@ -464,47 +464,28 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                 ? glm::clamp(goal, Vec2 { minX + kInset, minZ + kInset },
                              Vec2 { minX + size - kInset, minZ + size - kInset })
                 : goal;
-        Composed best;
-        vector<Vec2> bestWalls;
-        size_t bestCrowded = 0;
-        size_t fewest = ~size_t { 0 };
-        for (u32 attempt = 0; attempt <= params.routeCrowdTries; ++attempt) {
-            const vector<u32> cells =
-                route(a, reach, &laid, attempt > 0 ? &crowd.price : nullptr);
-            if (cells.size() < 2) {
-                break;
-            }
-            Composed made = compose(a, gate != nullptr ? a : b,
-                                    gate != nullptr ? PathEnd::MapLine
-                                                    : PathEnd::Settlement,
-                                    goal,
-                                    gate != nullptr ? &gate->level : nullptr,
-                                    cells);
-            vector<Vec2> spots =
-                crowdedSpots(made.path, index, traces, traced, params);
-            const size_t crowded = spots.size();
-            vector<Vec2> walls = wallSpots(made.path);
-            spots.insert(spots.end(), walls.begin(), walls.end());
-            if (spots.size() < fewest) {
-                fewest = spots.size();
-                bestCrowded = crowded;
-                bestWalls = std::move(walls);
-                best = std::move(made);
-            }
-            if (spots.empty()) {
-                break;
-            }
-            again += attempt == 0;
-            crowd.raise(field, spots, attempt + 1);
-        }
-        crowd.clear();
-        if (fewest == ~size_t { 0 }) {
+        Avoided<Composed> tried = routeAvoiding(
+            field, crowd, index, traces, traced, params,
+            [&](const vector<f32>* price) -> std::optional<Composed> {
+                const vector<u32> cells = route(a, reach, &laid, price);
+                if (cells.size() < 2) {
+                    return std::nullopt;
+                }
+                return compose(a, gate != nullptr ? a : b,
+                               gate != nullptr ? PathEnd::MapLine : PathEnd::Settlement,
+                               goal, gate != nullptr ? &gate->level : nullptr, cells);
+            },
+            [](const Composed& made) -> const MapPath& { return made.path; });
+        again += tried.rerouted;
+        const vector<Vec2>& bestWalls = tried.walls;
+        if (!tried.best) {
             if (gate != nullptr) {
                 LOG_INFO("village paths: no way to the gate at ({:.0f}, {:.0f})",
                          gate->x, gate->z);
             }
             return Link::NoWay;
         }
+        Composed& best = *tried.best;
         if (hold && gate == nullptr && !bestWalls.empty()) {
             wallAt = bestWalls.front();
             return Link::Walled;
@@ -523,7 +504,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
         } else {
             group[groupOf(a)] = groupOf(b);
         }
-        left += bestCrowded;
+        left += tried.crowded;
         shared += best.shared;
         logDeepCut(best.path, best.deepCut);
         for (const auto& [cell, point] : best.ownCells) {
@@ -640,7 +621,7 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
         addGoal({ v.x, villageGroundAt(v, v.x, v.z, weight), v.z }, index);
     };
     const auto survey = [&] {
-        toGoal = distanceTo(mask, field.n, field.step);
+        toGoal = distanceTo(mask, field.n, field.texelSize);
         for (f32& d : toGoal) {
             d *= kChamferUnder;
         }
@@ -673,53 +654,45 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
         const f32 span = nearest / kChamferUnder + kSearchMargin;
         // Its way and its line; a line that crowds another stretch is
         // routed again, the spot priced (crowdedSpots).
-        bool reached = false;
-        MapPath path;
-        DeepCut deepCut;
-        Goal goal {};
-        const u32 self = static_cast<u32>(paths.size() + out.sentiers.size());
-        size_t fewest = ~size_t { 0 };
-        size_t crowdedLeft = 0, wallsLeft = 0;
-        for (u32 attempt = 0; attempt <= params.routeCrowdTries; ++attempt) {
-            const vector<u32> cells = routeCells(
-                field, walker, v.x, v.z, glm::max(v.x - span, minX + kInset),
-                glm::max(v.z - span, minZ + kInset),
-                glm::min(v.x + span, minX + size - kInset),
-                glm::min(v.z + span, minZ + size - kInset),
-                RouteGoal::ofMap(toGoal), nullptr, attempt > 0 ? &crowd.price : nullptr);
-            if (cells.size() < 2 || goalOf[cells.back()] == kNone) {
-                break;
-            }
-            const Goal joined = goals[goalOf[cells.back()]];
+        struct Sentier {
+            MapPath line;
             DeepCut cut;
-            MapPath line = tracePath(field, window, ground, sites, cells,
-                                     { v.x, v.z }, { joined.at.x, joined.at.z },
-                                     nullptr, &joined.at.y, walker,
-                                     kRouteTexel, &cut);
-            line.from = index;
-            line.to = joined.site == kNone ? index : joined.site;
-            line.end = joined.site == kNone ? PathEnd::Path : PathEnd::Settlement;
-            line.tier = PathTier::Sentier;
-            vector<Vec2> spots = crowdedSpots(line, self, traces, traced, params);
-            const size_t crowded = spots.size();
-            const vector<Vec2> walls = wallSpots(line);
-            spots.insert(spots.end(), walls.begin(), walls.end());
-            if (spots.size() < fewest) {
-                fewest = spots.size();
-                crowdedLeft = crowded;
-                wallsLeft = walls.size();
-                path = std::move(line);
-                deepCut = cut;
-                goal = joined;
-                reached = true;
-            }
-            if (spots.empty()) {
-                break;
-            }
-            again += attempt == 0;
-            crowd.raise(field, spots, attempt + 1);
-        }
-        crowd.clear();
+            Goal joined;
+        };
+        const u32 self = static_cast<u32>(paths.size() + out.sentiers.size());
+        Avoided<Sentier> tried = routeAvoiding(
+            field, crowd, self, traces, traced, params,
+            [&](const vector<f32>* price) -> std::optional<Sentier> {
+                const vector<u32> cells = routeCells(
+                    field, walker, v.x, v.z, glm::max(v.x - span, minX + kInset),
+                    glm::max(v.z - span, minZ + kInset),
+                    glm::min(v.x + span, minX + size - kInset),
+                    glm::min(v.z + span, minZ + size - kInset), RouteGoal::ofMap(toGoal),
+                    nullptr, price);
+                if (cells.size() < 2 || goalOf[cells.back()] == kNone) {
+                    return std::nullopt;
+                }
+                Sentier made { .joined = goals[goalOf[cells.back()]] };
+                const Goal& joined = made.joined;
+                made.line = tracePath(field, window, ground, sites, cells, { v.x, v.z },
+                                      { joined.at.x, joined.at.z }, nullptr,
+                                      &joined.at.y, walker, kRouteTexel, &made.cut);
+                made.line.from = index;
+                made.line.to = joined.site == kNone ? index : joined.site;
+                made.line.end =
+                    joined.site == kNone ? PathEnd::Path : PathEnd::Settlement;
+                made.line.tier = PathTier::Sentier;
+                return made;
+            },
+            [](const Sentier& made) -> const MapPath& { return made.line; });
+        again += tried.rerouted;
+        const bool reached = tried.best.has_value();
+        Sentier none {};
+        Sentier& best = reached ? *tried.best : none;
+        MapPath& path = best.line;
+        const DeepCut& deepCut = best.cut;
+        const Goal& goal = best.joined;
+        const size_t crowdedLeft = tried.crowded, wallsLeft = tried.walls.size();
         // The way the sentier would walk, against the crow's line: the
         // way it needs to climb at its grade is no way round.
         const f32 crow =
@@ -800,7 +773,7 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
             for (size_t k = 0; k < waiting.size(); ++k) {
                 const f32 d = toGoal[field.cellAt(waiting[k].site.x,
                                                   waiting[k].site.z)];
-                if (d < nearest && d < waiting[k].failedAt - field.step) {
+                if (d < nearest && d < waiting[k].failedAt - field.texelSize) {
                     nearest = d;
                     pick = k;
                 }

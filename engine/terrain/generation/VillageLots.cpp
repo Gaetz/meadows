@@ -14,7 +14,7 @@ namespace render::terraingen {
 namespace {
 
 // The village's fabric, hand-tuned.
-constexpr f32 kAspect = 1.2f;       // the footprint's, as Settlements.cpp cuts it
+constexpr f32 kAspect = kVillageAspect;
 constexpr f32 kStreetHalf = 2.6f;   // a lane's half-width, façade to centre
 constexpr f32 kSpineFront = 3.6f;   // the main street's, wider
 constexpr f32 kMouth = 14.0f;       // m of a lane kept open where it leaves the main street
@@ -34,9 +34,12 @@ constexpr f32 kYardRadius = 6.5f;
 constexpr u32 kSaltState = 0x0b17d001u;
 constexpr u32 kSaltLot = 0x0b17d002u;
 
-f32 roll01(u32 h, u32 k) {
-    return static_cast<f32>(core::hashU32(h + k * 0x9e3779b9u)) *
-           (1.0f / 4294967295.0f);
+using core::roll01;
+
+// A place's ruin (an empty place's only) and its age, from its hash.
+void drawDecay(VillageState& state, u32 h) {
+    state.decay = state.inhabited ? 0.0f : glm::mix(0.22f, 0.95f, roll01(h, 1));
+    state.age = glm::mix(0.45f, 0.9f, roll01(h, 2));
 }
 
 // A line houses stand along, walked outward from its first point.
@@ -234,9 +237,7 @@ vector<VillageState> villageStates(const vector<Village>& villages) {
         VillageState& state = states[order[rank]];
         const u32 h = v.hash ^ kSaltState;
         state.inhabited = rank < lived;
-        state.decay =
-            state.inhabited ? 0.0f : glm::mix(0.22f, 0.95f, roll01(h, 1));
-        state.age = glm::mix(0.45f, 0.9f, roll01(h, 2));
+        drawDecay(state, h);
     }
     // A hamlet draws its own fate: what emptied the country struck
     // each place on its own.
@@ -248,9 +249,7 @@ vector<VillageState> villageStates(const vector<Village>& villages) {
         VillageState& state = states[i];
         const u32 h = v.hash ^ kSaltState;
         state.inhabited = roll01(h, 0) < kHamletLives;
-        state.decay =
-            state.inhabited ? 0.0f : glm::mix(0.22f, 0.95f, roll01(h, 1));
-        state.age = glm::mix(0.45f, 0.9f, roll01(h, 2));
+        drawDecay(state, h);
     }
     return states;
 }

@@ -33,14 +33,7 @@ void surveyPathCountry(vector<MapPath>& paths, const GroundRead& groundAt) {
                            (2.0f * kBase);
             path.country[i] = 1.0f - 1.0f / std::sqrt(1.0f + gx * gx + gz * gz);
         }, 64);
-        for (u32 pass = 0; pass < 2; ++pass) {
-            vector<f32> smooth = path.country;
-            for (size_t i = 1; i + 1 < count; ++i) {
-                smooth[i] = 0.25f * path.country[i - 1] + 0.5f * path.country[i] +
-                            0.25f * path.country[i + 1];
-            }
-            path.country.swap(smooth);
-        }
+        smooth121(path.country, 2);
     }
 }
 
@@ -140,8 +133,7 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
     };
     // The bank: the bench's edge runs back into the slope at ~40
     // degrees, so its reach follows the cut.
-    constexpr f32 kBankRun = 1.2f;
-    constexpr f32 kBankFoot = 2.0f;
+    constexpr f32 kBenchBankRun = 1.2f;
     // The trodden strip inside the bench: the hollow dies out here.
     constexpr f32 kHollowHalf = 2.6f;
     // The nearest dry segment of any path per texel, its level there and
@@ -178,7 +170,7 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
                                                  params.steepCutMax));
                 }
             }
-            const f32 reach = bench.halfWidth + kBankFoot + kBankRun * cut;
+            const f32 reach = bench.halfWidth + kBankFoot + kBenchBankRun * cut;
             if (glm::max(p.x, q.x) < fine.originX - reach ||
                 glm::min(p.x, q.x) > maxX + reach ||
                 glm::max(p.z, q.z) < fine.originZ - reach ||
@@ -191,28 +183,18 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
             const f32 dx = q.x - p.x;
             const f32 dz = q.z - p.z;
             const f32 len2 = dx * dx + dz * dz;
-            for (i32 row = glm::max(range.r0, 0);
-                 row <= glm::min(range.r1, static_cast<i32>(fine.n) - 1); ++row) {
-                for (i32 col = glm::max(range.c0, 0);
-                     col <= glm::min(range.c1, static_cast<i32>(fine.n) - 1); ++col) {
-                    const f32 x = fine.x(static_cast<u32>(col));
-                    const f32 z = fine.z(static_cast<u32>(row));
-                    const f32 t =
-                        len2 > 0.0f
-                            ? glm::clamp(((x - p.x) * dx + (z - p.z) * dz) / len2,
-                                         0.0f, 1.0f)
-                            : 0.0f;
+            fine.forCells(range, [&](u32 col, u32 row, size_t i) {
+                    const f32 x = fine.x(col);
+                    const f32 z = fine.z(row);
+                    const f32 t = segmentT(Vec2 { x - p.x, z - p.z }, Vec2 { dx, dz }, len2);
                     const f32 d = dmath::hypot(x - (p.x + dx * t), z - (p.z + dz * t));
-                    const size_t i = static_cast<size_t>(row) * fine.n +
-                                     static_cast<size_t>(col);
                     if (d < reach && d < nearest[i]) {
                         nearest[i] = d;
                         target[i] = glm::mix(p.y, q.y, t);
                         tierAt[i] = path.tier;
                         deep[i] = steep;
                     }
-                }
-            }
+                });
         }
     }
     for (size_t i = 0; i < height.size(); ++i) {
@@ -227,7 +209,7 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
                                      deep[i] ? -params.steepCutMax - kBankFoot
                                              : -cutMax - kBankFoot,
                                      cutMax + kBankFoot);
-        const f32 outer = half + kBankFoot + kBankRun * std::abs(delta);
+        const f32 outer = half + kBankFoot + kBenchBankRun * std::abs(delta);
         height[i] += delta * (1.0f - ss(half, outer, nearest[i]));
         // The worn hollow: where many feet pass the ground sinks, never
         // evenly — long swells along the way, shorter dips inside them.

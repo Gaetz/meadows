@@ -75,6 +75,12 @@ constexpr u32 hashU32(u32 v) {
     return v;
 }
 
+// The k-th uniform draw in [0, 1] of a hash: re-derivable procedural
+// placement (villages, sites, lots) reads its numbers this way.
+constexpr f32 roll01(u32 h, u32 k) {
+    return static_cast<f32>(hashU32(h + k * 0x9e3779b9u)) * (1.0f / 4294967295.0f);
+}
+
 // Small deterministic per-stream RNG seeded from a u32, advanced by hashU32.
 // NOT the engine's seeded/serialized RNG (core::Rng, §8): this is for cosmetic,
 // re-derivable procedural streams (scatter, particles) that never persist.

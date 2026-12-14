@@ -23,7 +23,7 @@ namespace {
 // across its axis; past it the cut fades into the natural ground over
 // the skirt; a bank between two terraces is a slope as thick as it is
 // high and a half.
-constexpr f32 kAspect = 1.2f;
+constexpr f32 kAspect = kVillageAspect;
 constexpr f32 kSkirt = 1.3f;
 constexpr f32 kBankRun = 1.6f; // m of bank per m of rise
 constexpr f32 kBankMin = 3.0f;
@@ -53,10 +53,7 @@ constexpr u32 kSaltVillage = 0x51be0001u;
 constexpr u32 kSaltHamlet = 0x51be0002u;
 
 
-f32 roll01(u32 h, u32 k) {
-    return static_cast<f32>(core::hashU32(h + k * 0x9e3779b9u)) *
-           (1.0f / 4294967295.0f);
-}
+using core::roll01;
 
 struct Local {
     f32 u, v; // meters along / across the axis

@@ -103,13 +103,7 @@ void gradeProfile(const vector<Vec2>& line, const vector<Hold>& holds,
     for (size_t i = 0; i < count; ++i) {
         level[i] = 0.5f * (upper[i] + lower[i]);
     }
-    for (u32 pass = 0; pass < 2; ++pass) {
-        vector<f32> smooth = level;
-        for (size_t i = 1; i + 1 < count; ++i) {
-            smooth[i] = 0.25f * level[i - 1] + 0.5f * level[i] + 0.25f * level[i + 1];
-        }
-        level.swap(smooth);
-    }
+    smooth121(level, 2);
     for (size_t i = 0; i < count; ++i) {
         level[i] = hold[i] ? ground[i]
                            : glm::clamp(level[i], ground[i] - cutMax,
@@ -183,7 +177,6 @@ constexpr u32 kCrowdApart = 6;    // the points of its own line a point neighbou
 
 vector<Vec2> crowdedSpots(const MapPath& path, u32 self, const Traces& traces,
                           const TracedLines& lines, const FinalizeParams& params) {
-    constexpr f32 kBankFoot = 2.0f;
     const auto halfOf = [&](const MapPath& line) {
         return benchOf(line.tier, params).halfWidth;
     };
@@ -223,13 +216,8 @@ vector<Vec2> crowdedSpots(const MapPath& path, u32 self, const Traces& traces,
                             const Vec3& a = other.points[k];
                             const Vec3& b = other.points[k + 1];
                             const Vec2 along { b.x - a.x, b.z - a.z };
-                            const f32 len2 = glm::dot(along, along);
-                            const f32 t =
-                                len2 > 0.0f
-                                    ? glm::clamp(glm::dot(Vec2 { p.x - a.x, p.z - a.z },
-                                                          along) / len2,
-                                                 0.0f, 1.0f)
-                                    : 0.0f;
+                            const f32 t = segmentT(Vec2 { p.x - a.x, p.z - a.z }, along,
+                                                   glm::dot(along, along));
                             const Vec2 q = Vec2 { a.x, a.z } + along * t;
                             const f32 d = glm::distance(Vec2 { p.x, p.z }, q);
                             if (d < clear && std::abs(glm::mix(a.y, b.y, t) - p.y) >
@@ -371,14 +359,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
         line.push_back({ field.x(cell % field.n), field.z(cell / field.n) });
     }
     line.push_back(to);
-    for (u32 pass = 0; pass < 2; ++pass) {
-        vector<Vec2> smooth = line;
-        for (size_t i = 1; i + 1 < line.size(); ++i) {
-            smooth[i] =
-                0.25f * line[i - 1] + 0.5f * line[i] + 0.25f * line[i + 1];
-        }
-        line.swap(smooth);
-    }
+    smooth121(line, 2);
     vector<Vec2> points;
     f32 walked = 0.0f, next = 0.0f;
     points.push_back(line.front());
@@ -516,15 +497,8 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
                     }
                 }
             }
-            for (u32 smoothing = 0; smoothing < 2; ++smoothing) {
-                vector<f32> smooth = shift;
-                for (size_t i = 2; i + 2 < shift.size(); ++i) {
-                    smooth[i] = !benched(path.footing[i]) ? 0.0f
-                                            : 0.25f * shift[i - 1] + 0.5f * shift[i] +
-                                                  0.25f * shift[i + 1];
-                }
-                shift.swap(smooth);
-            }
+            smooth121(shift, 2, 2,
+                      [&](size_t i) { return !benched(path.footing[i]); });
             for (size_t i = 2; i + 2 < points.size(); ++i) {
                 points[i] += normal[i] * shift[i];
             }
