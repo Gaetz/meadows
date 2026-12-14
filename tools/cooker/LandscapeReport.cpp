@@ -2578,7 +2578,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
             std::set<std::array<f32, 4>> walked;
             f32 sharedKm = 0.0f;
             for (const auto& path : villagePaths) {
-                const u32 kind = path.tier == 0 ? 1u : 0u;
+                const u32 kind = path.tier == render::terraingen::PathTier::Sentier ? 1u : 0u;
                 f32 since = 1.0e9f;
                 for (size_t p = 1; p < path.points.size(); ++p) {
                     const Vec3& from = path.points[p - 1];
@@ -2686,8 +2686,8 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
             str spots;
             u32 placed = 0;
             for (const auto& path : villagePaths) {
-                const f32 half = path.tier == 0 ? ctx.params.finalize.sentierHalfWidth
-                                                : ctx.params.finalize.pathHalfWidth;
+                const f32 half =
+                    render::terraingen::benchOf(path.tier, ctx.params.finalize).halfWidth;
                 f32 since = 8.0f;
                 for (size_t p = 1; p + 1 < path.points.size(); ++p) {
                     const Vec3& at = path.points[p];
@@ -2750,9 +2750,9 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                 if (!near) {
                     continue;
                 }
-                LOG_INFO("  profile of path {} (tier {}, {} points) near ({:.0f}, "
+                LOG_INFO("  profile of path {} ({}, {} points) near ({:.0f}, "
                          "{:.0f}):",
-                         i, path.tier, path.points.size(), ctx.zoomAt->x,
+                         i, nameOf(path.tier), path.points.size(), ctx.zoomAt->x,
                          ctx.zoomAt->y);
                 for (size_t p = 1; p < path.points.size(); ++p) {
                     const Vec3& to = path.points[p];
@@ -2786,7 +2786,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
         str leaving;
         u32 left = 0;
         for (const auto& path : villagePaths) {
-            if (path.tier == 0 || path.points.size() < 4 ||
+            if (path.tier == render::terraingen::PathTier::Sentier || path.points.size() < 4 ||
                 path.from >= villages.size() || path.to >= villages.size()) {
                 continue;
             }
@@ -2915,7 +2915,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                             "{}({:.0f}, {:.0f}) {} {:.0f} m wide, deepest {:.1f} m, "
                             "mean {:.1f} m",
                             fleuves.empty() ? "" : "; ", pt.x, pt.z,
-                            path.tier == 0 ? "sentier" : "chemin",
+                            nameOf(path.tier),
                             2.0f * pt.halfWidth, deepest,
                             sum / glm::max(count, 1.0f));
                     } else {
@@ -2940,7 +2940,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
             u32 toVillage = 0, toHamlet = 0, toPath = 0, sCrossed[3] = {};
             const size_t sites = villages.size() + hamlets.size();
             for (const auto& path : villagePaths) {
-                if (path.tier != 0 || path.points.size() < 4) {
+                if (path.tier != render::terraingen::PathTier::Sentier || path.points.size() < 4) {
                     continue;
                 }
                 f32 steep = 0.0f, dry = 0.0f;

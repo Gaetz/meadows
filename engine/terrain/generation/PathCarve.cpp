@@ -96,7 +96,7 @@ vector<PathRun> pathRunsOf(const vector<MapPath>& paths) {
         PathRun run;
         const auto flush = [&](bool joins) {
             if (run.points.size() >= 3) {
-                run.presence = path.tier == 0 ? kSentierPresence : 1.0f;
+                run.presence = path.tier == PathTier::Sentier ? kSentierPresence : 1.0f;
                 run.fadeEnd = !joins;
                 runs.push_back(std::move(run));
             }
@@ -114,7 +114,7 @@ vector<PathRun> pathRunsOf(const vector<MapPath>& paths) {
         }
         // A sentier ends ON the path it joins, a path that leaves the
         // map on the line its neighbour's goes on from.
-        flush(path.tier == 0 || path.to == path.from);
+        flush(path.tier == PathTier::Sentier || path.to == path.from);
     }
     return runs;
 }
@@ -128,15 +128,6 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
     if (paths.empty() || params.pathHalfWidth <= 0.0f) {
         return;
     }
-    const auto halfOf = [&](const MapPath& path) {
-        return path.tier == 0 ? params.sentierHalfWidth : params.pathHalfWidth;
-    };
-    const auto cutOf = [&](const MapPath& path) {
-        return path.tier == 0 ? params.sentierCutMax : params.pathCutMax;
-    };
-    const auto steepOf = [&](const MapPath& path) {
-        return path.tier == 0 ? params.sentierSteepMax : params.pathSteepMax;
-    };
     const auto groundAt = [&](f32 x, f32 z) {
         const i32 last = static_cast<i32>(fine.n) - 1;
         const i32 col = glm::clamp(
@@ -154,15 +145,16 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
     // The trodden strip inside the bench: the hollow dies out here.
     constexpr f32 kHollowHalf = 2.6f;
     // The nearest dry segment of any path per texel, its level there and
-    // whether it is a sentier's.
+    // its path's tier.
     vector<f32> nearest(height.size(), 1.0e30f), target(height.size(), 0.0f);
-    vector<u8> narrow(height.size(), 0);
+    vector<PathTier> tierAt(height.size(), PathTier::Chemin);
     // Whether the texel's bench may cut past the cut bound.
     vector<u8> deep(height.size(), 0);
     const f32 maxX = fine.x(fine.n - 1);
     const f32 maxZ = fine.z(fine.n - 1);
     for (const MapPath& path : paths) {
-        const bool steep = steepOf(path) > 0.0f;
+        const BenchSpec bench = benchOf(path.tier, params);
+        const bool steep = bench.steepMax > 0.0f;
         for (size_t k = 0; k + 1 < path.points.size(); ++k) {
             // No bench in the water nor on a terrace; a walkable profile
             // runs its bench down to the water's edge.
@@ -177,7 +169,7 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
             const Vec3& p = path.points[k];
             const Vec3& q = path.points[k + 1];
             // The bank's reach follows the cut the stretch needs.
-            f32 cut = cutOf(path);
+            f32 cut = bench.cutMax;
             if (steep) {
                 for (const f32 t : { 0.0f, 0.5f, 1.0f }) {
                     cut = glm::max(cut, glm::min(groundAt(glm::mix(p.x, q.x, t),
@@ -186,7 +178,7 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
                                                  params.steepCutMax));
                 }
             }
-            const f32 reach = halfOf(path) + kBankFoot + kBankRun * cut;
+            const f32 reach = bench.halfWidth + kBankFoot + kBankRun * cut;
             if (glm::max(p.x, q.x) < fine.originX - reach ||
                 glm::min(p.x, q.x) > maxX + reach ||
                 glm::max(p.z, q.z) < fine.originZ - reach ||
@@ -216,7 +208,7 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
                     if (d < reach && d < nearest[i]) {
                         nearest[i] = d;
                         target[i] = glm::mix(p.y, q.y, t);
-                        narrow[i] = path.tier == 0;
+                        tierAt[i] = path.tier;
                         deep[i] = steep;
                     }
                 }
@@ -227,9 +219,9 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
         if (nearest[i] > 1.0e29f) {
             continue;
         }
-        const f32 half =
-            narrow[i] ? params.sentierHalfWidth : params.pathHalfWidth;
-        const f32 cutMax = narrow[i] ? params.sentierCutMax : params.pathCutMax;
+        const BenchSpec texelBench = benchOf(tierAt[i], params);
+        const f32 half = texelBench.halfWidth;
+        const f32 cutMax = texelBench.cutMax;
         const f32 hollowHalf = kHollowHalf * half / params.pathHalfWidth;
         const f32 delta = glm::clamp(target[i] - height[i],
                                      deep[i] ? -params.steepCutMax - kBankFoot

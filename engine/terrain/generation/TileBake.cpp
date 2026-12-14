@@ -1175,8 +1175,8 @@ MapHydrology extractMapHydrology(
                 ++(onFleuve ? fleuveFords : riviereFords);
                 if (onFleuve) {
                     LOG_INFO("paths: a fleuve forded at ({:.0f}, {:.0f}) by a "
-                             "tier {} path",
-                             crossing.at.x, crossing.at.z, path.tier);
+                             "{}",
+                             crossing.at.x, crossing.at.z, nameOf(path.tier));
                 }
             }
         }

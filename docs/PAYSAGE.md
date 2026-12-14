@@ -6253,7 +6253,11 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    `WaterClass` (`enum class` au rang documenté, `waterOfTier()`,
    `unbenched()`, table `kWaterPrice {enter, drag}`, `kBridgeCost`,
    `switch` plat dans `moveCost` ; le drapeau `courses` du tampon
-   retiré, le rang suffisait) :
+   retiré, le rang suffisait), `PathTier { Sentier, Chemin }`
+   (`benchOf()` → `BenchSpec`, `walkerOf()`, `nameOf()`, `kGradeFloor`
+   nommé ; `tracePath` reçoit le `Walker` au lieu de trois nombres ; le
+   `PathForm` des records garde son `i32`, comparé à la valeur de
+   l'enum) :
    - `enum WaterClass` non scopé dont l'ordre numérique fait sens
      (`before < Fleuve`, `w >= Riviere`, `w - 1u`, index de `kEnter[4]`
      que `Still = 4` dépasse) → `enum class` + `waterOfTier()` /

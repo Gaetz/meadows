@@ -198,7 +198,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     if (fine) {
         surveyFine(field, fine, minX, minZ, size);
     }
-    const f32 gradeMax = glm::max(params.pathGradeMax, 0.02f);
+    const Walker walker = walkerOf(PathTier::Chemin, params);
     const auto dist = [&](size_t a, size_t b) {
         return dmath::hypot(villages[a].x - villages[b].x,
                           villages[a].z - villages[b].z);
@@ -226,10 +226,6 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     // is cut.
     constexpr f32 kInset = kMapLineBand;
     const f32 goalRadius = 2.0f * field.step;
-    const Walker walker { gradeMax, params.pathOverGrade, params.pathTurnCost,
-                          glm::max(params.routeGradeBaseline, 1.0f),
-                          params.routeHairpinCost, params.pathSteepMax,
-                          params.pathCutMax };
     // The route of a link: the two ends' window grown by the margin,
     // kept inside the rect.
     const auto route = [&](size_t a, Vec2 goal, const Laid* laid,
@@ -297,8 +293,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             vector<u32> cellPoint;
             const MapPath piece = tracePath(
                 field, window, ground, villages, own, from, to,
-                pinned ? &fromLevel : nullptr, toLevel, gradeMax,
-                params.pathCutMax, params.pathSteepMax, 0.0f, &deepCut,
+                pinned ? &fromLevel : nullptr, toLevel, walker, 0.0f, &deepCut,
                 &cellPoint);
             // The stretch starts on the point the line stands on.
             const size_t skip = path.points.empty() ? 0 : 1;
@@ -571,12 +566,8 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
     if (fine) {
         surveyFine(field, fine, minX, minZ, size);
     }
-    const f32 gradeMax = glm::max(params.sentierGradeMax, 0.02f);
-    const Walker walker { gradeMax, params.sentierOverGrade,
-                          params.sentierTurnCost,
-                          glm::max(params.routeGradeBaseline, 1.0f),
-                          params.routeHairpinCost, params.sentierSteepMax,
-                          params.sentierCutMax };
+    const Walker walker = walkerOf(PathTier::Sentier, params);
+    const f32 gradeMax = walker.gradeMax;
     constexpr u32 kNone = 0xffffffffu;
     // A route keeps out of the band of the map's lines, where no bench
     // is cut.
@@ -676,12 +667,11 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
             DeepCut cut;
             MapPath line = tracePath(field, window, ground, sites, cells,
                                      { v.x, v.z }, { joined.at.x, joined.at.z },
-                                     nullptr, &joined.at.y, gradeMax,
-                                     params.sentierCutMax, params.sentierSteepMax,
+                                     nullptr, &joined.at.y, walker,
                                      kRouteTexel, &cut);
             line.from = index;
             line.to = joined.site == kNone ? index : joined.site;
-            line.tier = 0;
+            line.tier = PathTier::Sentier;
             vector<Vec2> spots = crowdedSpots(line, self, traces, traced, params);
             const size_t crowded = spots.size();
             const vector<Vec2> walls = wallSpots(line);

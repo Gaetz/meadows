@@ -85,7 +85,9 @@ MapOverlay MapController::gatherOverlay(const MapContext& ctx,
                 for (const world::PathPointForm* point : points) {
                     line.push_back({ point->position.x, point->position.z });
                 }
-                (path.tier == 0 ? overlay.sentiers : overlay.paths)
+                (path.tier == static_cast<i32>(render::terraingen::PathTier::Sentier)
+                     ? overlay.sentiers
+                     : overlay.paths)
                     .push_back(std::move(line));
             });
         if (!overlay.empty()) {
@@ -110,7 +112,7 @@ MapOverlay MapController::gatherOverlay(const MapContext& ctx,
         for (const Vec3& point : path.points) {
             line.push_back({ point.x, point.z });
         }
-        (path.tier == 0 ? overlay.sentiers : overlay.paths)
+        (path.tier == render::terraingen::PathTier::Sentier ? overlay.sentiers : overlay.paths)
             .push_back(std::move(line));
         for (const auto& crossing : path.crossings) {
             if (crossing.tier >= 1) { // a brook is stepped over

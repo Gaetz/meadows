@@ -326,7 +326,7 @@ TEST_CASE("map settlements: the sidecar round-trips paths and wet flags") {
     MapPath path;
     path.from = 0;
     path.to = 0;
-    path.tier = 1;
+    path.tier = render::terraingen::PathTier::Chemin;
     path.length = 48.0f;
     using enum render::terraingen::PathFooting;
     const render::terraingen::PathFooting flags[] = { Terrace, Terrace, Bench, Water,
@@ -348,6 +348,7 @@ TEST_CASE("map settlements: the sidecar round-trips paths and wet flags") {
     CHECK(villages[0].hash == 77);
     REQUIRE(paths.size() == 1);
     CHECK(paths[0].footing == path.footing);
+    CHECK(paths[0].tier == render::terraingen::PathTier::Chemin);
     CHECK(paths[0].points.size() == 7);
     CHECK(paths[0].country.size() == 7);
     CHECK(paths[0].country[3] == doctest::Approx(0.125f));

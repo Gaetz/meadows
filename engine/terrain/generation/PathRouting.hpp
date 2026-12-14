@@ -53,6 +53,21 @@ struct Walker {
     f32 steepMax;
     f32 cutMax;
 };
+// The least grade a route holds, whatever the tuning: a walker held to
+// the flat finds no way up any slope.
+inline constexpr f32 kGradeFloor = 0.02f;
+inline Walker walkerOf(PathTier tier, const FinalizeParams& params) {
+    const bool sentier = tier == PathTier::Sentier;
+    const BenchSpec bench = benchOf(tier, params);
+    return { glm::max(sentier ? params.sentierGradeMax : params.pathGradeMax,
+                      kGradeFloor),
+             sentier ? params.sentierOverGrade : params.pathOverGrade,
+             sentier ? params.sentierTurnCost : params.pathTurnCost,
+             glm::max(params.routeGradeBaseline, 1.0f),
+             params.routeHairpinCost,
+             bench.steepMax,
+             bench.cutMax };
+}
 // The water of a route cell, ranked from the driest: a stamp keeps the
 // higher class over a cell (a rivière over a brook's band, a lake over
 // any course), and a fleuve is entered from any lesser water.
@@ -334,8 +349,8 @@ void logDeepCut(const MapPath& path, const DeepCut& cut);
 MapPath tracePath(const RouteField& field, const GridSpec& window,
                   const vector<f32>& ground, const vector<Village>& villages,
                   const vector<u32>& cells, Vec2 from, Vec2 to,
-                  const f32* startLevel, const f32* endLevel, f32 gradeMax,
-                  f32 cutMax, f32 steepMax, f32 settle = 0.0f,
+                  const f32* startLevel, const f32* endLevel,
+                  const Walker& walker, f32 settle = 0.0f,
                   DeepCut* deepCut = nullptr, vector<u32>* cellPoint = nullptr);
 
 } // namespace render::terraingen::pathing

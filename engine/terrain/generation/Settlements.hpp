@@ -9,6 +9,7 @@
 #include "engine/terrain/generation/TerrainGen.hpp"
 
 #include <functional>
+#include <string_view>
 
 // The SETTLEMENT SITES (docs/PAYSAGE.md §7.10): a village is chosen on
 // the ground and the water the map really has — after the erosion, the
@@ -92,6 +93,31 @@ f32 villageGroundAt(const Village& village, f32 x, f32 z, f32& weight);
 // bridges, 1 = a ford the bake cuts — a rivière's where the path
 // enters it, a fleuve's on its ford site, a point of the course —,
 // 2 = a bridge site).
+// A path's rank: a sentier, a hamlet's way (a walker's: narrow, a
+// steeper grade held in switchbacks), or a chemin, between the villages
+// and out to the map's lines (a cart's). Saved by value in the
+// settlements sidecar and the map records: the order is the format.
+enum class PathTier : u8 { Sentier, Chemin };
+constexpr std::string_view nameOf(PathTier tier) {
+    return tier == PathTier::Sentier ? "sentier" : "chemin";
+}
+
+// The bench a tier is cut to (FinalizeParams sentier* / path*): its
+// half-width, the bound of its cut and fill, the steepest its profile
+// climbs.
+struct BenchSpec {
+    f32 halfWidth;
+    f32 cutMax;
+    f32 steepMax;
+};
+inline BenchSpec benchOf(PathTier tier, const FinalizeParams& params) {
+    return tier == PathTier::Sentier
+               ? BenchSpec { params.sentierHalfWidth, params.sentierCutMax,
+                             params.sentierSteepMax }
+               : BenchSpec { params.pathHalfWidth, params.pathCutMax,
+                             params.pathSteepMax };
+}
+
 // What a path's point stands on: its bench (cut by carvePaths), the
 // water (a rivière, a fleuve or a lake — the water pass owns that
 // ground) or a village's terraces (they are the ground). Saved by value
@@ -108,7 +134,7 @@ struct MapPath {
     // path on its way (not a settlement's heart) has to == from.
     u32 from { 0 };
     u32 to { 0 };
-    u32 tier { 1 }; // 0 sentier, 1 chemin, 2 route
+    PathTier tier { PathTier::Chemin };
     f32 length { 0.0f };
     vector<Vec3> points;
     vector<PathFooting> footing;

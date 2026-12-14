@@ -1151,8 +1151,10 @@ TEST_CASE("village: dump the villages" * doctest::skip()) {
         } else {
             tg::MapPath path;
             size_t count = 0, crossings = 0;
-            file >> path.from >> path.to >> path.tier >> path.length >> count >>
+            u32 tier = 0;
+            file >> path.from >> path.to >> tier >> path.length >> count >>
                 crossings;
+            path.tier = static_cast<tg::PathTier>(tier);
             path.points.resize(count);
             path.footing.resize(count);
             for (size_t i = 0; i < count; ++i) {

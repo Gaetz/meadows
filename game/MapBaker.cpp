@@ -958,7 +958,7 @@ bool writeMapSettlements(const std::filesystem::path& mapDir,
         file << " " << v.hash << "\n";
     }
     for (const auto& path : paths) {
-        file << "path " << path.from << " " << path.to << " " << path.tier
+        file << "path " << path.from << " " << path.to << " " << static_cast<u32>(path.tier)
              << " " << path.length << " " << path.points.size() << " "
              << path.crossings.size() << "\n";
         for (size_t i = 0; i < path.points.size(); ++i) {
@@ -1009,8 +1009,13 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
         } else if (kind == "path") {
             render::terraingen::MapPath path;
             size_t count = 0, crossings = 0;
-            file >> path.from >> path.to >> path.tier >> path.length >> count >>
+            u32 tier = 0;
+            file >> path.from >> path.to >> tier >> path.length >> count >>
                 crossings;
+            // By value (PathTier's order is the format); past the last, a
+            // damaged file reads as a chemin.
+            path.tier = static_cast<render::terraingen::PathTier>(
+                std::min(tier, static_cast<u32>(render::terraingen::PathTier::Chemin)));
             // A count no map holds: a damaged file, not an allocation.
             constexpr size_t kMostPoints = 1u << 20;
             if (!file || count > kMostPoints || crossings > kMostPoints) {

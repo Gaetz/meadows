@@ -152,7 +152,7 @@ vector<Vec2> crowdedSpots(const MapPath& path, u32 self, const Traces& traces,
                           const TracedLines& lines, const FinalizeParams& params) {
     constexpr f32 kBankFoot = 2.0f;
     const auto halfOf = [&](const MapPath& line) {
-        return line.tier == 0 ? params.sentierHalfWidth : params.pathHalfWidth;
+        return benchOf(line.tier, params).halfWidth;
     };
     Traces own;
     own.add(self, path);
@@ -239,7 +239,7 @@ void logDeepCut(const MapPath& path, const DeepCut& cut) {
     if (cut.deepest > 0.0f) {
         LOG_INFO("paths: a walkable profile cuts past the bound over {:.0f} m of a "
                  "{:.0f} m {}, {:.1f} m at the deepest ({:.0f}, {:.0f})",
-                 cut.length, path.length, path.tier == 0 ? "sentier" : "chemin",
+                 cut.length, path.length, nameOf(path.tier),
                  cut.deepest, cut.at.x, cut.at.y);
     }
 }
@@ -247,9 +247,12 @@ void logDeepCut(const MapPath& path, const DeepCut& cut) {
 MapPath tracePath(const RouteField& field, const GridSpec& window,
                   const vector<f32>& ground, const vector<Village>& villages,
                   const vector<u32>& cells, Vec2 from, Vec2 to,
-                  const f32* startLevel, const f32* endLevel, f32 gradeMax,
-                  f32 cutMax, f32 steepMax, f32 settle, DeepCut* deepCut,
+                  const f32* startLevel, const f32* endLevel,
+                  const Walker& walker, f32 settle, DeepCut* deepCut,
                   vector<u32>* cellPoint) {
+    const f32 gradeMax = walker.gradeMax;
+    const f32 cutMax = walker.cutMax;
+    const f32 steepMax = walker.steepMax;
     // The crossings, on the route's own cells (the smoothed line
     // below grazes the bands' edges): one per wet run, at its
     // entry, by the highest tier met (a lake alone counts as a
