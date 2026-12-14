@@ -46,14 +46,12 @@
 > sim-pure arbiters, one strike resolver, no §2.9 violation); the debt is
 > in state that outgrew those patterns and in game-side god functions.
 > Most important first:
-> 1. **Bug — fall and drowning are not unmitigated**: they fake it with
->    `armorPenetration` / `resistPenetration = 1000`
->    (`PlayerController.cpp` ~644, ~1030) but `applyDamage` still takes
->    the flat defense / will reduction (`Damage.cpp` ~84); the test
->    (`TypedDamageTest.cpp` ~234) only checks `> 0`. Fix:
->    `enum class Mitigation { Full, None }` on `DamageEvent` + an
->    exact-value test.
-> 2. **Life state as an enum**: Alive / Unconscious / Stabilized / Dead
+> 1. ~~**Bug — fall and drowning are not unmitigated**~~ — **done**:
+   `enum class Mitigation { Full, None }` on `DamageEvent`; `None` lands
+   the channels on health as they are (no flat, no %, no prone factor);
+   fall and drowning use it instead of the penetration-1000 fake; the
+   test checks exact values (9 m = 50, not 36).
+2. **Life state as an enum**: Alive / Unconscious / Stabilized / Dead
 >    lives in three tags, `CombatState::dead`, three clocks and the
 >    `Npc::dead/downed` mirrors, written from ~9 places (the clock reset
 >    block copied in `updateLifeState` and `killActor`), the same tag

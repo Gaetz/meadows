@@ -78,7 +78,11 @@ DamageResult applyDamage(StatBlock& target, const DamageEvent& event,
     // raw amount) then percentage reduction (armor / resistance, 0..100%).
     // The critical execution skips all of it (below).
     f32 totalHealth = 0.0f;
-    if (!event.critical) {
+    if (event.mitigation == Mitigation::None) {
+        for (const DamageChannel& ch : event.channels) {
+            totalHealth += ch.amount;
+        }
+    } else if (!event.critical) {
         for (const DamageChannel& ch : event.channels) {
             const bool physical = damageTraits(ch.type).physical;
             const f32 flatStat = physical ? cur("defense") : cur("will");
@@ -114,7 +118,7 @@ DamageResult applyDamage(StatBlock& target, const DamageEvent& event,
         }
         totalHealth = cur("maxHealth") * sensitivity / 100.0f +
                       raw * event.criticalMultiplier;
-    } else if (alreadyBroken) {
+    } else if (alreadyBroken && event.mitigation == Mitigation::Full) {
         // A prostrate target takes reduced damage from anything but the
         // execution — finishing with the charged heavy is the point.
         totalHealth *= tuning.proneDamageFactor;

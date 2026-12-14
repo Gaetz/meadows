@@ -231,16 +231,27 @@ TEST_CASE("fall damage: free below the floor, linear above, lethal past cap") {
     CHECK(fallDamage(9.0f, tuning) == doctest::Approx(50.0f));
     CHECK(fallDamage(14.0f, tuning) == doctest::Approx(100.0f));
 
-    // A 9 m drop through applyDamage (blunt, unmitigated — the drowning
-    // idiom): exactly the curve's output lands on health.
+    // A 9 m drop through applyDamage, unmitigated: exactly the curve's
+    // output lands on health — defense 10 and armor 10% take nothing
+    // (mitigated, the same hit would be 36).
     Fixture f;
     StatBlock b = f.block();
     DamageEvent fall;
     fall.channels = { { DamageType::Blunt, fallDamage(9.0f, tuning) } };
-    fall.armorPenetration = 1000.0f;
+    fall.mitigation = Mitigation::None;
     const DamageResult r = applyDamage(b, fall, f.tags, f.derived);
-    CHECK(r.healthDamage > 0.0f);
-    CHECK(currentValueOf(f.system, attr("health")) < 300.0f);
+    CHECK(r.healthDamage == doctest::Approx(50.0f));
+    CHECK(currentValueOf(f.system, attr("health")) == doctest::Approx(250.0f));
+
+    // Drowning: an elemental channel, unmitigated the same way (will 6
+    // and resistChemical stay out of it).
+    Fixture d;
+    StatBlock drownBlock = d.block();
+    DamageEvent drown;
+    drown.channels = { { DamageType::Chemical, 20.0f } };
+    drown.mitigation = Mitigation::None;
+    CHECK(applyDamage(drownBlock, drown, d.tags, d.derived).healthDamage ==
+          doctest::Approx(20.0f));
 
     // A lethal drop kills outright through the normal pipeline.
     Fixture g;

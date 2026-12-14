@@ -625,9 +625,8 @@ bool PlayerController::updateSwimming(f32 dt, const PlayerContext& ctx,
             ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
             *ctx.swimCostEffect, ctx.gameTags);
     }
-    // Drowning: exhausted underwater = an unmitigated tick per second
-    // (resist penetration eats the target's own mitigation, never
-    // amplifies) — death flows through the normal pipeline.
+    // Drowning: exhausted underwater = an unmitigated tick per second —
+    // death flows through the normal pipeline.
     if (exhausted && ctx.playerEntity.is_alive()) {
         drownAccumulator += dt;
         while (drownAccumulator >= 1.0f) {
@@ -641,7 +640,7 @@ bool PlayerController::updateSwimming(f32 dt, const PlayerContext& ctx,
             gameplay::DamageEvent drown;
             drown.channels = { { gameplay::DamageType::Chemical,
                                  tuning.drownDamagePerSecond } };
-            drown.resistPenetration = 1000.0f;
+            drown.mitigation = gameplay::Mitigation::None;
             gameplay::applyDamage(block, drown, ctx.gameTags,
                                   ctx.derivedStats, nullptr, tuning);
             LOG_INFO("drowning — {:.0f} damage",
@@ -1027,7 +1026,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                 fall.channels = { { gameplay::DamageType::Blunt,
                                     gameplay::fallDamage(fallHeight,
                                                          tuning) } };
-                fall.armorPenetration = 1000.0f; // the ground ignores armor
+                fall.mitigation = gameplay::Mitigation::None;
                 gameplay::applyDamage(block, fall, ctx.gameTags,
                                       ctx.derivedStats, nullptr, tuning);
                 LOG_INFO("Fall: {:.1f} m — {:.0f} damage", fallHeight,

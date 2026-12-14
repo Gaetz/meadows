@@ -103,9 +103,16 @@ struct DamageChannel {
     f32 amount { 0.0f };
 };
 
+// How the target's protection applies to an event. Full = flat
+// defense / will, then armor / resistance (and the prone factor). None =
+// the channels land on health as they are: the world's own harm (fall,
+// drowning), which no armor, resistance or vulnerability changes.
+enum class Mitigation : u8 { Full, None };
+
 struct DamageEvent {
     vector<DamageChannel> channels;
     f32 postureAmount { 0.0f };
+    Mitigation mitigation { Mitigation::Full };
     // Attacker-side offensive stats, carried on the event
     // (plain runtime struct — no ordinal concern). Pens subtract from the
     // target's POSITIVE mitigation only (they reduce protection, they
