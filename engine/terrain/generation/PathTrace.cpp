@@ -1,22 +1,14 @@
 #include "engine/core/DetMath.hpp"
-#include "engine/core/ParallelRows.hpp"
 #include "engine/terrain/generation/Settlements.hpp"
 #include "engine/terrain/generation/PathRouting.hpp"
 
-#include <unordered_map>
-#include <algorithm>
 #include <cmath>
-#include <functional>
-#include <queue>
 #include <utility>
 
 #include <glm/glm.hpp>
 
-#include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp"
-#include "engine/terrain/generation/FloodHeap.hpp"
-#include "engine/terrain/Noise.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 
 namespace render::terraingen::pathing {
@@ -154,8 +146,7 @@ constexpr u32 kCrowdApart = 6;    // the points of its own line a point neighbou
 } // namespace
 
 vector<Vec2> crowdedSpots(const MapPath& path, u32 self, const Traces& traces,
-                          const std::function<const MapPath&(u32)>& pathOf,
-                          const FinalizeParams& params) {
+                          const TracedLines& lines, const FinalizeParams& params) {
     constexpr f32 kBankFoot = 2.0f;
     const auto halfOf = [&](const MapPath& line) {
         return line.tier == 0 ? params.sentierHalfWidth : params.pathHalfWidth;
@@ -184,7 +175,7 @@ vector<Vec2> crowdedSpots(const MapPath& path, u32 self, const Traces& traces,
                                            (i > j ? i - j : j - i) <= kCrowdApart)) {
                             continue;
                         }
-                        const MapPath& other = id == self ? path : pathOf(id);
+                        const MapPath& other = id == self ? path : lines[id];
                         const f32 clear = halfOf(path) + halfOf(other) + kBankFoot;
                         // The nearest of the two segments at that point.
                         for (const u32 k : { j > 0 ? j - 1 : j, j }) {

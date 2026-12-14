@@ -3,20 +3,14 @@
 #include "engine/terrain/generation/Settlements.hpp"
 #include "engine/terrain/generation/PathRouting.hpp"
 
-#include <unordered_map>
 #include <algorithm>
 #include <cmath>
-#include <functional>
-#include <queue>
-#include <utility>
 
 #include <glm/glm.hpp>
 
-#include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp"
 #include "engine/terrain/generation/FloodHeap.hpp"
-#include "engine/terrain/Noise.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 
 namespace render::terraingen::pathing {
@@ -103,6 +97,20 @@ f32 moveCost(const RouteField& f, const Walker& walker, u32 from, u32 to,
         }
     }
     return cost + run * mul;
+}
+
+// Whether the cell (row, c) is one of the goal's.
+bool reached(const RouteField& f, const RouteGoal& goal, i32 row, i32 c) {
+    switch (goal.kind) {
+    case RouteGoal::Kind::Disk:
+        return glm::max(dmath::hypot(f.x(static_cast<u32>(c)) - goal.at.x,
+                                     f.z(static_cast<u32>(row)) - goal.at.y) -
+                            goal.radius,
+                        0.0f) <= 0.0f;
+    case RouteGoal::Kind::Map:
+        return (*goal.map)[static_cast<size_t>(row) * f.n + static_cast<size_t>(c)] <= 0.0f;
+    }
+    return false;
 }
 
 } // namespace
@@ -399,8 +407,8 @@ void surveyFine(RouteField& f, const GroundRead& fine, f32 minX, f32 minZ,
 
 vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az,
                        f32 lowX, f32 lowZ, f32 highX, f32 highZ,
-                       const std::function<f32(i32, i32)>& goalAway,
-                       const Laid* laid, const vector<f32>* crowd) {
+                       const RouteGoal& target, const Laid* laid,
+                       const vector<f32>* crowd) {
     if (f.cancel && f.cancel->load(std::memory_order_relaxed)) {
         return {};
     }
@@ -470,7 +478,7 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
         FloodHeap back { windowCells };
         for (i32 row = r0; row <= r1; ++row) {
             for (i32 c = c0; c <= c1; ++c) {
-                if (goalAway(row, c) <= 0.0f) {
+                if (reached(f, target, row, c)) {
                     const u32 at = static_cast<u32>((row - r0) * w + (c - c0));
                     away[at] = 0.0f;
                     back.push(floodKey(0.0f, at));

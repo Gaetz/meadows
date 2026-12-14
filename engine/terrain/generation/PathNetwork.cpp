@@ -3,7 +3,6 @@
 #include "engine/terrain/generation/Settlements.hpp"
 #include "engine/terrain/generation/PathRouting.hpp"
 
-#include <unordered_map>
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -12,12 +11,8 @@
 
 #include <glm/glm.hpp>
 
-#include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp"
-#include "engine/terrain/generation/FloodHeap.hpp"
-#include "engine/terrain/Noise.hpp"
-#include "engine/terrain/generation/GridOps.hpp"
 
 namespace render::terraingen {
 
@@ -246,13 +241,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             glm::max(glm::min(va.z, goal.y) - params.routeMargin, minZ + kInset),
             glm::min(glm::max(va.x, goal.x) + params.routeMargin, minX + size - kInset),
             glm::min(glm::max(va.z, goal.y) + params.routeMargin, minZ + size - kInset),
-            [&](i32 row, i32 c) {
-                return glm::max(dmath::hypot(field.x(static_cast<u32>(c)) - goal.x,
-                                           field.z(static_cast<u32>(row)) - goal.y) -
-                                    goalRadius,
-                                0.0f);
-            },
-            laid, crowd);
+            RouteGoal::disk(goal, goalRadius), laid, crowd);
     };
     const auto lengthOf = [](const MapPath& path) {
         f32 length = 0.0f;
@@ -356,17 +345,17 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             }
             const MapPath& trunk = out[on];
             const u32 first = laid.point[cells[i]];
-            const u32 end = laid.point[cells[last]];
+            const u32 leave = laid.point[cells[last]];
             closeOwn({ trunk.points[first].x, trunk.points[first].z },
                      &trunk.points[first].y);
             const size_t before = path.points.size();
-            for (u32 k = first;; k += end > first ? 1u : 0xffffffffu) {
+            for (u32 k = first;; k += leave > first ? 1u : 0xffffffffu) {
                 if (path.points.empty() ||
                     glm::distance(path.points.back(), trunk.points[k]) > 0.01f) {
                     path.points.push_back(trunk.points[k]);
                     path.wet.push_back(trunk.wet[k]);
                 }
-                if (k == end) {
+                if (k == leave) {
                     break;
                 }
             }
@@ -376,8 +365,8 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                     dmath::hypot(path.points[k].x - path.points[k - 1].x,
                                path.points[k].z - path.points[k - 1].z);
             }
-            from = { trunk.points[end].x, trunk.points[end].z };
-            fromLevel = trunk.points[end].y;
+            from = { trunk.points[leave].x, trunk.points[leave].z };
+            fromLevel = trunk.points[leave].y;
             pinned = true;
             i = last + 1;
         }
@@ -389,7 +378,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     // priced: the try with the fewest crowded points stands.
     Traces traces;
     Crowd crowd { .cost = params.routeCrowdCost };
-    const auto pathOf = [&](u32 id) -> const MapPath& { return out[id]; };
+    const TracedLines traced { out };
     // The gates, once the villages are linked: each to the village
     // nearest to it, the nearest gate first — a link past
     // villages.size() is a gate's. Its route stays out of the
@@ -467,7 +456,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                                     gate != nullptr ? &gate->level : nullptr,
                                     cells);
             vector<Vec2> spots =
-                crowdedSpots(made.path, index, traces, pathOf, params);
+                crowdedSpots(made.path, index, traces, traced, params);
             const size_t crowded = spots.size();
             vector<Vec2> walls = wallSpots(made.path);
             spots.insert(spots.end(), walls.begin(), walls.end());
@@ -647,9 +636,7 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
     for (u32 k = 0; k < paths.size(); ++k) {
         traces.add(k, paths[k]);
     }
-    const auto pathOf = [&](u32 id) -> const MapPath& {
-        return id < paths.size() ? paths[id] : out.sentiers[id - paths.size()];
-    };
+    const TracedLines traced { paths, &out.sentiers };
     u32 again = 0;
     size_t left = 0;
     // Links a hamlet to the network; false when no sentier reaches it.
@@ -681,11 +668,7 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
                 glm::max(v.z - span, minZ + kInset),
                 glm::min(v.x + span, minX + size - kInset),
                 glm::min(v.z + span, minZ + size - kInset),
-                [&](i32 row, i32 c) {
-                    return toGoal[static_cast<size_t>(row) * field.n +
-                                  static_cast<size_t>(c)];
-                },
-                nullptr, attempt > 0 ? &crowd.price : nullptr);
+                RouteGoal::ofMap(toGoal), nullptr, attempt > 0 ? &crowd.price : nullptr);
             if (cells.size() < 2 || goalOf[cells.back()] == kNone) {
                 break;
             }
@@ -699,7 +682,7 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
             line.from = index;
             line.to = joined.site == kNone ? index : joined.site;
             line.tier = 0;
-            vector<Vec2> spots = crowdedSpots(line, self, traces, pathOf, params);
+            vector<Vec2> spots = crowdedSpots(line, self, traces, traced, params);
             const size_t crowded = spots.size();
             const vector<Vec2> walls = wallSpots(line);
             spots.insert(spots.end(), walls.begin(), walls.end());

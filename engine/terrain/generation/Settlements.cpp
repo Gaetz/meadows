@@ -1,21 +1,15 @@
 #include "engine/core/DetMath.hpp"
-#include "engine/core/ParallelRows.hpp"
 #include "engine/terrain/generation/Settlements.hpp"
 #include "engine/terrain/generation/PathRouting.hpp"
 
-#include <unordered_map>
 #include <algorithm>
 #include <cmath>
-#include <functional>
-#include <queue>
-#include <utility>
 
 #include <glm/glm.hpp>
 
 #include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp"
-#include "engine/terrain/generation/FloodHeap.hpp"
 #include "engine/terrain/Noise.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 
@@ -31,6 +25,7 @@ namespace {
 // high and a half.
 constexpr f32 kAspect = 1.2f;
 constexpr f32 kSkirt = 1.3f;
+constexpr f32 kBankRun = 1.6f; // m of bank per m of rise
 constexpr f32 kBankMin = 3.0f;
 constexpr f32 kBankMax = 6.0f;
 constexpr f32 kWarp = 14.0f;

@@ -3,19 +3,12 @@
 #include "engine/terrain/generation/Settlements.hpp"
 #include "engine/terrain/generation/PathRouting.hpp"
 
-#include <unordered_map>
-#include <algorithm>
 #include <cmath>
-#include <functional>
-#include <queue>
 #include <utility>
 
 #include <glm/glm.hpp>
 
-#include "engine/core/Hash.hpp"
-#include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp"
-#include "engine/terrain/generation/FloodHeap.hpp"
 #include "engine/terrain/Noise.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 

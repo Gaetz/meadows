@@ -8,7 +8,6 @@
 // Not a public interface: Settlements.hpp is.
 
 #include <atomic>
-#include <functional>
 #include <unordered_map>
 #include <utility>
 
@@ -19,7 +18,6 @@ namespace render::terraingen::pathing {
 
 // ---- Villages (Settlements.cpp) -------------------------------------
 
-inline constexpr f32 kBankRun = 1.6f; // m of bank per m of rise
 inline f32 ss(f32 lo, f32 hi, f32 x) { return noise::smoothstep01(lo, hi, x); }
 
 // Meters from every cell to the nearest set cell (3-4 chamfer).
@@ -114,7 +112,7 @@ struct RouteField {
     // within kBrookFordHalf of its line, so that a line crossing it has
     // a point there — and the water's level there.
     static constexpr f32 kBrookFordHalf = 5.0f;
-    bool brookAt(f32 wx, f32 wz, f32& water) const {
+    bool brookAt(f32 wx, f32 wz, f32& level) const {
         const u32 near = brooks.empty() ? 0u : brook[cellAt(wx, wz)];
         if (near == 0) {
             return false;
@@ -138,7 +136,7 @@ struct RouteField {
             if (d < nearest &&
                 d <= glm::max(glm::mix(seg.halfA, seg.halfB, t), kBrookFordHalf)) {
                 nearest = d;
-                water = glm::mix(seg.surfaceA, seg.surfaceB, t);
+                level = glm::mix(seg.surfaceA, seg.surfaceB, t);
                 found = true;
             }
         }
@@ -185,8 +183,20 @@ struct Laid {
     }
 };
 
-// A* from (ax, az) to the first cell where `goalAway(row, col)` is 0 or
-// less (the goal's cells; elsewhere any positive value), inside the
+// Where a route ends: the cells within `radius` of a point (a link
+// between two villages), or the cells a map of meters to the goal marks
+// at 0 or less (a hamlet's way to the network; per route cell).
+struct RouteGoal {
+    enum class Kind : u8 { Disk, Map };
+    Kind kind { Kind::Disk };
+    Vec2 at { 0.0f };
+    f32 radius { 0.0f };
+    const vector<f32>* map { nullptr };
+    static RouteGoal disk(Vec2 at, f32 radius) { return { Kind::Disk, at, radius, nullptr }; }
+    static RouteGoal ofMap(const vector<f32>& map) { return { Kind::Map, Vec2 { 0.0f }, 0.0f, &map }; }
+};
+
+// A* from (ax, az) to the first cell of `target`, inside the
 // rect (lowX, lowZ)-(highX, highZ). The cells of the route, start
 // first; empty when the goal is out of reach. With `laid`, a move that
 // walks a laid path costs its length at the laid cost and nothing else: its
@@ -194,8 +204,7 @@ struct Laid {
 // `crowd` adds its price to a move by the cell it enters (Crowd).
 vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az,
                        f32 lowX, f32 lowZ, f32 highX, f32 highZ,
-                       const std::function<f32(i32, i32)>& goalAway,
-                       const Laid* laid = nullptr,
+                       const RouteGoal& target, const Laid* laid = nullptr,
                        const vector<f32>* crowd = nullptr);
 
 // ---- A route's line and profile (PathTrace.cpp) ---------------------
@@ -220,15 +229,26 @@ struct Traces {
     }
 };
 
+// The lines `Traces` numbers, read back by id: the ids run over `first`,
+// then on over `then` (the paths, then the sentiers). Read through the
+// vectors, never through a pointer to a line: they grow as lines are
+// traced.
+struct TracedLines {
+    const vector<MapPath>& first;
+    const vector<MapPath>* then { nullptr };
+    const MapPath& operator[](u32 id) const {
+        return id < first.size() ? first[id] : (*then)[id - first.size()];
+    }
+};
+
 // Where a line crowds another stretch — one of an earlier line, or one
 // of its own further along: two benches whose strips overlap at levels
 // apart cut one another, and the ground along each line steps from its
 // level to the other's (a wall across the path). A spot per crowded
-// point of `path`, half-way to the stretch it crowds. `pathOf(id)` is
+// point of `path`, half-way to the stretch it crowds. `lines[id]` is
 // the line `traces` knows as id; `path` itself goes by `self`.
 vector<Vec2> crowdedSpots(const MapPath& path, u32 self, const Traces& traces,
-                          const std::function<const MapPath&(u32)>& pathOf,
-                          const FinalizeParams& params);
+                          const TracedLines& lines, const FinalizeParams& params);
 
 // Where a line's own level is a wall: a step no walker climbs, left
 // where the profile could not hold its grade. A spot per step.
