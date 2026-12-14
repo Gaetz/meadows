@@ -6231,19 +6231,20 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    les caches avec la recuisson de l'item 8 (sur (0,0), 291 points
    passent de 1 à 2, rien d'autre ne bouge). L'`enum class PathGround`
    reste à faire avec l'item 3.
-2. **Découper `Settlements.cpp` (3 036 l.)**, déplacement pur :
-   - `Settlements.cpp` — forme et placement des villages (~670 l.) ;
-   - `RouteField.cpp` — `WaterClass`, `RouteField`, `routeField`,
-     `surveyFine`, `Walker`, `moveCost`, `routeCells` (~720 l.) ;
-   - `PathTrace.cpp` — `gradeProfile`, `tracePath`, `Traces`, `Crowd`,
-     points encombrés / murs (~500 l.) ;
-   - `PathNetwork.cpp` — `pathGatesOf`, `routeVillagePaths`,
-     `placeHamlets` (~850 l. ; `placeSites` exposé), l'état de
-     `routeVillagePaths` (posés, traces, foule, union-find) en classe
-     `PathNetwork` ;
-   - `PathCarve.cpp` — `surveyPathCountry`, `pathRunsOf`, `carvePaths` ;
-   - un en-tête interne `generation/PathRouting.hpp` qui expose ces
-     internes aux tests.
+2. ~~**Découper `Settlements.cpp` (3 036 l.)**~~ — **fait**, sol
+   identique à l'octet (carte (0,0) recuite, 22 fichiers sur 22) :
+   `Settlements.cpp` (forme et placement des villages, 670 l.),
+   `RouteField.cpp` (champ de coût, `moveCost`, `routeCells`, 590 l.),
+   `PathTrace.cpp` (`gradeProfile`, points encombrés / murs,
+   `tracePath`, 500 l.), `PathNetwork.cpp` (`pathGatesOf`,
+   `routeVillagePaths`, `placeHamlets`, 840 l.), `PathCarve.cpp`
+   (`surveyPathCountry`, `pathRunsOf`, `carvePaths`, 265 l.) ; les
+   internes partagés dans `generation/PathRouting.hpp`, espace
+   `pathing` (aussi pour les tests). `routeCells` et `crowdedSpots` ne
+   sont plus des templates (heuristique et `pathOf` en
+   `std::function`, appelés une fois par cellule / par voisin : coût
+   nul mesuré). Reste de cet item : l'état de `routeVillagePaths` en
+   classe `PathNetwork` (avec l'item 4).
 3. **Enums au lieu de codes bruts** :
    - `enum WaterClass` non scopé dont l'ordre numérique fait sens
      (`before < Fleuve`, `w >= Riviere`, `w - 1u`, index de `kEnter[4]`
