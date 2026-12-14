@@ -440,7 +440,7 @@ void NpcScheduleController::patrol(f32 dt, const NpcContext& ctx, Npc& npc,
     if (npc.pauseTimer > 0.0f) {
         npc.pauseTimer -= dt;
     } else if (distance < 0.4f) {
-        npc.pauseTimer = ctx.gameTuning.feel.npcPatrolPauseSeconds;
+        npc.pauseTimer = ctx.gameTuning.npc.npcPatrolPauseSeconds;
         npc.target =
             (npc.target + 1) % static_cast<u32>(patrolPoints.size());
     } else {

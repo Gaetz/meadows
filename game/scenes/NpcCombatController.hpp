@@ -90,7 +90,7 @@ private:
                   const Vec3& targetPos, const Vec3& lastKnownPos,
                   world::AwareState aware);
     // Entering Alert shouts — same-faction allies in
-    // CombatTuningForm.helpCallRadius get the target position (alertTo).
+    // NpcTuningForm.helpCallRadius get the target position (alertTo).
     void callForHelp(const NpcContext& ctx, const Npc& caller,
                      const Vec3& targetPos,
                      const std::unordered_map<u64, Npc*>& npcByEntity);

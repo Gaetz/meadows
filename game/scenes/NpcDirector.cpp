@@ -46,9 +46,8 @@ const data::WeaponForm* wieldedWeapon(const data::FormDatabase& forms,
     return carried ? forms.find<data::WeaponForm>(equipped) : nullptr;
 }
 
-// The stat-space -> world mapping and the NPC gait now come from
-// PlayerFeelTuningForm (§5 moddable) — the same scale the player uses, no more
-// hand-mirrored copy.
+// The stat-space -> world mapping comes from PlayerFeelTuningForm and the NPC
+// gait from NpcTuningForm (§5 moddable): the same scale the player uses.
 
 // [cpp-tuning] — the sword grip correction for the UAL hand_r
 // joint. Hand-local: fingers run along +Y,

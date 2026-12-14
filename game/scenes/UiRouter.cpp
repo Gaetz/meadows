@@ -307,8 +307,8 @@ void UiRouter::openBarterScreen(const UiRouterContext& ctx,
     ctx.ui.setBool("inventory", "transferMode", true);
     // The vendor's name for the title + its barter profile.
     str title = ctx.texts.get("ui.barter.merchant"); // loc fallback
-    vendorBuyMult_ = ctx.gameTuning.feel.barterBuyMult;
-    vendorSellMult_ = ctx.gameTuning.feel.barterSellMult;
+    vendorBuyMult_ = ctx.gameTuning.npc.barterBuyMult;
+    vendorSellMult_ = ctx.gameTuning.npc.barterSellMult;
     core::Guid vendorFormId;
     if (containerEntity_.has<world::RefId>()) {
         const auto& ref = containerEntity_.get<world::RefId>();
@@ -336,7 +336,7 @@ void UiRouter::openBarterScreen(const UiRouterContext& ctx,
     // layer carries the clock (a scene map would reset on re-enter = a
     // free-restock exploit).
     const f64 kRestockHours =
-        static_cast<f64>(ctx.gameTuning.feel.vendorRestockHours);
+        static_cast<f64>(ctx.gameTuning.npc.vendorRestockHours);
     const f64 nowHours = ctx.gameClock.gameHours();
     if (!containerEntity_.has<gameplay::VendorState>()) {
         containerEntity_.set<gameplay::VendorState>({});

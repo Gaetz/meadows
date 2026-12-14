@@ -98,7 +98,7 @@ bool moveNpcAlongPath(const NpcContext& ctx, Npc& npc, f32 dt,
     const auto& sys = npc.entity.get<gameplay::AbilitySystem>();
     const f32 walkSpeed =
         gameplay::currentValueOf(sys, gameplay::attr("movementSpeed")) *
-        ctx.gameTuning.feel.movementSpeedScale3D * ctx.gameTuning.feel.npcWalkFactor *
+        ctx.gameTuning.feel.movementSpeedScale3D * ctx.gameTuning.npc.npcWalkFactor *
         speedScale; // §5-tunable
 
     const Vec3 goal = npc.path[npc.pathIndex];
@@ -132,7 +132,7 @@ void moveNpcDirect(const NpcContext& ctx, Npc& npc, f32 dt,
     const auto& sys = npc.entity.get<gameplay::AbilitySystem>();
     const f32 walkSpeed =
         gameplay::currentValueOf(sys, gameplay::attr("movementSpeed")) *
-        ctx.gameTuning.feel.movementSpeedScale3D * ctx.gameTuning.feel.npcWalkFactor *
+        ctx.gameTuning.feel.movementSpeedScale3D * ctx.gameTuning.npc.npcWalkFactor *
         speedScale;
     const Vec3 before = transform.position;
     transform.position += direction * walkSpeed * dt;

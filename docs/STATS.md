@@ -123,15 +123,18 @@
 >     `comfortableSleepHours`; the scene's tag literals are `tags::`
 >     constants. Left as code tables: the injury malus tables and the
 >     vitality formula.
-> 11. ~~**Split `StatsTuningForm`**~~ — **done**: four singleton Forms,
+> 11. ~~**Split `StatsTuningForm`**~~ — **done**: five singleton Forms,
 >     `StatsTuningForm` (attributes, derived stats, regen, statuses,
 >     survival, injuries, age), `CombatTuningForm` (stagger, prostrate
 >     window, unconsciousness and defeat, guard, dodge, bow, falls),
->     `FollowerTuningForm` (follow bands, powers, party caps, banter,
->     mercenaries) and `PlayerFeelTuningForm` (movement mapping, interaction,
->     carrying and throwing, swimming, pickpocket, crime, barter, HUD
->     scale). The code carries them together as `gameplay::GameTuning`
->     (`tuning.stats` / `.combat` / `.follower` / `.feel`), resolved by
+>     `NpcTuningForm` (NPC and enemy behaviour: heavy and guard odds,
+>     archer spread, call for help, walk and patrol, crime witnesses and
+>     bounties, barter and vendor restock), `FollowerTuningForm` (follow
+>     bands, powers, party caps, banter, mercenaries) and
+>     `PlayerFeelTuningForm` (movement mapping, interaction, carrying and
+>     throwing, swimming, pickpocket, HUD scale). The code carries them
+>     together as `gameplay::GameTuning` (`tuning.stats` / `.combat` /
+>     `.npc` / `.follower` / `.feel`), resolved by
 >     `resolveGameTuning`. `applyBlock` takes a `BlockParams`.
 > 12. ~~**Clean-up**~~ — **done**: `updateStagger` / `updateParalysis` /
 >     `updateCritWindow` removed, `bleedBurstDamage` removed (unused,

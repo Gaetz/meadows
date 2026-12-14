@@ -482,7 +482,7 @@ void PlayerController::finishBody(const PlayerContext& ctx, Npc& target) {
 void PlayerController::witnessCrime(const PlayerContext& ctx,
                                     const Npc& target,
                                     const Vec3& playerEye) {
-    const f32 witnessRange = ctx.gameTuning.feel.crimeWitnessRange;
+    const f32 witnessRange = ctx.gameTuning.npc.crimeWitnessRange;
     bool witnessed = !target.dead && target.entity.is_alive();
     // Per-faction crime: the bounty goes to the WITNESS's
     // faction — the victim's if it saw its own assault, else the
@@ -514,7 +514,7 @@ void PlayerController::witnessCrime(const PlayerContext& ctx,
     if (witnessed && ctx.playerEntity.is_alive()) {
         auto& bounty = ctx.playerEntity.get_mut<gameplay::Bounty>();
         gameplay::addBounty(bounty, witnessFaction,
-                            ctx.gameTuning.feel.crimeBountyAssault);
+                            ctx.gameTuning.npc.crimeBountyAssault);
         ctx.syncWantedTag();
         ctx.interaction.say(
             ctx.texts.format(

@@ -18,11 +18,14 @@ const core::Guid kFollowerTuningGuid =
     *core::Guid::fromString("57a70000-0000-4000-8000-000000000003");
 const core::Guid kPlayerFeelTuningGuid =
     *core::Guid::fromString("57a70000-0000-4000-8000-000000000004");
+const core::Guid kNpcTuningGuid =
+    *core::Guid::fromString("57a70000-0000-4000-8000-000000000005");
 } // namespace
 
 void registerStatsFormTypes(data::FormTypeRegistry& registry) {
     registry.registerFormType<StatsTuningForm>();
     registry.registerFormType<CombatTuningForm>();
+    registry.registerFormType<NpcTuningForm>();
     registry.registerFormType<FollowerTuningForm>();
     registry.registerFormType<PlayerFeelTuningForm>();
     // Afflictions and drugs are EffectForms: nothing to register for them.
@@ -69,6 +72,7 @@ GameTuning resolveGameTuning(const data::FormDatabase& forms) {
     return {
         data::resolveSingleton<StatsTuningForm>(forms, kStatsTuningGuid),
         data::resolveSingleton<CombatTuningForm>(forms, kCombatTuningGuid),
+        data::resolveSingleton<NpcTuningForm>(forms, kNpcTuningGuid),
         data::resolveSingleton<FollowerTuningForm>(forms, kFollowerTuningGuid),
         data::resolveSingleton<PlayerFeelTuningForm>(forms, kPlayerFeelTuningGuid),
     };

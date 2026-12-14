@@ -241,7 +241,7 @@ struct ActorForm : Form {
     // [E] Talk (a quest::DialogueForm guid; invalid = a placeholder line).
     core::Guid dialogue;
     // Per-vendor barter multipliers.
-    // 0 = use the global StatsTuningForm barterBuyMult/barterSellMult.
+    // 0 = use the global NpcTuningForm barterBuyMult/barterSellMult.
     f32 buyMult { 0.0f };
     f32 sellMult { 0.0f };
     // Grit in combat — the actor flees below

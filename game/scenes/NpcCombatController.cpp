@@ -83,7 +83,7 @@ void NpcCombatController::callForHelp(
     // earshot"; entity hits map back to the director's Npc records.
     const Vec3 callerPos = caller.entity.get<world::Transform>().position;
     vector<world::SpatialIndex::Entry> inEarshot;
-    ctx.actorIndex->queryRadius(callerPos, ctx.gameTuning.combat.helpCallRadius,
+    ctx.actorIndex->queryRadius(callerPos, ctx.gameTuning.npc.helpCallRadius,
                                 inEarshot);
     for (const auto& entry : inEarshot) {
         const auto it = npcByEntity.find(entry.entity.id());
@@ -534,7 +534,7 @@ void NpcCombatController::strike(const NpcContext& ctx, Npc& npc,
             swing.holdCharge =
                 ctx.heavyAttackAbility &&
                 (heavy || ctx.combatRng.chance(static_cast<f64>(
-                              ctx.gameTuning.combat.npcHeavyChance)));
+                              ctx.gameTuning.npc.npcHeavyChance)));
             // Pause between swings: the weapon's field, or
             // the melee fallback when unset.
             npc.attackCooldown =
@@ -564,11 +564,11 @@ void NpcCombatController::fireArrow(const NpcContext& ctx, Npc& npc,
     aim.x += (static_cast<f32>(
                   ctx.combatRng.unit()) -
               0.5f) *
-             ctx.gameTuning.combat.archerSpread;
+             ctx.gameTuning.npc.archerSpread;
     aim.z += (static_cast<f32>(
                   ctx.combatRng.unit()) -
               0.5f) *
-             ctx.gameTuning.combat.archerSpread;
+             ctx.gameTuning.npc.archerSpread;
     arrow.velocity = glm::normalize(aim) *
                      npcWeapon.projectileSpeed;
     arrow.shooter = npc.entity.id();
@@ -650,7 +650,7 @@ void NpcCombatController::flee(f32 dt, const NpcContext& ctx, Npc& npc,
     // solidly inside the run anim's threshold.
     const f32 runScale =
         1.0f /
-        glm::max(ctx.gameTuning.feel.npcWalkFactor, 0.05f);
+        glm::max(ctx.gameTuning.npc.npcWalkFactor, 0.05f);
     if (npc.pathIndex >= npc.path.size() ||
         npc.repathTimer <= 0.0f) {
         Vec3 spot = transform.position + away * 12.0f;
@@ -759,7 +759,7 @@ void NpcCombatController::updateSwing(
             // The guard window between swings — ONE roll per
             // window, on the seeded engine RNG (§8).
             npc.blocking = ctx.combatRng.chance(
-                static_cast<f64>(ctx.gameTuning.combat.npcBlockChance));
+                static_cast<f64>(ctx.gameTuning.npc.npcBlockChance));
         }
         const bool entityTarget =
             npc.combatTarget.id() != 0 && npc.combatTarget.is_alive() &&

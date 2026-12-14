@@ -3,8 +3,8 @@
 #include "data/forms/Form.hpp"
 #include "gameplay/ability/GameplayTags.hpp"
 
-// Moddable tuning constants (§5), in four Forms by subject — stats, combat,
-// followers, player feel. Each is a singleton resolved from the FormDatabase
+// Moddable tuning constants (§5), in five Forms by subject — stats, combat,
+// NPCs, followers, player feel. Each is a singleton resolved from the FormDatabase
 // by a canonical guid; the defaults are the shipped values, so behaviour is
 // unchanged when no plugin ships the record. Design: docs/STATS.md.
 
@@ -171,7 +171,7 @@ struct StatsTuningForm : data::Form {
 };
 
 // The fight: stagger and the prostrate window, unconsciousness and defeat,
-// the guard, the dodge, the bow, falls, and what NPCs do with them.
+// the guard, the dodge, the bow, falls. Rules that hold for every fighter.
 struct CombatTuningForm : data::Form {
     // Stun of a status trigger (electrocution); a posture break uses the
     // prostrate window below instead.
@@ -219,9 +219,6 @@ struct CombatTuningForm : data::Form {
     // Damage a prostrate target (critical window) takes from anything but
     // the charged heavy's execution (docs/STATS.md §4).
     f32 proneDamageFactor { 0.5f };
-    // Odds an NPC charges a heavy on an ordinary swing (it always does on
-    // a target in its critical window) — seeded combat RNG (§8).
-    f32 npcHeavyChance { 0.25f };
     // Directional blocking. A raised guard
     // catches hits whose attacker stands inside the front cone: caught
     // channels shrink by blockFactor, the blocked amount lands on
@@ -230,10 +227,6 @@ struct CombatTuningForm : data::Form {
     f32 blockFactor { 0.7f };         // caught damage reduced by this
     f32 blockPostureFactor { 0.6f };  // blocked amount -> posture damage
     f32 blockSpeedFactor { 0.5f };    // move speed while guarding
-    f32 npcBlockChance { 0.35f };     // odds an NPC guards between swings
-    // Entering Alert shouts — same-faction allies within this radius of
-    // the caller join the hunt.
-    f32 helpCallRadius { 20.0f };
     // Perfect parry (docs/STATS.md §4): a guard raised at
     // most `window` seconds before the hit negates it entirely and costs
     // the ATTACKER `posture` poise (through applyDamage — stagger =
@@ -262,7 +255,6 @@ struct CombatTuningForm : data::Form {
     // data).
     f32 bowDrawSeconds { 1.1f };
     f32 bowMinChargeFactor { 0.3f };
-    f32 archerSpread { 0.06f };      // NPC arrow aim jitter (per axis)
     // Walking within this of a planted arrow recovers it (m).
     f32 arrowPickupRadius { 1.5f };
     // Fall damage (docs/STATS.md §4):
@@ -297,13 +289,10 @@ struct CombatTuningForm : data::Form {
         REFLECT_FIELD(finishTimeoutSeconds)
         REFLECT_FIELD(stabilizeActionSeconds)
         REFLECT_FIELD(proneDamageFactor)
-        REFLECT_FIELD(npcHeavyChance)
         REFLECT_FIELD(blockAngleDegrees)
         REFLECT_FIELD(blockFactor)
         REFLECT_FIELD(blockPostureFactor)
         REFLECT_FIELD(blockSpeedFactor)
-        REFLECT_FIELD(npcBlockChance)
-        REFLECT_FIELD(helpCallRadius)
         REFLECT_FIELD(perfectParryWindow)
         REFLECT_FIELD(perfectParryPosture)
         REFLECT_FIELD(dodgeTapSeconds)
@@ -315,12 +304,50 @@ struct CombatTuningForm : data::Form {
         REFLECT_FIELD(sneakDetectionFactor)
         REFLECT_FIELD(bowDrawSeconds)
         REFLECT_FIELD(bowMinChargeFactor)
-        REFLECT_FIELD(archerSpread)
         REFLECT_FIELD(arrowPickupRadius)
         REFLECT_FIELD(fallMinHeight)
         REFLECT_FIELD(fallDamagePerMeter)
         REFLECT_FIELD(fallLethalHeight)
         REFLECT_FIELD(sneakAttackMultiplier)
+    REFLECT_END()
+};
+
+// NPCs and enemies: how they fight, how they move, how they witness a crime
+// and how they trade.
+struct NpcTuningForm : data::Form {
+    // Odds an NPC charges a heavy on an ordinary swing (it always does on
+    // a target in its critical window) — seeded combat RNG (§8).
+    f32 npcHeavyChance { 0.25f };
+    f32 npcBlockChance { 0.35f }; // odds an NPC guards between swings
+    f32 archerSpread { 0.06f };   // arrow aim jitter (per axis)
+    // Entering Alert shouts — same-faction allies within this radius of
+    // the caller join the hunt.
+    f32 helpCallRadius { 20.0f };
+    f32 npcWalkFactor { 0.35f };        // walk = jog × this (STATS.md)
+    f32 npcPatrolPauseSeconds { 2.5f }; // idle beat at each patrol end
+    // Crime: who sees it, and the bounty it puts on the player.
+    f32 crimeWitnessRange { 20.0f };     // witness detection radius (m)
+    f32 crimeBountyAssault { 40.0f };    // bounty per witnessed assault
+    f32 crimeBountyPickpocket { 25.0f }; // bounty when a victim catches him
+    // Barter. Prices = goldValue × these; charisma/speechcraft scaling
+    // joins with a later stats pass.
+    f32 barterBuyMult { 1.5f };       // the player BUYS at value × this
+    f32 barterSellMult { 0.5f };      // the player SELLS at value × this
+    f32 vendorRestockHours { 24.0f }; // vendor inventory restock period
+
+    REFLECT_BEGIN(NpcTuningForm, data::Form)
+        REFLECT_FIELD(npcHeavyChance)
+        REFLECT_FIELD(npcBlockChance)
+        REFLECT_FIELD(helpCallRadius)
+        REFLECT_FIELD(archerSpread)
+        REFLECT_FIELD(npcWalkFactor)
+        REFLECT_FIELD(npcPatrolPauseSeconds)
+        REFLECT_FIELD(crimeWitnessRange)
+        REFLECT_FIELD(crimeBountyAssault)
+        REFLECT_FIELD(crimeBountyPickpocket)
+        REFLECT_FIELD(vendorRestockHours)
+        REFLECT_FIELD(barterBuyMult)
+        REFLECT_FIELD(barterSellMult)
     REFLECT_END()
 };
 
@@ -395,12 +422,8 @@ struct FollowerTuningForm : data::Form {
 
 // Movement and the dealings with the world: the stat -> world mapping, the
 // first-person feel, interaction, carrying and throwing, swimming, pickpocket,
-// crime, barter, the HUD scale.
+// the HUD scale.
 struct PlayerFeelTuningForm : data::Form {
-    // Barter. Prices = goldValue × these; charisma/speechcraft scaling
-    // joins with a later stats pass.
-    f32 barterBuyMult { 1.5f };   // the player BUYS at value × this
-    f32 barterSellMult { 0.5f };  // the player SELLS at value × this
     // First-person eye height while prostrate, × eyeHeight.
     f32 prostrateEyeFactor { 0.25f };
     // Death: the screen tints red over deathRedSeconds, then darkens to
@@ -444,15 +467,9 @@ struct PlayerFeelTuningForm : data::Form {
     f32 sprintMultiplier { 2.0f };             // "sprint multiplies" (STATS.md)
     f32 jumpPowerScale3D { 1.0f / 20.8f };     // jumpPower stat -> jump m/s
     f32 accelerationRate3D { 0.12f };          // acceleration stat -> 1/s ramp
-    f32 npcWalkFactor { 0.35f };        // NPC walk = jog × this (STATS.md)
-    f32 npcPatrolPauseSeconds { 2.5f }; // idle beat at each patrol end
     f32 eyeHeight { 1.7f };             // first-person eye above the feet (m)
     f32 interactionRange { 3.0f };      // [E] prompt reach (m)
     f32 travelFadeSeconds { 0.3f };     // door/travel fade to black (s)
-    f32 crimeBountyAssault { 40.0f };   // bounty per witnessed assault
-    f32 crimeBountyPickpocket { 25.0f }; // bounty when a victim catches him
-    f32 crimeWitnessRange { 20.0f };    // witness detection radius (m)
-    f32 vendorRestockHours { 24.0f };   // vendor inventory restock period
     // Footsteps: the first-person player has no walk anim, so they fire
     // every strideLength meters of grounded travel (NPCs use their
     // clips' AnimEvents).
@@ -464,7 +481,7 @@ struct PlayerFeelTuningForm : data::Form {
     f32 swimDriftFactor { 0.8f };
     f32 sneakVolumeFactor { 0.5f };
     f32 sneakPitchFactor { 0.85f };
-    // Swim + archer feel.
+    // Swim feel.
     f32 swimSubmergeDepth { 0.3f };  // head this far under the surface -> Swim
     f32 swimWadeOutRatio { 0.65f };  // grounded + depth < body × this -> wade out
     f32 swimExhaustedSink { 1.2f };  // m/s downward pull once exhausted
@@ -473,8 +490,6 @@ struct PlayerFeelTuningForm : data::Form {
     f32 hudStatPointsScale { 5.0f };
 
     REFLECT_BEGIN(PlayerFeelTuningForm, data::Form)
-        REFLECT_FIELD(barterBuyMult)
-        REFLECT_FIELD(barterSellMult)
         REFLECT_FIELD(prostrateEyeFactor)
         REFLECT_FIELD(deathRedSeconds)
         REFLECT_FIELD(deathBlackSeconds)
@@ -498,15 +513,9 @@ struct PlayerFeelTuningForm : data::Form {
         REFLECT_FIELD(sprintMultiplier)
         REFLECT_FIELD(jumpPowerScale3D)
         REFLECT_FIELD(accelerationRate3D)
-        REFLECT_FIELD(npcWalkFactor)
-        REFLECT_FIELD(npcPatrolPauseSeconds)
         REFLECT_FIELD(eyeHeight)
         REFLECT_FIELD(interactionRange)
         REFLECT_FIELD(travelFadeSeconds)
-        REFLECT_FIELD(crimeBountyAssault)
-        REFLECT_FIELD(crimeBountyPickpocket)
-        REFLECT_FIELD(crimeWitnessRange)
-        REFLECT_FIELD(vendorRestockHours)
         REFLECT_FIELD(strideLength)
         REFLECT_FIELD(swimSpeedFactor)
         REFLECT_FIELD(sneakVolumeFactor)
@@ -519,16 +528,17 @@ struct PlayerFeelTuningForm : data::Form {
     REFLECT_END()
 };
 
-// The four tuning singletons, resolved together: what the simulation and
+// The five tuning singletons, resolved together: what the simulation and
 // the scenes carry around.
 struct GameTuning {
     StatsTuningForm stats;
     CombatTuningForm combat;
+    NpcTuningForm npc;
     FollowerTuningForm follower;
     PlayerFeelTuningForm feel;
 };
 
-// Registers the four tuning Form types. Call at startup.
+// Registers the five tuning Form types. Call at startup.
 void registerStatsFormTypes(data::FormTypeRegistry& registry);
 
 // Registers internal gameplay tags needed by the stats system (injury, survival).
@@ -543,7 +553,7 @@ void registerStatsRuntimeTags(GameplayTagRegistry& tags);
 // on top by each scene (registerTag is idempotent).
 void registerCharacterRuntimeTags(GameplayTagRegistry& tags);
 
-// Resolves the four tunings from the database (canonical guids); a missing
+// Resolves the five tunings from the database (canonical guids); a missing
 // record reads as its defaults.
 GameTuning resolveGameTuning(const data::FormDatabase& forms);
 

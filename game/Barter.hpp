@@ -13,7 +13,7 @@ namespace game {
 // is an ordinary MiscItemForm stack (no parallel money system): a trade
 // just moves an item one way and coins the other, and fails untouched
 // when either side cannot pay. Prices come from the caller (goldValue ×
-// the PlayerFeelTuningForm barter multipliers).
+// the NpcTuningForm barter multipliers).
 
 // value × mult, floored at 1 coin (nothing trades for free).
 i32 barterPrice(i32 goldValue, f32 mult);

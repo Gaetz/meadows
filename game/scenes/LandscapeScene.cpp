@@ -3622,7 +3622,7 @@ void LandscapeScene::pickpocketCaught(ecs::Entity victim) {
     // The victim is the witness: the bounty goes to his faction.
     auto& bounty = playerEntity.get_mut<gameplay::Bounty>();
     gameplay::addBounty(bounty, npc->factionTag,
-                        gameTuning.feel.crimeBountyPickpocket);
+                        gameTuning.npc.crimeBountyPickpocket);
     questDirector.syncWantedTag(makeQuestContext());
     if (victim.has<world::Perception>() && playerEntity.has<world::Transform>()) {
         auto& perception = victim.get_mut<world::Perception>();
