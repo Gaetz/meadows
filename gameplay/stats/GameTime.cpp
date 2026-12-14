@@ -209,8 +209,8 @@ GameTimeResult sleepGameTime(GameClock& clock, GameTimeTickArgs& a, f32 hours,
     // skip, or an 8h night would wake below full.
     a.survival.sleep =
         hours >= a.tuning.comfortableSleepHours
-            ? 100.0f
-            : std::min(100.0f,
+            ? kNeedMax
+            : std::min(kNeedMax,
                        sleepBefore + a.tuning.sleepPerHour * hours);
     return result;
 }

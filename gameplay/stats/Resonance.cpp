@@ -20,8 +20,8 @@ Resonance harmonyEffective(const Resonance& res) {
     }
 
     const f32 source = vals[m];
-    const f32 c1 = std::trunc(source / 2.0f); // half, to the next channel
-    const f32 c2 = std::trunc(source / 4.0f); // quarter, to the one after
+    const f32 c1 = std::trunc(source / kHarmonyFirstShare);
+    const f32 c2 = std::trunc(source / kHarmonySecondShare);
     const int n1 = (m + 1) % 3;
     const int n2 = (m + 2) % 3;
 
@@ -40,14 +40,14 @@ Resonance harmonyEffective(const Resonance& res) {
 
 void buildResonanceModifiers(const Resonance& res, StatModifiers& mods,
                              bool harmonyBroken) {
-    // A drug (N4) breaks harmony: the channels act independently (no cascade).
+    // A drug breaks harmony: the channels act independently (no cascade).
     const Resonance eff = harmonyBroken ? res : harmonyEffective(res);
 
     const f32 values[] = { eff.onyx, eff.amber, eff.garnet }; // table order
     for (size_t i = 0; i < std::size(kPrimaryChannels); ++i) {
         const PrimaryChannel& channel = kPrimaryChannels[i];
         const f32 r = values[i];
-        const f32 offset = std::trunc(r / 15.0f); // ±1 attribute per 15 points
+        const f32 offset = std::trunc(r / kResonancePerAttributePoint);
         for (const char* attribute : channel.attributes) {
             mods.add[attr(attribute)] += offset;
         }

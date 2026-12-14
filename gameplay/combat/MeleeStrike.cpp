@@ -41,7 +41,7 @@ void maybeRollInjury(StatBlock& defender, ecs::Entity defenderEntity,
         maxHealth > 0.0f ? result.healthDamage / maxHealth : 0.0f;
     const InjuryType type =
         blunt > edged
-            ? (fraction > 0.5f ? InjuryType::Fracture : InjuryType::Bruise)
+            ? (fraction > kFractureHealthFraction ? InjuryType::Fracture : InjuryType::Bruise)
             : InjuryType::Cut;
     auto& injuries = defenderEntity.get_mut<Injuries>();
     const InjuryRoll roll = inflictInjury(
@@ -141,17 +141,22 @@ StrikeOutcome resolveMeleeStrike(StatBlock& attacker, StatBlock& defender,
     // poise pays for the read attack.
     if (const auto blockTag = ctx.tags.find(tags::Blocking);
         blockTag && defender.system.tags.has(*blockTag)) {
-        out.guard = applyBlock(
-            event, geo.defenderFacing, geo.defenderPos, geo.attackerPos,
-            ctx.tuning.blockAngleDegrees, ctx.tuning.blockFactor,
-            ctx.tuning.blockPostureFactor, geo.defenderGuardSeconds,
-            ctx.tuning.perfectParryWindow,
-            currentValueOf(defender.system, attr("energy")),
-            // STATS.md §4: the empty-guard punish.
+        BlockParams block;
+        block.defenderFacing = geo.defenderFacing;
+        block.defenderPos = geo.defenderPos;
+        block.attackerPos = geo.attackerPos;
+        block.angleDegrees = ctx.tuning.blockAngleDegrees;
+        block.factor = ctx.tuning.blockFactor;
+        block.postureFactor = ctx.tuning.blockPostureFactor;
+        block.guardSeconds = geo.defenderGuardSeconds;
+        block.perfectWindow = ctx.tuning.perfectParryWindow;
+        block.defenderEnergy = currentValueOf(defender.system, attr("energy"));
+        // STATS.md §4: the empty-guard punish.
+        block.emptyGuardPosture =
             currentValueOf(defender.system, attr("maxPosture")) *
-                currentValueOf(defender.system,
-                               attr("criticalSensitivity")) /
-                100.0f);
+            currentValueOf(defender.system, attr("criticalSensitivity")) /
+            100.0f;
+        out.guard = applyBlock(event, block);
     }
     if (out.guard.perfect) {
         DamageEvent parry;

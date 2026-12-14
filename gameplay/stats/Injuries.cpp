@@ -150,7 +150,8 @@ f64 injuryBaseChance(InjuryType type, f32 healthFractionRemoved) {
     switch (type) {
     case InjuryType::Bruise:   return h > 0.05 ? h : 0.0;
     case InjuryType::Cut:      return h > 0.10 ? h : 0.0;
-    case InjuryType::Fracture: return h > 0.50 ? 0.5 : 0.0;
+    case InjuryType::Fracture:
+        return h > static_cast<f64>(kFractureHealthFraction) ? 0.5 : 0.0;
     }
     return 0.0;
 }

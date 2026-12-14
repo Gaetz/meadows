@@ -259,16 +259,11 @@ bool segmentHitsHead(const Vec3& a0, const Vec3& a1, const Vec3& feet,
     return segmentHitsCapsule(a0, a1, center, center, kHeadRadius);
 }
 
-BlockResult applyBlock(DamageEvent& event, const Vec3& defenderFacing,
-                       const Vec3& defenderPos, const Vec3& attackerPos,
-                       f32 blockAngleDegrees, f32 blockFactor,
-                       f32 blockPostureFactor, f32 guardSeconds,
-                       f32 perfectWindow, f32 defenderEnergy,
-                       f32 emptyGuardPosture) {
+BlockResult applyBlock(DamageEvent& event, const BlockParams& params) {
     // Horizontal cone: guards care about compass direction, not height.
-    Vec3 facing { defenderFacing.x, 0.0f, defenderFacing.z };
-    Vec3 to { attackerPos.x - defenderPos.x, 0.0f,
-              attackerPos.z - defenderPos.z };
+    Vec3 facing { params.defenderFacing.x, 0.0f, params.defenderFacing.z };
+    Vec3 to { params.attackerPos.x - params.defenderPos.x, 0.0f,
+              params.attackerPos.z - params.defenderPos.z };
     const f32 facingLen = glm::length(facing);
     const f32 toLen = glm::length(to);
     if (facingLen < 1e-4f) {
@@ -277,20 +272,21 @@ BlockResult applyBlock(DamageEvent& event, const Vec3& defenderFacing,
     // Point-blank counts as in front: the attacker is ON the defender.
     if (toLen >= 1e-4f) {
         const f32 cosHalf =
-            std::cos(glm::radians(glm::clamp(blockAngleDegrees, 0.0f,
+            std::cos(glm::radians(glm::clamp(params.angleDegrees, 0.0f,
                                              360.0f) *
                                   0.5f));
         if (glm::dot(facing / facingLen, to / toLen) < cosHalf) {
             return {}; // outside the guard cone
         }
     }
-    const bool exhausted = defenderEnergy <= 0.0f;
+    const bool exhausted = params.defenderEnergy <= 0.0f;
     // A freshly raised guard parries CLEAN: nothing through — not even
     // the weapon's own posture damage — and the caller punishes the
     // attacker's poise instead. An EMPTY guard never parries (STATS.md
     // §4: no energy, no finesse).
-    if (!exhausted && guardSeconds >= 0.0f && perfectWindow > 0.0f &&
-        guardSeconds <= perfectWindow) {
+    if (!exhausted && params.guardSeconds >= 0.0f &&
+        params.perfectWindow > 0.0f &&
+        params.guardSeconds <= params.perfectWindow) {
         for (DamageChannel& channel : event.channels) {
             channel.amount = 0.0f;
         }
@@ -298,17 +294,17 @@ BlockResult applyBlock(DamageEvent& event, const Vec3& defenderFacing,
         return { true, true, false };
     }
     f32 blocked = 0.0f;
-    const f32 factor = glm::clamp(blockFactor, 0.0f, 1.0f);
+    const f32 factor = glm::clamp(params.factor, 0.0f, 1.0f);
     for (DamageChannel& channel : event.channels) {
         const f32 cut = channel.amount * factor;
         channel.amount -= cut;
         blocked += cut;
     }
-    event.postureAmount += blocked * glm::max(blockPostureFactor, 0.0f);
+    event.postureAmount += blocked * glm::max(params.postureFactor, 0.0f);
     if (exhausted) {
         // The empty-guard punish: crit-sensitivity% of max posture on
         // top of the normal routing — the broken guard staggers.
-        event.postureAmount += glm::max(emptyGuardPosture, 0.0f);
+        event.postureAmount += glm::max(params.emptyGuardPosture, 0.0f);
     }
     return { true, false, exhausted };
 }

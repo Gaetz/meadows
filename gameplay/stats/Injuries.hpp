@@ -9,7 +9,7 @@
 #include "gameplay/ability/GameplayEffects.hpp"
 #include "gameplay/ability/GameplayTags.hpp"
 
-// Body-part injuries (docs/STATS.md §5, N2): bruise / cut / fracture, by body part,
+// Body-part injuries (docs/STATS.md §5): bruise / cut / fracture, by body part,
 // each carrying an onyx resonance penalty + per-body-part attribute & leg-speed
 // maluses via GAS effects (gameTime = true, durationHours = recoveryHours).
 // Inflict is gated by resonance-resistance (§2) and rolled via the engine RNG (§8).
@@ -44,6 +44,10 @@ void addInjury(Injuries& injuries, InjuryType type, BodyPart part);
 // Call after addInjury() and after recoverInjuries().
 void syncInjuryEffects(const Injuries& injuries, AbilitySystem& system,
                        AttributeSet& vitals, const GameplayTagRegistry& tags);
+
+// A blunt blow that removes more than this fraction of max health breaks
+// a bone instead of bruising.
+inline constexpr f32 kFractureHealthFraction = 0.5f;
 
 // The base inflict chance from the fraction of max-health a hit removed (a rough
 // model of the design's per-type source thresholds).

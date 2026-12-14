@@ -152,7 +152,7 @@ DamageResult applyDamage(StatBlock& target, const DamageEvent& event,
     result.postureDamage = event.postureAmount;
 
     // Posture break → knocked down (docs/STATS.md §4): posture SITS at 0 for
-    // critWindowSeconds (updateCritWindow refills it on expiry) and the
+    // critWindowSeconds (its expiry refills it) and the
     // target is open to the critical execution. It can't act for the whole
     // window plus the time it takes to get back up.
     if (alreadyBroken) {
@@ -235,24 +235,6 @@ void tickTimedStates(CombatState& combat, AbilitySystem& system, f32 dt,
     for (const TimedStateTraits& row : kTimedStates) {
         tickTimedState(combat, system, dt, tags, row);
     }
-}
-
-void updateStagger(CombatState& combat, AbilitySystem& system, f32 dt,
-                   const GameplayTagRegistry& tags) {
-    tickTimedState(combat, system, dt, tags,
-                   kTimedStates[static_cast<size_t>(TimedState::Staggered)]);
-}
-
-void updateParalysis(CombatState& combat, AbilitySystem& system, f32 dt,
-                     const GameplayTagRegistry& tags) {
-    tickTimedState(combat, system, dt, tags,
-                   kTimedStates[static_cast<size_t>(TimedState::Paralyzed)]);
-}
-
-void updateCritWindow(CombatState& combat, AbilitySystem& system, f32 dt,
-                      const GameplayTagRegistry& tags) {
-    tickTimedState(combat, system, dt, tags,
-                   kTimedStates[static_cast<size_t>(TimedState::CriticalWindow)]);
 }
 
 void updateShaken(CombatState& combat, AbilitySystem& system, f32 dt,

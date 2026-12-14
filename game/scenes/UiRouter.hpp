@@ -80,7 +80,7 @@ struct UiRouterContext {
 // The UI action router extracted from LandscapeScene: the
 // RmlUi data-event dispatch (the setModelEventHandler callback lands here),
 // the shared menu actions, the inventory/container/barter screen opening
-// (incl. the D1 vendor profile + 24h restock) and the item gameplay actions
+// (incl. the vendor profile + 24h restock) and the item gameplay actions
 // (equip/use/transfer/trade). It owns the routing STATE the screens share:
 // the open container/vendor, the barter flag and the effective vendor
 // multipliers — GameHud reads them through the accessors when it prices
@@ -152,7 +152,7 @@ private:
     ecs::Entity containerEntity_ {};
     bool barterMode_ { false };
     bool pickpocket_ { false };
-    // D1: the OPEN vendor's effective multipliers (ActorForm override or
+    // the OPEN vendor's effective multipliers (ActorForm override or
     // the global tuning), captured by openBarterScreen.
     f32 vendorBuyMult_ { 1.5f };
     f32 vendorSellMult_ { 0.5f };

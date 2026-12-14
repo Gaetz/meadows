@@ -253,19 +253,6 @@ void endTimedState(CombatState& combat, AbilitySystem& system,
 void tickTimedStates(CombatState& combat, AbilitySystem& system, f32 dt,
                      const GameplayTagRegistry& tags);
 
-// Counts down an active stagger; drops State.Staggered when it elapses.
-void updateStagger(CombatState& combat, AbilitySystem& system, f32 dt,
-                   const GameplayTagRegistry& tags);
-
-// Counts down glaciation paralysis; drops State.Paralyzed when it elapses.
-void updateParalysis(CombatState& combat, AbilitySystem& system, f32 dt,
-                     const GameplayTagRegistry& tags);
-
-// Counts down the critical window; on expiry drops State.CriticalWeakness
-// and refills posture to maxPosture (it sat at 0 for the whole window).
-void updateCritWindow(CombatState& combat, AbilitySystem& system, f32 dt,
-                      const GameplayTagRegistry& tags);
-
 // Counts down the shaken debuff; drops State.Shaken when it elapses.
 void updateShaken(CombatState& combat, AbilitySystem& system, f32 dt,
                   const GameplayTagRegistry& tags);

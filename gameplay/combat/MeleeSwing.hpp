@@ -18,7 +18,7 @@
 
 namespace gameplay {
 
-struct DamageEvent; // stats/Damage.hpp — mutated by applyBlock (A5)
+struct DamageEvent; // stats/Damage.hpp — mutated by applyBlock
 
 // Idle -> Windup -> Active (the damaging sweep) -> Recovery -> Idle.
 // A swing still held at the end of its windup detours through Charging
@@ -154,13 +154,21 @@ struct BlockResult {
     bool perfect { false };   // ...within the perfect-parry window
     bool exhausted { false }; // ...held with no energy: guard punished
 };
-BlockResult applyBlock(DamageEvent& event, const Vec3& defenderFacing,
-                       const Vec3& defenderPos, const Vec3& attackerPos,
-                       f32 blockAngleDegrees, f32 blockFactor,
-                       f32 blockPostureFactor, f32 guardSeconds = -1.0f,
-                       f32 perfectWindow = 0.0f,
-                       f32 defenderEnergy = 1.0e6f,
-                       f32 emptyGuardPosture = 0.0f);
+// The geometry and the guard's numbers for one blocked hit; the defaults
+// disable the perfect parry and the empty-guard punish.
+struct BlockParams {
+    Vec3 defenderFacing {};
+    Vec3 defenderPos {};
+    Vec3 attackerPos {};
+    f32 angleDegrees { 0.0f };       // full width of the guard cone
+    f32 factor { 0.0f };             // share of each channel the guard stops
+    f32 postureFactor { 0.0f };      // blocked amount -> posture
+    f32 guardSeconds { -1.0f };      // age of the raised guard; < 0 = none
+    f32 perfectWindow { 0.0f };      // <= 0 disables the perfect parry
+    f32 defenderEnergy { 1.0e6f };   // <= 0: an empty guard
+    f32 emptyGuardPosture { 0.0f };  // the punish an empty guard takes
+};
+BlockResult applyBlock(DamageEvent& event, const BlockParams& params);
 
 // The raised-guard pose for the simulated socket (the sword
 // held OBLIQUE across the front — bottom-right toward top-left). The

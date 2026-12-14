@@ -6,11 +6,9 @@
 #include "gameplay/ability/GameplayTags.hpp"
 #include "gameplay/stats/Resonance.hpp"
 
-// Afflictions (diseases / psychoses) are now expressed directly as EffectForms
-// routed through the GAS: the resonance penalty and attribute malus are active
-// effects in the AbilitySystem (duration = recoveryHours × 3600 game-seconds,
-// gameTime = true). This file retains the gate logic (resonance-resistance + RNG)
-// for infliction and the form-type registration for legacy data compatibility.
+// An affliction (disease, psychosis) is an EffectForm: its resonance penalty
+// and attribute malus are game-time active effects in the AbilitySystem.
+// This file holds the infliction gate (resonance resistance + the roll).
 
 namespace data {
 class FormDatabase;

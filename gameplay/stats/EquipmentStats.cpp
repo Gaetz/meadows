@@ -123,14 +123,34 @@ f32 inventoryWeight(const data::FormDatabase& forms, const Inventory& inventory)
     return total;
 }
 
+namespace {
+
+// One row per category, in enum order: the load ratio it ends at and the
+// factors it puts on speed and acceleration.
+struct EncumbranceRow {
+    f32 maxRatio;
+    f32 speed;
+    f32 acceleration;
+};
+constexpr EncumbranceRow kEncumbrance[] = {
+    { 0.4f, 1.00f, 1.00f }, // Light (ends below the ratio)
+    { 0.7f, 0.75f, 0.56f }, // Medium (ends below the ratio)
+    { 1.0f, 0.50f, 0.25f }, // Heavy (the full load included)
+    { 0.0f, 0.25f, 0.25f }, // Overencumbered (no upper bound)
+};
+static_assert(std::size(kEncumbrance) ==
+              static_cast<size_t>(EncumbranceCategory::Overencumbered) + 1);
+
+} // namespace
+
 EncumbranceCategory encumbranceCategory(f32 weight, f32 maxEncumbrance) {
     if (maxEncumbrance <= 0.0f) {
         return EncumbranceCategory::Light;
     }
     const f32 ratio = weight / maxEncumbrance;
-    if (ratio < 0.4f)  return EncumbranceCategory::Light;
-    if (ratio < 0.7f)  return EncumbranceCategory::Medium;
-    if (ratio <= 1.0f) return EncumbranceCategory::Heavy;
+    if (ratio < kEncumbrance[0].maxRatio)  return EncumbranceCategory::Light;
+    if (ratio < kEncumbrance[1].maxRatio)  return EncumbranceCategory::Medium;
+    if (ratio <= kEncumbrance[2].maxRatio) return EncumbranceCategory::Heavy;
     return EncumbranceCategory::Overencumbered;
 }
 
@@ -145,14 +165,12 @@ const char* encumbranceLabel(EncumbranceCategory category) {
 }
 
 void encumbranceModifiers(EncumbranceCategory category, StatModifiers& mods) {
-    f32 speed = 1.0f, accel = 1.0f;
-    switch (category) {
-    case EncumbranceCategory::Light:  return; // no effect
-    case EncumbranceCategory::Medium: speed = 0.75f; accel = 0.56f; break;
-    case EncumbranceCategory::Heavy:  speed = 0.50f; accel = 0.25f; break;
-    case EncumbranceCategory::Overencumbered:
-        speed = 0.25f; accel = 0.25f; break;
+    if (category == EncumbranceCategory::Light) {
+        return; // no effect
     }
+    const EncumbranceRow& row = kEncumbrance[static_cast<size_t>(category)];
+    const f32 speed = row.speed;
+    const f32 accel = row.acceleration;
     // Multiplicative fold: stacks with any other ×-modifier on the stat.
     auto fold = [&](const char* stat, f32 factor) {
         auto [it, inserted] = mods.mul.try_emplace(attr(stat), factor);

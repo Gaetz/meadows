@@ -3,9 +3,9 @@
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/GameplayTags.hpp"
 
-// Drugs are now expressed as EffectForms: channel resonance boost + grantedTag
-// "Status.HarmonyBroken" + expiryMode "decay" + expiryMagnitude (aftershock).
-// This file retains only the harmony-break query used by the cascade pipeline.
+// A drug is an EffectForm: a channel resonance boost that grants
+// "Status.HarmonyBroken", with expiryMode "decay" and an expiryMagnitude
+// (the aftershock). This file holds the harmony-break query the cascade reads.
 
 namespace gameplay {
 

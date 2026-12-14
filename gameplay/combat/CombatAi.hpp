@@ -90,6 +90,8 @@ std::optional<CombatMove> parseCombatMove(std::string_view name);
 // The move's name, parseCombatMove's vocabulary backward — the combat
 // intent log/view ("why is this NPC running?" — a bow-band strafe
 // reads as a flee without it).
-const char* combatMoveName(CombatMove move);
+constexpr std::string_view combatMoveName(CombatMove move) {
+    return kCombatMoveNames[static_cast<size_t>(move)];
+}
 
 } // namespace gameplay

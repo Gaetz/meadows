@@ -44,11 +44,11 @@ class NpcCombatController {
 public:
     // Hostile actors perceive the player — vision cone + LOS
     // feed the Perception state machine; Alert hunts, Searching walks
-    // to the last known position and gives up on a timeout. D2: a
+    // to the last known position and gives up on a timeout. a
     // guard turns hostile while the player carries a bounty
     // (tag-based — the relations table stays a later pass).
     // Returns true when combat overrode the schedule this frame.
-    // `schedule` stands the NPC up (releaseFurniture, D1); `npcByEntity`
+    // `schedule` stands the NPC up (releaseFurniture); `npcByEntity`
     // maps callForHelp's SpatialIndex hits back to Npc records.
     bool update(f32 dt, const NpcContext& ctx, Npc& npc,
                 const data::WeaponForm* npcWeapon, bool playerSneaking,

@@ -32,7 +32,7 @@ PlayerAction decidePlayerAction(const PlayerActionInputs& in) {
     if (in.staggered) {
         return PlayerAction::Idle;
     }
-    // RMB = raised guard, melee only (review 7b: a drawn bow gives no
+    // RMB = raised guard, melee only (a drawn bow gives no
     // shield guard — RMB with a ranged weapon does nothing).
     if (in.blockHeld && in.weaponDrawn && !in.rangedWeapon) {
         return PlayerAction::Blocking;

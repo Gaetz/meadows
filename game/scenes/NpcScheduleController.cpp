@@ -15,7 +15,7 @@
 #include "game/scenes/NpcMovement.hpp"    // moveNpcAlongPath/Direct, steerBlocked
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/actors/FollowerFollow.hpp"  // decideFollow
-#include "gameplay/ability/GameplayEffects.hpp" // applyEffect/removeById (D1)
+#include "gameplay/ability/GameplayEffects.hpp" // applyEffect/removeById
 #include "gameplay/ability/Tags.hpp"
 #include "gameplay/actors/ActorKit.hpp"   // lifeStateOf
 #include "gameplay/actors/ActorState.hpp" // FollowerState (the tend package)
@@ -24,7 +24,7 @@
 #include "gameplay/ai/AiForms.hpp"
 #include "gameplay/ai/ScheduleSystem.hpp"
 #include "gameplay/interaction/Furniture.hpp"
-#include "gameplay/interaction/FurnitureForms.hpp" // FurnitureForm (D1)
+#include "gameplay/interaction/FurnitureForms.hpp" // FurnitureForm
 #include "gameplay/stats/StatsTuning.hpp" // npcPatrolPauseSeconds
 #include "world/ai/TerrainNavigator.hpp"
 #include "world/scene/Components.hpp"
@@ -72,7 +72,7 @@ void NpcScheduleController::updateNpcSchedule(const NpcContext& ctx, Npc& npc,
         npc.intentReason = intent ? intent->reason : "(no schedule entry)";
         npc.path.clear();
         npc.pathIndex = 0;
-        releaseFurniture(ctx, npc); // D1: occupancy + effect + gate
+        releaseFurniture(ctx, npc); // occupancy + effect + gate
     }
 }
 
@@ -84,7 +84,7 @@ void NpcScheduleController::releaseFurniture(const NpcContext& ctx,
     }
     if (npc.furnitureEffectId != 0 &&
         npc.entity.has<gameplay::AbilitySystem>()) {
-        // D1: standing up ends the furniture's effect (rest regen...).
+        // standing up ends the furniture's effect (rest regen...).
         gameplay::removeEffectById(
             npc.entity.get_mut<gameplay::AbilitySystem>(),
             npc.furnitureEffectId, ctx.gameTags);
@@ -191,7 +191,7 @@ void NpcScheduleController::update(f32 dt, const NpcContext& ctx, Npc& npc,
             }
         }
         if (arrived) {
-            // Claim a point and sit. D1: the claimed POINT's
+            // Claim a point and sit. the claimed POINT's
             // animTag drives the anim gate ("State." + tag), and
             // the furniture's GAS effect (rest regen, warmth...)
             // applies for as long as the seat is held.

@@ -125,7 +125,7 @@ struct Npc {
 
     // Combat.
     bool hostile { false }; // ActorTagForm child "Faction.Bandits"
-    bool guard { false };   // D2: "Faction.VillageGuard" — hostile while Wanted
+    bool guard { false };   // "Faction.VillageGuard" — hostile while Wanted
     bool dead { false };    // mirrors LifeState::Dead
     // Thrown (an earth bump under the feet): a kinematic vertical
     // offset over the ground snap, falling back under gravity.

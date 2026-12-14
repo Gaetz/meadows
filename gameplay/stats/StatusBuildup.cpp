@@ -89,7 +89,10 @@ void tryAddBuildup(StatusBuildup& buildup, StatusType type, f32 points,
 }
 
 f32 scaledStatusDamage(f32 base, f32 attributeCurrent) {
-    return base * (1.0f + (attributeCurrent - 10.0f) / 100.0f);
+    // The attribute value at which a status deals its base damage; each
+    // point away moves it by 1 %.
+    constexpr f32 kNeutralAttribute = 10.0f;
+    return base * (1.0f + (attributeCurrent - kNeutralAttribute) / 100.0f);
 }
 
 BuildupTickResult tickBuildup(StatusBuildup& buildup, AbilitySystem& system,

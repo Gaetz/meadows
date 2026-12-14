@@ -132,11 +132,13 @@ void registerCoreDerivedStats(DerivedStatRegistry& registry,
     } });
     registry.add({ attr("armorPenetration"), core, [t](const StatView& v) {
         return std::max(0.0f,
-                        (v.get("alacrity") - 5.0f) * t.armorPenPerAlacrity);
+                        (v.get("alacrity") - t.penetrationAttributePivot) *
+                            t.armorPenPerAlacrity);
     } });
     registry.add({ attr("resistPenetration"), core, [t](const StatView& v) {
         return std::max(0.0f,
-                        (v.get("insight") - 5.0f) * t.resistPenPerInsight);
+                        (v.get("insight") - t.penetrationAttributePivot) *
+                            t.resistPenPerInsight);
     } });
 
     // Endurance = the per-type status-buildup threshold (docs/STATS.md §3):
@@ -192,8 +194,10 @@ void registerCoreDerivedStats(DerivedStatRegistry& registry,
     // Utility stats (docs/STATS.md §3). Both read CURRENT
     // values so buffs/injuries move them live (a fortify-carry effect works
     // out of the box).
-    registry.add({ attr("maxEncumbrance"), core, [](const StatView& v) {
-        return 50.0f + v.get("strength") * 10.0f + v.get("constitution") * 2.0f;
+    registry.add({ attr("maxEncumbrance"), core, [t](const StatView& v) {
+        return t.encumbranceBase +
+               v.get("strength") * t.encumbrancePerStrength +
+               v.get("constitution") * t.encumbrancePerConstitution;
     } });
     registry.add({ attr("jumpPower"), core, [](const StatView& v) {
         return 80.0f + v.get("grace") + v.get("dexterity") +

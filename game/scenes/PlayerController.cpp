@@ -205,7 +205,7 @@ void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
     // Exhausted arms give in — the arrow flies at the current draw.
     bool exhausted = false;
     if (ctx.playerEntity.is_alive()) {
-        if (const auto tag = ctx.gameTags.find("State.Exhausted")) {
+        if (const auto tag = ctx.gameTags.find(gameplay::tags::Exhausted)) {
             exhausted = ctx.playerEntity.get<gameplay::AbilitySystem>()
                             .tags.has(*tag);
         }
@@ -389,7 +389,7 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
 }
 
 // The weapon hit: typed damage through the GAS
-// pipeline (§2.9) + the D2 crime pass — now fired by blade CONTACT. The
+// pipeline (§2.9) + the crime pass — now fired by blade CONTACT. The
 // exchange rules (crit window, guard cone, perfect parry, events, cues)
 // live in ONE place, resolveMeleeStrike, shared with the NPC side.
 void PlayerController::applyHit(const PlayerContext& ctx, Npc& target,
@@ -476,7 +476,7 @@ void PlayerController::finishBody(const PlayerContext& ctx, Npc& target) {
     LOG_INFO("finished {}", target.editorId);
 }
 
-// D2 — crime v1: assaulting a peaceful NPC in front of a witness.
+// Crime: assaulting a peaceful NPC in front of a witness.
 // Witnesses = the victim (if still alive) or any living NPC within
 // earshot with a clear line to the player (the LOS raycast idiom).
 void PlayerController::witnessCrime(const PlayerContext& ctx,
@@ -555,7 +555,7 @@ bool PlayerController::updateSwimming(f32 dt, const PlayerContext& ctx,
 
     bool exhausted = false;
     if (ctx.playerEntity.is_alive()) {
-        if (const auto tag = ctx.gameTags.find("State.Exhausted")) {
+        if (const auto tag = ctx.gameTags.find(gameplay::tags::Exhausted)) {
             exhausted = ctx.playerEntity.get<gameplay::AbilitySystem>()
                             .tags.has(*tag);
         }
@@ -701,7 +701,7 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
     if (ctx.playerEntity.is_alive()) {
         gameplay::syncStateTag(
             ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
-            ctx.gameTags, "State.Sneaking", sneaking_);
+            ctx.gameTags, gameplay::tags::Sneaking, sneaking_);
     }
     const bool staggered = body.reeling;
     const data::WeaponForm* held = equippedWeapon(ctx);
@@ -726,7 +726,7 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         // The guard clock: a hit landing inside the fresh window is a
         // PERFECT parry (applyBlock reads guardSeconds).
         gameplay::tickGuard(swing, blocking, dt);
-        gameplay::syncStateTag(system, ctx.gameTags, "State.Blocking",
+        gameplay::syncStateTag(system, ctx.gameTags, gameplay::tags::Blocking,
                                blocking);
     }
     // The first press on a holstered weapon DRAWS it and does nothing
@@ -793,8 +793,8 @@ void PlayerController::releaseHands(const PlayerContext& ctx,
     }
     if (ctx.playerEntity.is_alive()) {
         auto& system = ctx.playerEntity.get_mut<gameplay::AbilitySystem>();
-        gameplay::syncStateTag(system, ctx.gameTags, "State.Blocking", false);
-        gameplay::syncStateTag(system, ctx.gameTags, "State.Sneaking", sneaking_);
+        gameplay::syncStateTag(system, ctx.gameTags, gameplay::tags::Blocking, false);
+        gameplay::syncStateTag(system, ctx.gameTags, gameplay::tags::Sneaking, sneaking_);
     }
 }
 

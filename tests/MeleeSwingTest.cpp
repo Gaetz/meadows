@@ -220,8 +220,8 @@ TEST_CASE("a raised guard catches front-cone hits and reroutes them to "
 
     // Straight ahead: caught. Channels x0.3, posture gains 14x0.7x0.6.
     gameplay::DamageEvent front = freshEvent();
-    CHECK(gameplay::applyBlock(front, facing, defender,
-                               { 0.0f, 0.0f, 3.0f }, 120.0f, 0.7f, 0.6f)
+    CHECK(gameplay::applyBlock(front, { facing, defender,
+                               { 0.0f, 0.0f, 3.0f }, 120.0f, 0.7f, 0.6f })
               .caught);
     CHECK(front.channels[0].amount == doctest::Approx(3.0f));
     CHECK(front.channels[1].amount == doctest::Approx(1.2f));
@@ -230,40 +230,40 @@ TEST_CASE("a raised guard catches front-cone hits and reroutes them to "
     // 50 degrees off-axis is still inside the 120-degree cone...
     gameplay::DamageEvent inside = freshEvent();
     CHECK(gameplay::applyBlock(
-              inside, facing, defender,
+              inside, { facing, defender,
               { 3.0f * std::sin(glm::radians(50.0f)), 0.0f,
                 3.0f * std::cos(glm::radians(50.0f)) },
-              120.0f, 0.7f, 0.6f)
+              120.0f, 0.7f, 0.6f })
               .caught);
 
     // ...70 degrees is not: the event passes through untouched.
     gameplay::DamageEvent outside = freshEvent();
     CHECK(!gameplay::applyBlock(
-               outside, facing, defender,
+               outside, { facing, defender,
                { 3.0f * std::sin(glm::radians(70.0f)), 0.0f,
                  3.0f * std::cos(glm::radians(70.0f)) },
-               120.0f, 0.7f, 0.6f)
+               120.0f, 0.7f, 0.6f })
                .caught);
     CHECK(outside.channels[0].amount == doctest::Approx(10.0f));
     CHECK(outside.postureAmount == doctest::Approx(5.0f));
 
     // From behind: never caught.
     gameplay::DamageEvent behind = freshEvent();
-    CHECK(!gameplay::applyBlock(behind, facing, defender,
-                                { 0.0f, 0.0f, -3.0f }, 120.0f, 0.7f, 0.6f)
+    CHECK(!gameplay::applyBlock(behind, { facing, defender,
+                                { 0.0f, 0.0f, -3.0f }, 120.0f, 0.7f, 0.6f })
                .caught);
 
     // The attacker's HEIGHT is irrelevant (horizontal cone): a hit from
     // above-front is still caught.
     gameplay::DamageEvent above = freshEvent();
-    CHECK(gameplay::applyBlock(above, facing, defender,
-                               { 0.0f, 2.0f, 3.0f }, 120.0f, 0.7f, 0.6f)
+    CHECK(gameplay::applyBlock(above, { facing, defender,
+                               { 0.0f, 2.0f, 3.0f }, 120.0f, 0.7f, 0.6f })
               .caught);
 
     // Point-blank counts as in front.
     gameplay::DamageEvent contact = freshEvent();
-    CHECK(gameplay::applyBlock(contact, facing, defender, defender, 120.0f,
-                               0.7f, 0.6f)
+    CHECK(gameplay::applyBlock(contact, { facing, defender, defender, 120.0f,
+                               0.7f, 0.6f })
               .caught);
 }
 
@@ -283,8 +283,8 @@ TEST_CASE("a FRESH guard perfect-parries: nothing through, and the guard "
     // weapon's posture damage both zeroed (the defender takes nothing).
     gameplay::DamageEvent parried = freshEvent();
     const gameplay::BlockResult perfect = gameplay::applyBlock(
-        parried, facing, defender, attacker, 120.0f, 0.7f, 0.6f, 0.1f,
-        0.2f);
+        parried, { facing, defender, attacker, 120.0f, 0.7f, 0.6f, 0.1f,
+        0.2f });
     CHECK(perfect.caught);
     CHECK(perfect.perfect);
     CHECK(parried.channels[0].amount == doctest::Approx(0.0f));
@@ -293,16 +293,16 @@ TEST_CASE("a FRESH guard perfect-parries: nothing through, and the guard "
     // A guard held too long is an ordinary block.
     gameplay::DamageEvent held = freshEvent();
     const gameplay::BlockResult ordinary = gameplay::applyBlock(
-        held, facing, defender, attacker, 120.0f, 0.7f, 0.6f, 1.5f, 0.2f);
+        held, { facing, defender, attacker, 120.0f, 0.7f, 0.6f, 1.5f, 0.2f });
     CHECK(ordinary.caught);
     CHECK(!ordinary.perfect);
     CHECK(held.channels[0].amount == doctest::Approx(2.4f));
 
     // A fresh guard facing the WRONG way parries nothing.
     gameplay::DamageEvent behind = freshEvent();
-    CHECK(!gameplay::applyBlock(behind, facing, defender,
+    CHECK(!gameplay::applyBlock(behind, { facing, defender,
                                 { 0.0f, 0.0f, -2.0f }, 120.0f, 0.7f, 0.6f,
-                                0.1f, 0.2f)
+                                0.1f, 0.2f })
                .caught);
 
     // The guard clock: down -> raised opens at 0 and ages; dropping
@@ -330,9 +330,9 @@ TEST_CASE("an EMPTY guard never parries and eats the crit-sens posture "
     // hit is blocked normally AND the guard takes the punish (12.5 =
     // maxPosture 50 x critSens 25%).
     const gameplay::BlockResult broke = gameplay::applyBlock(
-        event, facing, defender, attacker, 120.0f, 0.7f, 0.6f,
+        event, { facing, defender, attacker, 120.0f, 0.7f, 0.6f,
         /*guardSeconds=*/0.05f, /*perfectWindow=*/0.2f,
-        /*defenderEnergy=*/0.0f, /*emptyGuardPosture=*/12.5f);
+        /*defenderEnergy=*/0.0f, /*emptyGuardPosture=*/12.5f });
     CHECK(broke.caught);
     CHECK(!broke.perfect);
     CHECK(broke.exhausted);
@@ -344,8 +344,8 @@ TEST_CASE("an EMPTY guard never parries and eats the crit-sens posture "
     gameplay::DamageEvent parried;
     parried.channels = { { gameplay::DamageType::Blunt, 10.0f } };
     const gameplay::BlockResult fine = gameplay::applyBlock(
-        parried, facing, defender, attacker, 120.0f, 0.7f, 0.6f, 0.05f,
-        0.2f, /*defenderEnergy=*/40.0f, 12.5f);
+        parried, { facing, defender, attacker, 120.0f, 0.7f, 0.6f, 0.05f,
+        0.2f, /*defenderEnergy=*/40.0f, 12.5f });
     CHECK(fine.perfect);
     CHECK(!fine.exhausted);
 }

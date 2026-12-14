@@ -61,15 +61,4 @@ CombatStyle parseCombatStyle(std::string_view name) {
         .value_or(CombatStyle::Default);
 }
 
-const char* combatMoveName(CombatMove move) {
-    switch (move) {
-    case CombatMove::Approach: return "approach";
-    case CombatMove::Strike:   return "strike";
-    case CombatMove::Strafe:   return "strafe";
-    case CombatMove::Flee:     return "flee";
-    case CombatMove::Heavy:    return "heavy";
-    }
-    return "?";
-}
-
 } // namespace gameplay

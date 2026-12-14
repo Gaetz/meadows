@@ -16,7 +16,7 @@ const core::Guid kStatsTuningGuid =
 
 void registerStatsFormTypes(data::FormTypeRegistry& registry) {
     registry.registerFormType<StatsTuningForm>();
-    // AfflictionForm and DrugForm are now EffectForms — no separate registration.
+    // Afflictions and drugs are EffectForms: nothing to register for them.
 }
 
 void registerStatsRuntimeTags(GameplayTagRegistry& tags) {

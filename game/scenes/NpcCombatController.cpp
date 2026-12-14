@@ -14,7 +14,7 @@
 #include "game/scenes/LineOfSight.hpp"          // hasLineOfSight
 #include "game/scenes/NpcDirector.hpp"          // Npc, NpcContext, kSwordGrip
 #include "game/scenes/NpcMovement.hpp"    // moveNpc*, steerBlocked
-#include "game/scenes/NpcScheduleController.hpp" // releaseFurniture (D1)
+#include "game/scenes/NpcScheduleController.hpp" // releaseFurniture
 #include "game/scenes/ProjectileDirector.hpp"   // archer NPCs
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/Attributes.hpp" // attr, currentValueOf
@@ -324,12 +324,12 @@ bool NpcCombatController::update(
     // reeling (the riposte window the parry earns).
     bool npcStaggered = false;
     if (const auto staggerTag =
-            ctx.gameTags.find("State.Staggered")) {
+            ctx.gameTags.find(gameplay::tags::Staggered)) {
         npcStaggered = npcSys.tags.has(*staggerTag);
     }
     if (npcStaggered) {
         inCombat = true; // reeling still overrides the schedule
-        schedule.releaseFurniture(ctx, npc); // D1: knocked off the seat
+        schedule.releaseFurniture(ctx, npc); // knocked off the seat
         npc.blocking = false;
         npc.path.clear();
         npc.attackCooldown -= dt;
@@ -347,7 +347,7 @@ bool NpcCombatController::update(
     } else if (aware == world::AwareState::Alert ||
                aware == world::AwareState::Searching) {
         inCombat = true;
-        schedule.releaseFurniture(ctx, npc); // D1: combat stands him up
+        schedule.releaseFurniture(ctx, npc); // combat stands him up
         npc.attackCooldown -= dt;
         npc.repathTimer -= dt;
         // An active follower tries his special power (the
@@ -460,8 +460,8 @@ bool NpcCombatController::update(
         // the health fraction so a real flee is self-explaining.
         if (npc.combatMove != move) {
             npc.combatMove = move;
-            npc.intentReason =
-                str { "combat: " } + gameplay::combatMoveName(move);
+            npc.intentReason = "combat: ";
+            npc.intentReason += gameplay::combatMoveName(move);
             LOG_INFO("combat: {} -> {} (health {:.0f}%, dist {:.1f} m)",
                      npc.editorId, gameplay::combatMoveName(move),
                      situation.healthFraction * 100.0f, targetDistance);
@@ -811,7 +811,7 @@ void NpcCombatController::updateSwing(
             bool dodging = false;
             if (!entityTarget) {
                 if (const auto dodgeTag =
-                        ctx.gameTags.find("State.Dodging")) {
+                        ctx.gameTags.find(gameplay::tags::Dodging)) {
                     dodging = ctx.playerEntity
                                   .get<gameplay::AbilitySystem>()
                                   .tags.has(*dodgeTag);
@@ -880,7 +880,7 @@ void NpcCombatController::updateSwing(
     // never the Npc struct.
     gameplay::syncStateTag(
         npc.entity.get_mut<gameplay::AbilitySystem>(), ctx.gameTags,
-        "State.Blocking", npc.blocking);
+        gameplay::tags::Blocking, npc.blocking);
 }
 
 } // namespace game

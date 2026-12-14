@@ -114,22 +114,24 @@
 >    compares the infinite effects under a tag with the wanted list and
 >    re-applies only on a difference; injuries and survival needs go
 >    through it.
-> 10. **Magic numbers to tuning**: penetration pivot 5 (CharacterStats),
->     resonance 1/2, 1/4, 15, StatusBuildup 10, encumbrance, the
->     Injuries tables (+ the fracture 0.5 duplicated in MeleeStrike),
->     `hours >= 8` duplicating `comfortableSleepHours`, max need 100.
->     Tag string literals → `tags::` constants (NpcCombat,
->     PlayerController).
+> 10. ~~**Magic numbers to tuning**~~ — **done**: `StatsTuningForm`
+>     gains `penetrationAttributePivot`, `encumbranceBase`,
+>     `encumbrancePerStrength`, `encumbrancePerConstitution`; the rule
+>     constants are named (`kHarmonyFirstShare` / `kHarmonySecondShare`,
+>     `kResonancePerAttributePoint`, `kFractureHealthFraction`, `kNeedMax`,
+>     the `kEncumbrance` table); the rest text reads
+>     `comfortableSleepHours`; the scene's tag literals are `tags::`
+>     constants. Left as code tables: the injury malus tables and the
+>     vitality formula.
 > 11. **Split `StatsTuningForm`** (~150 fields incl. HUD scale, banter,
 >     mercenary prices, eye height) into Stats / Combat / Follower /
->     PlayerFeel tuning forms; `applyBlock`'s 11 positional parameters →
->     `BlockParams`.
-> 12. **Clean-up**: dead `updateStagger` / `updateParalysis` /
->     `updateCritWindow`, `bleedBurstDamage`, `combatMoveName` duplicating
->     `kCombatMoveNames`; comments breaking the durable-comment policy
->     (plan tags N1/N2/N4, A5, review 7b, [7+], audit U5-3, S4, D1/D2/C4a;
->     history comments in Drugs.hpp, Afflictions.hpp — stale —,
->     GameTime.hpp, StatsTuning.cpp, PlayerController.cpp ~991).
+>     PlayerFeel tuning forms — **open** (it changes the record types of
+>     the data files: to decide with the data model in hand).
+>     ~~`applyBlock`'s 11 positional parameters~~ → `BlockParams`, done.
+> 12. ~~**Clean-up**~~ — **done**: `updateStagger` / `updateParalysis` /
+>     `updateCritWindow` removed, `bleedBurstDamage` removed (unused,
+>     absent from the data files), `combatMoveName` reads
+>     `kCombatMoveNames`, plan tags and history comments rewritten.
 >
 > **Scope tags:** `[6]` = vertical-slice core (built first, tested in 2D).
 > `[7]` = full system (bolts onto the 6 machinery, still 2D). Everything is

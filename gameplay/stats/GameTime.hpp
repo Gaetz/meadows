@@ -30,9 +30,8 @@ class Rng;
 
 namespace gameplay {
 
-// Full character state bundle for game-time functions.
-// ActiveDrugs, Afflictions, and their FormDatabase are removed — all these now
-// live as GAS activeEffects (gameTime=true) in the AbilitySystem.
+// The character state the game-time functions work on. Drugs and
+// afflictions are not here: they are game-time activeEffects in `system`.
 struct GameTimeTickArgs {
     CoreAttributes& core;
     AttributeSet& vitals;

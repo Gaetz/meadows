@@ -29,13 +29,18 @@ struct Resonance {
 // next two channels in the cycle amber→garnet→onyx, **once**, as a *minimum*
 // displacement (the channel keeps its own value if already more displaced).
 // Returns the effective per-channel resonance after the cascade.
+inline constexpr f32 kHarmonyFirstShare = 2.0f;  // the next channel takes 1/2
+inline constexpr f32 kHarmonySecondShare = 4.0f; // the one after takes 1/4
+// Resonance points per ±1 on each linked attribute.
+inline constexpr f32 kResonancePerAttributePoint = 15.0f;
+
 Resonance harmonyEffective(const Resonance& res);
 
 // Translates resonance into stat modifiers (after the harmony cascade): each
 // channel's effective resonance `r` scales its primary max by (1 + r/100) and
 // offsets its three linked attributes by trunc(r/15). Pass the result to
 // recomputeCurrent as its `extra` modifiers. When `harmonyBroken` (a drug is
-// active, N4), the channels are independent — the cascade is skipped.
+// active), the channels are independent — the cascade is skipped.
 void buildResonanceModifiers(const Resonance& res, StatModifiers& mods,
                              bool harmonyBroken = false);
 

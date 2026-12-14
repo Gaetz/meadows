@@ -230,7 +230,7 @@ private:
     const data::WeaponForm* swingWeapon_ { nullptr };
     f32 meleeCharge_ { -1.0f }; // the heavy charge gauge (-1 = not charging)
     f32 sprintCostAccumulator { 0.0f };
-    f32 strideAccumulator { 0.0f }; // C4a: grounded meters since last step
+    f32 strideAccumulator { 0.0f }; // grounded meters since last step
     // Dodge: tap-vs-hold on the sprint key, then the burst window.
     f32 shiftHeldSeconds { 0.0f };
     f32 dodgeTimer { 0.0f };

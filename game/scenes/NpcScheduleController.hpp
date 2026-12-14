@@ -9,7 +9,7 @@ struct NpcContext;
 
 // The peaceful-life half of the NPC frame, split out of NpcDirector —
 // schedule evaluation, package execution (travel / wander / useFurniture /
-// guard...), the furniture claim/seat/effect logic (D1), and the legacy
+// guard...), the furniture claim/seat/effect logic, and the legacy
 // patrol fallback.
 class NpcScheduleController {
 public:
@@ -44,7 +44,7 @@ public:
     // Stay order or his own fall broke it off).
     void stopTending(const NpcContext& ctx, Npc& npc);
 
-    // D1: the ONE way out of furniture — frees the occupancy point,
+    // the ONE way out of furniture — frees the occupancy point,
     // removes the furniture's GAS effect, clears the anim gate. Public:
     // combat and death stand the NPC up too (director / combat side).
     void releaseFurniture(const NpcContext& ctx, Npc& npc);

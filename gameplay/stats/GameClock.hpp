@@ -15,7 +15,7 @@ struct GameClock {
     f32 timescale { 10.0f };
 
     // Advances by a real-time delta; returns the in-game seconds elapsed this
-    // call (the per-tick delta that drives decay, e.g. survival in S4).
+    // call (the per-tick delta that drives decay, e.g. survival).
     f64 advance(f32 realDt) {
         const f64 gameDt = static_cast<f64>(realDt) * static_cast<f64>(timescale);
         gameSeconds += gameDt;

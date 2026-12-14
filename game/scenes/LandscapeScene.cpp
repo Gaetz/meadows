@@ -946,7 +946,7 @@ void LandscapeScene::setupGameplay() {
             }
         });
     // Footsteps become MATERIAL cues + noise. "Footstep"
-    // AnimEvents flow from the NPC clips (C4a) and the player's stride
+    // AnimEvents flow from the NPC clips and the player's stride
     // synthesizer; the material is the terrain splat's verdict (ONE
     // definition of what grows where) — interiors step on wood. The
     // CueTable's hierarchical fallback covers unauthored materials

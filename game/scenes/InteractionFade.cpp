@@ -84,7 +84,7 @@ void InteractionController::rest(f32 hours, const InteractionContext& ctx) {
         return;
     }
     ctx.applySleep(hours);
-    say(ctx.texts.get(hours >= 8.0f ? "rest.sleep" : "rest.nap"), 3.0f);
+    say(ctx.texts.get(hours >= ctx.statsTuning.comfortableSleepHours ? "rest.sleep" : "rest.nap"), 3.0f);
     LOG_INFO("rested {} h -> game time {:.2f} h", hours,
              std::fmod(ctx.gameClock.gameHours(), 24.0));
 }

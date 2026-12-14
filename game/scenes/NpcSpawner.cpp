@@ -192,7 +192,7 @@ void NpcSpawner::refreshNpcs(
                         npc->hostile = true;
                     }
                     if (tagForm.tag == "Faction.VillageGuard") {
-                        npc->guard = true; // D2: aggro only while Wanted
+                        npc->guard = true; // aggro only while Wanted
                     }
                 });
             // Runtime gates first (sit point, death, swing), then any tag
@@ -202,7 +202,7 @@ void NpcSpawner::refreshNpcs(
                 [raw = npc.get(), &gameTags = ctx.gameTags](
                     std::string_view tag) {
                     if (raw->sitting && tag == raw->sitGate) {
-                        return true; // D1: the claimed point's animTag
+                        return true; // the claimed point's animTag
                     }
                     if (tag == "State.Dead") {
                         return raw->dead;

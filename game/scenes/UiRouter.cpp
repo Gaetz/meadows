@@ -305,7 +305,7 @@ void UiRouter::openBarterScreen(const UiRouterContext& ctx,
         containerEntity_.set<gameplay::Inventory>({});
     }
     ctx.ui.setBool("inventory", "transferMode", true);
-    // The vendor's name for the title + its barter profile (D1).
+    // The vendor's name for the title + its barter profile.
     str title = ctx.texts.get("ui.barter.merchant"); // loc fallback
     vendorBuyMult_ = ctx.statsTuning.barterBuyMult;
     vendorSellMult_ = ctx.statsTuning.barterSellMult;
@@ -330,7 +330,7 @@ void UiRouter::openBarterScreen(const UiRouterContext& ctx,
     }
     ctx.ui.setString("barter", "title", title);
 
-    // D1: restock — more than kRestockHours of game time since the last
+    // restock — more than kRestockHours of game time since the last
     // re-roll = clear + a fresh loadout roll (gold re-rolls with it, the
     // Skyrim behavior). VendorState is a reflected component so the save
     // layer carries the clock (a scene map would reset on re-enter = a

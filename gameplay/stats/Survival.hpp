@@ -16,10 +16,13 @@ namespace gameplay {
 
 struct AttributeSet; // from Attributes.hpp via GameplayEffects.hpp
 
+// A sated need.
+inline constexpr f32 kNeedMax = 100.0f;
+
 struct Survival {
-    f32 hunger { 100.0f };
-    f32 thirst { 100.0f };
-    f32 sleep { 100.0f };
+    f32 hunger { kNeedMax };
+    f32 thirst { kNeedMax };
+    f32 sleep { kNeedMax };
 
     REFLECT_BEGIN(Survival, void)
         REFLECT_FIELD(hunger)

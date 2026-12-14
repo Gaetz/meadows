@@ -36,9 +36,15 @@ struct StatsTuningForm : data::Form {
     f32 healthRegenPerGrace { 0.0002f };    // HP/s per grace (very slow; food raises it)
     f32 essenceRegenBase { 0.01f };         // essence/s base (docs/STATS.md §3)
     f32 essenceRegenPerInsight { 0.0025f }; // essence/s per insight
+    // Armor / resistance penetration start above this alacrity / insight.
+    f32 penetrationAttributePivot { 5.0f };
+    // maxEncumbrance = base + strength × perStrength + constitution × perConstitution.
+    f32 encumbranceBase { 50.0f };
+    f32 encumbrancePerStrength { 10.0f };
+    f32 encumbrancePerConstitution { 2.0f };
     f32 critSensBase { 25.0f };
     f32 critSensPerConstitution { 0.1f }; // subtracted
-    // Status buildup / endurance (StatusBuildup, N1).
+    // Status buildup / endurance (StatusBuildup).
     f32 enduranceBase { 100.0f };            // buildup threshold to trigger a status
     f32 endurancePerAttribute { 0.5f };
     f32 statusBuildupDecayFlat { 3.0f };     // points/s before status acquired
@@ -50,9 +56,6 @@ struct StatsTuningForm : data::Form {
     f32 electrocutionPostureDrainPercent { 1.0f }; // fraction of maxPosture removed on trigger
     f32 glaciationParalysisDuration { 3.0f };      // paralysis seconds on glaciation trigger
     f32 glaciationEnergyRegenMult { 0.7f };        // energy regen multiplier while glaciated
-    f32 bleedBurstDamage { 30.0f };                // OBSOLETE: bleed now removes
-                                                   // criticalSensitivity% of maxHealth (ignores
-                                                   // armor). Unused; drop in a data-model pass.
     // Rest (Rest.cpp).
     f32 comfortableSleepHours { 8.0f };  // hours for a full-rest sleep (restores sleep to 100)
     f32 sleepPerHour { 2.0f };           // sleep points recovered per hour below comfortable
@@ -342,6 +345,10 @@ struct StatsTuningForm : data::Form {
         REFLECT_FIELD(healthRegenPerGrace)
         REFLECT_FIELD(essenceRegenBase)
         REFLECT_FIELD(essenceRegenPerInsight)
+        REFLECT_FIELD(penetrationAttributePivot)
+        REFLECT_FIELD(encumbranceBase)
+        REFLECT_FIELD(encumbrancePerStrength)
+        REFLECT_FIELD(encumbrancePerConstitution)
         REFLECT_FIELD(critSensBase)
         REFLECT_FIELD(critSensPerConstitution)
         REFLECT_FIELD(enduranceBase)
@@ -354,7 +361,6 @@ struct StatsTuningForm : data::Form {
         REFLECT_FIELD(electrocutionPostureDrainPercent)
         REFLECT_FIELD(glaciationParalysisDuration)
         REFLECT_FIELD(glaciationEnergyRegenMult)
-        REFLECT_FIELD(bleedBurstDamage)
         REFLECT_FIELD(comfortableSleepHours)
         REFLECT_FIELD(sleepPerHour)
         REFLECT_FIELD(flatMitigationCapBase)
@@ -496,7 +502,7 @@ void registerStatsFormTypes(data::FormTypeRegistry& registry);
 void registerStatsRuntimeTags(GameplayTagRegistry& tags);
 
 // The FULL runtime tag vocabulary every character-ticking scene needs
-// (audit U5-3): life state, the combat statuses, the ten buildup tags,
+// : life state, the combat statuses, the ten buildup tags,
 // exhaustion, plus the stats runtime tags above. One aggregator so a new
 // runtime tag can no longer reach one scene and silently miss the others.
 // Scene-specific vocabulary (abilities, quest gates, crime) is registered
