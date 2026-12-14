@@ -418,6 +418,44 @@ void tickGameTimeEffects(AttributeSet& set, AbilitySystem& system, f64 gameDt,
                         /*gameTime=*/true);
 }
 
+void syncTaggedEffects(AttributeSet& set, AbilitySystem& system,
+                       const GameplayTagRegistry& registry,
+                       std::string_view tagName,
+                       std::span<const TaggedModifier> wanted) {
+    const auto tag = registry.find(tagName);
+    if (!tag) {
+        return;
+    }
+    size_t matched = 0;
+    bool same = true;
+    for (const ActiveEffect& active : system.activeEffects) {
+        if (active.grantedTag != *tag) {
+            continue;
+        }
+        if (matched >= wanted.size() || !active.infinite ||
+            active.attribute != attr(wanted[matched].attribute) ||
+            active.op != wanted[matched].op ||
+            active.magnitude != wanted[matched].magnitude) {
+            same = false;
+            break;
+        }
+        ++matched;
+    }
+    if (same && matched == wanted.size()) {
+        return;
+    }
+    removeEffectsByGrantedTag(system, *tag, registry);
+    for (const TaggedModifier& modifier : wanted) {
+        EffectForm effect;
+        effect.attribute = modifier.attribute;
+        effect.op = modifier.op == ModifierOp::Multiply ? "multiply" : "add";
+        effect.magnitude = modifier.magnitude;
+        effect.duration = "infinite";
+        effect.grantedTag = str { tagName };
+        applyEffect(set, system, effect, registry);
+    }
+}
+
 void removeEffectsByGrantedTag(AbilitySystem& system, GameplayTag tag,
                                const GameplayTagRegistry& registry) {
     if (!tag.isValid()) return;

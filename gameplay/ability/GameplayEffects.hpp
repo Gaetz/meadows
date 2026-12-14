@@ -132,6 +132,22 @@ void updateExhaustion(const AttributeSet& set, AbilitySystem& system,
 void tickGameTimeEffects(AttributeSet& set, AbilitySystem& system, f64 gameDt,
                          const GameplayTagRegistry& registry);
 
+// One infinite modifier a tag stands for (syncTaggedEffects).
+struct TaggedModifier {
+    const char* attribute;
+    ModifierOp op;
+    f32 magnitude;
+};
+
+// Makes the infinite effects carrying the tag `tagName` exactly `wanted`,
+// in order. Nothing is touched when they already are — the state-driven
+// effects (injuries, survival needs) call this every tick. No-op if the
+// tag is not registered.
+void syncTaggedEffects(AttributeSet& set, AbilitySystem& system,
+                       const GameplayTagRegistry& registry,
+                       std::string_view tagName,
+                       std::span<const TaggedModifier> wanted);
+
 // Removes all active effects whose grantedTag == tag (and drops the tag).
 void removeEffectsByGrantedTag(AbilitySystem& system, GameplayTag tag,
                                const GameplayTagRegistry& registry);

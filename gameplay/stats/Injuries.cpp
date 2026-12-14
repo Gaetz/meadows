@@ -103,42 +103,22 @@ f32 recoveryHours(InjuryType type) {
     return 24.0f;
 }
 
-void applyInjuryEffect(const Injury& inj, AbilitySystem& system,
-                       AttributeSet& vitals, const GameplayTagRegistry& tags) {
-    const f32 res = resonancePenalty(inj.type, inj.severity);
+// The infinite modifiers one injury stands for, appended to `out`.
+void injuryModifiers(const Injury& inj, vector<TaggedModifier>& out) {
     // Primary: onyx resonance penalty.
-    {
-        EffectForm eff;
-        eff.attribute = "onyx";
-        eff.op = "add";
-        eff.magnitude = res;
-        eff.duration = "infinite";
-        eff.grantedTag = kInjuryActiveTag;
-        applyEffect(vitals, system, eff, tags);
-    }
+    out.push_back({ "onyx", ModifierOp::Add,
+                    resonancePenalty(inj.type, inj.severity) });
     // Secondary: attribute malus (if any).
     const AttrMalus malus = attributeMalus(inj.type, inj.part, inj.severity);
     if (malus.attribute && malus.value != 0.0f) {
-        EffectForm eff;
-        eff.attribute = malus.attribute;
-        eff.op = "add";
-        eff.magnitude = malus.value;
-        eff.duration = "infinite";
-        eff.grantedTag = kInjuryActiveTag;
-        applyEffect(vitals, system, eff, tags);
+        out.push_back({ malus.attribute, ModifierOp::Add, malus.value });
     }
     // Tertiary: movement speed multiplier (legs only) — on the jog and on
     // the crouched sneak speed alike.
     const f32 speed = speedMalusPercent(inj.type, inj.part, inj.severity);
     if (speed != 0.0f) {
         for (const char* stat : { "movementSpeed", "sneakSpeed" }) {
-            EffectForm eff;
-            eff.attribute = stat;
-            eff.op = "multiply";
-            eff.magnitude = 1.0f + speed / 100.0f;
-            eff.duration = "infinite";
-            eff.grantedTag = kInjuryActiveTag;
-            applyEffect(vitals, system, eff, tags);
+            out.push_back({ stat, ModifierOp::Multiply, 1.0f + speed / 100.0f });
         }
     }
 }
@@ -158,14 +138,11 @@ void addInjury(Injuries& injuries, InjuryType type, BodyPart part) {
 
 void syncInjuryEffects(const Injuries& injuries, AbilitySystem& system,
                        AttributeSet& vitals, const GameplayTagRegistry& tags) {
-    // Remove all existing injury effects.
-    if (const auto t = tags.find(kInjuryActiveTag)) {
-        removeEffectsByGrantedTag(system, *t, tags);
-    }
-    // Re-apply for current state.
+    vector<TaggedModifier> wanted;
     for (const Injury& inj : injuries.list) {
-        applyInjuryEffect(inj, system, vitals, tags);
+        injuryModifiers(inj, wanted);
     }
+    syncTaggedEffects(vitals, system, tags, kInjuryActiveTag, wanted);
 }
 
 f64 injuryBaseChance(InjuryType type, f32 healthFractionRemoved) {

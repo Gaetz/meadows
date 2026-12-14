@@ -20,23 +20,14 @@ f32 needResonance(f32 value, const StatsTuningForm& t) {
            t.survivalResonanceAtEmpty;
 }
 
+// One need slot: a single infinite resonance offset, none at magnitude 0.
 void applySurvivalEffect(const char* tagName, const char* attribute, f32 magnitude,
                          AbilitySystem& system, AttributeSet& vitals,
                          const GameplayTagRegistry& tags) {
-    // Remove old effect for this slot.
-    if (const auto t = tags.find(tagName)) {
-        removeEffectsByGrantedTag(system, *t, tags);
-    }
-    if (magnitude == 0.0f) return;
-
-    // Apply new infinite effect with current magnitude.
-    EffectForm eff;
-    eff.attribute = attribute;
-    eff.op = "add";
-    eff.magnitude = magnitude;
-    eff.duration = "infinite";
-    eff.grantedTag = tagName;
-    applyEffect(vitals, system, eff, tags);
+    const TaggedModifier wanted { attribute, ModifierOp::Add, magnitude };
+    syncTaggedEffects(vitals, system, tags, tagName,
+                      magnitude == 0.0f ? std::span<const TaggedModifier> {}
+                                        : std::span<const TaggedModifier> { &wanted, 1 });
 }
 
 } // namespace

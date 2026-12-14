@@ -110,9 +110,10 @@
 > 8. ~~**Correctness of results**~~ — **done**: `GameTimeResult::died`
 >    is true when death fires in the last chunk of a skip;
 >    `UnconsciousEvent` stays (the headless tests read it).
-> 9. **Per-frame effect churn**: `syncInjuryEffects` /
->    `updateSurvivalEffects` remove and re-apply every infinite effect
->    each frame → re-sync on change only.
+> 9. ~~**Per-frame effect churn**~~ — **done**: `syncTaggedEffects`
+>    compares the infinite effects under a tag with the wanted list and
+>    re-applies only on a difference; injuries and survival needs go
+>    through it.
 > 10. **Magic numbers to tuning**: penetration pivot 5 (CharacterStats),
 >     resonance 1/2, 1/4, 15, StatusBuildup 10, encumbrance, the
 >     Injuries tables (+ the fracture 0.5 duplicated in MeleeStrike),

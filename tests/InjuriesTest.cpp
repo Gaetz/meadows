@@ -35,6 +35,34 @@ TEST_CASE("injuries: a cut applies its resonance penalty and attribute malus via
     CHECK(constitutionMalus == doctest::Approx(-2.0f)); // torso cut attribute malus
 }
 
+TEST_CASE("injuries: an unchanged list leaves its effects alone") {
+    GameplayTagRegistry tags;
+    registerInjuryTags(tags);
+    AttributeSet vitals;
+    AbilitySystem sys;
+    Injuries injuries;
+
+    addInjury(injuries, InjuryType::Fracture, BodyPart::Legs);
+    syncInjuryEffects(injuries, sys, vitals, tags);
+    const size_t count = sys.activeEffects.size();
+    REQUIRE(count >= 3); // onyx + the two speeds
+    sys.activeEffects[0].sinceLastTick = 7.0f; // a mark a re-apply would erase
+
+    syncInjuryEffects(injuries, sys, vitals, tags);
+    CHECK(sys.activeEffects.size() == count);
+    CHECK(sys.activeEffects[0].sinceLastTick == 7.0f);
+
+    // A change re-syncs: the mark goes, the worse injury's effects stand.
+    addInjury(injuries, InjuryType::Fracture, BodyPart::Legs);
+    syncInjuryEffects(injuries, sys, vitals, tags);
+    CHECK(sys.activeEffects[0].sinceLastTick == 0.0f);
+
+    // Healed: nothing left under the tag.
+    injuries.list.clear();
+    syncInjuryEffects(injuries, sys, vitals, tags);
+    CHECK(sys.activeEffects.empty());
+}
+
 TEST_CASE("injuries: a leg fracture multiplies movement speed down via GAS") {
     GameplayTagRegistry tags;
     registerInjuryTags(tags);
