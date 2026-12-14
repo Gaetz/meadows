@@ -251,16 +251,30 @@ struct RouteGoal {
     static RouteGoal ofMap(const vector<f32>& map) { return { Kind::Map, Vec2 { 0.0f }, 0.0f, &map }; }
 };
 
+// What a route search reads alike on every try of one route — each
+// move's fixed price and the heuristic of its window — kept from the
+// first try for the next: they leave the crowd out. A memo serves the
+// tries of ONE route (the same ends, goal, laid paths and walker); a
+// try in another window makes it again.
+struct RouteMemo {
+    i32 c0 { 0 }, c1 { -1 }, r0 { 0 }, r1 { -1 };
+    bool filled { false };
+    bool goal { false }; // the window holds a goal cell
+    vector<u8> moveCode;
+    vector<f32> away;
+};
+
 // A* from (ax, az) to the first cell of `target`, inside the
 // rect (lowX, lowZ)-(highX, highZ). The cells of the route, start
 // first; empty when the goal is out of reach. With `laid`, a move that
 // walks a laid path costs its length at the laid cost and nothing else: its
 // grade is the bench's, its crossing is there, its hairpin is built.
 // `crowd` adds its price to a move by the cell it enters (Crowd).
+// `reuse` carries what the next try of the same route reads alike.
 vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az,
                        f32 lowX, f32 lowZ, f32 highX, f32 highZ,
                        const RouteGoal& target, const Laid* laid = nullptr,
-                       const vector<f32>* crowd = nullptr);
+                       const vector<f32>* crowd = nullptr, RouteMemo* reuse = nullptr);
 
 // ---- A route's line and profile (PathTrace.cpp) ---------------------
 

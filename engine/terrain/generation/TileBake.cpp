@@ -1085,6 +1085,14 @@ MapHydrology extractMapHydrology(
     if (cancel && cancel->load(std::memory_order_relaxed)) {
         return out; // partial: caller discards
     }
+    // Phase clock of the settlements and their paths (docs/CPU-PERF.md).
+    auto settleLap = std::chrono::steady_clock::now();
+    const auto settleSeconds = [&] {
+        const auto now = std::chrono::steady_clock::now();
+        const f64 sec = std::chrono::duration<f64>(now - settleLap).count();
+        settleLap = now;
+        return sec;
+    };
     out.villages = placeVillages(out.window, out.ground, out.hydro,
                                  params.macro.seaLevel, mapMinX, mapMinZ,
                                  mapSize, params.finalize, params.worldSeed);
@@ -1121,6 +1129,7 @@ MapHydrology extractMapHydrology(
     // Where the paths go on into the neighbours: read on the lines and
     // on the fine ground about them, before any water — what the two
     // maps of a line hold alike.
+    const f64 villagesSec = settleSeconds();
     vector<PathGate> pathGates;
     if (params.lineLocks) {
         pathGates = pathGatesOf(
@@ -1131,6 +1140,7 @@ MapHydrology extractMapHydrology(
                                   params.macro.seaLevel, mapMinX, mapMinZ,
                                   mapSize, out.villages, params.finalize,
                                   fineGround, pathGates, cancel);
+    const f64 pathsSec = settleSeconds();
     {
         HamletPlan plan = placeHamlets(
             out.window, out.ground, out.hydro, params.macro.seaLevel, mapMinX,
@@ -1142,6 +1152,7 @@ MapHydrology extractMapHydrology(
                          std::make_move_iterator(plan.sentiers.begin()),
                          std::make_move_iterator(plan.sentiers.end()));
     }
+    const f64 hamletsSec = settleSeconds();
     surveyPathCountry(out.paths,
                       [&](f32 x, f32 z) { return ground.at(x, z); });
     // A path crosses a rivière at a FORD: the crossing joins the fords
@@ -1184,6 +1195,9 @@ MapHydrology extractMapHydrology(
     }
     LOG_INFO("paths: {} ford(s) cut on rivieres, {} on fleuves", riviereFords,
              fleuveFords);
+    LOG_INFO("map settlements phases: villages + fine ground {:.2f} | village paths "
+             "{:.2f} | hamlets {:.2f} | country + fords {:.2f} s",
+             villagesSec, pathsSec, hamletsSec, settleSeconds());
     return out;
 }
 

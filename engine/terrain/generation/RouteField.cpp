@@ -4,6 +4,7 @@
 #include "engine/terrain/generation/PathRouting.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 
@@ -69,18 +70,21 @@ constexpr i32 kMoves[16][2] = {
     { 1, 2 },  { 1, -2 }, { -1, 2 }, { -1, -2 },
 };
 
-// The price of a move walked at `grade` (the grade the route holds
-// there, routeCells).
-f32 moveCost(const RouteField& f, const Walker& walker, u32 from, u32 to,
-             f32 run, f32 grade) {
-    const f32 gradeMax = walker.gradeMax;
-    f32 mul = 1.0f + (grade / gradeMax) * (grade / gradeMax);
-    if (grade > gradeMax) {
-        const f32 over = (grade - gradeMax) / (walker.overGrade * gradeMax);
-        mul = 2.0f + 2.0f * over + 8.0f * over * over;
-    }
+// The part of a move's price its grade leaves alone, as one byte: the
+// bridge it needs, the cliff it climbs, the water it enters (its drag)
+// and how (its entry price), and whether it walks a laid path. A route
+// search reads it once per move of its window (routeCells).
+enum MoveBits : u8 {
+    kMoveBridge = 1u << 0,
+    kMoveCliff = 1u << 1,
+    kMoveDragShift = 2, // 3 bits: the WaterClass whose drag it pays
+    kMoveEnterShift = 5, // 2 bits: an Enter
+    kMoveLaid = 1u << 7,
+};
+enum class Enter : u8 { None, Water, Ford, FleuveFord };
+u8 moveCodeOf(const RouteField& f, const Walker& walker, u32 from, u32 to, f32 run) {
     bool cliff = f.cliff[to] != 0;
-    f32 cost = 0.0f;
+    bool bridge = false;
     // The fine ground under the move: what its relief leaves once the
     // profile has climbed all it may is the bench's to cut and fill.
     // Past its bounds it is a bench to cut deep; past the deepest cut
@@ -91,41 +95,104 @@ f32 moveCost(const RouteField& f, const Walker& walker, u32 from, u32 to,
         const f32 left = glm::max(f.high[from], f.high[to]) -
                          glm::min(f.low[from], f.low[to]) - walker.steepMax * run;
         cliff = cliff || left > 2.0f * walker.cutMax;
-        if (left > glm::max(walker.cutMax, f.steepCutMax) + walker.cutMax) {
-            cost += kBridgeCost;
-        }
-    }
-    if (cliff) {
-        mul *= kCliffMul;
+        bridge = left > glm::max(walker.cutMax, f.steepCutMax) + walker.cutMax;
     }
     using enum WaterClass;
     const WaterClass w = f.water[to];
     const WaterClass before = f.water[from];
+    WaterClass drag = Dry;
+    Enter enter = Enter::None;
     switch (w) {
     case Dry:
         break;
     case Still:
-        mul *= priceOf(Still).drag;
-        if (before == Dry) {
-            cost += priceOf(Still).enter;
-        }
+        drag = Still;
+        enter = before == Dry ? Enter::Water : Enter::None;
         break;
     case Brook:
     case Riviere:
     case Fleuve: {
         // A fleuve on its ford is waded like a rivière.
         const bool fleuveFord = w == Fleuve && f.fleuveFord[to] != 0;
-        mul *= priceOf(fleuveFord ? Riviere : w).drag;
+        drag = fleuveFord ? Riviere : w;
         // A fleuve is entered at its price from a brook's band too.
         if (before == Dry || (w == Fleuve && before < Fleuve)) {
-            cost += fleuveFord                    ? kFleuveFordEnter
-                    : (w == Riviere && f.ford[to]) ? kFordEnter
-                                                   : priceOf(w).enter;
+            enter = fleuveFord                    ? Enter::FleuveFord
+                    : (w == Riviere && f.ford[to]) ? Enter::Ford
+                                                   : Enter::Water;
         }
         break;
     }
     }
-    return cost + run * mul;
+    return static_cast<u8>((bridge ? kMoveBridge : 0u) | (cliff ? kMoveCliff : 0u) |
+                           (static_cast<u32>(drag) << kMoveDragShift) |
+                           (static_cast<u32>(enter) << kMoveEnterShift));
+}
+
+// What a move's code adds to its price and multiplies the grade's price
+// by. The factor is a power of two times at most one drag that is not,
+// so the grade's price times it rounds once, as when the factors were
+// applied one after the other.
+struct FixedPrice {
+    f32 add;
+    f32 factor;
+};
+static_assert(kCliffMul == 4.0f, "a power of two: FixedPrice::factor rounds once");
+FixedPrice fixedPriceOfCode(u8 code) {
+    FixedPrice price { 0.0f, 1.0f };
+    if (code & kMoveBridge) {
+        price.add += kBridgeCost;
+    }
+    if (code & kMoveCliff) {
+        price.factor *= kCliffMul;
+    }
+    const auto drag = static_cast<WaterClass>((code >> kMoveDragShift) & 7u);
+    if (drag != WaterClass::Dry) {
+        price.factor *= priceOf(drag).drag;
+    }
+    switch (static_cast<Enter>((code >> kMoveEnterShift) & 3u)) {
+    case Enter::None:
+        break;
+    case Enter::Water:
+        price.add += priceOf(drag).enter;
+        break;
+    case Enter::Ford:
+        price.add += kFordEnter;
+        break;
+    case Enter::FleuveFord:
+        price.add += kFleuveFordEnter;
+        break;
+    }
+    return price;
+}
+// Every code's price, the laid bit aside.
+const std::array<FixedPrice, 128>& fixedPrices() {
+    static const std::array<FixedPrice, 128> table = [] {
+        std::array<FixedPrice, 128> out {};
+        for (u32 code = 0; code < out.size(); ++code) {
+            out[code] = fixedPriceOfCode(static_cast<u8>(code));
+        }
+        return out;
+    }();
+    return table;
+}
+
+// The price of a meter walked at `grade` (the grade the route holds
+// there, routeCells), before the fixed factor.
+f32 gradePriceOf(const Walker& walker, f32 grade) {
+    const f32 gradeMax = walker.gradeMax;
+    f32 mul = 1.0f + (grade / gradeMax) * (grade / gradeMax);
+    if (grade > gradeMax) {
+        const f32 over = (grade - gradeMax) / (walker.overGrade * gradeMax);
+        mul = 2.0f + 2.0f * over + 8.0f * over * over;
+    }
+    return mul;
+}
+
+// The price of a move of `run` meters walked at `grade`, its code `code`.
+f32 moveCost(u8 code, const Walker& walker, f32 run, f32 grade) {
+    const FixedPrice& fixed = fixedPrices()[code & ~kMoveLaid];
+    return fixed.add + run * (gradePriceOf(walker, grade) * fixed.factor);
 }
 
 // Whether the cell (row, c) is one of the goal's.
@@ -399,7 +466,7 @@ void surveyFine(RouteField& f, const GroundRead& fine, f32 minX, f32 minZ,
 vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az,
                        f32 lowX, f32 lowZ, f32 highX, f32 highZ,
                        const RouteGoal& target, const Laid* laid,
-                       const vector<f32>* crowd) {
+                       const vector<f32>* crowd, RouteMemo* reuse) {
     if (f.cancel && f.cancel->load(std::memory_order_relaxed)) {
         return {};
     }
@@ -456,70 +523,105 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
         }
     }
     const size_t windowCells = static_cast<size_t>(w) * hgt;
-    // The heuristic of a cell: the cheapest way left to the goal on the
-    // same moves priced at the least they can cost whatever the route
-    // before them — no turn, no crowd, the grade a move holds when the
-    // way to it was level, a laid path at its price where one runs. One
-    // search back from the goal over the cells alone (no heading); the
-    // route search then opens little past the ways that can still win.
-    // Held a hair under, so the sums' rounding never overshoots it.
-    constexpr f32 kUnder = 0.999f;
-    vector<f32> away(windowCells, 1.0e30f);
-    {
-        FloodHeap back { windowCells };
-        for (i32 row = r0; row <= r1; ++row) {
+    // What every try of one route reads alike (RouteMemo): kept from the
+    // first, made again for another window.
+    RouteMemo own;
+    RouteMemo& memo = reuse != nullptr ? *reuse : own;
+    const size_t states = windowCells * kHeadings;
+    if (!memo.filled || memo.c0 != c0 || memo.c1 != c1 || memo.r0 != r0 || memo.r1 != r1) {
+        memo.c0 = c0;
+        memo.c1 = c1;
+        memo.r0 = r0;
+        memo.r1 = r1;
+        memo.filled = true;
+        // Per state (the cell a move enters, its heading): the move's code
+        // (moveCodeOf, its laid bit included), read by the flood back and the
+        // search alike.
+        vector<u8>& moveCode = memo.moveCode;
+        moveCode.assign(states, 0);
+        core::parallelRows(static_cast<u32>(hgt), [&](u32 wr) {
+            const i32 row = r0 + static_cast<i32>(wr);
             for (i32 c = c0; c <= c1; ++c) {
-                if (reached(f, target, row, c)) {
-                    const u32 at = static_cast<u32>((row - r0) * w + (c - c0));
-                    away[at] = 0.0f;
-                    back.push(floodKey(0.0f, at));
+                const u32 to = static_cast<u32>(row * n + c);
+                const size_t at = static_cast<size_t>(wr) * w + static_cast<size_t>(c - c0);
+                for (u32 m = 0; m < kHeadings; ++m) {
+                    const i32 pr = row - kMoves[m][1], pc = c - kMoves[m][0];
+                    if (pr < r0 || pr > r1 || pc < c0 || pc > c1) {
+                        continue;
+                    }
+                    const u32 from = static_cast<u32>(pr * n + pc);
+                    moveCode[at * kHeadings + m] = static_cast<u8>(
+                        moveCodeOf(f, walker, from, to, run[m]) |
+                        (laid != nullptr && laid->walks(from, to) ? kMoveLaid : 0u));
                 }
             }
-        }
-        if (back.empty()) {
-            return {}; // no goal in the window
-        }
-        while (!back.empty()) {
-            const u64 top = back.pop();
-            const u32 at = static_cast<u32>(top & 0xffffffffull);
-            if (floodLevel(top) > away[at]) {
-                continue; // a stale entry
-            }
-            const i32 row = r0 + static_cast<i32>(at) / w;
-            const i32 c = c0 + static_cast<i32>(at) % w;
-            const u32 to = static_cast<u32>(row * n + c);
-            for (u32 m = 0; m < kHeadings; ++m) {
-                const i32 pr = row - kMoves[m][1], pc = c - kMoves[m][0];
-                if (pr < r0 || pr > r1 || pc < c0 || pc > c1) {
-                    continue;
-                }
-                const u32 from = static_cast<u32>(pr * n + pc);
-                const f32 grade =
-                    glm::mix(std::abs(f.smooth[to] - f.smooth[from]) / run[m],
-                             0.0f, keep[m]);
-                f32 cost = moveCost(f, walker, from, to, run[m], grade);
-                if (laid != nullptr && laid->walks(from, to)) {
-                    cost = glm::min(cost, laid->cost * run[m]);
-                }
-                const u32 prev = static_cast<u32>((pr - r0) * w + (pc - c0));
-                if (away[at] + cost < away[prev]) {
-                    away[prev] = away[at] + cost;
-                    back.push(floodKey(away[prev], prev));
+        });
+        // The heuristic of a cell: the cheapest way left to the goal on the
+        // same moves priced at the least they can cost whatever the route
+        // before them — no turn, no crowd, the grade a move holds when the
+        // way to it was level, a laid path at its price where one runs. One
+        // search back from the goal over the cells alone (no heading); the
+        // route search then opens little past the ways that can still win.
+        // Held a hair under, so the sums' rounding never overshoots it.
+        constexpr f32 kUnder = 0.999f;
+        vector<f32>& away = memo.away;
+        away.assign(windowCells, 1.0e30f);
+        {
+            SlotHeap back { windowCells };
+            for (i32 row = r0; row <= r1; ++row) {
+                for (i32 c = c0; c <= c1; ++c) {
+                    if (reached(f, target, row, c)) {
+                        const u32 at = static_cast<u32>((row - r0) * w + (c - c0));
+                        away[at] = 0.0f;
+                        back.push(floodKey(0.0f, at));
+                    }
                 }
             }
-        }
-        for (f32& value : away) {
-            value *= kUnder;
+            memo.goal = !back.empty();
+            while (!back.empty()) {
+                const u64 top = back.pop();
+                const u32 at = static_cast<u32>(top & 0xffffffffull);
+                const i32 row = r0 + static_cast<i32>(at) / w;
+                const i32 c = c0 + static_cast<i32>(at) % w;
+                const u32 to = static_cast<u32>(row * n + c);
+                for (u32 m = 0; m < kHeadings; ++m) {
+                    const i32 pr = row - kMoves[m][1], pc = c - kMoves[m][0];
+                    if (pr < r0 || pr > r1 || pc < c0 || pc > c1) {
+                        continue;
+                    }
+                    const u8 code = moveCode[static_cast<size_t>(at) * kHeadings + m];
+                    const u32 from = static_cast<u32>(pr * n + pc);
+                    const f32 grade =
+                        glm::mix(std::abs(f.smooth[to] - f.smooth[from]) / run[m], 0.0f, keep[m]);
+                    f32 cost = moveCost(code, walker, run[m], grade);
+                    if (code & kMoveLaid) {
+                        cost = glm::min(cost, laid->cost * run[m]);
+                    }
+                    const u32 prev = static_cast<u32>((pr - r0) * w + (pc - c0));
+                    if (away[at] + cost < away[prev]) {
+                        away[prev] = away[at] + cost;
+                        back.push(floodKey(away[prev], prev));
+                    }
+                }
+            }
+            for (f32& value : away) {
+                value *= kUnder;
+            }
         }
     }
+    if (!memo.goal) {
+        return {}; // no goal in the window
+    }
+    const vector<u8>& moveCode = memo.moveCode;
+    const vector<f32>& away = memo.away;
     const auto heuristic = [&](i32 row, i32 c) {
         return away[static_cast<size_t>(row - r0) * w + (c - c0)];
     };
-    vector<f32> best(windowCells * kHeadings, 1.0e30f);
-    vector<u32> parent(best.size(), 0xffffffffu);
-    vector<f32> held(best.size(), 0.0f); // the grade held on arrival
+    vector<f32> best(states, 1.0e30f);
+    vector<u32> parent(states, 0xffffffffu);
+    vector<f32> held(states, 0.0f); // the grade held on arrival
     // (f-score, state), the cheapest first.
-    FloodHeap open { windowCells };
+    SlotHeap open { windowCells * kHeadings };
     // A start outside the window sets out from its nearest cell.
     const i32 sc = glm::clamp(cellOf(ax, f.originX), c0, c1);
     const i32 sr = glm::clamp(cellOf(az, f.originZ), r0, r1);
@@ -531,16 +633,12 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
     u32 goal = 0xffffffffu;
     while (!open.empty()) {
         const u64 top = open.pop();
-        const f32 score = floodLevel(top);
         const u32 state = static_cast<u32>(top & 0xffffffffull);
         const u32 at = state / kHeadings;
         const u32 dir = state % kHeadings;
         const i32 row = r0 + static_cast<i32>(at) / w;
         const i32 c = c0 + static_cast<i32>(at) % w;
         const f32 h = heuristic(row, c);
-        if (score > best[state] + h + 1.0e-3f) {
-            continue; // a stale entry
-        }
         if (h <= 0.0f) {
             goal = state;
             break;
@@ -557,15 +655,13 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
                 continue; // no price of this move betters the state
             }
             const u32 to = static_cast<u32>(nr * n + nc);
-            const f32 grade =
-                glm::mix(std::abs(f.smooth[to] - f.smooth[from]) / run[m],
-                         held[state], keep[m]);
-            const bool walksLaid = laid != nullptr && laid->walks(from, to);
+            const u8 code = moveCode[next];
+            const f32 grade = glm::mix(std::abs(f.smooth[to] - f.smooth[from]) / run[m],
+                                       held[state], keep[m]);
             const f32 g =
-                walksLaid
+                (code & kMoveLaid)
                     ? best[state] + bend[dir][m] + laid->cost * run[m]
-                    : best[state] + turn[dir][m] +
-                          moveCost(f, walker, from, to, run[m], grade) +
+                    : best[state] + turn[dir][m] + moveCost(code, walker, run[m], grade) +
                           (crowd != nullptr ? (*crowd)[to] : 0.0f);
             if (g < best[next]) {
                 best[next] = g;

@@ -349,7 +349,7 @@ private:
 
     // The route of a link: the two ends' window grown by the margin,
     // kept inside the rect.
-    vector<u32> route(size_t a, Vec2 goal, const vector<f32>* crowd) const {
+    vector<u32> route(size_t a, Vec2 goal, const vector<f32>* crowd, RouteMemo& memo) const {
         const Village& va = villages_[a];
         return routeCells(
             field_, walker_, va.x, va.z,
@@ -357,7 +357,7 @@ private:
             glm::max(glm::min(va.z, goal.y) - params_.routeMargin, minZ_ + kInset),
             glm::min(glm::max(va.x, goal.x) + params_.routeMargin, minX_ + size_ - kInset),
             glm::min(glm::max(va.z, goal.y) + params_.routeMargin, minZ_ + size_ - kInset),
-            RouteGoal::disk(goal, goalRadius_), &laid_, crowd);
+            RouteGoal::disk(goal, goalRadius_), &laid_, crowd, &memo);
     }
 
     Composed compose(size_t a, size_t to, PathEnd ending, Vec2 end, const f32* endLevel,
@@ -492,10 +492,11 @@ VillageNetwork::Link VillageNetwork::lay(size_t a, size_t b, bool hold, Vec2& wa
             ? glm::clamp(goal, Vec2 { minX_ + kInset, minZ_ + kInset },
                          Vec2 { minX_ + size_ - kInset, minZ_ + size_ - kInset })
             : goal;
+    RouteMemo memo;
     Avoided<Composed> tried = routeAvoiding(
         field_, crowd_, index, traces_, traced_, params_,
         [&](const vector<f32>* price) -> std::optional<Composed> {
-            const vector<u32> cells = route(a, reach, price);
+            const vector<u32> cells = route(a, reach, price, memo);
             if (cells.size() < 2) {
                 return std::nullopt;
             }
@@ -652,8 +653,13 @@ public:
     HamletNetwork(const HamletNetwork&) = delete;
     HamletNetwork& operator=(const HamletNetwork&) = delete;
 
-    // Measures the distance to the network as it stands.
+    // Measures the distance to the network as it stands (again only once
+    // it has grown).
     void survey() {
+        if (!changed_) {
+            return;
+        }
+        changed_ = false;
         toGoal_ = distanceTo(mask_, field_.n, field_.texelSize);
         for (f32& d : toGoal_) {
             d *= kChamferUnder;
@@ -701,6 +707,7 @@ private:
             goalOf_[cell] = static_cast<u32>(goals_.size());
             goals_.push_back({ at, site });
             mask_[cell] = 1;
+            changed_ = true;
         }
     }
     void addPath(const MapPath& path) {
@@ -718,7 +725,7 @@ private:
     // A sentier's way from `v` (the site `index`) toward the network,
     // within `span`, and its line; none when the route finds no goal.
     std::optional<Sentier> trySentier(const Village& v, u32 index, f32 span,
-                                      const vector<f32>* price) const;
+                                      const vector<f32>* price, RouteMemo& memo) const;
 
     RouteField field_;
     const GridSpec& window_;
@@ -731,6 +738,8 @@ private:
     vector<u32> goalOf_;
     vector<u8> mask_;
     vector<f32> toGoal_;
+    // Whether goals were added since the last survey.
+    bool changed_ { true };
     // Every site standing so far: the villages, then the hamlets.
     vector<Village> sites_;
     vector<MapPath> sentiers_;
@@ -744,12 +753,12 @@ private:
 };
 
 std::optional<HamletNetwork::Sentier> HamletNetwork::trySentier(
-    const Village& v, u32 index, f32 span, const vector<f32>* price) const {
+    const Village& v, u32 index, f32 span, const vector<f32>* price, RouteMemo& memo) const {
     const vector<u32> cells = routeCells(
         field_, walker_, v.x, v.z, glm::max(v.x - span, minX_ + kInset),
         glm::max(v.z - span, minZ_ + kInset), glm::min(v.x + span, minX_ + size_ - kInset),
         glm::min(v.z + span, minZ_ + size_ - kInset), RouteGoal::ofMap(toGoal_), nullptr,
-        price);
+        price, &memo);
     if (cells.size() < 2 || goalOf_[cells.back()] == kNone) {
         return std::nullopt;
     }
@@ -779,9 +788,10 @@ bool HamletNetwork::link(const Village& v) {
     }
     const f32 span = nearest / kChamferUnder + kSearchMargin;
     const u32 self = static_cast<u32>(paths_.size() + sentiers_.size());
+    RouteMemo memo;
     Avoided<Sentier> tried = routeAvoiding(
         field_, crowd_, self, traces_, traced_, params_,
-        [&](const vector<f32>* price) { return trySentier(v, index, span, price); },
+        [&](const vector<f32>* price) { return trySentier(v, index, span, price, memo); },
         [](const Sentier& made) -> const MapPath& { return made.line; });
     again_ += tried.rerouted;
     const bool reached = tried.best.has_value();

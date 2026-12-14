@@ -6345,13 +6345,30 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    (`seaLevel + 0.5`, bande 12 m, 200 / 24 / 400 m, plancher de pente
    0,02, `forded*5 >= fleuve*4`, 60 m de TileBake, sentinelles
    1e29 / 1e30).
-9. **Perf (bit-exact)** : `routeCells` alloue et remet à zéro `best`,
-   `parent`, `held` (cellules × 16 états, ~240 Mo pour une liaison de
-   6 km) à chaque essai → arène réutilisée ou tampons à génération ;
-   `placeHamlets` refait le chamfer complet à chaque choix → drapeau
-   sale ; le relevé de `tracePath` appelle `villageGroundAt` pour chaque
-   village à chaque point (et `villageSpine` à chaque appel) → filtre
-   par distance.
+9. **Perf (bit-exact)** — **fait**. Les trois pistes notées ici
+   (allocation de `best` / `parent` / `held`, chamfer refait à chaque
+   choix, relevé de `tracePath` village par village) se sont révélées
+   **marginales** au profil : sur (1,0), 0,2 s d'allocation, 0,4 s de
+   chamfer, 0,1 s de relevé, contre 27,7 s de recherche avant et 3,9 s
+   de remontée de l'heuristique dans `routeCells` (112 M sorties du tas,
+   dont 53 % d'entrées périmées). Faits, dans l'ordre du gain :
+   `SlotHeap` (`FloodHeap.hpp`), un tas 4-aire à une entrée par état
+   dont la clé baisse sur place — il sort les mêmes états dans le même
+   ordre que le tas paresseux (clés à ordre total, l'entrée la plus
+   récente d'un état est la plus basse), sans les entrées périmées
+   (52,6 M sorties) ; le prix fixe d'un coup (pont, falaise, traînée et
+   entrée d'eau, chemin posé) codé sur un octet par état et lu dans une
+   table de 128 prix — le facteur est une puissance de deux fois au plus
+   une traînée, l'arrondi reste celui d'avant ; `RouteMemo`, ces codes et
+   l'heuristique gardés d'un essai à l'autre d'une même route
+   (`routeAvoiding` ne change que la foule) ; le chamfer des hameaux
+   refait seulement quand le réseau a grandi. Essayés et laissés : états
+   entrelacés (`best` / `held` / `parent` côte à côte, plus lent : le
+   test d'élagage ne lit que `best`), tas 8-aire (sans gain). Ligne de
+   journal `map settlements phases` (TileBake). Mesuré, cuisson
+   Release : chemins de villages (0,0) 8,8 → 5,9 s, (1,0) 31,5 →
+   20,1 s ; hameaux (0,0) 7,7 → 5,4 s, (1,0) 7,0 → 4,8 s. Cartes (0,0)
+   et (1,0) recuites identiques à l'octet, rapports identiques.
 
 À garder : l'heuristique exacte de `routeCells` (Dijkstra arrière,
 `kUnder`, clés de tas à ordre total), l'annulation qui passe par le
