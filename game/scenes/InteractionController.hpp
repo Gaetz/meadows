@@ -167,6 +167,24 @@ public:
     bool fading() const { return fade_ != Fade::Clear; }
 
 private:
+    // GENERIC interaction (E) — doors travel, items land
+    // in the inventory, actors talk, furniture rests.
+    enum class PromptKind : u8 { None, Door, Item, Actor, Corpse,
+                                 Furniture,
+                                 Unconscious, // stabilize, search, finish
+                                 Prop,        // a small static to grab
+                                 Grave,      // homage [E] / deposit [F]
+                                 Mount,      // ride it
+                                 Container,  // loot it (mine chest)
+                                 Lever };    // pull it (dungeon locks)
+    // The frame's prompt, in order: the aim scan (the nearest
+    // interactable in front of the eye sets promptEntity / promptKind),
+    // its label, then what [E] and [F] do on it.
+    void scanPrompt(const InteractionContext& ctx);
+    str labelFor(const InteractionContext& ctx) const;
+    void onInteract(const InteractionContext& ctx);
+    void onInteractAlt(const InteractionContext& ctx);
+
     // What the hands are at: one state and one target, every change
     // through setHands (which restarts the state's clock).
     enum class Hands : u8 {
@@ -249,16 +267,6 @@ private:
     bool updateCarry(f32 dt, const InteractionContext& ctx);
     void dropCarried(const InteractionContext& ctx);
 
-    // GENERIC interaction (E) — doors travel, items land
-    // in the inventory, actors talk, furniture rests.
-    enum class PromptKind : u8 { None, Door, Item, Actor, Corpse,
-                                 Furniture,
-                                 Unconscious, // stabilize, search, finish
-                                 Prop,        // a small static to grab
-                                 Grave,      // homage [E] / deposit [F]
-                                 Mount,      // ride it
-                                 Container,  // loot it (mine chest)
-                                 Lever };    // pull it (dungeon locks)
     ecs::Entity promptEntity {};
     PromptKind promptKind { PromptKind::None };
     str promptLabel_;

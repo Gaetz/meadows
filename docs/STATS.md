@@ -74,15 +74,20 @@
 >    the table: a prostrate player always counts as reeling (the tags
 >    used to be read apart) and no longer pays the sprint cost while on
 >    the ground.
-> 4. **InteractionController**: the hands = four entity handles +
->    sentinel floats (`throwCharge_`, `setDownSeconds_`,
->    `actionProgress_`), reset in ~8 places → `enum class Hands`
->    + one target + `setHands()`; the fade = `fadeDirection` + three
->    pending fields → `enum class Fade` + one pending action. Split
->    `update` (~445 lines, two parallel `PromptKind` switches) into
->    `scanPrompt`, `labelFor`, `onInteract`, `onInteractAlt`, `tickFade`;
->    then move it out into files by concern (bodies, carry/grab,
->    pickpocket, fade/travel).
+> 4. ~~**InteractionController**~~ — **done**: `enum class Hands
+>    { Empty, Arming, Kneeling, Carrying, Grabbing }` + one target +
+>    `setHands()` (the only writer; it restarts the state's clock);
+>    `GrabPhase { Held, SettingDown, Charging }` + one clock instead of
+>    the sentinel floats; `enum class Fade { Clear, Out, In }` + one
+>    armed `AtBlack` (Travel / Rest / Action), `beginFade()` /
+>    `tickFade()`. `update` is the frame's order only: `scanPrompt`,
+>    `labelFor`, `onInteract`, `onInteractAlt` (one exhaustive
+>    `PromptKind` switch each), `tickFade`. Files by concern:
+>    `InteractionController.cpp` (prompt and dispatch),
+>    `InteractionBodies.cpp` (kneel, tap-or-hold, carry),
+>    `InteractionGrab.cpp`, `InteractionFade.cpp` (fade, travel, rest),
+>    helpers shared through `InteractionDetail.hpp`. Not validated in
+>    game yet (compiled only).
 > 5. **PlayerDefeat**: `awaitingAid_` is a hidden sub-phase, `phase_`
 >    written in 7 places → `Phase { Standing, Finishing, AwaitingAid,
 >    FadingToSkip, Dead }` + `enter(Phase)`.

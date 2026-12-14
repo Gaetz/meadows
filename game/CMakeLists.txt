@@ -54,6 +54,9 @@ add_executable(true-adventurer
     scenes/FireDirector.cpp
     scenes/GameHud.cpp
     scenes/InteractionController.cpp
+    scenes/InteractionBodies.cpp
+    scenes/InteractionGrab.cpp
+    scenes/InteractionFade.cpp
     scenes/LandscapeScene.cpp
     scenes/MapController.cpp
     scenes/BuildingGenTool.cpp
