@@ -118,13 +118,47 @@ struct FinalizeParams {
     // The meters of route a path's or a sentier's grade is read over
     // when it is routed: the bench averages the ground along the line,
     // so a short steep step between level ones is a gentle traverse
-    // (0 = each move of the route pays its own grade).
+    // (read as at least 1 m).
     f32 routeGradeBaseline { 48.0f };
     // The network is one: the links are routed in turn and each walks
     // the paths already laid where they serve it, on the same line at
     // the same level. A meter of laid path costs the next route this
-    // many meters of flat walk (0 = each link is routed on its own).
+    // many meters of flat walk.
     f32 pathLaidCost { 0.8f };
+    // The walkers of the route (Settlements.cpp, moveCost / routeCells),
+    // in meters of flat walk. overGrade = the share of the grade that
+    // triples the excess price of a step past it; a radian of turn
+    // costs turnCost; a full turn back costs routeHairpinCost more (a
+    // platform to cut: the route takes a face in few long legs). A
+    // chemin's cart wants long legs, a sentier's walker holds the
+    // grade harder.
+    f32 pathOverGrade { 0.4f };
+    f32 pathTurnCost { 40.0f };
+    f32 sentierOverGrade { 0.2f };
+    f32 sentierTurnCost { 40.0f };
+    f32 routeHairpinCost { 2500.0f };
+    // The meters a route may stray past the box of its two ends.
+    f32 routeMargin { 1500.0f };
+    // A route walled by a crowded spot (two benches at two levels) is
+    // routed again round it routeCrowdTries more times, the spot priced
+    // routeCrowdCost meters of walk per cell, per try.
+    f32 routeCrowdCost { 400.0f };
+    u32 routeCrowdTries { 2 };
+    // The deepest a path's profile cuts to stay walkable (both tiers:
+    // a ledge, a bank, a brook's notch). Deeper, the route is wrong
+    // there — legs stacked up a wall — and the stretch stays steep.
+    f32 steepCutMax { 15.0f };
+    // A fleuve's own fords (routeField): at most one per
+    // fleuveFordSpacing meters of course, the section with the lowest
+    // banks among those whose surface falls under fleuveFordSlope over
+    // fleuveFordReach meters each side, whose bed lies no deeper than
+    // fleuveFordBed under the water and whose banks stand no higher than
+    // fleuveFordBank over it.
+    f32 fleuveFordSpacing { 1000.0f };
+    f32 fleuveFordSlope { 0.02f };
+    f32 fleuveFordBed { 0.4f };
+    f32 fleuveFordBank { 30.0f };
+    f32 fleuveFordReach { 32.0f };
     // The rules of a path's line (Settlements.cpp). It fords a brook:
     // where its line crosses one, the bench comes down to the brook's
     // water and climbs out again. It reads the fine ground its bench is
@@ -253,6 +287,20 @@ struct FinalizeParams {
         REFLECT_FIELD(pathSteepMax)
         REFLECT_FIELD(routeGradeBaseline)
         REFLECT_FIELD(pathLaidCost)
+        REFLECT_FIELD(pathOverGrade)
+        REFLECT_FIELD(pathTurnCost)
+        REFLECT_FIELD(sentierOverGrade)
+        REFLECT_FIELD(sentierTurnCost)
+        REFLECT_FIELD(routeHairpinCost)
+        REFLECT_FIELD(routeMargin)
+        REFLECT_FIELD(routeCrowdCost)
+        REFLECT_FIELD(routeCrowdTries)
+        REFLECT_FIELD(steepCutMax)
+        REFLECT_FIELD(fleuveFordSpacing)
+        REFLECT_FIELD(fleuveFordSlope)
+        REFLECT_FIELD(fleuveFordBed)
+        REFLECT_FIELD(fleuveFordBank)
+        REFLECT_FIELD(fleuveFordReach)
         REFLECT_FIELD(sentierSteepMax)
         REFLECT_FIELD(pathHollow)
         REFLECT_FIELD(seaLevel)

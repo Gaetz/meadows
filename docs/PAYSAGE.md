@@ -6227,11 +6227,10 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
 1. ~~**Bug — le sidecar écrase `wet` 2 en 1**~~ — **corrigé** :
    `writeMapSettlements` écrit le drapeau tel quel (0 banquette, 1 eau,
    2 terrasse de village), la relecture le garde (borné à 2) ; test
-   aller-retour du sidecar (`MapBakerTest`, suite rapide). **Les
-   caches déjà cuits gardent leurs 1** jusqu'à la prochaine recuisson
-   (le sidecar s'écrit avec la carte) : pas de bump pour ça seul, il
-   part avec le prochain bump livré (item 8 ou une brique de sol).
-   L'`enum class PathGround` reste à faire avec l'item 3.
+   aller-retour du sidecar (`MapBakerTest`, suite rapide). Livré dans
+   les caches avec la recuisson de l'item 8 (sur (0,0), 291 points
+   passent de 1 à 2, rien d'autre ne bouge). L'`enum class PathGround`
+   reste à faire avec l'item 3.
 2. **Découper `Settlements.cpp` (3 036 l.)**, déplacement pur :
    - `Settlements.cpp` — forme et placement des villages (~670 l.) ;
    - `RouteField.cpp` — `WaterClass`, `RouteField`, `routeField`,
@@ -6290,15 +6289,24 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    bornes de pente et de coupe de `gradeProfile` et ses points fixes,
    table de prix de `moveCost`, classement des franchissements, lacets
    de `routeCells` sur un cône synthétique, aller-retour du sidecar.
-8. **Réglages** : profils de marcheur (`kCart*` / `kFoot*`),
-   `kHairpinCost`, `kFleuveFord*` (5), `Crowd::kCost/kTries`,
-   `kSteepCutMax`, `kRouteMargin` → FinalizeParams (clé de bake bouge,
-   sol identique : caches à relivrer) ; les autres nombres seulement
-   nommés (`seaLevel + 0.5`, bande 12 m, 200 / 24 / 400 m, plancher de
-   pente 0,02, `forded*5 >= fleuve*4`, 60 m de TileBake, sentinelles
-   1e29 / 1e30). Deux anciens modes « 0 = ancienne règle » restent
-   (`pathLaidCost <= 0`, `routeGradeBaseline == 0`) : demander au dev
-   s'il faut les retirer.
+8. **Réglages** — ~~profils de marcheur, coût d'épingle, gués de
+   fleuve, foule, coupe raide, marge de route → FinalizeParams~~ —
+   **fait** : `pathOverGrade` / `pathTurnCost`, `sentierOverGrade` /
+   `sentierTurnCost`, `routeHairpinCost`, `routeMargin`,
+   `routeCrowdCost` / `routeCrowdTries`, `steepCutMax`,
+   `fleuveFordSpacing` / `Slope` / `Bed` / `Bank` / `Reach`, aux
+   valeurs d'avant (`kFleuveFordEnter` reste une constante, c'est un
+   prix comme `kEnter`). Les deux anciens modes « 0 = ancienne règle »
+   sont **retirés** sur décision dev : le routage lien par lien de
+   `pathLaidCost <= 0` (le réseau est toujours un) et le prix pas à
+   pas de `routeGradeBaseline == 0` (lu au moins à 1 m). Clé de carte
+   bougée par réflexion, pas la version ; cinq cartes recuites,
+   tranches, vue d'ensemble et images identiques à l'octet près (le
+   manifeste et le sidecar changent seuls) ; caches livrés Release et
+   Debug. Reste : les autres nombres seulement nommés
+   (`seaLevel + 0.5`, bande 12 m, 200 / 24 / 400 m, plancher de pente
+   0,02, `forded*5 >= fleuve*4`, 60 m de TileBake, sentinelles
+   1e29 / 1e30).
 9. **Perf (bit-exact)** : `routeCells` alloue et remet à zéro `best`,
    `parent`, `held` (cellules × 16 états, ~240 Mo pour une liaison de
    6 km) à chaque essai → arène réutilisée ou tampons à génération ;
