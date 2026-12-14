@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include <glm/glm.hpp>
 
@@ -29,7 +30,10 @@ namespace {
 // drag; a lake or the sea is swum.
 constexpr f32 kCliffSlope = 0.5774f;
 constexpr f32 kCliffMul = 4.0f;
-constexpr f32 kEnter[4] = { 0.0f, 20.0f, 400.0f, 10000.0f };
+// What a bridge costs: a fleuve entered off its fords, a lake entered
+// from the dry (no shortcut across a course), a wall the profile
+// cannot hold.
+constexpr f32 kBridgeCost = 10000.0f;
 constexpr f32 kFordEnter = 30.0f;
 constexpr f32 kFleuveFordEnter = 60.0f;
 // A fleuve is forded where it runs quiet, wide open and shallow on its
@@ -37,8 +41,23 @@ constexpr f32 kFleuveFordEnter = 60.0f;
 // it). A ford caps the carve, it never fills a bed: a fleuve in its
 // gorge or under a lake has none. Only the fords a path walks are cut
 // (TileBake).
-constexpr f32 kWadeMul[4] = { 1.0f, 2.0f, 8.0f, 40.0f };
-constexpr f32 kSwimMul = 40.0f;
+// Per WaterClass: the price of entering it and the drag of a meter in
+// it (a lake's is swimming).
+struct WaterPrice {
+    f32 enter;
+    f32 drag;
+};
+constexpr WaterPrice kWaterPrice[] = {
+    { 0.0f, 1.0f },          // Dry
+    { 20.0f, 2.0f },         // Brook
+    { 400.0f, 8.0f },        // Riviere
+    { kBridgeCost, 40.0f },  // Fleuve
+    { kBridgeCost, 40.0f },  // Still
+};
+static_assert(std::size(kWaterPrice) == static_cast<size_t>(WaterClass::Still) + 1);
+constexpr const WaterPrice& priceOf(WaterClass w) {
+    return kWaterPrice[static_cast<size_t>(w)];
+}
 
 // The sixteen moves of the route: the eight neighbours and the eight
 // knight moves — headings 22.5 degrees apart, so a traverse can hold a
@@ -73,28 +92,38 @@ f32 moveCost(const RouteField& f, const Walker& walker, u32 from, u32 to,
                          glm::min(f.low[from], f.low[to]) - walker.steepMax * run;
         cliff = cliff || left > 2.0f * walker.cutMax;
         if (left > glm::max(walker.cutMax, f.steepCutMax) + walker.cutMax) {
-            cost += kEnter[Fleuve];
+            cost += kBridgeCost;
         }
     }
     if (cliff) {
         mul *= kCliffMul;
     }
-    const u8 w = f.water[to];
-    if (w == Still) {
-        mul *= kSwimMul;
-        if (f.water[from] == Dry) {
-            cost += kEnter[Fleuve]; // a lake is no shortcut across a course
+    using enum WaterClass;
+    const WaterClass w = f.water[to];
+    const WaterClass before = f.water[from];
+    switch (w) {
+    case Dry:
+        break;
+    case Still:
+        mul *= priceOf(Still).drag;
+        if (before == Dry) {
+            cost += priceOf(Still).enter;
         }
-    } else if (w != Dry) {
+        break;
+    case Brook:
+    case Riviere:
+    case Fleuve: {
+        // A fleuve on its ford is waded like a rivière.
         const bool fleuveFord = w == Fleuve && f.fleuveFord[to] != 0;
-        mul *= fleuveFord ? kWadeMul[Riviere] : kWadeMul[w];
+        mul *= priceOf(fleuveFord ? Riviere : w).drag;
         // A fleuve is entered at its price from a brook's band too.
-        const u8 before = f.water[from];
         if (before == Dry || (w == Fleuve && before < Fleuve)) {
             cost += fleuveFord                    ? kFleuveFordEnter
                     : (w == Riviere && f.ford[to]) ? kFordEnter
-                                                   : kEnter[w];
+                                                   : priceOf(w).enter;
         }
+        break;
+    }
     }
     return cost + run * mul;
 }
@@ -131,7 +160,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
     f.originZ = window.originZ;
     const size_t cells = static_cast<size_t>(f.n) * f.n;
     f.h.resize(cells);
-    f.water.assign(cells, Dry);
+    f.water.assign(cells, WaterClass::Dry);
     f.ford.assign(cells, 0);
     f.fleuveFord.assign(cells, 0);
     f.surface.assign(cells, 1.0e30f);
@@ -172,7 +201,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
         for (u32 c = 0; c < f.n; ++c) {
             const size_t i = static_cast<size_t>(r) * f.n + c;
             if (f.h[i] < seaLevel + 0.5f) {
-                f.water[i] = Still;
+                f.water[i] = WaterClass::Still;
             }
         }
     }
@@ -185,14 +214,16 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
             for (i32 c = glm::max(c0, 0); c <= glm::min(c1, static_cast<i32>(f.n) - 1); ++c) {
                 if (lake.covers(f.x(static_cast<u32>(c)), f.z(static_cast<u32>(r)))) {
                     const size_t i = static_cast<size_t>(r) * f.n + static_cast<size_t>(c);
-                    f.water[i] = Still;
+                    f.water[i] = WaterClass::Still;
                     f.surface[i] = glm::min(f.surface[i], lake.level);
                 }
             }
         }
     }
-    const auto stamp = [&](auto& grid, bool courses, f32 x, f32 z, f32 radius,
-                           auto v) {
+    // Raises the cells within `radius` of (x, z) to `v`: each keeps the
+    // highest value stamped on it (for the water, its class's rank: a
+    // lake stays a lake under its course).
+    const auto stamp = [&](auto& grid, f32 x, f32 z, f32 radius, auto v) {
         const i32 c0 = static_cast<i32>(std::floor((x - radius - f.originX) / f.step));
         const i32 c1 = static_cast<i32>(std::ceil((x + radius - f.originX) / f.step));
         const i32 r0 = static_cast<i32>(std::floor((z - radius - f.originZ) / f.step));
@@ -202,9 +233,6 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                 if (dmath::hypot(f.x(static_cast<u32>(c)) - x,
                                f.z(static_cast<u32>(r)) - z) <= radius) {
                     auto& cell = grid[static_cast<size_t>(r) * f.n + static_cast<size_t>(c)];
-                    if (courses && cell == Still) {
-                        continue; // a lake stays a lake under its course
-                    }
                     cell = cell > v ? cell : v;
                 }
             }
@@ -254,8 +282,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                         }
                     }
                 }
-                stamp(f.water, true, x, z, radius,
-                      static_cast<u8>(1 + glm::min<u32>(p.tier, 2)));
+                stamp(f.water, x, z, radius, waterOfTier(p.tier));
                 const f32 level = glm::mix(p.surface, q.surface, t);
                 const GridSpec::CellRange range { 
                     static_cast<i32>(std::floor((x - radius - f.originX) / f.step)),
@@ -277,7 +304,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
             }
         }
         for (const Vec2& spot : river.fords) {
-            stamp(f.ford, false, spot.x, spot.y, 24.0f, u8 { 1 });
+            stamp(f.ford, spot.x, spot.y, 24.0f, u8 { 1 });
         }
     }
     // The fleuves' fords, once every course is stamped.
@@ -303,8 +330,8 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
             for (f32 s = -reach; s <= reach; s += 0.5f * f.step) {
                 const f32 x = best.at.x + best.across.x * s;
                 const f32 z = best.at.z + best.across.y * s;
-                stamp(f.ford, false, x, z, band, u8 { 1 });
-                stamp(f.fleuveFord, false, x, z, band, id);
+                stamp(f.ford, x, z, band, u8 { 1 });
+                stamp(f.fleuveFord, x, z, band, id);
             }
         };
         f32 along = 0.0f;
@@ -340,7 +367,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
             }
             ++sections;
             if ((up.surface - down.surface) / len > params.fleuveFordSlope ||
-                f.water[f.cellAt(p.x, p.z)] == Still) {
+                f.water[f.cellAt(p.x, p.z)] == WaterClass::Still) {
                 continue;
             }
             ++quiet;

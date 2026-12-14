@@ -6249,7 +6249,11 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    lignes déjà tracées une vue (`TracedLines`). Reste de cet item : l'état de `routeVillagePaths` en
    classe `PathNetwork` (avec l'item 4).
 3. **Enums au lieu de codes bruts** (en cours, une sous-brique par
-   commit, sol identique à l'octet) — fait : `PathFooting` (item 1) :
+   commit, sol identique à l'octet) — fait : `PathFooting` (item 1),
+   `WaterClass` (`enum class` au rang documenté, `waterOfTier()`,
+   `unbenched()`, table `kWaterPrice {enter, drag}`, `kBridgeCost`,
+   `switch` plat dans `moveCost` ; le drapeau `courses` du tampon
+   retiré, le rang suffisait) :
    - `enum WaterClass` non scopé dont l'ordre numérique fait sens
      (`before < Fleuve`, `w >= Riviere`, `w - 1u`, index de `kEnter[4]`
      que `Still = 4` dépasse) → `enum class` + `waterOfTier()` /

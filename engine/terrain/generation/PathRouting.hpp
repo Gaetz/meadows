@@ -53,7 +53,22 @@ struct Walker {
     f32 steepMax;
     f32 cutMax;
 };
-enum WaterClass : u8 { Dry = 0, Brook = 1, Riviere = 2, Fleuve = 3, Still = 4 };
+// The water of a route cell, ranked from the driest: a stamp keeps the
+// higher class over a cell (a rivière over a brook's band, a lake over
+// any course), and a fleuve is entered from any lesser water.
+enum class WaterClass : u8 { Dry, Brook, Riviere, Fleuve, Still };
+// The class of a course of hydrology tier `tier` (0 brook, 1 rivière,
+// 2 and over fleuve).
+constexpr WaterClass waterOfTier(u32 tier) {
+    return tier == 0 ? WaterClass::Brook
+                     : tier == 1 ? WaterClass::Riviere : WaterClass::Fleuve;
+}
+// Whether a path has no bench there: a rivière, a fleuve or a lake (the
+// water pass owns that ground; a brook is forded on the bench).
+constexpr bool unbenched(WaterClass w) {
+    return w == WaterClass::Riviere || w == WaterClass::Fleuve ||
+           w == WaterClass::Still;
+}
 
 // The window at the route texel: its ground (and the same ground
 // smoothed over 24 m, what the grade of a step is read on — the path
@@ -76,7 +91,7 @@ struct RouteField {
     // Per cell, whether the smoothed ground stands steeper than
     // kCliffSlope there (the border cells: never).
     vector<u8> cliff;
-    vector<u8> water;
+    vector<WaterClass> water;
     vector<u8> ford;
     // The fleuves' ford sites (x, the water's level, z) and, per cell,
     // the site whose ford it is + 1 (0 = none).

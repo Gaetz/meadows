@@ -273,8 +273,8 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
             }
         };
         for (const u32 cell : cells) {
-            const u8 w = field.water[cell];
-            if (w == Dry) {
+            const WaterClass w = field.water[cell];
+            if (w == WaterClass::Dry) {
                 close();
                 inWater = false;
                 continue;
@@ -287,15 +287,19 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
                 site = 0;
             }
             inWater = true;
-            if (w == Fleuve) {
+            if (w == WaterClass::Fleuve) {
                 ++fleuve;
                 if (field.fleuveFord[cell] != 0) {
                     ++forded;
                     site = field.fleuveFord[cell];
                 }
             } else {
-                crossed.back().tier = glm::max(
-                    crossed.back().tier, w == Still ? 2u : static_cast<u32>(w) - 1u);
+                // A brook is stepped over, a rivière forded, a lake
+                // bridged.
+                const u32 tier = w == WaterClass::Brook     ? 0u
+                                 : w == WaterClass::Riviere ? 1u
+                                                            : 2u;
+                crossed.back().tier = glm::max(crossed.back().tier, tier);
             }
         }
         close();
@@ -387,8 +391,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
             // are the ground). A brook is forded: the bench comes
             // down to its water and the bed is cut across it.
             const u32 cell = field.cellAt(p.x, p.y);
-            const u8 w = field.water[cell];
-            path.footing[i] = w >= Riviere ? PathFooting::Water
+            path.footing[i] = unbenched(field.water[cell]) ? PathFooting::Water
                               : onVillage ? PathFooting::Terrace
                                           : PathFooting::Bench;
             f32 water = 0.0f;
@@ -437,7 +440,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
                 for (i32 k = -reach; k <= reach; ++k) {
                     const f32 off = static_cast<f32>(k) * kSettleStep;
                     const Vec2 q = points[i] + normal[i] * off;
-                    if (k == 0 || field.water[field.cellAt(q.x, q.y)] != Dry) {
+                    if (k == 0 || field.water[field.cellAt(q.x, q.y)] != WaterClass::Dry) {
                         continue;
                     }
                     const f32 miss =
