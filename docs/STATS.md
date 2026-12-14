@@ -123,11 +123,16 @@
 >     `comfortableSleepHours`; the scene's tag literals are `tags::`
 >     constants. Left as code tables: the injury malus tables and the
 >     vitality formula.
-> 11. **Split `StatsTuningForm`** (~150 fields incl. HUD scale, banter,
->     mercenary prices, eye height) into Stats / Combat / Follower /
->     PlayerFeel tuning forms — **open** (it changes the record types of
->     the data files: to decide with the data model in hand).
->     ~~`applyBlock`'s 11 positional parameters~~ → `BlockParams`, done.
+> 11. ~~**Split `StatsTuningForm`**~~ — **done**: four singleton Forms,
+>     `StatsTuningForm` (attributes, derived stats, regen, statuses,
+>     survival, injuries, age), `CombatTuningForm` (stagger, prostrate
+>     window, unconsciousness and defeat, guard, dodge, bow, falls),
+>     `FollowerTuningForm` (follow bands, powers, party caps, banter,
+>     mercenaries) and `PlayerFeelTuningForm` (movement mapping, interaction,
+>     carrying and throwing, swimming, pickpocket, crime, barter, HUD
+>     scale). The code carries them together as `gameplay::GameTuning`
+>     (`tuning.stats` / `.combat` / `.follower` / `.feel`), resolved by
+>     `resolveGameTuning`. `applyBlock` takes a `BlockParams`.
 > 12. ~~**Clean-up**~~ — **done**: `updateStagger` / `updateParalysis` /
 >     `updateCritWindow` removed, `bleedBurstDamage` removed (unused,
 >     absent from the data files), `combatMoveName` reads
@@ -422,7 +427,7 @@ the heavy's execution only).
 - **Sneak attack** (2026-07-13, implemented): a sneaking attacker striking
   a target whose perception never left Calm multiplies every damage
   channel and the posture hit by `sneakAttackMultiplier` (default ×3,
-  StatsTuningForm). Applies to melee (the single strike resolution) AND
+  CombatTuningForm). Applies to melee (the single strike resolution) AND
   arrows. Becomes skill-scaled with the sneak skill later.
 - **Fall damage** (2026-07-13, implemented): landings are free below
   `fallMinHeight` (4 m), then blunt and UNMITIGATED (the drowning idiom)
@@ -435,7 +440,7 @@ the heavy's execution only).
   `perfectParryWindow` seconds (0.2) before the hit negates it entirely and
   costs the ATTACKER `perfectParryPosture` poise (10, through the normal
   `applyDamage` path — a stagger is the riposte opening). Tuning in
-  `StatsTuningForm`.
+  `CombatTuningForm`.
 - **Dodge move** (decided 2026-07-11, implemented — the 2D arena move carried
   to 3D): TAPPING sprint (released within `dodgeTapSeconds`, 0.25) bursts in
   the held move direction, backward when none. Speed = jog ×

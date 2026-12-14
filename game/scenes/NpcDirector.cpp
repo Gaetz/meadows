@@ -47,7 +47,7 @@ const data::WeaponForm* wieldedWeapon(const data::FormDatabase& forms,
 }
 
 // The stat-space -> world mapping and the NPC gait now come from
-// StatsTuningForm (§5 moddable) — the same scale the player uses, no more
+// PlayerFeelTuningForm (§5 moddable) — the same scale the player uses, no more
 // hand-mirrored copy.
 
 // [cpp-tuning] — the sword grip correction for the UAL hand_r
@@ -89,7 +89,7 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         static_cast<f64>(dt) * static_cast<f64>(ctx.gameClock.timescale);
     const gameplay::CharacterTickContext tickCtx { ctx.derivedStats,
                                                    ctx.gameTags,
-                                                   ctx.statsTuning,
+                                                   ctx.gameTuning,
                                                    &ctx.combatRng };
     // Sneak: a crouched player is HALF the target — sight range, the
     // LOS aim point and the blade capsule all read this one bool.
@@ -140,7 +140,7 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
                 npc.entity.get<gameplay::Equipment>(), ctx.forms, npcMods);
         }
         if (npc.age > 0.0f) {
-            gameplay::foldAgeModifiers(npc.age, ctx.statsTuning, npcMods);
+            gameplay::foldAgeModifiers(npc.age, ctx.gameTuning, npcMods);
         }
         gameplay::tickCharacter(npc.entity, dt, gameDt, tickCtx, npcMods);
         const gameplay::LifeState life = gameplay::lifeStateOf(npc.entity);

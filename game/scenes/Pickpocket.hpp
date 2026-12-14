@@ -10,7 +10,7 @@ namespace data {
 class FormDatabase;
 }
 namespace gameplay {
-struct StatsTuningForm;
+struct GameTuning;
 }
 
 namespace game {
@@ -21,7 +21,7 @@ namespace game {
 // looks toward him. Nullopt when the stack cannot be lifted: worn, gone,
 // or either party missing.
 std::optional<f32> pickpocketChanceFor(const data::FormDatabase& forms,
-                                       const gameplay::StatsTuningForm& tuning,
+                                       const gameplay::GameTuning& tuning,
                                        ecs::Entity thief, ecs::Entity victim,
                                        const core::Guid& item);
 

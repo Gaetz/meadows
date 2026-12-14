@@ -54,18 +54,18 @@ bool InteractionController::updateKneel(f32 dt,
     const f32 distance =
         glm::length(handsTarget_.get<world::Transform>().position -
                     ctx.player->position());
-    if (distance > ctx.statsTuning.interactionRange * 1.5f) { // hand-tuned
+    if (distance > ctx.gameTuning.feel.interactionRange * 1.5f) { // hand-tuned
         return stop();
     }
     handsSeconds_ += dt;
     const f32 duration =
-        glm::max(ctx.statsTuning.stabilizeActionSeconds, 1.0e-3f);
+        glm::max(ctx.gameTuning.combat.stabilizeActionSeconds, 1.0e-3f);
     actionProgress_ = glm::min(handsSeconds_ / duration, 1.0f);
     if (handsSeconds_ < duration) {
         return true;
     }
     gameplay::StatBlock body = gameplay::statBlockOf(handsTarget_);
-    if (gameplay::stabilize(body, *ctx.gameTags, ctx.statsTuning)) {
+    if (gameplay::stabilize(body, *ctx.gameTags, ctx.gameTuning)) {
         str name = displayNameOf(ctx, handsTarget_);
         if (name.empty()) {
             name = "?";
@@ -120,11 +120,11 @@ void InteractionController::updateHold(f32 dt,
     if (!target.is_alive() || !target.has<world::Transform>() ||
         glm::length(target.get<world::Transform>().position -
                     ctx.player->position()) >
-            ctx.statsTuning.interactionRange * 1.5f) { // hand-tuned
+            ctx.gameTuning.feel.interactionRange * 1.5f) { // hand-tuned
         setHands(Hands::Empty);
         return;
     }
-    const f32 threshold = glm::max(ctx.statsTuning.interactHoldSeconds, 0.05f);
+    const f32 threshold = glm::max(ctx.gameTuning.feel.interactHoldSeconds, 0.05f);
     if (!ctx.actions->down(ctx.input, InputAction::Interact)) {
         // Released early: the tap.
         const bool tapped = handsSeconds_ < threshold;
@@ -174,7 +174,7 @@ bool InteractionController::updateCarry(f32 /*dt*/,
                                              : Vec3 { 0.0f, 0.0f, 1.0f };
     const Vec3 right { -forward.z, 0.0f, forward.x };
     const Vec3 eye = ctx.player->position() +
-                     Vec3 { 0.0f, ctx.statsTuning.eyeHeight, 0.0f };
+                     Vec3 { 0.0f, ctx.gameTuning.feel.eyeHeight, 0.0f };
     constexpr f32 kShoulderDrop = 0.55f; // hand-tuned
     constexpr f32 kShoulderSide = 0.3f;  // hand-tuned
     constexpr f32 kLegsAhead = 0.75f;    // hand-tuned

@@ -470,7 +470,7 @@ blendTime = 0.25
 
 # Posture break (docs/STATS.md §4): State.CriticalWeakness drops the actor
 # to one knee for the prostrate window, then it gets back up (still
-# staggered for StatsTuningForm.getUpSeconds). Slices of UAL1's
+# staggered for CombatTuningForm.getUpSeconds). Slices of UAL1's
 # Fixing_Kneeling: the kneel played fast, the rise. The kneel state holds
 # its last frame (a non-loop clip clamps; the clip's hands keep working
 # after it) — no separate hold state, which the from-any transition below

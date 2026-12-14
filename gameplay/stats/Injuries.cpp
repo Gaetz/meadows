@@ -166,7 +166,7 @@ bool rollInjury(Injuries& injuries, InjuryType type, BodyPart part, f64 baseChan
 }
 
 Aggravation rollAggravation(const Injuries& carried, core::Rng& rng,
-                            const StatsTuningForm& tuning) {
+                            const GameTuning& tuning) {
     if (carried.list.empty()) {
         return Aggravation::None; // no draw: the stream stays untouched
     }
@@ -174,12 +174,12 @@ Aggravation rollAggravation(const Injuries& carried, core::Rng& rng,
     for (const Injury& injury : carried.list) {
         worst = std::max(worst, injury.severity);
     }
-    const f64 death = static_cast<f64>(tuning.aggravationDeathChancePerSeverity) *
+    const f64 death = static_cast<f64>(tuning.stats.aggravationDeathChancePerSeverity) *
                       static_cast<f64>(worst + 1);
     if (rng.chance(death)) {
         return Aggravation::Death;
     }
-    if (rng.chance(static_cast<f64>(tuning.aggravationWorseChance))) {
+    if (rng.chance(static_cast<f64>(tuning.stats.aggravationWorseChance))) {
         return Aggravation::WorseInjury;
     }
     return Aggravation::None;
@@ -187,7 +187,7 @@ Aggravation rollAggravation(const Injuries& carried, core::Rng& rng,
 
 InjuryRoll inflictInjury(Injuries& injuries, InjuryType type, BodyPart part,
                          f64 baseChance, f32 onyxResonance, core::Rng& rng,
-                         const StatsTuningForm& tuning) {
+                         const GameTuning& tuning) {
     InjuryRoll roll;
     const Injuries carried = injuries; // the body the wound lands on
     roll.inflicted = rollInjury(injuries, type, part, baseChance, onyxResonance, rng);

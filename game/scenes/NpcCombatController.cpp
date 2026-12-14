@@ -83,7 +83,7 @@ void NpcCombatController::callForHelp(
     // earshot"; entity hits map back to the director's Npc records.
     const Vec3 callerPos = caller.entity.get<world::Transform>().position;
     vector<world::SpatialIndex::Entry> inEarshot;
-    ctx.actorIndex->queryRadius(callerPos, ctx.statsTuning.helpCallRadius,
+    ctx.actorIndex->queryRadius(callerPos, ctx.gameTuning.combat.helpCallRadius,
                                 inEarshot);
     for (const auto& entry : inEarshot) {
         const auto it = npcByEntity.find(entry.entity.id());
@@ -126,7 +126,7 @@ void NpcCombatController::tryUsePower(
     }
     // Bound the call rate; the REAL cadence gates are the ability's own
     // cost/cooldown effects — tryActivate refuses on either (§6).
-    npc.powerRetryTimer = ctx.statsTuning.followerPowerRetrySeconds;
+    npc.powerRetryTimer = ctx.gameTuning.follower.followerPowerRetrySeconds;
     auto& casterSet = npc.entity.get_mut<gameplay::AttributeSet>();
     auto& casterSystem = npc.entity.get_mut<gameplay::AbilitySystem>();
     const gameplay::AbilityContext abilityCtx { ctx.forms, ctx.gameTags };
@@ -175,7 +175,7 @@ void NpcCombatController::tryUsePower(
         // Order-independent pick (lowest fraction, ties on id) — the
         // unordered map sweep stays deterministic (§8).
         const u64 pick = gameplay::pickHealTarget(
-            allies, ctx.statsTuning.followerHealThreshold);
+            allies, ctx.gameTuning.follower.followerHealThreshold);
         if (pick == 0) {
             return; // everyone healthy: keep the essence
         }
@@ -295,7 +295,7 @@ bool NpcCombatController::update(
         // the LOS aims at the CROUCHED chest — a low wall now hides.
         world::Perception sight = perception;
         if (playerSneaking) {
-            sight.viewDistance *= ctx.statsTuning.sneakDetectionFactor;
+            sight.viewDistance *= ctx.gameTuning.combat.sneakDetectionFactor;
         }
         const Vec3 facing { std::sin(npc.yaw), 0.0f,
                             std::cos(npc.yaw) };
@@ -398,7 +398,7 @@ bool NpcCombatController::update(
             npc.entity.has<gameplay::FollowerState>() &&
             npc.entity.get<gameplay::FollowerState>().followerActive;
         const f32 supportDistance =
-            glm::max(ctx.statsTuning.healerPreferredDistance, 2.0f);
+            glm::max(ctx.gameTuning.follower.healerPreferredDistance, 2.0f);
         gameplay::CombatSituation situation {
             targetDistance,
             attackRange,
@@ -534,7 +534,7 @@ void NpcCombatController::strike(const NpcContext& ctx, Npc& npc,
             swing.holdCharge =
                 ctx.heavyAttackAbility &&
                 (heavy || ctx.combatRng.chance(static_cast<f64>(
-                              ctx.statsTuning.npcHeavyChance)));
+                              ctx.gameTuning.combat.npcHeavyChance)));
             // Pause between swings: the weapon's field, or
             // the melee fallback when unset.
             npc.attackCooldown =
@@ -564,11 +564,11 @@ void NpcCombatController::fireArrow(const NpcContext& ctx, Npc& npc,
     aim.x += (static_cast<f32>(
                   ctx.combatRng.unit()) -
               0.5f) *
-             ctx.statsTuning.archerSpread;
+             ctx.gameTuning.combat.archerSpread;
     aim.z += (static_cast<f32>(
                   ctx.combatRng.unit()) -
               0.5f) *
-             ctx.statsTuning.archerSpread;
+             ctx.gameTuning.combat.archerSpread;
     arrow.velocity = glm::normalize(aim) *
                      npcWeapon.projectileSpeed;
     arrow.shooter = npc.entity.id();
@@ -650,7 +650,7 @@ void NpcCombatController::flee(f32 dt, const NpcContext& ctx, Npc& npc,
     // solidly inside the run anim's threshold.
     const f32 runScale =
         1.0f /
-        glm::max(ctx.statsTuning.npcWalkFactor, 0.05f);
+        glm::max(ctx.gameTuning.feel.npcWalkFactor, 0.05f);
     if (npc.pathIndex >= npc.path.size() ||
         npc.repathTimer <= 0.0f) {
         Vec3 spot = transform.position + away * 12.0f;
@@ -759,7 +759,7 @@ void NpcCombatController::updateSwing(
             // The guard window between swings — ONE roll per
             // window, on the seeded engine RNG (§8).
             npc.blocking = ctx.combatRng.chance(
-                static_cast<f64>(ctx.statsTuning.npcBlockChance));
+                static_cast<f64>(ctx.gameTuning.combat.npcBlockChance));
         }
         const bool entityTarget =
             npc.combatTarget.id() != 0 && npc.combatTarget.is_alive() &&
@@ -838,7 +838,7 @@ void NpcCombatController::updateSwing(
                     feet + Vec3 { 0.0f, 1.2f, 0.0f }
                 };
                 const gameplay::StrikeContext strikeCtx {
-                    ctx.gameTags, ctx.derivedStats, ctx.statsTuning,
+                    ctx.gameTags, ctx.derivedStats, ctx.gameTuning,
                     &ctx.eventBus, ctx.cues, &ctx.combatRng
                 };
                 gameplay::DamageEvent event =
@@ -855,7 +855,7 @@ void NpcCombatController::updateSwing(
                 if (outcome.guard.perfect) {
                     LOG_INFO("PERFECT PARRY by {} — {}'s poise -{}{}",
                              defenderName, npc.editorId,
-                             ctx.statsTuning.perfectParryPosture,
+                             ctx.gameTuning.combat.perfectParryPosture,
                              outcome.riposte.staggered
                                  ? " (STAGGERED!)" : "");
                 } else {

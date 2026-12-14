@@ -33,7 +33,7 @@ DamageType dominantDamageType(const DamageEvent& event) {
 
 void killOutright(StatBlock& target, const GameplayTagRegistry& tags,
                   const DerivedStatRegistry& derived,
-                  const StatsTuningForm& tuning) {
+                  const GameTuning& tuning) {
     // Every physical channel at once, at a magnitude no armor stack can
     // mitigate away — the normal pipeline does the rest (health to 0,
     // life state, the caller's OnDeath machinery).
@@ -45,11 +45,11 @@ void killOutright(StatBlock& target, const GameplayTagRegistry& tags,
     killActor(target.system, tags, target.combat);
 }
 
-f32 fallDamage(f32 fallHeight, const StatsTuningForm& tuning) {
-    if (fallHeight < tuning.fallMinHeight) {
+f32 fallDamage(f32 fallHeight, const GameTuning& tuning) {
+    if (fallHeight < tuning.combat.fallMinHeight) {
         return 0.0f;
     }
-    return (fallHeight - tuning.fallMinHeight) * tuning.fallDamagePerMeter;
+    return (fallHeight - tuning.combat.fallMinHeight) * tuning.combat.fallDamagePerMeter;
 }
 
 namespace {
@@ -63,7 +63,7 @@ f32 mitigationPercent(const AbilitySystem& system, DamageType type) {
 DamageResult applyDamage(StatBlock& target, const DamageEvent& event,
                          const GameplayTagRegistry& tags,
                          const DerivedStatRegistry& derived,
-                         const StatModifiers* extra, const StatsTuningForm& tuning) {
+                         const StatModifiers* extra, const GameTuning& tuning) {
     const AbilitySystem& sys = target.system;
     const auto cur = [&](const char* name) { return currentValueOf(sys, attr(name)); };
 
@@ -87,7 +87,7 @@ DamageResult applyDamage(StatBlock& target, const DamageEvent& event,
             const f32 flatStat = physical ? cur("defense") : cur("will");
             const f32 capAttr = physical ? cur("constitution") : cur("ego");
             const f32 flatCap =
-                (tuning.flatMitigationCapBase + capAttr) / 100.0f * ch.amount;
+                (tuning.stats.flatMitigationCapBase + capAttr) / 100.0f * ch.amount;
             const f32 flat = std::min(flatStat, flatCap);
             const f32 afterFlat = std::max(0.0f, ch.amount - flat);
             // Negative resistance = vulnerability: it amplifies the hit (e.g. iron
@@ -120,7 +120,7 @@ DamageResult applyDamage(StatBlock& target, const DamageEvent& event,
     } else if (alreadyBroken && event.mitigation == Mitigation::Full) {
         // A prostrate target takes reduced damage from anything but the
         // execution — finishing with the charged heavy is the point.
-        totalHealth *= tuning.proneDamageFactor;
+        totalHealth *= tuning.combat.proneDamageFactor;
     }
 
     // Deplete health (the resource this execution calculation drains, §6/§2.9).
@@ -161,17 +161,17 @@ DamageResult applyDamage(StatBlock& target, const DamageEvent& event,
     } else if (target.combat.posture <= 0.0f && event.postureAmount > 0.0f) {
         result.staggered = true;
         grantTimedState(target.combat, target.system, tags, TimedState::Staggered,
-                        tuning.critWindowSeconds + tuning.getUpSeconds,
+                        tuning.combat.critWindowSeconds + tuning.combat.getUpSeconds,
                         Grant::Overwrite);
         grantTimedState(target.combat, target.system, tags, TimedState::CriticalWindow,
-                        tuning.critWindowSeconds, Grant::Overwrite);
+                        tuning.combat.critWindowSeconds, Grant::Overwrite);
     } else if (event.postureAmount >
-               (tuning.shakenThresholdBase + cur("constitution")) / 100.0f *
+               (tuning.combat.shakenThresholdBase + cur("constitution")) / 100.0f *
                    currentValueOf(target.system, attr("maxPosture"))) {
         // A heavy posture hit that does NOT break still rattles: brief
         // State.Shaken debuff (the break is strictly worse, so no stack).
         grantTimedState(target.combat, target.system, tags, TimedState::Shaken,
-                        tuning.shakenSeconds, Grant::Overwrite);
+                        tuning.combat.shakenSeconds, Grant::Overwrite);
     }
 
     updateLifeState(target.system, tags, target.combat); // health 0 → down
@@ -256,15 +256,15 @@ bool knockOut(StatBlock& target, const GameplayTagRegistry& tags) {
 }
 
 bool stabilize(StatBlock& target, const GameplayTagRegistry& tags,
-               const StatsTuningForm& tuning) {
+               const GameTuning& tuning) {
     if (lifeState(target.combat) != LifeState::Unconscious) {
         return false;
     }
     setLifeState(target.combat, target.system, tags, LifeState::Stabilized);
     const f32 minutes = std::max(
-        tuning.stabilizeWakeMinutesMin,
-        tuning.stabilizeWakeMinutesBase -
-            target.core.constitution * tuning.stabilizeWakeMinutesPerConstitution);
+        tuning.combat.stabilizeWakeMinutesMin,
+        tuning.combat.stabilizeWakeMinutesBase -
+            target.core.constitution * tuning.combat.stabilizeWakeMinutesPerConstitution);
     target.combat.wakeHours = minutes / 60.0f;
     return true;
 }
@@ -272,7 +272,7 @@ bool stabilize(StatBlock& target, const GameplayTagRegistry& tags,
 UnconsciousEvent tickUnconscious(StatBlock& target, f64 gameDt,
                                  core::Rng* rng,
                                  const GameplayTagRegistry& tags,
-                                 const StatsTuningForm& tuning) {
+                                 const GameTuning& tuning) {
     CombatState& combat = target.combat;
     const LifeState state = lifeState(combat);
     if (!isDown(state)) {
@@ -291,16 +291,16 @@ UnconsciousEvent tickUnconscious(StatBlock& target, f64 gameDt,
         recomputeCurrent(target.vitals, target.system);
         updateLifeState(target.system, tags, combat);
         grantTimedState(combat, target.system, tags, TimedState::Staggered,
-                        tuning.wakeGetUpSeconds, Grant::Extend);
+                        tuning.combat.wakeGetUpSeconds, Grant::Extend);
         return UnconsciousEvent::Woke;
     }
     const f64 chance = static_cast<f64>(target.core.constitution *
-                                        tuning.selfStabilizeChancePerConstitution);
+                                        tuning.combat.selfStabilizeChancePerConstitution);
     // One self-stabilization roll (the seeded engine RNG, §8), which also
     // sets the next one; a success stops the death clock and starts the
     // wake clock.
     const auto rollSelfStabilize = [&] {
-        combat.selfStabilizeRollHours = std::max(tuning.selfStabilizeRollHours, 1.0e-3f);
+        combat.selfStabilizeRollHours = std::max(tuning.combat.selfStabilizeRollHours, 1.0e-3f);
         return rng && rng->chance(chance) && stabilize(target, tags, tuning);
     };
     f32 left = hours;
@@ -308,7 +308,7 @@ UnconsciousEvent tickUnconscious(StatBlock& target, f64 gameDt,
         // First tick down: arm the death clock and roll the fall; the
         // clock starts next tick.
         combat.unconsciousHours =
-            target.core.constitution * tuning.unconsciousHoursPerConstitution;
+            target.core.constitution * tuning.combat.unconsciousHoursPerConstitution;
         if (rollSelfStabilize()) {
             return UnconsciousEvent::None;
         }

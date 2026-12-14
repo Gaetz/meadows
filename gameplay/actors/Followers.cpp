@@ -24,11 +24,11 @@
 
 namespace gameplay {
 
-FollowTuning followTuning(const StatsTuningForm& tuning) {
-    return FollowTuning { tuning.followNearRadius,
-                          tuning.followCatchupRadius,
-                          tuning.followCatchupSpeed,
-                          tuning.followTeleportRadius };
+FollowTuning followTuning(const GameTuning& tuning) {
+    return FollowTuning { tuning.follower.followNearRadius,
+                          tuning.follower.followCatchupRadius,
+                          tuning.follower.followCatchupSpeed,
+                          tuning.follower.followTeleportRadius };
 }
 
 FollowIntent decideFollow(const Vec3& followerPos, const Vec3& playerPos,
@@ -216,20 +216,20 @@ void applyClassLevelChange(CoreAttributes& core, const FollowerClassForm& cls,
     }
 }
 
-AgeMultipliers ageMultipliers(f32 age, const StatsTuningForm& tuning) {
+AgeMultipliers ageMultipliers(f32 age, const GameTuning& tuning) {
     AgeMultipliers result;
     if (age <= 0.0f) {
         return result; // ageless (ActorForm.age default)
     }
-    const f32 past = std::max(0.0f, age - tuning.ageOnsetYears);
+    const f32 past = std::max(0.0f, age - tuning.stats.ageOnsetYears);
     result.physical =
-        std::max(tuning.ageFloor, 1.0f - past * tuning.agePhysicalPerYear);
+        std::max(tuning.stats.ageFloor, 1.0f - past * tuning.stats.agePhysicalPerYear);
     result.mental =
-        std::max(tuning.ageFloor, 1.0f - past * tuning.ageMentalPerYear);
+        std::max(tuning.stats.ageFloor, 1.0f - past * tuning.stats.ageMentalPerYear);
     return result;
 }
 
-void foldAgeModifiers(f32 age, const StatsTuningForm& tuning,
+void foldAgeModifiers(f32 age, const GameTuning& tuning,
                       StatModifiers& mods) {
     const AgeMultipliers m = ageMultipliers(age, tuning);
     if (m.physical < 1.0f) {
@@ -387,7 +387,7 @@ u64 pickHealTarget(const vector<AllyVitals>& allies, f32 threshold) {
 
 // ---- Follower carry weight ----------------------------------------------
 
-f32 followerCarryFactor(f32 age, const StatsTuningForm& tuning) {
+f32 followerCarryFactor(f32 age, const GameTuning& tuning) {
     return ageMultipliers(age, tuning).physical;
 }
 
@@ -531,19 +531,19 @@ bool decideBanter(const BanterForm& banter, f32 pairAffinityValue,
 // ---- Mercenaries --------------------------------------------------------
 
 i32 mercenaryPrice(f32 basePrice, f32 playerLevel, i32 playerGold,
-                   const StatsTuningForm& tuning) {
+                   const GameTuning& tuning) {
     // The documented v1 formula (Followers.hpp): a level axis (linear per
     // level above 1) times a wealth axis (linear in gold, SATURATING at
     // the pivot). Both clamp so bad inputs never discount below base.
     const f32 level = glm::max(playerLevel, 1.0f);
     const f32 levelTerm =
-        1.0f + (level - 1.0f) * tuning.mercenaryLevelPricePerLevel;
+        1.0f + (level - 1.0f) * tuning.follower.mercenaryLevelPricePerLevel;
     f32 wealthTerm = 1.0f;
-    if (tuning.mercenaryWealthPivot > 0.0f) {
+    if (tuning.follower.mercenaryWealthPivot > 0.0f) {
         const f32 gold = static_cast<f32>(glm::max(playerGold, 0));
-        wealthTerm = 1.0f + glm::min(gold / tuning.mercenaryWealthPivot,
+        wealthTerm = 1.0f + glm::min(gold / tuning.follower.mercenaryWealthPivot,
                                      1.0f) *
-                                tuning.mercenaryWealthFactor;
+                                tuning.follower.mercenaryWealthFactor;
     }
     // Nearest gold piece (half rounds up — lround, not a float trunc).
     return static_cast<i32>(

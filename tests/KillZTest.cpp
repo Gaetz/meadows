@@ -20,7 +20,7 @@ struct Fixture {
     ecs::World world;
     gameplay::DerivedStatRegistry derived;
     gameplay::GameplayTagRegistry tags;
-    gameplay::StatsTuningForm tuning;
+    gameplay::GameTuning tuning;
 
     Fixture() {
         world::registerSceneComponents(world);

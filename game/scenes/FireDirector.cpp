@@ -332,7 +332,7 @@ void FireDirector::touch(const FireContext& ctx, ecs::Entity entity, f32& clock,
         gameplay::DamageEvent burn;
         burn.channels = { { gameplay::DamageType::Fire, damage } };
         gameplay::applyDamage(block, burn, ctx.tags, ctx.derived, nullptr,
-                              ctx.statsTuning);
+                              ctx.gameTuning);
     }
 }
 

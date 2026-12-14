@@ -24,7 +24,7 @@ class FormDatabase;
 namespace gameplay {
 class DerivedStatRegistry;
 class GameplayTagRegistry;
-struct StatsTuningForm;
+struct GameTuning;
 }
 namespace phys {
 class CharacterBody;
@@ -85,7 +85,7 @@ struct FireContext {
     WorldPolicy policy;                   // allowsSpirits gates contact and igniters
     const gameplay::GameplayTagRegistry& tags;
     const gameplay::DerivedStatRegistry& derived;
-    const gameplay::StatsTuningForm& statsTuning;
+    const gameplay::GameTuning& gameTuning;
     // A prop burnt to the ground: its static collider and its reference
     // leave the world for good (the save layer disables it, like a
     // picked-up item). The director destructs the entity afterwards.

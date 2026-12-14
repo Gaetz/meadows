@@ -82,7 +82,7 @@ vector<Npc*> gatherBand(const PlayerDefeatContext& ctx, const Vec3& at) {
             continue;
         }
         const Vec3 position = npc->entity.get<world::Transform>().position;
-        if (glm::length(position - at) <= ctx.statsTuning.defeatEngageRadius) {
+        if (glm::length(position - at) <= ctx.gameTuning.combat.defeatEngageRadius) {
             band.push_back(npc.get());
         }
     }
@@ -134,8 +134,8 @@ void PlayerDefeatController::update(f32 dt, const PlayerDefeatContext& ctx) {
         deathSeconds_ += dt;
         if (!dead) {
             enter(Phase::Standing);
-        } else if (deathSeconds_ >= ctx.statsTuning.deathRedSeconds +
-                                       ctx.statsTuning.deathBlackSeconds &&
+        } else if (deathSeconds_ >= ctx.gameTuning.feel.deathRedSeconds +
+                                       ctx.gameTuning.feel.deathBlackSeconds &&
                    !ctx.interaction.fading() && !ctx.screenStack.modalOpen() &&
                    ctx.screenStack.find(str { kDeathScreen })) {
             // Shown again whenever nothing else is up: the screen cannot
@@ -175,7 +175,7 @@ void PlayerDefeatController::fall(const PlayerDefeatContext& ctx) {
         }
         killer.attacking = false;
         killer.attackCooldown = glm::max(killer.attackCooldown,
-                                         ctx.statsTuning.finishTurnSeconds);
+                                         ctx.gameTuning.combat.finishTurnSeconds);
         enter(Phase::Finishing);
         return;
     }
@@ -199,8 +199,8 @@ void PlayerDefeatController::finish(f32 dt, const PlayerDefeatContext& ctx) {
         finishSeconds_ += dt;
         hunt(*killer, ctx.playerEntity.get<world::Transform>().position);
         if (finishLanded_ ||
-            finishSeconds_ >= ctx.statsTuning.finishTurnSeconds +
-                                  ctx.statsTuning.finishTimeoutSeconds) {
+            finishSeconds_ >= ctx.gameTuning.combat.finishTurnSeconds +
+                                  ctx.gameTuning.combat.finishTimeoutSeconds) {
             // The blow landed, or never came.
             gameplay::finish(ctx.playerEntity, ctx.gameTags);
         } else {
@@ -310,7 +310,7 @@ bool PlayerDefeatController::aidSettled(f32 dt,
     if (lifeOf(ctx) == gameplay::LifeState::Stabilized) {
         return true;
     }
-    if (aidSeconds_ >= ctx.statsTuning.aidWaitSeconds) {
+    if (aidSeconds_ >= ctx.gameTuning.feel.aidWaitSeconds) {
         return true;
     }
     const Vec3 at = ctx.playerEntity.get<world::Transform>().position;
@@ -325,7 +325,7 @@ bool PlayerDefeatController::aidSettled(f32 dt,
             tender_ = actorName(ctx, *npc);
             helpAround = true;
         } else if (glm::length(npc->entity.get<world::Transform>().position -
-                               at) <= ctx.statsTuning.aidSearchRadius) {
+                               at) <= ctx.gameTuning.follower.aidSearchRadius) {
             helpAround = true;
         }
     }
@@ -338,7 +338,7 @@ void PlayerDefeatController::waitOut(const PlayerDefeatContext& ctx) {
         return;
     }
     const gameplay::CharacterTickContext tickCtx {
-        ctx.derivedStats, ctx.gameTags, ctx.statsTuning, &ctx.combatRng
+        ctx.derivedStats, ctx.gameTags, ctx.gameTuning, &ctx.combatRng
     };
     const gameplay::UnconsciousSkip skip = gameplay::waitOutUnconscious(
         ctx.playerEntity, ctx.gameClock, tickCtx,
@@ -349,13 +349,13 @@ void PlayerDefeatController::waitOut(const PlayerDefeatContext& ctx) {
         ctx.interaction.say(ctx.texts.get("defeat.bledOut"), 5.0f);
         die();
         // He died at black: the screen stays black, no red.
-        deathSeconds_ = ctx.statsTuning.deathRedSeconds +
-                        ctx.statsTuning.deathBlackSeconds;
+        deathSeconds_ = ctx.gameTuning.feel.deathRedSeconds +
+                        ctx.gameTuning.feel.deathBlackSeconds;
         return;
     }
     const f64 spareUntil =
         ctx.gameClock.gameSeconds +
-        static_cast<f64>(ctx.statsTuning.defeatSpareHours) * 3600.0;
+        static_cast<f64>(ctx.gameTuning.combat.defeatSpareHours) * 3600.0;
     for (const u64 id : spared_) {
         if (Npc* npc = npcOf(ctx, id)) {
             npc->spareUntil = spareUntil;
@@ -392,7 +392,7 @@ void PlayerDefeatController::die() {
 }
 
 void PlayerDefeatController::steerLook(render::Camera3D& camera,
-                                       const gameplay::StatsTuningForm& tuning) {
+                                       const gameplay::GameTuning& tuning) {
     if (phase_ != Phase::Finishing || !killer_.is_alive() ||
         !killer_.has<world::Transform>()) {
         return;
@@ -412,14 +412,14 @@ void PlayerDefeatController::steerLook(render::Camera3D& camera,
     }
     const f32 t = glm::smoothstep(
         0.0f, 1.0f,
-        finishSeconds_ / glm::max(tuning.finishTurnSeconds, 1.0e-3f));
+        finishSeconds_ / glm::max(tuning.combat.finishTurnSeconds, 1.0e-3f));
     // The short way round, whatever turns the camera yaw piled up.
     const f32 turn = std::remainder(yawTo - lookFrom_.x, glm::two_pi<f32>());
     camera.yaw = lookFrom_.x + turn * t;
     camera.pitch = glm::mix(lookFrom_.y, pitchTo, t);
 }
 
-Vec4 PlayerDefeatController::veil(const gameplay::StatsTuningForm& tuning) const {
+Vec4 PlayerDefeatController::veil(const gameplay::GameTuning& tuning) const {
     if (phase_ == Phase::AwaitingAid) {
         // Unconscious, the world still runs: a dark veil, not the black.
         constexpr f32 kDazeAlpha = 0.65f;  // hand-tuned
@@ -432,12 +432,12 @@ Vec4 PlayerDefeatController::veil(const gameplay::StatsTuningForm& tuning) const
     }
     constexpr Vec3 kBlood { 0.45f, 0.0f, 0.0f }; // hand-tuned
     constexpr f32 kBloodAlpha = 0.6f;             // hand-tuned
-    const f32 red = glm::max(tuning.deathRedSeconds, 1.0e-3f);
+    const f32 red = glm::max(tuning.feel.deathRedSeconds, 1.0e-3f);
     if (deathSeconds_ < red) {
         return Vec4 { kBlood, kBloodAlpha * deathSeconds_ / red };
     }
     const f32 dark = glm::clamp((deathSeconds_ - red) /
-                                    glm::max(tuning.deathBlackSeconds, 1.0e-3f),
+                                    glm::max(tuning.feel.deathBlackSeconds, 1.0e-3f),
                                 0.0f, 1.0f);
     return Vec4 { glm::mix(kBlood, Vec3 { 0.0f }, dark),
                   glm::mix(kBloodAlpha, 1.0f, dark) };

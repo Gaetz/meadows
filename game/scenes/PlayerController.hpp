@@ -30,7 +30,7 @@ class GameplayTagRegistry;
 class DerivedStatRegistry;
 class EventBus;
 class CueRegistry;
-struct StatsTuningForm;
+struct GameTuning;
 struct EffectForm;
 struct AbilityForm;
 }
@@ -58,7 +58,7 @@ struct PlayerContext {
     ecs::Entity playerEntity;
     const gameplay::GameplayTagRegistry& gameTags;
     const gameplay::DerivedStatRegistry& derivedStats;
-    const gameplay::StatsTuningForm& statsTuning;
+    const gameplay::GameTuning& gameTuning;
     const data::TextTable& texts; // Player-facing strings by key
     const gameplay::EffectForm* sprintCostEffect; // §2.9: energy only moves here
     const data::WeaponForm* fallbackWeapon;       // pre-equipment default

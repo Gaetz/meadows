@@ -8,7 +8,7 @@ class Rng;
 
 namespace gameplay {
 
-struct StatsTuningForm;
+struct GameTuning;
 
 // ---- Convalescence -----------------------------------------------------
 // The rules live HERE (sim, headless, doctested); the game side

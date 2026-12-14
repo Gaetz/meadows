@@ -8,7 +8,7 @@
 
 namespace gameplay {
 
-struct StatsTuningForm;
+struct GameTuning;
 
 struct PickpocketOdds {
     f32 stealth { 0.0f };    // the thief's stealth derived stat
@@ -22,6 +22,6 @@ struct PickpocketOdds {
 // − weight × pickpocketPerKg − value × pickpocketPerValue, × the faced
 // factor when the victim looks at him, clamped to [pickpocketMinChance,
 // pickpocketMaxChance].
-f32 pickpocketChance(const PickpocketOdds& odds, const StatsTuningForm& tuning);
+f32 pickpocketChance(const PickpocketOdds& odds, const GameTuning& tuning);
 
 } // namespace gameplay

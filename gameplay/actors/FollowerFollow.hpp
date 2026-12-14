@@ -8,13 +8,13 @@
 // headless (§2.10): position in, intent out — the game-side AI package
 // (NpcScheduleController::followPlayer) executes the intent through the
 // existing goTo/moveNpcAlongPath idiom. All feel knobs live in
-// StatsTuningForm (§5 moddable), pulled through followTuning below.
+// FollowerTuningForm (§5 moddable), pulled through followTuning below.
 
 namespace gameplay {
 
-struct StatsTuningForm;
+struct GameTuning;
 
-// The follow feel knobs, mirrored from StatsTuningForm (follow* fields).
+// The follow feel knobs, mirrored from FollowerTuningForm (follow* fields).
 struct FollowTuning {
     f32 nearRadius { 3.5f };     // closer than this: stand, face the player
     f32 catchupRadius { 8.0f };  // beyond this: hurry (catchupSpeed)
@@ -22,7 +22,7 @@ struct FollowTuning {
     f32 teleportRadius { 40.0f };// beyond this: reposition next to the player
 };
 
-FollowTuning followTuning(const StatsTuningForm& tuning);
+FollowTuning followTuning(const GameTuning& tuning);
 
 // What the follower should do this frame.
 struct FollowIntent {

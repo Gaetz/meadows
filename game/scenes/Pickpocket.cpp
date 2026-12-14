@@ -17,7 +17,7 @@
 namespace game {
 
 std::optional<f32> pickpocketChanceFor(const data::FormDatabase& forms,
-                                       const gameplay::StatsTuningForm& tuning,
+                                       const gameplay::GameTuning& tuning,
                                        ecs::Entity thief, ecs::Entity victim,
                                        const core::Guid& item) {
     if (!thief.is_alive() || !victim.is_alive() ||
@@ -53,7 +53,7 @@ std::optional<f32> pickpocketChanceFor(const data::FormDatabase& forms,
     if (glm::length(toThief) > 1.0e-3f) {
         const Vec3 facing = victimTransform.rotation * Vec3 { 0.0f, 0.0f, 1.0f };
         const f32 halfCone =
-            glm::radians(tuning.pickpocketFacedDegrees) * 0.5f;
+            glm::radians(tuning.feel.pickpocketFacedDegrees) * 0.5f;
         odds.faced = glm::dot(glm::normalize(toThief),
                               glm::normalize(Vec3 { facing.x, 0.0f,
                                                     facing.z })) >=

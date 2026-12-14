@@ -265,7 +265,7 @@ void NpcScheduleController::update(f32 dt, const NpcContext& ctx, Npc& npc,
 // The follow package. Same building blocks as the schedule
 // walker above — findPath + moveNpcAlongPath — pointed at the player by
 // the pure decideFollow intent (gameplay/actors/Followers). Feel knobs =
-// StatsTuningForm.follow* (§5).
+// FollowerTuningForm.follow* (§5).
 void NpcScheduleController::followPlayer(f32 dt, const NpcContext& ctx,
                                          Npc& npc) {
     if (!ctx.playerEntity.is_alive() ||
@@ -280,7 +280,7 @@ void NpcScheduleController::followPlayer(f32 dt, const NpcContext& ctx,
         ctx.playerEntity.get<world::Transform>().position;
     const gameplay::FollowIntent intent = gameplay::decideFollow(
         transform.position, playerPos,
-        gameplay::followTuning(ctx.statsTuning));
+        gameplay::followTuning(ctx.gameTuning));
     npc.repathTimer -= dt;
     if (intent.teleport) {
         // Lost him (a door, a sprint across the ridge): pop in next to
@@ -295,7 +295,7 @@ void NpcScheduleController::followPlayer(f32 dt, const NpcContext& ctx,
                 { transform.position, intent.target, 0.8f });
             npc.path = found.success ? found.waypoints : vector<Vec3> {};
             npc.pathIndex = 0;
-            npc.repathTimer = ctx.statsTuning.followRepathSeconds;
+            npc.repathTimer = ctx.gameTuning.follower.followRepathSeconds;
         }
         moveNpcAlongPath(ctx, npc, dt, intent.speedScale);
         return;
@@ -349,7 +349,7 @@ bool NpcScheduleController::tendAlly(f32 dt, const NpcContext& ctx, Npc& npc,
     auto& transform = npc.entity.get_mut<world::Transform>();
     if (npc.tendTarget.id() == 0) {
         // The nearest body in reach that nobody else tends.
-        f32 best = ctx.statsTuning.aidSearchRadius;
+        f32 best = ctx.gameTuning.follower.aidSearchRadius;
         ecs::Entity pick {};
         const auto consider = [&](ecs::Entity body) {
             if (!needsAid(ctx, body)) {
@@ -402,7 +402,7 @@ bool NpcScheduleController::tendAlly(f32 dt, const NpcContext& ctx, Npc& npc,
             }
             npc.path = found.success ? found.waypoints : vector<Vec3> { bodyPos };
             npc.pathIndex = 0;
-            npc.repathTimer = ctx.statsTuning.followRepathSeconds;
+            npc.repathTimer = ctx.gameTuning.follower.followRepathSeconds;
         }
         moveNpcAlongPath(ctx, npc, dt, 1.0f);
         return true;
@@ -416,12 +416,12 @@ bool NpcScheduleController::tendAlly(f32 dt, const NpcContext& ctx, Npc& npc,
     }
     gameplay::syncStateTag(system, ctx.gameTags, gameplay::tags::Tending, true);
     npc.tendSeconds += dt;
-    if (npc.tendSeconds < ctx.statsTuning.stabilizeActionSeconds) {
+    if (npc.tendSeconds < ctx.gameTuning.combat.stabilizeActionSeconds) {
         return true;
     }
     ecs::Entity body = npc.tendTarget;
     gameplay::StatBlock block = gameplay::statBlockOf(body);
-    if (gameplay::stabilize(block, ctx.gameTags, ctx.statsTuning)) {
+    if (gameplay::stabilize(block, ctx.gameTags, ctx.gameTuning)) {
         LOG_INFO("{} stabilizes {}", npc.editorId,
                  body == ctx.playerEntity ? str { "the player" }
                                           : str { "an ally" });
@@ -440,7 +440,7 @@ void NpcScheduleController::patrol(f32 dt, const NpcContext& ctx, Npc& npc,
     if (npc.pauseTimer > 0.0f) {
         npc.pauseTimer -= dt;
     } else if (distance < 0.4f) {
-        npc.pauseTimer = ctx.statsTuning.npcPatrolPauseSeconds;
+        npc.pauseTimer = ctx.gameTuning.feel.npcPatrolPauseSeconds;
         npc.target =
             (npc.target + 1) % static_cast<u32>(patrolPoints.size());
     } else {

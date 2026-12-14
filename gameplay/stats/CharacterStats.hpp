@@ -22,7 +22,7 @@ void registerStatsComponents(ecs::World& world);
 // `tuning` (§5; defaults match the original constants), so re-register after a
 // tuning change.
 void registerCoreDerivedStats(DerivedStatRegistry& registry,
-                              const StatsTuningForm& tuning = {});
+                              const GameTuning& tuning = {});
 
 // Recomputes an actor's current values over its CoreAttributes + Vitals, running
 // the derived pass and folding in `extra` modifiers (e.g. Resonance). The

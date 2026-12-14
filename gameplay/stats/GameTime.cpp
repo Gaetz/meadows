@@ -76,15 +76,15 @@ bool applyBuildupResult(GameTimeTickArgs& a, const BuildupTickResult& br,
     if (br.electrocutionTriggered) {
         const f32 maxP = currentValueOf(a.system, attr("maxPosture"));
         a.combat.posture = std::max(0.0f,
-            a.combat.posture - maxP * a.tuning.electrocutionPostureDrainPercent);
+            a.combat.posture - maxP * a.tuning.stats.electrocutionPostureDrainPercent);
         // The jolt also breaks the stance — on BOTH the real-time and
         // time-skip paths; a stagger already running keeps its longer clock.
         grantTimedState(a.combat, a.system, a.tags, TimedState::Staggered,
-                        a.tuning.staggerSeconds, Grant::Extend);
+                        a.tuning.combat.staggerSeconds, Grant::Extend);
     }
     if (br.glaciationTriggered) {
         grantTimedState(a.combat, a.system, a.tags, TimedState::Paralyzed,
-                        a.tuning.glaciationParalysisDuration, Grant::Extend);
+                        a.tuning.stats.glaciationParalysisDuration, Grant::Extend);
     }
     if (a.vitals.health <= 0.0f || br.deathTriggered) {
         // Lethal zeroing writes the BASE (§2.9): the death tag alone would
@@ -208,10 +208,10 @@ GameTimeResult sleepGameTime(GameClock& clock, GameTimeTickArgs& a, f32 hours,
     // Restores the need the skip's survival decay just drained. AFTER the
     // skip, or an 8h night would wake below full.
     a.survival.sleep =
-        hours >= a.tuning.comfortableSleepHours
+        hours >= a.tuning.stats.comfortableSleepHours
             ? kNeedMax
             : std::min(kNeedMax,
-                       sleepBefore + a.tuning.sleepPerHour * hours);
+                       sleepBefore + a.tuning.stats.sleepPerHour * hours);
     return result;
 }
 

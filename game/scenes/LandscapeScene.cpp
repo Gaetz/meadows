@@ -667,9 +667,9 @@ void LandscapeScene::setupGameplay() {
 
     // The character-stats runtime shared by every actor in the scene
     // — same setup as CombatArena.
-    statsTuning = gameplay::resolveStatsTuning(forms);
+    gameTuning = gameplay::resolveGameTuning(forms);
     derivedStats = gameplay::DerivedStatRegistry {};
-    gameplay::registerCoreDerivedStats(derivedStats, statsTuning);
+    gameplay::registerCoreDerivedStats(derivedStats, gameTuning);
     gameTags = gameplay::GameplayTagRegistry {};
     gameplay::registerCharacterRuntimeTags(gameTags);
     // Register every DATA-declared effect/ability tag from
@@ -977,15 +977,15 @@ void LandscapeScene::setupGameplay() {
             gameplay::CueEvent step { str { "Cue.Footstep." } + material,
                                       at, 0.0f };
             if (sneaked) {
-                step.volumeScale = statsTuning.sneakVolumeFactor;
-                step.pitchScale = statsTuning.sneakPitchFactor;
+                step.volumeScale = gameTuning.feel.sneakVolumeFactor;
+                step.pitchScale = gameTuning.feel.sneakPitchFactor;
             }
             fxDirector.cues().emit(step);
             // Only the PLAYER'S steps are heard (the sneaking hook):
             // villagers must not investigate each other's strolls.
             if (event.source == playerEntity) {
                 npcDirector.onNoise(
-                    at, sneaked ? statsTuning.sneakDetectionFactor : 1.0f);
+                    at, sneaked ? gameTuning.combat.sneakDetectionFactor : 1.0f);
             }
         });
 }
@@ -1254,7 +1254,7 @@ void LandscapeScene::spawnInitialWorld(rhi::Device& device) {
     // travel pattern; grounding on the terrain would be wrong indoors).
     if (saveController.loadedFromSave()) {
         const bool playMode = !loadedWorldState || loadedWorldState->playMode;
-        const Vec3 eye { 0.0f, statsTuning.eyeHeight, 0.0f };
+        const Vec3 eye { 0.0f, gameTuning.feel.eyeHeight, 0.0f };
         Vec3 feet = flyCamera.camera.position - eye;
         if (playerEntity.is_alive()) {
             feet = playerEntity.get<world::Transform>().position;
@@ -1621,7 +1621,7 @@ void LandscapeScene::updateSim(f32 dt) {
         core::FrameProbe::Scope probe { frameProbe, "charTick" };
         const gameplay::CharacterTickContext tickCtx { derivedStats,
                                                        gameTags,
-                                                       statsTuning,
+                                                       gameTuning,
                                                        &combatRng };
         gameplay::tickCharacter(playerEntity, dt, gameDt, tickCtx,
                                 playerEquipMods());
@@ -1739,7 +1739,7 @@ void LandscapeScene::updateActorsAndFx(f32 dt) {
     projectileDirector.update(
         dt, ProjectileContext { physics.get(), npcDirector.npcs(),
                                 playerEntity, playerController.body(),
-                                gameTags, derivedStats, statsTuning,
+                                gameTags, derivedStats, gameTuning,
                                 eventBus, &fxDirector.cues(),
                                 &combatRng,
                                 sceneConsole.godMode() });
@@ -1765,7 +1765,7 @@ void LandscapeScene::updateActorsAndFx(f32 dt) {
                              playerController.body() &&
                              !sceneConsole.godMode();
     world::enforceKillZ(world, killZ, gameTags, derivedStats,
-                        statsTuning,
+                        gameTuning,
                         sweepPlayer ? ecs::Entity {} : playerEntity);
     // Every blow of the frame has landed: a fall decides the player's
     // fate, a death takes the game to the death screen.
@@ -1953,7 +1953,7 @@ void LandscapeScene::updateInput(f32 dt, bool uiPaused) {
     } else if ((mode == SceneMode::Play) && playerController.body()) {
         playerController.update(dt, makePlayerContext());
         // A killer coming for the fallen player takes the view.
-        playerDefeat.steerLook(flyCamera.camera, statsTuning);
+        playerDefeat.steerLook(flyCamera.camera, gameTuning);
         // Latent ability scripts (wait(t) between two jets): the
         // scheduler advances here, outside any ECS iteration, and its
         // world actions only queue for the safe point.
@@ -2128,7 +2128,7 @@ void LandscapeScene::placeStartCamera() {
     if (sandboxActive && sandboxWorld.spawnValid()) {
         flyCamera.camera.position =
             sandboxWorld.spawn() +
-            Vec3 { 0.0f, statsTuning.eyeHeight + 1.0f, 0.0f };
+            Vec3 { 0.0f, gameTuning.feel.eyeHeight + 1.0f, 0.0f };
         if (!sandboxWorld.keepHeading()) {
             flyCamera.camera.pitch = -0.12f;
             flyCamera.camera.yaw = core::kPi;
@@ -2425,7 +2425,7 @@ InteractionContext LandscapeScene::makeInteractionContext() {
         npcDirector.npcs(),
         engine->getInput(),
         gameClock,
-        statsTuning,
+        gameTuning,
         texts,
         saveController.pending(),
         physics.get(),
@@ -2599,7 +2599,7 @@ void LandscapeScene::applySleep(f32 hours) {
     // lives in gameplay. A DoT can knock out in bed — the life-state
     // flow picks the tag up next frame.
     const gameplay::CharacterTickContext tickCtx { derivedStats, gameTags,
-                                                   statsTuning, &combatRng };
+                                                   gameTuning, &combatRng };
     gameplay::sleepCharacter(playerEntity, gameClock, hours, tickCtx,
                              playerEquipMods());
 }
@@ -2609,7 +2609,7 @@ void LandscapeScene::applyWait(f32 hours) {
         return;
     }
     const gameplay::CharacterTickContext tickCtx { derivedStats, gameTags,
-                                                   statsTuning, &combatRng };
+                                                   gameTuning, &combatRng };
     gameplay::waitCharacter(playerEntity, gameClock, hours, tickCtx,
                             playerEquipMods());
 }
@@ -2623,7 +2623,7 @@ RideContext LandscapeScene::makeRideContext() {
         engine->getInput(),
         &actionMap,
         &settings,
-        statsTuning,
+        gameTuning,
         terrainParams,
         playerEntity,
         [this](const Vec3& feet) {
@@ -3316,13 +3316,13 @@ HudContext LandscapeScene::makeHudContext() {
         makeEvalContext(),
         screenStack,
         playerController.chargeGauge(), // The bow draw / heavy charge gauge
-        statsTuning.hudStatPointsScale, // vitals-bar scale
+        gameTuning.feel.hudStatPointsScale, // vitals-bar scale
         spiritDirector.currentSpellName(forms, texts), // the spell line over the vitals
         spiritDirector.readingLines(),
         uiRouter.pickpocketMode()
             ? std::function<std::optional<f32>(const core::Guid&)> {
                   [this](const core::Guid& item) {
-                      return pickpocketChanceFor(forms, statsTuning,
+                      return pickpocketChanceFor(forms, gameTuning,
                                                  playerEntity,
                                                  uiRouter.containerEntity(),
                                                  item);
@@ -3425,7 +3425,7 @@ void LandscapeScene::pushRuntimeWaterSources() {
 bool LandscapeScene::finalizeActorSpawn(ecs::Entity entity,
                                         const core::Guid& actorFormId) {
     const gameplay::CharacterTickContext tickCtx { derivedStats, gameTags,
-                                                   statsTuning };
+                                                   gameTuning };
     core::Guid refGuid;
     if (entity.has<world::RefId>()) {
         refGuid = entity.get<world::RefId>().referenceId;
@@ -3566,7 +3566,7 @@ UiRouterContext LandscapeScene::makeUiRouterContext() {
         screenStack,
         hud,
         gameTags,
-        statsTuning,
+        gameTuning,
         gameClock,
         lootRng,
         goldForm,
@@ -3622,7 +3622,7 @@ void LandscapeScene::pickpocketCaught(ecs::Entity victim) {
     // The victim is the witness: the bounty goes to his faction.
     auto& bounty = playerEntity.get_mut<gameplay::Bounty>();
     gameplay::addBounty(bounty, npc->factionTag,
-                        statsTuning.crimeBountyPickpocket);
+                        gameTuning.feel.crimeBountyPickpocket);
     questDirector.syncWantedTag(makeQuestContext());
     if (victim.has<world::Perception>() && playerEntity.has<world::Transform>()) {
         auto& perception = victim.get_mut<world::Perception>();
@@ -3897,7 +3897,7 @@ void LandscapeScene::createConsole() {
         if ((mode == SceneMode::Play) && playerController.body()) {
             playerController.spawnBody(*physics, Vec3 { x, y, z });
         } else {
-            flyCamera.camera.position = { x, y + statsTuning.eyeHeight, z };
+            flyCamera.camera.position = { x, y + gameTuning.feel.eyeHeight, z };
         }
         char out[64];
         std::snprintf(out, sizeof(out), "teleported to %.0f %.0f", x, z);
@@ -4311,7 +4311,7 @@ PlayerContext LandscapeScene::makePlayerContext() {
         playerEntity,
         gameTags,
         derivedStats,
-        statsTuning,
+        gameTuning,
         texts,
         sprintCostEffect,
         playerWeapon,
@@ -4580,7 +4580,7 @@ FireContext LandscapeScene::makeFireContext() {
         policy(),
         gameTags,
         derivedStats,
-        statsTuning,
+        gameTuning,
         // A burnt prop leaves the world: its static body, and its
         // reference through the pending save layer (disabled for good,
         // like a picked-up item).
@@ -4660,7 +4660,7 @@ NpcContext LandscapeScene::makeNpcContext() {
         terrainParams,
         gameTags,
         derivedStats,
-        statsTuning,
+        gameTuning,
         eventBus,
         gameClock,
         furnitureOccupancy,
@@ -4718,7 +4718,7 @@ PlayerDefeatContext LandscapeScene::makePlayerDefeatContext() {
         texts,
         gameTags,
         derivedStats,
-        statsTuning,
+        gameTuning,
         gameClock,
         combatRng,
         npcDirector.npcs(),
@@ -4744,7 +4744,7 @@ FollowerContext LandscapeScene::makeFollowerContext() {
         world,
         forms,
         gameTags,
-        statsTuning,
+        gameTuning,
         terrainParams,
         worldKind() == WorldKind::Interior,
         physics.get(),
@@ -4938,7 +4938,7 @@ void LandscapeScene::drawUi() {
     }
     // The death tint. The death screen (RmlUi, drawn under ImGui) brings
     // its own black: the tint gives way to it.
-    if (const Vec4 veil = playerDefeat.veil(statsTuning);
+    if (const Vec4 veil = playerDefeat.veil(gameTuning);
         veil.a > 0.0f && !screenStack.modalOpen()) {
         foreground->AddRectFilled(
             { 0.0f, 0.0f }, display,
@@ -4974,7 +4974,7 @@ void LandscapeScene::drawUi() {
     if (statsPanelOpen && playerEntity.is_alive()) {
         const gameplay::CharacterTickContext statsCtx { derivedStats,
                                                         gameTags,
-                                                        statsTuning };
+                                                        gameTuning };
         game::ui::drawCharacterStatsPanel(playerEntity, statsCtx, gameClock,
                                           playerEquipMods());
     }

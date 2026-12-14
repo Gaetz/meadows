@@ -12,7 +12,7 @@ class FormDatabase; // perk children lookups
 
 namespace gameplay {
 
-struct StatsTuningForm;
+struct GameTuning;
 class GameplayTagRegistry;
 
 // ---- Classes, levels, evolution -----------------------------------------
@@ -51,7 +51,7 @@ void applyClassLevelChange(CoreAttributes& core, const FollowerClassForm& cls,
                            f32 fromLevel, f32 toLevel);
 
 // Age (docs/FOLLOWERS.md §2): two multipliers < 1 — one physical, one
-// mental — from the ActorForm.age years against the StatsTuningForm curve:
+// mental — from the ActorForm.age years against the StatsTuningForm age curve:
 //   mult = max(ageFloor, 1 - max(0, age - ageOnsetYears) × agePerYear)
 // age <= 0 = ageless (both stay 1). Applied per tick as StatModifiers (the
 // equipmentMods fold — §2.9: mods recomputed from data each tick, nothing
@@ -62,11 +62,11 @@ struct AgeMultipliers {
     f32 physical { 1.0f }; // strength, constitution, grace, dexterity
     f32 mental { 1.0f };   // alacrity, perception, charisma, ego, insight
 };
-AgeMultipliers ageMultipliers(f32 age, const StatsTuningForm& tuning);
+AgeMultipliers ageMultipliers(f32 age, const GameTuning& tuning);
 
 // Folds the two multipliers into `mods.mul` (multiplying into existing
 // entries — the armorModifiers fold contract). No-op for the ageless.
-void foldAgeModifiers(f32 age, const StatsTuningForm& tuning,
+void foldAgeModifiers(f32 age, const GameTuning& tuning,
                       StatModifiers& mods);
 
 // Level linkage (docs/FOLLOWERS.md §2). One pure decision for both call
@@ -154,7 +154,7 @@ u64 pickHealTarget(const vector<AllyVitals>& allies, f32 threshold);
 // this only adds the pure accept/reject decision at the transfer site.
 
 // The age factor on carry capacity = ageMultipliers(...).physical.
-f32 followerCarryFactor(f32 age, const StatsTuningForm& tuning);
+f32 followerCarryFactor(f32 age, const GameTuning& tuning);
 
 // Can `itemWeight` more land on a follower already carrying
 // `currentWeight`, given his maxEncumbrance and age factor? The player has

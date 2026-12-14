@@ -11,7 +11,7 @@ class CharacterBody;
 namespace gameplay {
 class GameplayTagRegistry;
 class DerivedStatRegistry;
-struct StatsTuningForm;
+struct GameTuning;
 class EventBus;
 class CueRegistry;
 }
@@ -37,7 +37,7 @@ struct ProjectileContext {
     phys::CharacterBody* player; // null outside Play
     const gameplay::GameplayTagRegistry& gameTags;
     const gameplay::DerivedStatRegistry& derivedStats;
-    const gameplay::StatsTuningForm& statsTuning;
+    const gameplay::GameTuning& gameTuning;
     gameplay::EventBus& eventBus;
     gameplay::CueRegistry* cues;
     // Injury rolls on landed hits (§8 seeded); null in tests.

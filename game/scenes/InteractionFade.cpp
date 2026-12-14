@@ -25,7 +25,7 @@ void InteractionController::beginFade(AtBlack atBlack) {
 
 // Out -> the armed action at black -> in (duration §5-tunable).
 void InteractionController::tickFade(f32 dt, const InteractionContext& ctx) {
-    const f32 speed = 1.0f / glm::max(ctx.statsTuning.travelFadeSeconds, 0.01f);
+    const f32 speed = 1.0f / glm::max(ctx.gameTuning.feel.travelFadeSeconds, 0.01f);
     switch (fade_) {
     case Fade::Clear:
         break;
@@ -84,7 +84,7 @@ void InteractionController::rest(f32 hours, const InteractionContext& ctx) {
         return;
     }
     ctx.applySleep(hours);
-    say(ctx.texts.get(hours >= ctx.statsTuning.comfortableSleepHours ? "rest.sleep" : "rest.nap"), 3.0f);
+    say(ctx.texts.get(hours >= ctx.gameTuning.stats.comfortableSleepHours ? "rest.sleep" : "rest.nap"), 3.0f);
     LOG_INFO("rested {} h -> game time {:.2f} h", hours,
              std::fmod(ctx.gameClock.gameHours(), 24.0));
 }

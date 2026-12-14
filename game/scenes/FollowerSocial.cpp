@@ -110,7 +110,7 @@ void FollowerController::updateBanter(const FollowerContext& ctx, f32 dt,
         return;
     }
     if (nowHours - lastBanterHours_ <
-        static_cast<f64>(ctx.statsTuning.banterIntervalHours)) {
+        static_cast<f64>(ctx.gameTuning.follower.banterIntervalHours)) {
         return;
     }
     if (playerSneaking(ctx)) {
@@ -173,7 +173,7 @@ void FollowerController::updateBanter(const FollowerContext& ctx, f32 dt,
         Vec3 gap = a->npc->entity.get<world::Transform>().position -
                    b->npc->entity.get<world::Transform>().position;
         gap.y = 0.0f;
-        if (glm::length(gap) > ctx.statsTuning.banterRangeMeters) {
+        if (glm::length(gap) > ctx.gameTuning.follower.banterRangeMeters) {
             continue;
         }
         if (!gameplay::decideBanter(
@@ -464,7 +464,7 @@ void FollowerController::hireMercenary(const FollowerContext& ctx,
     const i32 playerGold = gameplay::itemCount(
         ctx.playerEntity.get<gameplay::Inventory>(), ctx.goldForm->id);
     const i32 price = gameplay::mercenaryPrice(
-        actor->contractBasePrice, playerLevel, playerGold, ctx.statsTuning);
+        actor->contractBasePrice, playerLevel, playerGold, ctx.gameTuning);
     if (playerGold < price) {
         // Short on the SCALED price: refuse, quoting it — this toast IS
         // the price display (v1, stated in the header).

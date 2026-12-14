@@ -215,7 +215,7 @@ TEST_CASE("posture: a heavy non-breaking hit grants a short Shaken (C2)") {
 TEST_CASE("killOutright ends anyone through the normal pipeline (D2a)") {
     Fixture f;
     StatBlock b = f.block();
-    killOutright(b, f.tags, f.derived, StatsTuningForm {});
+    killOutright(b, f.tags, f.derived, GameTuning {});
     CHECK(f.vitals.health == doctest::Approx(0.0f));
     const auto dead = f.tags.find("State.Dead");
     REQUIRE(dead.has_value());
@@ -224,7 +224,7 @@ TEST_CASE("killOutright ends anyone through the normal pipeline (D2a)") {
 
 TEST_CASE("fall damage: free below the floor, linear above, lethal past cap") {
     // Pure curve + the full pipeline.
-    StatsTuningForm tuning; // fallMinHeight 4, perMeter 10, lethal 30
+    GameTuning tuning; // fallMinHeight 4, perMeter 10, lethal 30
     CHECK(fallDamage(0.0f, tuning) == doctest::Approx(0.0f));
     CHECK(fallDamage(3.9f, tuning) == doctest::Approx(0.0f));
     CHECK(fallDamage(4.0f, tuning) == doctest::Approx(0.0f));

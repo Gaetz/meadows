@@ -22,7 +22,7 @@ struct Event;
 struct FollowerState;
 struct GameClock;
 class GameplayTagRegistry;
-struct StatsTuningForm;
+struct GameTuning;
 }
 namespace phys {
 class PhysicsWorld;
@@ -52,7 +52,7 @@ struct FollowerContext {
     ecs::World& world;
     data::FormDatabase& forms;
     gameplay::GameplayTagRegistry& gameTags;
-    const gameplay::StatsTuningForm& statsTuning;
+    const gameplay::GameTuning& gameTuning;
     const render::TerrainParams& terrainParams;
     // Interior grounding for the teleports (the terrain::height
     // interiorMode family): the collision mesh replaces the height field.

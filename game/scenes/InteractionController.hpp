@@ -22,7 +22,7 @@ struct TerrainParams;
 }
 namespace gameplay {
 struct GameClock;
-struct StatsTuningForm;
+struct GameTuning;
 class GameplayTagRegistry;
 struct Event;
 }
@@ -46,7 +46,7 @@ struct InteractionContext {
     const vector<uptr<Npc>>& npcs; // dead actors are searched, not talked to
     platform::Input& input;
     gameplay::GameClock& gameClock;
-    const gameplay::StatsTuningForm& statsTuning;
+    const gameplay::GameTuning& gameTuning;
     const data::TextTable& texts; // Player-facing strings by key
     PendingSaveLayer& pendingSave; // item pickup flushes enabled = false
     phys::PhysicsWorld* physics;   // fade-in floor probe

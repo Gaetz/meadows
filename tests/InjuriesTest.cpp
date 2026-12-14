@@ -153,7 +153,7 @@ TEST_CASE("injuries: syncInjuryEffects removes old effects and re-applies fresh 
 }
 
 TEST_CASE("injuries: aggravation is gated, seeded, and scales with the worst severity") {
-    const StatsTuningForm tuning; // death 0.05 per severity rank, worse 0.4
+    const GameTuning tuning; // death 0.05 per severity rank, worse 0.4
     // An unwounded body: no aggravation AND no draw (the stream stays untouched).
     core::Rng gated { 42 };
     const u64 before = gated.rawState();
@@ -202,9 +202,9 @@ TEST_CASE("injuries: aggravation is gated, seeded, and scales with the worst sev
 }
 
 TEST_CASE("injuries: a wound on a wounded body aggravates; a first wound never does") {
-    StatsTuningForm tuning;
-    tuning.aggravationDeathChancePerSeverity = 0.0f;
-    tuning.aggravationWorseChance = 1.0f;
+    GameTuning tuning;
+    tuning.stats.aggravationDeathChancePerSeverity = 0.0f;
+    tuning.stats.aggravationWorseChance = 1.0f;
     core::Rng rng { 3 };
 
     Injuries injuries;
@@ -232,7 +232,7 @@ TEST_CASE("injuries: a wound on a wounded body aggravates; a first wound never d
     CHECK(rng.rawState() == before);
 
     // A certain death roll: the outcome is Death, the wound stays as dealt.
-    tuning.aggravationDeathChancePerSeverity = 1.0f;
+    tuning.stats.aggravationDeathChancePerSeverity = 1.0f;
     InjuryRoll lethal = inflictInjury(injuries, InjuryType::Cut, BodyPart::Head, 1.0,
                                       -100.0f, rng, tuning);
     CHECK(lethal.inflicted);

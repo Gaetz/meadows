@@ -27,7 +27,7 @@ f32 effectOnAttr(const AbilitySystem& sys, const char* attribute) {
 } // namespace
 
 TEST_CASE("survival: hunger starts at 100 and reaches threshold 75 after 24 game hours") {
-    StatsTuningForm tuning;
+    GameTuning tuning;
     Survival s;
     CHECK(s.hunger == doctest::Approx(100.0f));
     tickSurvival(s, 12.0 * 3600.0, tuning); // 12h -> -12.5 pts -> 87.5
@@ -37,7 +37,7 @@ TEST_CASE("survival: hunger starts at 100 and reaches threshold 75 after 24 game
 }
 
 TEST_CASE("survival: hunger below 75 creates a negative amber GAS effect, linearly") {
-    StatsTuningForm tuning;
+    GameTuning tuning;
     GameplayTagRegistry tags = makeSurvivalTags();
     AttributeSet vitals;
     AbilitySystem sys;
@@ -61,7 +61,7 @@ TEST_CASE("survival: hunger below 75 creates a negative amber GAS effect, linear
 }
 
 TEST_CASE("survival: updateSurvivalEffects replaces previous effect (no stacking)") {
-    StatsTuningForm tuning;
+    GameTuning tuning;
     GameplayTagRegistry tags = makeSurvivalTags();
     AttributeSet vitals;
     AbilitySystem sys;
@@ -78,7 +78,7 @@ TEST_CASE("survival: updateSurvivalEffects replaces previous effect (no stacking
 }
 
 TEST_CASE("survival: low sleep drives garnet resonance effect, hunger/thirst drive amber") {
-    StatsTuningForm tuning;
+    GameTuning tuning;
     GameplayTagRegistry tags = makeSurvivalTags();
     AttributeSet vitals;
     AbilitySystem sys;
@@ -96,7 +96,7 @@ TEST_CASE("survival: low sleep drives garnet resonance effect, hunger/thirst dri
 }
 
 TEST_CASE("survival: advancing the clock drives hunger below threshold -> effect") {
-    StatsTuningForm tuning;
+    GameTuning tuning;
     GameplayTagRegistry tags = makeSurvivalTags();
     AttributeSet vitals;
     AbilitySystem sys;

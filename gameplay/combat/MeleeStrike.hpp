@@ -26,7 +26,7 @@ class CueRegistry;
 struct StrikeContext {
     const GameplayTagRegistry& tags;
     const DerivedStatRegistry& derived;
-    const StatsTuningForm& tuning;
+    const GameTuning& tuning;
     EventBus* bus { nullptr };
     CueRegistry* cues { nullptr };
     // Injury rolls on landed physical hits (docs/STATS.md §5), through

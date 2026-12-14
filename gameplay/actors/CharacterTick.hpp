@@ -30,7 +30,7 @@ namespace gameplay {
 struct CharacterTickContext {
     const DerivedStatRegistry& derived;
     const GameplayTagRegistry& tags;
-    const StatsTuningForm&     tuning;
+    const GameTuning&     tuning;
     // The seeded engine RNG (§8) for the rolls a tick makes (the
     // self-stabilization of an actor falling unconscious); null = no roll.
     core::Rng*                 rng { nullptr };

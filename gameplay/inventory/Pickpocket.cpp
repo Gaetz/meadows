@@ -7,16 +7,16 @@
 namespace gameplay {
 
 f32 pickpocketChance(const PickpocketOdds& odds,
-                     const StatsTuningForm& tuning) {
-    f32 chance = tuning.pickpocketBaseChance +
-                 (odds.stealth - odds.perception) * tuning.pickpocketPerStealth -
-                 odds.weight * tuning.pickpocketPerKg -
-                 odds.value * tuning.pickpocketPerValue;
+                     const GameTuning& tuning) {
+    f32 chance = tuning.feel.pickpocketBaseChance +
+                 (odds.stealth - odds.perception) * tuning.feel.pickpocketPerStealth -
+                 odds.weight * tuning.feel.pickpocketPerKg -
+                 odds.value * tuning.feel.pickpocketPerValue;
     if (odds.faced) {
-        chance *= tuning.pickpocketFacedFactor;
+        chance *= tuning.feel.pickpocketFacedFactor;
     }
-    return glm::clamp(chance, tuning.pickpocketMinChance,
-                      tuning.pickpocketMaxChance);
+    return glm::clamp(chance, tuning.feel.pickpocketMinChance,
+                      tuning.feel.pickpocketMaxChance);
 }
 
 } // namespace gameplay

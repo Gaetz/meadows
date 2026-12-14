@@ -35,7 +35,7 @@ void strike(const ProjectileContext& ctx, ecs::Entity target,
             bool headshot) {
     gameplay::StatBlock defender = gameplay::statBlockOf(target);
     const gameplay::StrikeContext strikeCtx {
-        ctx.gameTags, ctx.derivedStats, ctx.statsTuning, &ctx.eventBus,
+        ctx.gameTags, ctx.derivedStats, ctx.gameTuning, &ctx.eventBus,
         ctx.cues, ctx.combatRng
     };
     // Resolve the shooter back to a LIVE entity so the OnHitTaken
@@ -70,11 +70,11 @@ void strike(const ProjectileContext& ctx, ecs::Entity target,
             sneaking &&
             shooter.get<gameplay::AbilitySystem>().tags.has(*sneaking)) {
             for (gameplay::DamageChannel& channel : payload.channels) {
-                channel.amount *= ctx.statsTuning.sneakAttackMultiplier;
+                channel.amount *= ctx.gameTuning.combat.sneakAttackMultiplier;
             }
-            payload.postureAmount *= ctx.statsTuning.sneakAttackMultiplier;
+            payload.postureAmount *= ctx.gameTuning.combat.sneakAttackMultiplier;
             LOG_INFO("SNEAK SHOT — x{:.1f}",
-                     ctx.statsTuning.sneakAttackMultiplier);
+                     ctx.gameTuning.combat.sneakAttackMultiplier);
         }
     }
     // A headshot multiplies the damage by the shooter's critical
@@ -100,7 +100,7 @@ void ProjectileDirector::update(f32 dt, const ProjectileContext& ctx) {
                 ctx.playerEntity.is_alive() &&
                 ctx.playerEntity.has<gameplay::Inventory>()) {
                 const Vec3 gap = arrow.position - ctx.player->position();
-                const f32 reach = ctx.statsTuning.arrowPickupRadius;
+                const f32 reach = ctx.gameTuning.combat.arrowPickupRadius;
                 if (glm::dot(gap, gap) < reach * reach) {
                     gameplay::addItem(
                         ctx.playerEntity.get_mut<gameplay::Inventory>(),

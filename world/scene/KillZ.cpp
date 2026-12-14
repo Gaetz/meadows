@@ -10,7 +10,7 @@ namespace world {
 void enforceKillZ(ecs::World& world, f32 killZ,
                   const gameplay::GameplayTagRegistry& tags,
                   const gameplay::DerivedStatRegistry& derived,
-                  const gameplay::StatsTuningForm& tuning,
+                  const gameplay::GameTuning& tuning,
                   ecs::Entity exempt) {
     // Snapshot DURING the query, act AFTER it (the TriggerSystem
     // discipline): killOutright only mutates existing components today,

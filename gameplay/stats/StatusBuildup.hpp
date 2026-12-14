@@ -79,13 +79,13 @@ struct BuildupTickResult {
 };
 
 // Ticks every buildup type:
-//   • Before status acquired: decays flat (tuning.statusBuildupDecayFlat/s).
+//   • Before status acquired: decays flat (tuning.stats.statusBuildupDecayFlat/s).
 //     At threshold: bleed/death fire instantly + reset; others grant their tag.
 //   • After status acquired: decays 1%/s; poison DoT is computed (vitality-
 //     reduced, base 1 HP/s); tag is removed when buildup reaches 0.
 BuildupTickResult tickBuildup(StatusBuildup& buildup, AbilitySystem& system,
                               f32 dt, const GameplayTagRegistry& tags,
-                              const StatsTuningForm& tuning = {});
+                              const GameTuning& tuning = {});
 
 // Injects regen-rate multipliers for active statuses into mods.mul.
 // Call this alongside resonance/injury/drug mods before recomputeStats so that
@@ -93,7 +93,7 @@ BuildupTickResult tickBuildup(StatusBuildup& buildup, AbilitySystem& system,
 // Add one line here per status that affects a regen rate.
 void buildupStatusModifiers(const AbilitySystem& system,
                             const GameplayTagRegistry& tags,
-                            const StatsTuningForm& tuning,
+                            const GameTuning& tuning,
                             StatModifiers& mods);
 
 // The Status.* tag name for a type (e.g. "Status.Poisoned").

@@ -12,10 +12,19 @@ namespace gameplay {
 namespace {
 const core::Guid kStatsTuningGuid =
     *core::Guid::fromString("57a70000-0000-4000-8000-000000000001");
+const core::Guid kCombatTuningGuid =
+    *core::Guid::fromString("57a70000-0000-4000-8000-000000000002");
+const core::Guid kFollowerTuningGuid =
+    *core::Guid::fromString("57a70000-0000-4000-8000-000000000003");
+const core::Guid kPlayerFeelTuningGuid =
+    *core::Guid::fromString("57a70000-0000-4000-8000-000000000004");
 } // namespace
 
 void registerStatsFormTypes(data::FormTypeRegistry& registry) {
     registry.registerFormType<StatsTuningForm>();
+    registry.registerFormType<CombatTuningForm>();
+    registry.registerFormType<FollowerTuningForm>();
+    registry.registerFormType<PlayerFeelTuningForm>();
     // Afflictions and drugs are EffectForms: nothing to register for them.
 }
 
@@ -56,8 +65,13 @@ void registerCharacterRuntimeTags(GameplayTagRegistry& tags) {
     registerStatsRuntimeTags(tags);
 }
 
-StatsTuningForm resolveStatsTuning(const data::FormDatabase& forms) {
-    return data::resolveSingleton<StatsTuningForm>(forms, kStatsTuningGuid);
+GameTuning resolveGameTuning(const data::FormDatabase& forms) {
+    return {
+        data::resolveSingleton<StatsTuningForm>(forms, kStatsTuningGuid),
+        data::resolveSingleton<CombatTuningForm>(forms, kCombatTuningGuid),
+        data::resolveSingleton<FollowerTuningForm>(forms, kFollowerTuningGuid),
+        data::resolveSingleton<PlayerFeelTuningForm>(forms, kPlayerFeelTuningGuid),
+    };
 }
 
 } // namespace gameplay

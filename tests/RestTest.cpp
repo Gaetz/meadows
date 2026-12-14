@@ -20,7 +20,7 @@ namespace {
 struct SleepFixture {
     DerivedStatRegistry reg;
     GameplayTagRegistry tags;
-    StatsTuningForm tuning;
+    GameTuning tuning;
     GameClock clock;
     CoreAttributes core;
     AttributeSet vitals;

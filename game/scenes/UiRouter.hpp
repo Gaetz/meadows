@@ -17,7 +17,7 @@ class TextTable;
 }
 namespace gameplay {
 class GameplayTagRegistry;
-struct StatsTuningForm;
+struct GameTuning;
 struct GameClock;
 }
 namespace quest {
@@ -42,7 +42,7 @@ struct UiRouterContext {
     ScreenStack& screenStack;
     GameHud& hud; // view-model state (inventory()/loot()/dialogueOptions())
     const gameplay::GameplayTagRegistry& gameTags;
-    const gameplay::StatsTuningForm& statsTuning;
+    const gameplay::GameTuning& gameTuning;
     const gameplay::GameClock& gameClock; // vendor restock stamp
     core::Rng& lootRng;                   // restock loadout rolls (§8 seeded)
     const data::MiscItemForm* goldForm;

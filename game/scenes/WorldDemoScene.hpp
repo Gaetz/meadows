@@ -90,7 +90,7 @@ protected:
     // World-level resources shared by all derived scenes (refreshed on rebuild).
     // Analogous to Unreal's GameState: one instance per session, not per scene.
     gameplay::DerivedStatRegistry derived;
-    gameplay::StatsTuningForm      tuning;
+    gameplay::GameTuning      tuning;
     gameplay::GameClock            clock;
     core::Rng                      rng { 0xC0FFEEu };
 };

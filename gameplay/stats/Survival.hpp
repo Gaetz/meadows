@@ -35,7 +35,7 @@ struct Survival {
 // per-point rates in `tuning`. Clamps at 0. A `resting` body (asleep or
 // unconscious) decays hunger and thirst at restingHungerFactor /
 // restingThirstFactor of the rate.
-void tickSurvival(Survival& survival, f64 gameDt, const StatsTuningForm& tuning = {},
+void tickSurvival(Survival& survival, f64 gameDt, const GameTuning& tuning = {},
                   bool resting = false);
 
 // Recomputes the survival GAS effects on amber/garnet to match current need levels.
@@ -44,7 +44,7 @@ void tickSurvival(Survival& survival, f64 gameDt, const StatsTuningForm& tuning 
 // "Internal.SurvivalGarnet" (registered by registerSurvivalTags at startup).
 void updateSurvivalEffects(Survival& survival, AbilitySystem& system,
                            AttributeSet& vitals, const GameplayTagRegistry& tags,
-                           const StatsTuningForm& tuning = {});
+                           const GameTuning& tuning = {});
 
 // Pre-register the internal survival effect tags. Call once at startup
 // (registerStatsFormTypes or registerGameplayComponents).

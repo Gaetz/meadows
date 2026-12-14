@@ -91,13 +91,13 @@ struct StatBlock;
 // other (life state, OnDeath, persistence).
 void killOutright(StatBlock& target, const GameplayTagRegistry& tags,
                   const DerivedStatRegistry& derived,
-                  const StatsTuningForm& tuning);
+                  const GameTuning& tuning);
 
 // Fall damage: blunt damage for a
-// landing after `fallHeight` meters. 0 below tuning.fallMinHeight, then
-// linear per meter. At/past tuning.fallLethalHeight the caller uses
+// landing after `fallHeight` meters. 0 below tuning.combat.fallMinHeight, then
+// linear per meter. At/past tuning.combat.fallLethalHeight the caller uses
 // killOutright instead — no curve survives that. Pure and headless.
-f32 fallDamage(f32 fallHeight, const StatsTuningForm& tuning);
+f32 fallDamage(f32 fallHeight, const GameTuning& tuning);
 
 struct DamageChannel {
     DamageType type { DamageType::Slash };
@@ -207,7 +207,7 @@ DamageResult applyDamage(StatBlock& target, const DamageEvent& event,
                          const GameplayTagRegistry& tags,
                          const DerivedStatRegistry& derived,
                          const StatModifiers* extra = nullptr,
-                         const StatsTuningForm& tuning = {});
+                         const GameTuning& tuning = {});
 
 // The tag-backed combat timers: each pairs a CombatState countdown with the
 // State.* tag held while it runs. Granting and ticking go through ONE
@@ -270,7 +270,7 @@ bool knockOut(StatBlock& target, const GameplayTagRegistry& tags);
 // stabilizeWakeMinutesPerConstitution) game minutes. Returns false (and
 // does nothing) unless he is down, not dead and not already stabilized.
 bool stabilize(StatBlock& target, const GameplayTagRegistry& tags,
-               const StatsTuningForm& tuning);
+               const GameTuning& tuning);
 
 // The game-time tick of an unconscious actor (tickGameTime, both the
 // per-frame and the time-skip path). The first tick down arms the death
@@ -288,6 +288,6 @@ enum class UnconsciousEvent : u8 { None, Died, Woke };
 UnconsciousEvent tickUnconscious(StatBlock& target, f64 gameDt,
                                  core::Rng* rng,
                                  const GameplayTagRegistry& tags,
-                                 const StatsTuningForm& tuning);
+                                 const GameTuning& tuning);
 
 } // namespace gameplay

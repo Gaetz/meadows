@@ -12,7 +12,7 @@
 using namespace gameplay;
 
 namespace {
-f32 maxHealthWith(const StatsTuningForm& tuning) {
+f32 maxHealthWith(const GameTuning& tuning) {
     DerivedStatRegistry reg;
     registerCoreDerivedStats(reg, tuning);
     CoreAttributes core;
@@ -28,12 +28,12 @@ f32 maxHealthWith(const StatsTuningForm& tuning) {
 } // namespace
 
 TEST_CASE("stats tuning: defaults reproduce the Phase-6 constants") {
-    CHECK(maxHealthWith(StatsTuningForm {}) == doctest::Approx(90.0f)); // (6+6+6)×5
+    CHECK(maxHealthWith(GameTuning {}) == doctest::Approx(90.0f)); // (6+6+6)×5
 }
 
 TEST_CASE("stats tuning: a patched constant changes the derived value") {
-    StatsTuningForm t;
-    t.attributeToMax = 10.0f;
+    GameTuning t;
+    t.stats.attributeToMax = 10.0f;
     CHECK(maxHealthWith(t) == doctest::Approx(180.0f)); // (6+6+6)×10
 }
 
@@ -48,7 +48,7 @@ TEST_CASE("stats tuning: survival thresholds come from tuning") {
     {
         AttributeSet vitals;
         AbilitySystem sys;
-        updateSurvivalEffects(s, sys, vitals, tags, StatsTuningForm {});
+        updateSurvivalEffects(s, sys, vitals, tags, GameTuning {});
         f32 amberEff = 0.0f;
         for (const auto& ae : sys.activeEffects) {
             if (ae.attribute == attr("amber")) amberEff += ae.magnitude;
@@ -60,8 +60,8 @@ TEST_CASE("stats tuning: survival thresholds come from tuning") {
     {
         AttributeSet vitals;
         AbilitySystem sys;
-        StatsTuningForm t;
-        t.survivalThreshold = 40.0f;
+        GameTuning t;
+        t.stats.survivalThreshold = 40.0f;
         updateSurvivalEffects(s, sys, vitals, tags, t);
         f32 amberEff = 0.0f;
         for (const auto& ae : sys.activeEffects) {

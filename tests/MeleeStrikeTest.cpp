@@ -39,7 +39,7 @@ struct Duel {
     Actor defender;
     DerivedStatRegistry derived;
     GameplayTagRegistry tags;
-    StatsTuningForm tuning;
+    GameTuning tuning;
     EventBus bus;
     CueRegistry cues;
     vector<Event> events;
@@ -173,7 +173,7 @@ TEST_CASE("strike: a perfect parry lands NOTHING on the defender and "
     CHECK(d.defender.combat.posture == doctest::Approx(70.0f));
     // The attacker's poise pays perfectParryPosture (10).
     CHECK(out.riposte.postureDamage ==
-          doctest::Approx(d.tuning.perfectParryPosture));
+          doctest::Approx(d.tuning.combat.perfectParryPosture));
     CHECK(d.attacker.combat.posture == doctest::Approx(60.0f));
     CHECK(d.dispatched("OnParried"));
     // A clean catch is NOT a hit: no OnHitTaken(0) noise on the bus.
@@ -244,7 +244,7 @@ TEST_CASE("strike: a defender in its critical window eats the critical "
     // One execution per break: the window closes at once and the defender
     // is only staggered while it gets back up.
     CHECK(d.defender.combat.staggerSeconds ==
-          doctest::Approx(d.ctx().tuning.getUpSeconds));
+          doctest::Approx(d.ctx().tuning.combat.getUpSeconds));
     CHECK(d.defender.combat.critWindowSeconds == 0.0f);
     CHECK_FALSE(
         d.defender.system.tags.has(*d.tags.find("State.CriticalWeakness")));

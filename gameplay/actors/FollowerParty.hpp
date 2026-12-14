@@ -6,12 +6,12 @@
 
 namespace gameplay {
 
-struct StatsTuningForm;
+struct GameTuning;
 struct FollowerState;
 
 // ---- Party caps, stances, banter, ambient comments ----------------------
 // Reused systems (§2.11): the caps read ActorForm.followerCategory
-// (data) against StatsTuningForm knobs (§5); the stance is one more
+// (data) against FollowerTuningForm knobs (§5); the stance is one more
 // FollowerState field riding the SavedStatsForm name-match sweep; banter
 // and comments are child/top-level data records (the AffinityRuleForm /
 // QuestTaskForm matching) on GameClock hour stamps (the VendorState
@@ -107,7 +107,7 @@ bool decideBanter(const BanterForm& banter, f32 pairAffinityValue,
 // base × levelTerm × (1 + factor)); a non-positive pivot disables the
 // wealth axis (modded-data safety).
 i32 mercenaryPrice(f32 basePrice, f32 playerLevel, i32 playerGold,
-                   const StatsTuningForm& tuning);
+                   const GameTuning& tuning);
 
 // Where a contract stands at `nowHours` (game hours, the GameClock):
 //   None    — no stamp (expiryHours <= 0): not under contract.

@@ -38,7 +38,7 @@ struct PlayerDefeatContext {
     const data::TextTable& texts;
     const gameplay::GameplayTagRegistry& gameTags;
     const gameplay::DerivedStatRegistry& derivedStats;
-    const gameplay::StatsTuningForm& statsTuning;
+    const gameplay::GameTuning& gameTuning;
     gameplay::GameClock& gameClock;
     core::Rng& combatRng; // the finish rolls and the robbery (§8 seeded)
     const vector<uptr<Npc>>& npcs;
@@ -78,10 +78,10 @@ public:
     // turns the view to the killer (over finishTurnSeconds, then follows
     // him).
     void steerLook(render::Camera3D& camera,
-                   const gameplay::StatsTuningForm& tuning);
+                   const gameplay::GameTuning& tuning);
 
     // The death tint drawn over the world (rgba, alpha 0 = none).
-    Vec4 veil(const gameplay::StatsTuningForm& tuning) const;
+    Vec4 veil(const gameplay::GameTuning& tuning) const;
 
     // At the black of the fade: the unconscious time skip, then the wake
     // (spare + toast) or the death.

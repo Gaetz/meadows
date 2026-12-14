@@ -50,7 +50,7 @@ class Vm;
 }
 namespace gameplay {
 class DerivedStatRegistry;
-struct StatsTuningForm;
+struct GameTuning;
 class EventBus;
 class CueRegistry;
 struct GameClock;
@@ -250,7 +250,7 @@ struct NpcContext {
     const render::TerrainParams& terrainParams;
     gameplay::GameplayTagRegistry& gameTags;
     const gameplay::DerivedStatRegistry& derivedStats;
-    const gameplay::StatsTuningForm& statsTuning;
+    const gameplay::GameTuning& gameTuning;
     gameplay::EventBus& eventBus;
     gameplay::GameClock& gameClock;
     gameplay::FurnitureOccupancy& furnitureOccupancy;

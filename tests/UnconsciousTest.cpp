@@ -25,7 +25,7 @@ namespace {
 struct KnockoutFixture {
     DerivedStatRegistry derived;
     GameplayTagRegistry tags;
-    StatsTuningForm tuning;
+    GameTuning tuning;
     GameClock clock;
     CoreAttributes core;
     AttributeSet vitals;
@@ -153,7 +153,7 @@ TEST_CASE("unconscious: dies after constitution game hours") {
     f.hitToZero();
     CHECK(f.tickHours(0.0) == UnconsciousEvent::None); // arms the clock
     CHECK(f.combat.unconsciousHours ==
-          doctest::Approx(6.0f * f.tuning.unconsciousHoursPerConstitution));
+          doctest::Approx(6.0f * f.tuning.combat.unconsciousHoursPerConstitution));
     CHECK(f.tickHours(5.0) == UnconsciousEvent::None);
     CHECK(f.has(tags::Downed));
     CHECK(f.tickHours(1.5) == UnconsciousEvent::Died);
@@ -197,7 +197,7 @@ TEST_CASE("unconscious: stabilized, he wakes at 1 HP after the wake delay") {
     StatBlock t = tough.block();
     REQUIRE(stabilize(t, tough.tags, tough.tuning));
     CHECK(tough.combat.wakeHours ==
-          doctest::Approx(tough.tuning.stabilizeWakeMinutesMin / 60.0f));
+          doctest::Approx(tough.tuning.combat.stabilizeWakeMinutesMin / 60.0f));
 
     // A corpse cannot be stabilized.
     KnockoutFixture corpse;
@@ -208,7 +208,7 @@ TEST_CASE("unconscious: stabilized, he wakes at 1 HP after the wake delay") {
 }
 
 TEST_CASE("unconscious: the fall rolls constitution / 2 % of self-stabilization") {
-    const f64 chance = 6.0 * StatsTuningForm {}.selfStabilizeChancePerConstitution;
+    const f64 chance = 6.0 * GameTuning {}.combat.selfStabilizeChancePerConstitution;
 
     KnockoutFixture lucky;
     lucky.hitToZero();
@@ -228,7 +228,7 @@ TEST_CASE("unconscious: the fall rolls constitution / 2 % of self-stabilization"
     CHECK(unlucky.tickHours(0.5, &miss) == UnconsciousEvent::None);
     CHECK(miss.rawState() == before);
     // A certain roll at the hour mark stabilizes him there.
-    unlucky.tuning.selfStabilizeChancePerConstitution = 1.0f;
+    unlucky.tuning.combat.selfStabilizeChancePerConstitution = 1.0f;
     CHECK(unlucky.tickHours(0.4, &miss) == UnconsciousEvent::None);
     CHECK_FALSE(unlucky.has(tags::Stabilized));
     CHECK(unlucky.tickHours(0.2, &miss) == UnconsciousEvent::None);
@@ -237,8 +237,8 @@ TEST_CASE("unconscious: the fall rolls constitution / 2 % of self-stabilization"
 
 TEST_CASE("unconscious: a long tick rolls every hour it crosses, a tie goes to life") {
     KnockoutFixture f; // constitution 6: death at hour 6
-    f.tuning.selfStabilizeChancePerConstitution = 1.0e-12f; // draws, never hits
-    const f64 p = 6.0 * static_cast<f64>(f.tuning.selfStabilizeChancePerConstitution);
+    f.tuning.combat.selfStabilizeChancePerConstitution = 1.0e-12f; // draws, never hits
+    const f64 p = 6.0 * static_cast<f64>(f.tuning.combat.selfStabilizeChancePerConstitution);
     f.hitToZero();
     core::Rng rng { 99 };
     core::Rng ref { 99 };
@@ -263,7 +263,7 @@ TEST_CASE("unconscious: a long tick rolls every hour it crosses, a tie goes to l
     lucky.hitToZero();
     CHECK(lucky.tickHours(0.0) == UnconsciousEvent::None);
     CHECK(lucky.tickHours(5.5) == UnconsciousEvent::None);
-    lucky.tuning.selfStabilizeChancePerConstitution = 1.0f;
+    lucky.tuning.combat.selfStabilizeChancePerConstitution = 1.0f;
     core::Rng any { 1 };
     CHECK(lucky.tickHours(1.0, &any) == UnconsciousEvent::None);
     CHECK(lucky.has(tags::Stabilized));
@@ -271,15 +271,15 @@ TEST_CASE("unconscious: a long tick rolls every hour it crosses, a tie goes to l
 }
 
 TEST_CASE("unconscious: a resting body (asleep or fainted) hungers and thirsts slower") {
-    const StatsTuningForm tuning;
+    const GameTuning tuning;
     Survival awake;
     Survival resting;
     tickSurvival(awake, 8.0 * 3600.0, tuning);
     tickSurvival(resting, 8.0 * 3600.0, tuning, true);
     CHECK(100.0f - resting.hunger ==
-          doctest::Approx((100.0f - awake.hunger) * tuning.restingHungerFactor));
+          doctest::Approx((100.0f - awake.hunger) * tuning.stats.restingHungerFactor));
     CHECK(100.0f - resting.thirst ==
-          doctest::Approx((100.0f - awake.thirst) * tuning.restingThirstFactor));
+          doctest::Approx((100.0f - awake.thirst) * tuning.stats.restingThirstFactor));
     CHECK(resting.sleep == doctest::Approx(awake.sleep)); // fainting is no rest
 
     // The game-time tick reads it off the body: unconscious rests, a
@@ -292,7 +292,7 @@ TEST_CASE("unconscious: a resting body (asleep or fainted) hungers and thirsts s
     GameTimeTickArgs u = up.args();
     tickGameTime(u, 3600.0, {});
     CHECK(100.0f - down.survival.thirst ==
-          doctest::Approx((100.0f - up.survival.thirst) * tuning.restingThirstFactor));
+          doctest::Approx((100.0f - up.survival.thirst) * tuning.stats.restingThirstFactor));
 
     KnockoutFixture sleeper;
     GameTimeTickArgs s = sleeper.args();
@@ -302,7 +302,7 @@ TEST_CASE("unconscious: a resting body (asleep or fainted) hungers and thirsts s
     GameTimeTickArgs w = waiter.args();
     waitGameTime(waiter.clock, w, 8.0f);
     CHECK(100.0f - sleeper.survival.thirst ==
-          doctest::Approx((100.0f - waiter.survival.thirst) * tuning.restingThirstFactor)
+          doctest::Approx((100.0f - waiter.survival.thirst) * tuning.stats.restingThirstFactor)
               .epsilon(0.01));
 }
 

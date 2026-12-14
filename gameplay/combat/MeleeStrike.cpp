@@ -124,9 +124,9 @@ StrikeOutcome resolveMeleeStrike(StatBlock& attacker, StatBlock& defender,
             sneaking && attacker.system.tags.has(*sneaking)) {
             out.sneakAttack = true;
             for (DamageChannel& channel : event.channels) {
-                channel.amount *= ctx.tuning.sneakAttackMultiplier;
+                channel.amount *= ctx.tuning.combat.sneakAttackMultiplier;
             }
-            event.postureAmount *= ctx.tuning.sneakAttackMultiplier;
+            event.postureAmount *= ctx.tuning.combat.sneakAttackMultiplier;
         }
     }
     // A defender in its critical window eats the critical execution from
@@ -145,11 +145,11 @@ StrikeOutcome resolveMeleeStrike(StatBlock& attacker, StatBlock& defender,
         block.defenderFacing = geo.defenderFacing;
         block.defenderPos = geo.defenderPos;
         block.attackerPos = geo.attackerPos;
-        block.angleDegrees = ctx.tuning.blockAngleDegrees;
-        block.factor = ctx.tuning.blockFactor;
-        block.postureFactor = ctx.tuning.blockPostureFactor;
+        block.angleDegrees = ctx.tuning.combat.blockAngleDegrees;
+        block.factor = ctx.tuning.combat.blockFactor;
+        block.postureFactor = ctx.tuning.combat.blockPostureFactor;
         block.guardSeconds = geo.defenderGuardSeconds;
-        block.perfectWindow = ctx.tuning.perfectParryWindow;
+        block.perfectWindow = ctx.tuning.combat.perfectParryWindow;
         block.defenderEnergy = currentValueOf(defender.system, attr("energy"));
         // STATS.md §4: the empty-guard punish.
         block.emptyGuardPosture =
@@ -160,7 +160,7 @@ StrikeOutcome resolveMeleeStrike(StatBlock& attacker, StatBlock& defender,
     }
     if (out.guard.perfect) {
         DamageEvent parry;
-        parry.postureAmount = ctx.tuning.perfectParryPosture;
+        parry.postureAmount = ctx.tuning.combat.perfectParryPosture;
         out.riposte = applyDamage(attacker, parry, ctx.tags, ctx.derived,
                                   nullptr, ctx.tuning);
         if (ctx.bus) {
@@ -174,7 +174,7 @@ StrikeOutcome resolveMeleeStrike(StatBlock& attacker, StatBlock& defender,
         }
         if (ctx.cues) {
             ctx.cues->emit({ "Cue.Parry", geo.impact,
-                             ctx.tuning.perfectParryPosture });
+                             ctx.tuning.combat.perfectParryPosture });
         }
         return out; // nothing lands on the defender — clean catch
     }
@@ -188,7 +188,7 @@ StrikeOutcome resolveMeleeStrike(StatBlock& attacker, StatBlock& defender,
         endTimedState(defender.combat, defender.system, ctx.tags,
                       TimedState::CriticalWindow);
         grantTimedState(defender.combat, defender.system, ctx.tags,
-                        TimedState::Staggered, ctx.tuning.getUpSeconds,
+                        TimedState::Staggered, ctx.tuning.combat.getUpSeconds,
                         Grant::Overwrite);
     }
     return out;

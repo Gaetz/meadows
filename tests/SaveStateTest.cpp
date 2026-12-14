@@ -368,7 +368,7 @@ TEST_CASE("save state: derived maxima survive applySavedState — the HUD is "
     tags.registerTag("State.Dead");
     gameplay::DerivedStatRegistry derived;
     gameplay::registerCoreDerivedStats(derived);
-    gameplay::StatsTuningForm tuning;
+    gameplay::GameTuning tuning;
     const gameplay::CharacterTickContext ctx { derived, tags, tuning };
 
     // A spawned-then-battered actor, captured.

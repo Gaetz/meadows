@@ -5,7 +5,7 @@
 // (downed, bleedout, convalescence), FollowerAffinity, FollowerProgression
 // (classes, levels, perks, carry weight), FollowerParty (caps, stances,
 // banter, comments, mercenaries). Pure and headless (§2.10), knobs in
-// StatsTuningForm (§5); docs/CHANTIER-FOLLOWERS.md, docs/FOLLOWERS.md.
+// FollowerTuningForm (§5); docs/CHANTIER-FOLLOWERS.md, docs/FOLLOWERS.md.
 
 #include "gameplay/actors/FollowerAffinity.hpp"
 #include "gameplay/actors/FollowerFollow.hpp"

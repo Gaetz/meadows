@@ -744,7 +744,7 @@ private:
     // through the SprintCost GameplayEffect (§2.9: never set directly).
     gameplay::DerivedStatRegistry derivedStats;
     gameplay::GameplayTagRegistry gameTags;
-    gameplay::StatsTuningForm statsTuning;
+    gameplay::GameTuning gameTuning;
     ecs::Entity playerEntity {};
     const gameplay::EffectForm* sprintCostEffect { nullptr };
     const gameplay::EffectForm* testWoundEffect { nullptr };

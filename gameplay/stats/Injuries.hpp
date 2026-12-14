@@ -17,7 +17,7 @@
 namespace gameplay {
 
 struct AttributeSet; // from Attributes.hpp
-struct StatsTuningForm;
+struct GameTuning;
 
 enum class InjuryType { Bruise, Cut, Fracture };
 enum class BodyPart { Head, Torso, Arms, Legs };
@@ -69,7 +69,7 @@ bool rollInjury(Injuries& injuries, InjuryType type, BodyPart part, f64 baseChan
 // dies of the unconscious clock unless stabilized (docs/STATS.md §4).
 enum class Aggravation : u8 { None, WorseInjury, Death };
 Aggravation rollAggravation(const Injuries& carried, core::Rng& rng,
-                            const StatsTuningForm& tuning);
+                            const GameTuning& tuning);
 
 // A hit's whole injury roll: rollInjury, then — when the wound landed on
 // an already-wounded body — rollAggravation. A worse wound is applied
@@ -82,7 +82,7 @@ struct InjuryRoll {
 };
 InjuryRoll inflictInjury(Injuries& injuries, InjuryType type, BodyPart part,
                          f64 baseChance, f32 onyxResonance, core::Rng& rng,
-                         const StatsTuningForm& tuning);
+                         const GameTuning& tuning);
 
 // Recovers injuries over `restHours` of Rest: counts each timer down; when a rank
 // elapses the severity drops one (the injury clears below light).

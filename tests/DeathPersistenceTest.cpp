@@ -144,7 +144,7 @@ TEST_CASE("a slain actor does not regenerate back to life") {
     registerCoreDerivedStats(derived);
     GameplayTagRegistry tags;
     const GameplayTag deadTag = tags.registerTag("State.Dead");
-    const StatsTuningForm tuning;
+    const GameTuning tuning;
 
     CoreAttributes core;
     core.strength = core.constitution = core.grace = 20.0f; // grace 20 -> regen

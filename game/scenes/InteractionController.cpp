@@ -183,9 +183,9 @@ void InteractionController::scanPrompt(const InteractionContext& ctx) {
     // of the eye. One scorer for every kind. The base reach and
     // the eye height are §5-tunable; the per-kind reach RATIOS stay
     // [cpp-tuning] (they encode relative ergonomics, not feel).
-    const f32 reach = ctx.statsTuning.interactionRange;
+    const f32 reach = ctx.gameTuning.feel.interactionRange;
     const Vec3 eye = ctx.player->position() +
-                     Vec3 { 0.0f, ctx.statsTuning.eyeHeight, 0.0f };
+                     Vec3 { 0.0f, ctx.gameTuning.feel.eyeHeight, 0.0f };
     const Vec3 forward = ctx.cameraForward;
     f32 bestScore = 0.55f; // minimum facing alignment
     const auto always = [] { return true; };

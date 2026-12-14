@@ -21,7 +21,7 @@ enum class MoveMode : u8 { Ground, Swim };
 //                    ground in water shallower than wadeOutRatio of a body
 //                    (wading out).
 // No surface (dry land, interiors) always grounds. The thresholds are
-// StatsTuningForm fields; the defaults cover callers/tests that don't
+// PlayerFeelTuningForm fields; the defaults cover callers/tests that don't
 // pass them.
 MoveMode decideMoveMode(MoveMode current, std::optional<f32> surfaceY,
                         f32 feetY, f32 headHeight, bool onGround,

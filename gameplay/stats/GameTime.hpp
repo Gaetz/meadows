@@ -44,7 +44,7 @@ struct GameTimeTickArgs {
     ResonanceDecays& resoDecays;
     const DerivedStatRegistry& derived;
     const GameplayTagRegistry& tags;
-    const StatsTuningForm& tuning;
+    const GameTuning& tuning;
     core::Rng* rng { nullptr }; // the self-stabilization roll; null = no roll
     // Set by sleepGameTime for the night: a sleeping body rests
     // (tickSurvival's resting rates), like an unconscious one.

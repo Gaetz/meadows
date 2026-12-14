@@ -39,7 +39,7 @@ namespace game {
 namespace {
 
 // The stat-space -> world mapping and the movement feel now live in
-// StatsTuningForm (§5 moddable) — docs/STATS.md §3. Default
+// PlayerFeelTuningForm (§5 moddable) — docs/STATS.md §3. Default
 // sheet (~102): jog ~5.1 m/s, sprint x1.6 ~8.2 m/s, settles in ~0.1 s.
 // (The unencumbered adventurer is deliberately brisk; encumbrance
 // will pull it back down when the utility pass lands.)
@@ -119,7 +119,7 @@ void PlayerController::tryAttack(const PlayerContext& ctx) {
 void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
                                      const data::WeaponForm& weapon,
                                      bool inhibited) {
-    const gameplay::StatsTuningForm& tuning = ctx.statsTuning;
+    const gameplay::GameTuning& tuning = ctx.gameTuning;
     const auto release = [&](bool fire) {
         const f32 charge = bowCharge_;
         bowCharge_ = -1.0f;
@@ -143,7 +143,7 @@ void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
         // The force is the DRAW: a tap looses a weak lob, a full draw
         // flies at the weapon's speed.
         const f32 factor =
-            glm::mix(tuning.bowMinChargeFactor, 1.0f,
+            glm::mix(tuning.combat.bowMinChargeFactor, 1.0f,
                      glm::clamp(charge, 0.0f, 1.0f));
         const render::Camera3D& cam = ctx.flyCamera.camera;
         gameplay::Projectile arrow;
@@ -192,7 +192,7 @@ void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
         return;
     }
     bowCharge_ = glm::min(
-        1.0f, bowCharge_ + dt / glm::max(tuning.bowDrawSeconds, 0.05f));
+        1.0f, bowCharge_ + dt / glm::max(tuning.combat.bowDrawSeconds, 0.05f));
     // Holding the draw is effortful: the BowDrawCost effect ticks the
     // usual half-second accumulator (§2.9 — only effects move energy).
     if (ctx.bowDrawCostEffect && ctx.playerEntity.is_alive()) {
@@ -395,7 +395,7 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
 void PlayerController::applyHit(const PlayerContext& ctx, Npc& target,
                                 const data::WeaponForm& weapon) {
     const Vec3 eye =
-        body_->position() + Vec3 { 0.0f, ctx.statsTuning.eyeHeight, 0.0f };
+        body_->position() + Vec3 { 0.0f, ctx.gameTuning.feel.eyeHeight, 0.0f };
     gameplay::StatBlock defender = gameplay::statBlockOf(target.entity);
     gameplay::StatBlock attacker = gameplay::statBlockOf(ctx.playerEntity);
     const auto& targetT = target.entity.get<world::Transform>();
@@ -414,7 +414,7 @@ void PlayerController::applyHit(const PlayerContext& ctx, Npc& target,
             world::AwareState::Calm;
     }
     const gameplay::StrikeContext strike { ctx.gameTags, ctx.derivedStats,
-                                           ctx.statsTuning, ctx.eventBus,
+                                           ctx.gameTuning, ctx.eventBus,
                                            ctx.cues, &ctx.combatRng };
     gameplay::DamageEvent event =
         gameplay::weaponDamageEvent(weapon, attacker.system);
@@ -427,11 +427,11 @@ void PlayerController::applyHit(const PlayerContext& ctx, Npc& target,
         strike);
     if (outcome.sneakAttack) {
         LOG_INFO("SNEAK ATTACK — x{:.1f}",
-                 ctx.statsTuning.sneakAttackMultiplier);
+                 ctx.gameTuning.combat.sneakAttackMultiplier);
     }
     if (outcome.guard.perfect) {
         LOG_INFO("PERFECT PARRY — your poise takes {}",
-                 ctx.statsTuning.perfectParryPosture);
+                 ctx.gameTuning.combat.perfectParryPosture);
     } else {
         if (outcome.guard.caught) {
             LOG_INFO("Blocked!");
@@ -471,7 +471,7 @@ void PlayerController::finishBody(const PlayerContext& ctx, Npc& target) {
     if (!weapon && !target.hostile) {
         witnessCrime(ctx, target,
                      body_->position() +
-                         Vec3 { 0.0f, ctx.statsTuning.eyeHeight, 0.0f });
+                         Vec3 { 0.0f, ctx.gameTuning.feel.eyeHeight, 0.0f });
     }
     LOG_INFO("finished {}", target.editorId);
 }
@@ -482,7 +482,7 @@ void PlayerController::finishBody(const PlayerContext& ctx, Npc& target) {
 void PlayerController::witnessCrime(const PlayerContext& ctx,
                                     const Npc& target,
                                     const Vec3& playerEye) {
-    const f32 witnessRange = ctx.statsTuning.crimeWitnessRange;
+    const f32 witnessRange = ctx.gameTuning.feel.crimeWitnessRange;
     bool witnessed = !target.dead && target.entity.is_alive();
     // Per-faction crime: the bounty goes to the WITNESS's
     // faction — the victim's if it saw its own assault, else the
@@ -514,7 +514,7 @@ void PlayerController::witnessCrime(const PlayerContext& ctx,
     if (witnessed && ctx.playerEntity.is_alive()) {
         auto& bounty = ctx.playerEntity.get_mut<gameplay::Bounty>();
         gameplay::addBounty(bounty, witnessFaction,
-                            ctx.statsTuning.crimeBountyAssault);
+                            ctx.gameTuning.feel.crimeBountyAssault);
         ctx.syncWantedTag();
         ctx.interaction.say(
             ctx.texts.format(
@@ -532,14 +532,14 @@ void PlayerController::witnessCrime(const PlayerContext& ctx,
 // exhausted swimmer SINKS and drowns on a periodic unmitigated tick.
 bool PlayerController::updateSwimming(f32 dt, const PlayerContext& ctx,
                                       f32 jog, f32 accelRate) {
-    const gameplay::StatsTuningForm& tuning = ctx.statsTuning;
+    const gameplay::GameTuning& tuning = ctx.gameTuning;
     const std::optional<f32> surface =
         ctx.waterSurfaceAt ? ctx.waterSurfaceAt(body_->position())
                            : std::nullopt;
     const gameplay::MoveMode next = gameplay::decideMoveMode(
-        moveMode_, surface, body_->position().y, tuning.eyeHeight,
-        body_->onGround(), tuning.swimSubmergeDepth,
-        tuning.swimWadeOutRatio);
+        moveMode_, surface, body_->position().y, tuning.feel.eyeHeight,
+        body_->onGround(), tuning.feel.swimSubmergeDepth,
+        tuning.feel.swimWadeOutRatio);
     if (next != moveMode_) {
         // THE transition: the facade follows the mode.
         moveMode_ = next;
@@ -569,25 +569,25 @@ bool PlayerController::updateSwimming(f32 dt, const PlayerContext& ctx,
     if (ctx.actions->down(ctx.input, InputAction::Jump)) {
         wish3.y += 1.0f; // Space/A paddles up
     }
-    const f32 swimSpeed = jog * tuning.swimSpeedFactor;
+    const f32 swimSpeed = jog * tuning.feel.swimSpeedFactor;
     Vec3 target = glm::dot(wish3, wish3) > 1e-6f
                       ? glm::normalize(wish3) * swimSpeed
                       : Vec3 { 0.0f };
     if (exhausted) {
         // No strength left: the water wins (STATS.md survival loop).
-        target.y = glm::min(target.y, 0.0f) - tuning.swimExhaustedSink;
+        target.y = glm::min(target.y, 0.0f) - tuning.feel.swimExhaustedSink;
     }
     // The current pushes the target; accel and the surface clamp below
     // still govern (an exhausted swimmer drifts downstream — intended).
     if (ctx.waterFlowAt) {
         target = gameplay::applyDrift(target,
                                       ctx.waterFlowAt(body_->position()),
-                                      tuning.swimDriftFactor);
+                                      tuning.feel.swimDriftFactor);
     }
     // Surface clamp: swimming never breaches — decideMoveMode handles
     // the actual exit (shallows, or the head clearing the surface).
     if (surface &&
-        body_->position().y + tuning.eyeHeight > *surface - 0.05f &&
+        body_->position().y + tuning.feel.eyeHeight > *surface - 0.05f &&
         target.y > 0.0f) {
         target.y = 0.0f;
     }
@@ -612,12 +612,12 @@ bool PlayerController::updateSwimming(f32 dt, const PlayerContext& ctx,
             gameplay::StatBlock block = gameplay::statBlockOf(ctx.playerEntity);
             gameplay::DamageEvent drown;
             drown.channels = { { gameplay::DamageType::Chemical,
-                                 tuning.drownDamagePerSecond } };
+                                 tuning.combat.drownDamagePerSecond } };
             drown.mitigation = gameplay::Mitigation::None;
             gameplay::applyDamage(block, drown, ctx.gameTags,
                                   ctx.derivedStats, nullptr, tuning);
             LOG_INFO("drowning — {:.0f} damage",
-                     tuning.drownDamagePerSecond);
+                     tuning.combat.drownDamagePerSecond);
         }
     } else {
         drownAccumulator = 0.0f;
@@ -824,21 +824,21 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     // controller only READS attributes (§2.9); sprint pays energy through
     // the SprintCost effect below. Fallback keeps the scene alive without
     // a Player actor.
-    const gameplay::StatsTuningForm& tuning = ctx.statsTuning;
-    f32 jog = 100.0f * tuning.movementSpeedScale3D;
-    f32 sneakSpeed = tuning.sneakSpeedBase * tuning.movementSpeedScale3D;
-    f32 accelRate = 100.0f * tuning.accelerationRate3D;
+    const gameplay::GameTuning& tuning = ctx.gameTuning;
+    f32 jog = 100.0f * tuning.feel.movementSpeedScale3D;
+    f32 sneakSpeed = tuning.stats.sneakSpeedBase * tuning.feel.movementSpeedScale3D;
+    f32 accelRate = 100.0f * tuning.feel.accelerationRate3D;
     f32 energy = 100.0f;
     if (ctx.playerEntity.is_alive()) {
         const auto& sys = ctx.playerEntity.get<gameplay::AbilitySystem>();
         jog = gameplay::currentValueOf(sys, gameplay::attr("movementSpeed")) *
-              tuning.movementSpeedScale3D;
+              tuning.feel.movementSpeedScale3D;
         sneakSpeed =
             gameplay::currentValueOf(sys, gameplay::attr("sneakSpeed")) *
-            tuning.movementSpeedScale3D;
+            tuning.feel.movementSpeedScale3D;
         accelRate =
             gameplay::currentValueOf(sys, gameplay::attr("acceleration")) *
-            tuning.accelerationRate3D;
+            tuning.feel.accelerationRate3D;
         energy = gameplay::currentValueOf(sys, gameplay::attr("energy"));
     }
     // Swimming consumes the whole ground-movement section (no
@@ -847,7 +847,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     if (updateSwimming(dt, ctx, jog, accelRate)) {
         flyCamera.camera.position =
             body_->position() +
-            Vec3 { 0.0f, ctx.statsTuning.eyeHeight, 0.0f };
+            Vec3 { 0.0f, ctx.gameTuning.feel.eyeHeight, 0.0f };
         if (ctx.playerEntity.is_alive()) {
             auto& transform =
                 ctx.playerEntity.get_mut<world::Transform>();
@@ -866,11 +866,11 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         // Shift is also the modifier of the body actions (Shift+[E]): a
         // press under it spends the tap, no dodge on release.
         if (ctx.actions->pressed(input, InputAction::Interact)) {
-            shiftHeldSeconds = tuning.dodgeTapSeconds + 1.0f;
+            shiftHeldSeconds = tuning.combat.dodgeTapSeconds + 1.0f;
         }
     } else {
         if (shiftHeldSeconds > 0.0f &&
-            shiftHeldSeconds <= tuning.dodgeTapSeconds &&
+            shiftHeldSeconds <= tuning.combat.dodgeTapSeconds &&
             dodgeTimer <= 0.0f && ctx.playerEntity.is_alive() &&
             body.canDodge) {
             // The tap is only a REQUEST — the same arbiter that owns
@@ -903,7 +903,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                 }
                 if (activated) {
                     dodgeDir = moving ? glm::normalize(wish) : -forward;
-                    dodgeTimer = tuning.dodgeDurationSeconds;
+                    dodgeTimer = tuning.combat.dodgeDurationSeconds;
                 }
             }
         }
@@ -919,16 +919,16 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                            !blocking && body.canSprint;
     // Crouched, the base pace is the sneakSpeed stat instead of the jog.
     const f32 pace = sneaking_ ? sneakSpeed : jog;
-    f32 targetSpeed = sprinting ? pace * tuning.sprintMultiplier : pace;
+    f32 targetSpeed = sprinting ? pace * tuning.feel.sprintMultiplier : pace;
     if (blocking) {
-        targetSpeed *= tuning.blockSpeedFactor; // guarding is careful
+        targetSpeed *= tuning.combat.blockSpeedFactor; // guarding is careful
     }
     switch (frame.control) {
     case gameplay::BodyControl::Staggered:
-        targetSpeed *= tuning.staggerSpeedFactor; // §4: reeling is slow
+        targetSpeed *= tuning.combat.staggerSpeedFactor; // §4: reeling is slow
         break;
     case gameplay::BodyControl::Carrying:
-        targetSpeed *= tuning.carrySpeedFactor; // a body on the shoulder
+        targetSpeed *= tuning.feel.carrySpeedFactor; // a body on the shoulder
         break;
     case gameplay::BodyControl::Prostrate:
     case gameplay::BodyControl::Fallen:
@@ -947,7 +947,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     // out (the smoothing above resumes from the burst velocity).
     if (dodgeTimer > 0.0f) {
         dodgeTimer -= dt;
-        velocity = dodgeDir * (jog * tuning.dodgeSpeedMultiplier);
+        velocity = dodgeDir * (jog * tuning.combat.dodgeSpeedMultiplier);
     }
     if (ctx.actions->pressed(input, InputAction::Jump) &&
         !ctx.overencumbered && body.canJump) {
@@ -958,7 +958,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
             jump = gameplay::currentValueOf(
                        ctx.playerEntity.get<gameplay::AbilitySystem>(),
                        gameplay::attr("jumpPower")) *
-                   tuning.jumpPowerScale3D;
+                   tuning.feel.jumpPowerScale3D;
         }
         body_->jump(jump);
     }
@@ -974,9 +974,9 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         fallPeakY_ = wasGrounded_ ? feetY : glm::max(fallPeakY_, feetY);
     } else if (!wasGrounded_ && ctx.playerEntity.is_alive()) {
         const f32 fallHeight = fallPeakY_ - feetY;
-        if (fallHeight >= tuning.fallMinHeight) {
+        if (fallHeight >= tuning.combat.fallMinHeight) {
             gameplay::StatBlock block = gameplay::statBlockOf(ctx.playerEntity);
-            if (fallHeight >= tuning.fallLethalHeight) {
+            if (fallHeight >= tuning.combat.fallLethalHeight) {
                 gameplay::killOutright(block, ctx.gameTags,
                                        ctx.derivedStats, tuning);
                 LOG_INFO("Fall: lethal landing after {:.1f} m", fallHeight);
@@ -1001,7 +1001,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     if (ctx.eventBus && body_->onGround()) {
         strideAccumulator +=
             glm::length(Vec2 { velocity.x, velocity.z }) * dt;
-        const f32 stride = glm::max(tuning.strideLength, 0.5f);
+        const f32 stride = glm::max(tuning.feel.strideLength, 0.5f);
         while (strideAccumulator >= stride) {
             strideAccumulator -= stride;
             gameplay::Event step;
@@ -1048,7 +1048,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     } else {
         prostrateBlend_ = glm::max(
             0.0f, prostrateBlend_ -
-                      dt / glm::max(ctx.statsTuning.getUpSeconds, 0.05f));
+                      dt / glm::max(ctx.gameTuning.combat.getUpSeconds, 0.05f));
     }
     kneelBlend_ = frame.control == gameplay::BodyControl::Kneeling
                       ? glm::min(1.0f, kneelBlend_ + dt / kFallSeconds)
@@ -1057,10 +1057,10 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     const f32 standing =
         glm::mix(sneaking_ ? 0.5f : 1.0f, 0.5f, kneelBlend_);
     const f32 eyeFactor = glm::mix(
-        standing, ctx.statsTuning.prostrateEyeFactor, prostrateBlend_);
+        standing, ctx.gameTuning.feel.prostrateEyeFactor, prostrateBlend_);
     flyCamera.camera.position =
         body_->position() +
-        Vec3 { 0.0f, ctx.statsTuning.eyeHeight * eyeFactor, 0.0f };
+        Vec3 { 0.0f, ctx.gameTuning.feel.eyeHeight * eyeFactor, 0.0f };
     if (ctx.playerEntity.is_alive()) {
         auto& transform = ctx.playerEntity.get_mut<world::Transform>();
         transform.position = body_->position();

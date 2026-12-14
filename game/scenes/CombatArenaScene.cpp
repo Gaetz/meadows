@@ -69,7 +69,7 @@ const core::Guid kIronArmor =
     *core::Guid::fromString("a5000000-0000-4000-8000-000000000002");
 
 // [cpp-tuning] Player controller tuning (2D GAS test bench — the DEMO's
-// equivalents live in StatsTuningForm, §5; promote these too if this
+// equivalents live in the tuning forms, §5; promote these too if this
 // scene ever needs modding). movementSpeed/acceleration are stat-space
 // (docs/STATS.md §3); these map them to world units (units/s and
 // units/s²). Calibrated so the default sheet (~102) walks at ~5 u/s.

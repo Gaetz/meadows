@@ -97,7 +97,7 @@ f32 scaledStatusDamage(f32 base, f32 attributeCurrent) {
 
 BuildupTickResult tickBuildup(StatusBuildup& buildup, AbilitySystem& system,
                               f32 dt, const GameplayTagRegistry& tags,
-                              const StatsTuningForm& tuning) {
+                              const GameTuning& tuning) {
     BuildupTickResult result;
 
     for (int i = 0; i < kTypeCount; ++i) {
@@ -110,12 +110,12 @@ BuildupTickResult tickBuildup(StatusBuildup& buildup, AbilitySystem& system,
 
         if (statusActive) {
             // Decay at 1% of threshold per second (flat rate → predictable duration).
-            const f32 decayPerSec = threshold * tuning.statusBuildupDecayPercent;
+            const f32 decayPerSec = threshold * tuning.stats.statusBuildupDecayPercent;
             value = std::max(0.0f, value - decayPerSec * dt);
 
             // Ongoing DoT (applied while buildup is non-zero).
             if (value > 0.0f && row.dotSource != DotSource::None) {
-                const f32 rate = tuning.*row.dotRate;
+                const f32 rate = tuning.stats.*row.dotRate;
                 f32 base = rate;
                 switch (row.dotSource) {
                 case DotSource::Flat:          break;
@@ -147,7 +147,7 @@ BuildupTickResult tickBuildup(StatusBuildup& buildup, AbilitySystem& system,
                     break;
                 }
             } else {
-                value = std::max(0.0f, value - tuning.statusBuildupDecayFlat * dt);
+                value = std::max(0.0f, value - tuning.stats.statusBuildupDecayFlat * dt);
             }
         }
     }
@@ -157,7 +157,7 @@ BuildupTickResult tickBuildup(StatusBuildup& buildup, AbilitySystem& system,
 
 void buildupStatusModifiers(const AbilitySystem& system,
                             const GameplayTagRegistry& tags,
-                            const StatsTuningForm& tuning,
+                            const GameTuning& tuning,
                             StatModifiers& mods) {
     const auto check = [&](std::string_view tagName, u32 attrId, f32 mult) {
         const auto t = tags.find(tagName);
@@ -166,7 +166,7 @@ void buildupStatusModifiers(const AbilitySystem& system,
             it->second *= mult;
         }
     };
-    check(tags::Glaciated,    attr("energyRegen"),  tuning.glaciationEnergyRegenMult);
+    check(tags::Glaciated,    attr("energyRegen"),  tuning.stats.glaciationEnergyRegenMult);
     check(tags::Electrocuted, attr("essenceRegen"), 0.0f);
 }
 

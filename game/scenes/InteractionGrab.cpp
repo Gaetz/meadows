@@ -51,7 +51,7 @@ f32 InteractionController::grabRadius(const InteractionContext& ctx,
     const Vec3 half = (cpu->boundsMax - cpu->boundsMin) * 0.5f *
                       target.get<world::Transform>().scale;
     const f32 radius = glm::max(half.x, glm::max(half.y, half.z));
-    return radius <= ctx.statsTuning.grabMaxRadius ? radius : -1.0f;
+    return radius <= ctx.gameTuning.feel.grabMaxRadius ? radius : -1.0f;
 }
 
 void InteractionController::startGrab(ecs::Entity target,
@@ -62,7 +62,7 @@ void InteractionController::startGrab(ecs::Entity target,
     }
     const phys::BodyId body = ctx.looseProps->loosen(
         *ctx.physics, *ctx.meshes, ctx.terrain, target,
-        ctx.statsTuning.grabDensity, ctx.retireCollider);
+        ctx.gameTuning.feel.grabDensity, ctx.retireCollider);
     if (body == 0) {
         return;
     }
@@ -98,7 +98,7 @@ bool InteractionController::updateGrab(f32 dt,
     constexpr f32 kSetDownSeconds = 0.25f; // hand-tuned
     // [F] throws along the look, a little lofted; held, it charges from
     // throwMinSpeed to throwMaxSpeed over throwChargeSeconds.
-    const gameplay::StatsTuningForm& tuning = ctx.statsTuning;
+    const gameplay::GameTuning& tuning = ctx.gameTuning;
     switch (grabPhase_) {
     case GrabPhase::Held:
         if (ctx.actions->pressed(ctx.input, InputAction::Interact)) {
@@ -122,13 +122,13 @@ bool InteractionController::updateGrab(f32 dt,
     if (grabPhase_ == GrabPhase::Charging) {
         if (ctx.actions->down(ctx.input, InputAction::InteractAlt)) {
             grabClock_ = glm::min(
-                grabClock_ + dt / glm::max(tuning.throwChargeSeconds, 0.05f),
+                grabClock_ + dt / glm::max(tuning.feel.throwChargeSeconds, 0.05f),
                 1.0f);
             actionProgress_ = grabClock_;
         } else {
             constexpr f32 kLoft = 0.15f; // hand-tuned
-            const f32 speed = glm::mix(tuning.throwMinSpeed,
-                                       tuning.throwMaxSpeed, grabClock_);
+            const f32 speed = glm::mix(tuning.feel.throwMinSpeed,
+                                       tuning.feel.throwMaxSpeed, grabClock_);
             const Vec3 direction = glm::normalize(
                 ctx.cameraForward + Vec3 { 0.0f, kLoft, 0.0f });
             LOG_INFO("Grab: thrown at {:.1f} m/s", speed);
@@ -143,7 +143,7 @@ bool InteractionController::updateGrab(f32 dt,
     constexpr f32 kCapsuleClear = 0.55f;  // hand-tuned, plus the half extent
     constexpr f32 kGroundClear = 0.05f;   // hand-tuned
     const Vec3 feet = ctx.player->position();
-    const Vec3 eye = feet + Vec3 { 0.0f, tuning.eyeHeight, 0.0f };
+    const Vec3 eye = feet + Vec3 { 0.0f, tuning.feel.eyeHeight, 0.0f };
     Vec3 target = eye + ctx.cameraForward * (kHoldReach + grabRadius_);
     Vec2 ahead { target.x - feet.x, target.z - feet.z };
     const f32 clearance = kCapsuleClear + grabRadius_;

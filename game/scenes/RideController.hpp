@@ -15,7 +15,7 @@ class FlyCamera;
 struct TerrainParams;
 }
 namespace gameplay {
-struct StatsTuningForm;
+struct GameTuning;
 }
 
 namespace game {
@@ -35,7 +35,7 @@ struct RideContext {
     platform::Input& input;
     const ActionMap* actions;   // Interact = dismount
     const Settings* settings;   // look sensitivity / invert / stick
-    const gameplay::StatsTuningForm& statsTuning; // eye/accel tuning
+    const gameplay::GameTuning& gameTuning; // eye/accel tuning
     const render::TerrainParams& terrainParams;   // the ground truth
     ecs::Entity playerEntity;
     // Scene action: respawn the player capsule with its feet HERE (the

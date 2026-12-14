@@ -70,7 +70,7 @@ void tickCharacter(ecs::Entity entity, f32 dt, f64 gameDt,
             f32 rate = regen;
             if (const auto blocking = ctx.tags.find(tags::Blocking);
                 blocking && system.tags.has(*blocking)) {
-                rate *= ctx.tuning.blockEnergyRegenFactor;
+                rate *= ctx.tuning.combat.blockEnergyRegenFactor;
             }
             vitals.energy = std::min(maxE, vitals.energy + rate * dt);
         }
@@ -78,7 +78,7 @@ void tickCharacter(ecs::Entity entity, f32 dt, f64 gameDt,
         // Exhaustion gate: energy-costed abilities (dodge, attack, sprint) carry
         // blockedTag=State.Exhausted, so tryActivate rejects them while out of
         // energy. Shared here so enemies gate too (hysteresis lives in the
-        // helper). Threshold is a constant for now (→ StatsTuningForm later).
+        // helper). Threshold is a constant for now (not yet a tuning field).
         updateExhaustion(vitals, system, ctx.tags);
     }
 

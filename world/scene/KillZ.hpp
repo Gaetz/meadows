@@ -6,7 +6,7 @@
 namespace gameplay {
 class GameplayTagRegistry;
 class DerivedStatRegistry;
-struct StatsTuningForm;
+struct GameTuning;
 }
 
 namespace world {
@@ -23,7 +23,7 @@ namespace world {
 void enforceKillZ(ecs::World& world, f32 killZ,
                   const gameplay::GameplayTagRegistry& tags,
                   const gameplay::DerivedStatRegistry& derived,
-                  const gameplay::StatsTuningForm& tuning,
+                  const gameplay::GameTuning& tuning,
                   ecs::Entity exempt = {});
 
 } // namespace world

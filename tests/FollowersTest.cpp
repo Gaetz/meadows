@@ -80,12 +80,12 @@ TEST_CASE("followers: decideFollow bands and boundaries") {
     CHECK(uphill.target.x == doctest::Approx(player.x));
 }
 
-TEST_CASE("followers: followTuning mirrors the StatsTuningForm knobs") {
-    gameplay::StatsTuningForm form;
-    form.followNearRadius = 2.0f;
-    form.followCatchupRadius = 5.0f;
-    form.followCatchupSpeed = 1.5f;
-    form.followTeleportRadius = 25.0f;
+TEST_CASE("followers: followTuning mirrors the GameTuning knobs") {
+    gameplay::GameTuning form;
+    form.follower.followNearRadius = 2.0f;
+    form.follower.followCatchupRadius = 5.0f;
+    form.follower.followCatchupSpeed = 1.5f;
+    form.follower.followTeleportRadius = 25.0f;
     const gameplay::FollowTuning tuning = gameplay::followTuning(form);
     CHECK(tuning.nearRadius == doctest::Approx(2.0f));
     CHECK(tuning.catchupRadius == doctest::Approx(5.0f));
@@ -383,7 +383,7 @@ struct DownFixture {
     gameplay::GameplayTagRegistry tags;
     gameplay::GameplayTag dead {};
     gameplay::GameplayTag downed {};
-    gameplay::StatsTuningForm tuning;
+    gameplay::GameTuning tuning;
 
     DownFixture() {
         core.strength = core.constitution = core.grace = 20.0f;
@@ -704,7 +704,7 @@ TEST_CASE("followers: the failing condition picks the refusal option") {
 // the recompute path preserves vitals — no mid-game full heal).
 
 TEST_CASE("followers: age multipliers — ageless, onset, slope, floor") {
-    const gameplay::StatsTuningForm tuning; // onset 45, .008/.005, floor .5
+    const gameplay::GameTuning tuning; // onset 45, .008/.005, floor .5
     // Ageless (ActorForm.age default 0) and below onset: both stay 1.
     CHECK(gameplay::ageMultipliers(0.0f, tuning).physical == 1.0f);
     CHECK(gameplay::ageMultipliers(0.0f, tuning).mental == 1.0f);
@@ -719,12 +719,12 @@ TEST_CASE("followers: age multipliers — ageless, onset, slope, floor") {
     // Methuselah: both clamp at the floor.
     const gameplay::AgeMultipliers ancient =
         gameplay::ageMultipliers(500.0f, tuning);
-    CHECK(ancient.physical == doctest::Approx(tuning.ageFloor));
-    CHECK(ancient.mental == doctest::Approx(tuning.ageFloor));
+    CHECK(ancient.physical == doctest::Approx(tuning.stats.ageFloor));
+    CHECK(ancient.mental == doctest::Approx(tuning.stats.ageFloor));
 }
 
 TEST_CASE("followers: age mods shrink CURRENT attributes, never the maxima") {
-    const gameplay::StatsTuningForm tuning;
+    const gameplay::GameTuning tuning;
     // The fold contract (armorModifiers): multiply into existing entries.
     gameplay::StatModifiers mods;
     mods.mul[attr("strength")] = 0.5f;
@@ -1110,7 +1110,7 @@ TEST_CASE("followers: pickPower skips the shared attack ability") {
 // ---- Follower carry weight ------------------------------------------------
 
 TEST_CASE("followers: carry factor is the physical age multiplier") {
-    const gameplay::StatsTuningForm tuning;
+    const gameplay::GameTuning tuning;
     CHECK(gameplay::followerCarryFactor(0.0f, tuning) == 1.0f);  // ageless
     CHECK(gameplay::followerCarryFactor(28.0f, tuning) == 1.0f); // Aldric
     CHECK(gameplay::followerCarryFactor(52.0f, tuning) ==
@@ -1530,7 +1530,7 @@ TEST_CASE("followers: banter — pair matching, bond gate, anti-repeat") {
 // (max(now, expiry) + days). All pure, headless (§2.10).
 
 TEST_CASE("followers: mercenaryPrice — level axis, wealth axis, rounding") {
-    gameplay::StatsTuningForm tuning; // 0.15 / 1000 / 0.5 defaults
+    gameplay::GameTuning tuning; // 0.15 / 1000 / 0.5 defaults
 
     // The floor: level 1, empty pockets = exactly the base.
     CHECK(gameplay::mercenaryPrice(100.0f, 1.0f, 0, tuning) == 100);
@@ -1559,7 +1559,7 @@ TEST_CASE("followers: mercenaryPrice — level axis, wealth axis, rounding") {
     CHECK(gameplay::mercenaryPrice(100.0f, 1.0f, 733, tuning) == 137);
 
     // A non-positive pivot disables the wealth axis (modded-data safety).
-    tuning.mercenaryWealthPivot = 0.0f;
+    tuning.follower.mercenaryWealthPivot = 0.0f;
     CHECK(gameplay::mercenaryPrice(100.0f, 1.0f, 100000, tuning) == 100);
 }
 

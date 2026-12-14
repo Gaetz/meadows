@@ -202,8 +202,8 @@ void FollowerController::recruit(const FollowerContext& ctx,
     // layer; the caps are §5 tuning knobs.
     const gameplay::RecruitVerdict verdict = gameplay::canJoinParty(
         actor->followerCategory, countActiveParty(ctx),
-        static_cast<i32>(ctx.statsTuning.followerMajorCap),
-        static_cast<i32>(ctx.statsTuning.followerMinorCap));
+        static_cast<i32>(ctx.gameTuning.follower.followerMajorCap),
+        static_cast<i32>(ctx.gameTuning.follower.followerMinorCap));
     if (verdict != gameplay::RecruitVerdict::Ok) {
         if (ctx.texts) {
             toast(ctx, ctx.texts->format("follower.partyFull",
@@ -325,7 +325,7 @@ void FollowerController::dismiss(const FollowerContext& ctx,
 void FollowerController::repositionActiveFollowers(const FollowerContext& ctx,
                                                    const Vec3& anchor) {
     const gameplay::FollowTuning tuning =
-        gameplay::followTuning(ctx.statsTuning);
+        gameplay::followTuning(ctx.gameTuning);
     for (auto& npcPtr : ctx.npcDirector.npcs()) {
         Npc& npc = *npcPtr;
         // A downed follower stays where he fell — no teleport.
@@ -426,7 +426,7 @@ bool FollowerController::updateFollowers(const FollowerContext& ctx, f32 dt) {
         // affinity, clamped — gameplay::accrueTimeTogether, doctested).
         if (state.followerActive && !npc.downed) {
             gameplay::accrueTimeTogether(
-                state, deltaHours, ctx.statsTuning.affinityPerHourTogether);
+                state, deltaHours, ctx.gameTuning.follower.affinityPerHourTogether);
         }
         // An ACTIVE follower's level tracks the player's 1:1 (the
         // pure gameplay::syncFollowerLevel), each level gained granting
@@ -457,7 +457,7 @@ bool FollowerController::updateFollowers(const FollowerContext& ctx, f32 dt) {
             if (actor && actor->mercenary) {
                 const gameplay::ContractPhase phase = gameplay::contractPhase(
                     nowHours, state.followerContractExpiryHours,
-                    ctx.statsTuning.mercenaryWarningHours);
+                    ctx.gameTuning.follower.mercenaryWarningHours);
                 if (phase == gameplay::ContractPhase::Warning &&
                     !warnedContracts_[actor->id]) {
                     warnedContracts_[actor->id] = true;

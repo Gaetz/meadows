@@ -242,8 +242,8 @@ void WorldDemoScene::rebuild() {
              report.conflicts.size());
 
     // Refresh world-level stat resources whenever the plugin set changes (§5:
-    // StatsTuningForm is a moddable Form, so tuning values can change per-rebuild).
-    tuning  = gameplay::resolveStatsTuning(forms);
+    // the tuning forms are moddable, so tuning values can change per-rebuild).
+    tuning  = gameplay::resolveGameTuning(forms);
     derived = gameplay::DerivedStatRegistry {};
     gameplay::registerCoreDerivedStats(derived, tuning);
 

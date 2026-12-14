@@ -307,8 +307,8 @@ void UiRouter::openBarterScreen(const UiRouterContext& ctx,
     ctx.ui.setBool("inventory", "transferMode", true);
     // The vendor's name for the title + its barter profile.
     str title = ctx.texts.get("ui.barter.merchant"); // loc fallback
-    vendorBuyMult_ = ctx.statsTuning.barterBuyMult;
-    vendorSellMult_ = ctx.statsTuning.barterSellMult;
+    vendorBuyMult_ = ctx.gameTuning.feel.barterBuyMult;
+    vendorSellMult_ = ctx.gameTuning.feel.barterSellMult;
     core::Guid vendorFormId;
     if (containerEntity_.has<world::RefId>()) {
         const auto& ref = containerEntity_.get<world::RefId>();
@@ -336,7 +336,7 @@ void UiRouter::openBarterScreen(const UiRouterContext& ctx,
     // layer carries the clock (a scene map would reset on re-enter = a
     // free-restock exploit).
     const f64 kRestockHours =
-        static_cast<f64>(ctx.statsTuning.vendorRestockHours);
+        static_cast<f64>(ctx.gameTuning.feel.vendorRestockHours);
     const f64 nowHours = ctx.gameClock.gameHours();
     if (!containerEntity_.has<gameplay::VendorState>()) {
         containerEntity_.set<gameplay::VendorState>({});
@@ -424,7 +424,7 @@ void UiRouter::transferItem(const UiRouterContext& ctx, const core::Guid& id,
             containerEntity_.get<gameplay::AbilitySystem>(),
             gameplay::attr("maxEncumbrance"));
         const f32 ageFactor = gameplay::followerCarryFactor(
-            follower->age, ctx.statsTuning);
+            follower->age, ctx.gameTuning);
         if (!gameplay::canCarry(carried, unit, maxEncumbrance, ageFactor)) {
             toast(ctx, ctx.texts.format("follower.gearTooHeavy",
                                         follower->displayName));
@@ -637,7 +637,7 @@ void UiRouter::stealStack(const UiRouterContext& ctx, const core::Guid& id) {
         return;
     }
     const std::optional<f32> chance = pickpocketChanceFor(
-        ctx.forms, ctx.statsTuning, ctx.playerEntity, containerEntity_, id);
+        ctx.forms, ctx.gameTuning, ctx.playerEntity, containerEntity_, id);
     if (!chance) {
         if (containerEntity_.has<gameplay::Equipment>() &&
             gameplay::wears(containerEntity_.get<gameplay::Equipment>(), id)) {

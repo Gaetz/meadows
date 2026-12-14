@@ -74,7 +74,7 @@ struct HudContext {
     // < 0 = hidden).
     f32 bowCharge;
     // Vitals-bar scale — stat points per 1% of the bar container
-    // (StatsTuningForm.hudStatPointsScale, filled by the scene).
+    // (PlayerFeelTuningForm.hudStatPointsScale, filled by the scene).
     f32 hudStatPointsScale;
     // The current spell's name (draft spell bar) — empty = no spell.
     str spellName;

@@ -212,7 +212,7 @@ TEST_CASE("defeat: the unconscious skip runs until death or waking") {
     registerCharacterRuntimeTags(tags);
 
     SUBCASE("standing: no time passes") {
-        StatsTuningForm tuning;
+        GameTuning tuning;
         GameClock clock;
         ecs::Entity e = spawnHumanoid(world, derived, tags);
         const CharacterTickContext ctx { derived, tags, tuning, nullptr };
@@ -222,8 +222,8 @@ TEST_CASE("defeat: the unconscious skip runs until death or waking") {
         CHECK(clock.gameSeconds == doctest::Approx(0.0));
     }
     SUBCASE("alone, never stabilized: dies at constitution hours") {
-        StatsTuningForm tuning;
-        tuning.selfStabilizeChancePerConstitution = 0.0f;
+        GameTuning tuning;
+        tuning.combat.selfStabilizeChancePerConstitution = 0.0f;
         GameClock clock;
         ecs::Entity e = spawnHumanoid(world, derived, tags);
         StatBlock block { e.get_mut<CoreAttributes>(),
@@ -244,8 +244,8 @@ TEST_CASE("defeat: the unconscious skip runs until death or waking") {
               doctest::Approx(static_cast<f64>(skip.hours) * 3600.0));
     }
     SUBCASE("stabilized at the fall: wakes within minutes") {
-        StatsTuningForm tuning;
-        tuning.selfStabilizeChancePerConstitution = 1.0f; // always
+        GameTuning tuning;
+        tuning.combat.selfStabilizeChancePerConstitution = 1.0f; // always
         GameClock clock;
         ecs::Entity e = spawnHumanoid(world, derived, tags);
         StatBlock block { e.get_mut<CoreAttributes>(),

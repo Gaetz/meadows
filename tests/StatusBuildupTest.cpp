@@ -199,7 +199,7 @@ TEST_CASE("buildupStatusModifiers: electrocution zeroes essenceRegen mult") {
     GameplayTagRegistry tags;
     tags.registerTag("Status.Electrocuted");
     tags.registerTag("Status.Glaciated");
-    StatsTuningForm tuning;
+    GameTuning tuning;
 
     // No status active: mods unchanged.
     StatModifiers mods;
@@ -225,7 +225,7 @@ TEST_CASE("buildupStatusModifiers: electrocution zeroes essenceRegen mult") {
     mods = {};
     buildupStatusModifiers(sys, tags, tuning, mods);
     REQUIRE(mods.mul.find(attr("energyRegen")) != mods.mul.end());
-    CHECK(mods.mul.at(attr("energyRegen")) == doctest::Approx(tuning.glaciationEnergyRegenMult));
+    CHECK(mods.mul.at(attr("energyRegen")) == doctest::Approx(tuning.stats.glaciationEnergyRegenMult));
     CHECK(mods.mul.find(attr("essenceRegen")) == mods.mul.end());
 }
 
@@ -281,7 +281,7 @@ namespace {
 struct BuildupFixture {
     DerivedStatRegistry reg;
     GameplayTagRegistry tags;
-    StatsTuningForm tuning;
+    GameTuning tuning;
     CoreAttributes core;
     AttributeSet vitals;
     AbilitySystem sys;
@@ -368,6 +368,6 @@ TEST_CASE("buildup result: glaciation paralyses on both paths") {
     br.glaciationTriggered = true;
     CHECK(!applyBuildupResult(a, br, f.mods));
     CHECK(f.combat.paralysisSeconds ==
-          doctest::Approx(f.tuning.glaciationParalysisDuration));
+          doctest::Approx(f.tuning.stats.glaciationParalysisDuration));
     CHECK(f.sys.tags.has(*f.tags.find("State.Paralyzed")));
 }
