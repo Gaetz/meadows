@@ -95,7 +95,13 @@ public:
     void reset();
 
 private:
-    enum class Phase : u8 { Standing, Finishing, Unconscious, Dead };
+    // Standing; a killer coming (Finishing); spared and unconscious,
+    // waiting for a follower under the dark veil (AwaitingAid), then the
+    // fade armed whose black runs waitOut (FadingToSkip); Dead.
+    enum class Phase : u8 { Standing, Finishing, AwaitingAid, FadingToSkip, Dead };
+    // THE transition: sets the phase and restarts what it clocks.
+    void enter(Phase phase);
+    void beginSkip(const PlayerDefeatContext& ctx);
 
     void fall(const PlayerDefeatContext& ctx);
     void finish(f32 dt, const PlayerDefeatContext& ctx);
@@ -114,7 +120,6 @@ private:
     bool lookArmed_ { false };       // lookFrom_ holds the turn's start
     Vec2 lookFrom_ { 0.0f };         // camera yaw, pitch when it began
     f32 deathSeconds_ { 0.0f };      // since death, drives the veil
-    bool awaitingAid_ { false };     // unconscious, the fade held back
     f32 aidSeconds_ { 0.0f };        // since the wait began
     str tender_;                     // the follower who knelt by him
     vector<u64> spared_;                  // entity ids of the robbers' band

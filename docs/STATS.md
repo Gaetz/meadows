@@ -88,9 +88,10 @@
 >    `InteractionGrab.cpp`, `InteractionFade.cpp` (fade, travel, rest),
 >    helpers shared through `InteractionDetail.hpp`. Not validated in
 >    game yet (compiled only).
-> 5. **PlayerDefeat**: `awaitingAid_` is a hidden sub-phase, `phase_`
->    written in 7 places → `Phase { Standing, Finishing, AwaitingAid,
->    FadingToSkip, Dead }` + `enter(Phase)`.
+> 5. ~~**PlayerDefeat**~~ — **done**: `Phase { Standing, Finishing,
+>    AwaitingAid, FadingToSkip, Dead }`, `enter(Phase)` the only writer
+>    (it restarts the phase's clocks), `beginSkip()` arms the fade;
+>    `awaitingAid_` is gone. Not validated in game yet (compiled only).
 > 6. **NpcCombatController** (`update` ~300 lines) overrides
 >    `chooseCombatMove`'s verdict with a healer / bare-handed / finishing
 >    if-chain (~448-480), untestable headless → fold those inputs into

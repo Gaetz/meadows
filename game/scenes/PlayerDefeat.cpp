@@ -112,32 +112,28 @@ void PlayerDefeatController::update(f32 dt, const PlayerDefeatContext& ctx) {
     case Phase::Finishing:
         if (!dead && !downed) {
             stopFinish(ctx); // revived meanwhile
-            phase_ = Phase::Standing;
+            enter(Phase::Standing);
         } else {
             finish(dt, ctx);
         }
         break;
-    case Phase::Unconscious:
+    case Phase::AwaitingAid:
+    case Phase::FadingToSkip:
         // A follower may come first; then the fade runs and waitOut
         // settles it at black. Revived meanwhile (a heal), he simply
         // stands back up.
         if (dead) {
-            awaitingAid_ = false;
             die();
         } else if (!downed) {
-            awaitingAid_ = false;
-            phase_ = Phase::Standing;
-        } else if (awaitingAid_ && aidSettled(dt, ctx)) {
-            awaitingAid_ = false;
-            if (ctx.fadeToSkip) {
-                ctx.fadeToSkip();
-            }
+            enter(Phase::Standing);
+        } else if (phase_ == Phase::AwaitingAid && aidSettled(dt, ctx)) {
+            beginSkip(ctx);
         }
         break;
     case Phase::Dead:
         deathSeconds_ += dt;
         if (!dead) {
-            phase_ = Phase::Standing;
+            enter(Phase::Standing);
         } else if (deathSeconds_ >= ctx.statsTuning.deathRedSeconds +
                                        ctx.statsTuning.deathBlackSeconds &&
                    !ctx.interaction.fading() && !ctx.screenStack.modalOpen() &&
@@ -180,10 +176,7 @@ void PlayerDefeatController::fall(const PlayerDefeatContext& ctx) {
         killer.attacking = false;
         killer.attackCooldown = glm::max(killer.attackCooldown,
                                          ctx.statsTuning.finishTurnSeconds);
-        finishSeconds_ = 0.0f;
-        finishLanded_ = false;
-        lookArmed_ = false;
-        phase_ = Phase::Finishing;
+        enter(Phase::Finishing);
         return;
     }
     spare(ctx, band);
@@ -277,16 +270,40 @@ void PlayerDefeatController::spare(const PlayerDefeatContext& ctx,
                  nearest->editorId, taken_.size());
     }
     robber_ = std::move(robber);
-    phase_ = Phase::Unconscious;
     // The skip waits for a follower who may stabilize him (aidSettled).
-    awaitingAid_ = true;
-    aidSeconds_ = 0.0f;
-    tender_.clear();
+    enter(Phase::AwaitingAid);
     if (aidSettled(0.0f, ctx)) {
-        awaitingAid_ = false;
-        if (ctx.fadeToSkip) {
-            ctx.fadeToSkip();
-        }
+        beginSkip(ctx);
+    }
+}
+
+void PlayerDefeatController::beginSkip(const PlayerDefeatContext& ctx) {
+    enter(Phase::FadingToSkip);
+    if (ctx.fadeToSkip) {
+        ctx.fadeToSkip();
+    }
+}
+
+void PlayerDefeatController::enter(Phase phase) {
+    phase_ = phase;
+    switch (phase) {
+    case Phase::Finishing:
+        finishSeconds_ = 0.0f;
+        finishLanded_ = false;
+        lookArmed_ = false;
+        break;
+    case Phase::AwaitingAid:
+        aidSeconds_ = 0.0f;
+        tender_.clear();
+        break;
+    case Phase::Dead:
+        spared_.clear();
+        taken_.clear();
+        deathSeconds_ = 0.0f;
+        break;
+    case Phase::Standing:
+    case Phase::FadingToSkip:
+        break;
     }
 }
 
@@ -319,7 +336,8 @@ bool PlayerDefeatController::aidSettled(f32 dt,
 }
 
 void PlayerDefeatController::waitOut(const PlayerDefeatContext& ctx) {
-    if (phase_ != Phase::Unconscious || !ctx.playerEntity.is_alive()) {
+    if ((phase_ != Phase::AwaitingAid && phase_ != Phase::FadingToSkip) ||
+        !ctx.playerEntity.is_alive()) {
         return;
     }
     const gameplay::CharacterTickContext tickCtx {
@@ -368,16 +386,12 @@ void PlayerDefeatController::waitOut(const PlayerDefeatContext& ctx) {
             ctx.texts.format("defeat.robbed", { robber_, list }), 6.0f);
     }
     taken_.clear();
-    phase_ = Phase::Standing;
+    enter(Phase::Standing);
 }
 
 void PlayerDefeatController::die() {
     LOG_INFO("defeat: the player is dead");
-    awaitingAid_ = false;
-    spared_.clear();
-    taken_.clear();
-    deathSeconds_ = 0.0f;
-    phase_ = Phase::Dead;
+    enter(Phase::Dead);
 }
 
 void PlayerDefeatController::steerLook(render::Camera3D& camera,
@@ -409,7 +423,7 @@ void PlayerDefeatController::steerLook(render::Camera3D& camera,
 }
 
 Vec4 PlayerDefeatController::veil(const gameplay::StatsTuningForm& tuning) const {
-    if (phase_ == Phase::Unconscious && awaitingAid_) {
+    if (phase_ == Phase::AwaitingAid) {
         // Unconscious, the world still runs: a dark veil, not the black.
         constexpr f32 kDazeAlpha = 0.65f;  // hand-tuned
         constexpr f32 kDazeSeconds = 1.0f; // hand-tuned
@@ -448,13 +462,12 @@ void PlayerDefeatController::onHitTaken(const PlayerDefeatContext& ctx,
 }
 
 void PlayerDefeatController::reset() {
-    phase_ = Phase::Standing;
+    enter(Phase::Standing);
     killer_ = ecs::Entity {};
     finishSeconds_ = 0.0f;
     finishLanded_ = false;
     lookArmed_ = false;
     deathSeconds_ = 0.0f;
-    awaitingAid_ = false;
     aidSeconds_ = 0.0f;
     tender_.clear();
     spared_.clear();
