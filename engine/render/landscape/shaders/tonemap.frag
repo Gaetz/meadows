@@ -105,7 +105,12 @@ void main() {
          texture(uVolumetric, vUv + volTexel * vec2(0.2, -0.6))) *
         0.25;
     hdr = hdr * volumetric.a + volumetric.rgb;
-    hdr += texture(uBloom, vUv).rgb * uPostInfo.w;
+    // The bloom is gathered from the scene BEFORE the clouds: on a sky
+    // pixel it is the sun's glow, and a cloud in front of the sun must
+    // hide it with the disc (weather-map clouds).
+    float bloomVeil =
+        uCloudWeatherInfo.x > 0.5 && centerDepth < 1e-8 ? clouds.a : 1.0;
+    hdr += texture(uBloom, vUv).rgb * (uPostInfo.w * bloomVeil);
     hdr += texture(uGodRays, vUv).rgb * uSunScreen.w;
     hdr *= uPostInfo.y; // exposure (becomes the EV bias when auto is on)
     // The adapted exposure, one tap. The scene

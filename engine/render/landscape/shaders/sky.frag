@@ -1,6 +1,7 @@
 #version 460 core
 #include "common.glsl"
 #include "sky.glsl"
+#define CLOUD_WEATHER_MAP
 #include "clouds.glsl"
 
 layout(location = 0) in vec3 vRay;

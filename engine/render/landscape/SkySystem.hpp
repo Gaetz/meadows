@@ -39,23 +39,38 @@ public:
         f32 sunDiscIntensity { 12.0f };
     };
 
-    // Baked cloud field: the drifting 2D density around the camera,
-    // rendered once per frame so shadow consumers (terrain/tree/grass
-    // lighting, volumetric march) sample a texture instead of a 4-octave
-    // FBM per evaluation.
+    // Baked cloud field around the camera, rendered once per frame so
+    // shadow consumers (terrain/tree/grass lighting, volumetric march)
+    // sample a texture: the drifting 2D density of the FBM clouds, or the
+    // sun optical depth through the weather-map clouds (cloud_bake.frag).
     static constexpr u32 kCloudMapSize = 512;
     static constexpr f32 kCloudMapSpan = 8192.0f; // meters covered
+    // The weather-map clouds are lit through this map, so it reaches the
+    // clouds the eye rests on: twice the span, at the weather map's grain.
+    static constexpr f32 kCloudMapSpanWeather = 16384.0f;
+
+    // The weather map (cloud_weather.frag): a tileable field baked once,
+    // the 2D layout of the weather-map clouds. One tile spans
+    // kWeatherMapSpan metres at the reference pattern scale.
+    static constexpr u32 kWeatherMapSize = 1024;
+    static constexpr f32 kWeatherMapSpan = 32768.0f;
+    static constexpr f32 kWeatherReferenceScale = 0.0011f;
 
     void create(rhi::Device& device, ShaderLibrary& shaders);
     void destroy(rhi::Device& device);
     void refreshPipeline(rhi::Device& device, ShaderLibrary& shaders);
 
     // Renders the cloud field for this frame. Call before any pass that
-    // lights with cloud shadows.
+    // lights with cloud shadows. Bakes the weather map on its first call.
+    // `noiseVolumeGroup` = the shared noise volume the weather-map clouds
+    // are shaped with (0 = none: FBM clouds only).
     void bakeCloudMap(rhi::CommandBuffer& cmd,
-                      rhi::BindGroupHandle frameBindGroup);
-    // Texture unit 2 for every consumer; bind once per render pass.
+                      rhi::BindGroupHandle frameBindGroup,
+                      rhi::BindGroupHandle noiseVolumeGroup);
+    // The cloud field (unit 2) and the weather map (unit 16) for every
+    // consumer; bind once per render pass.
     rhi::BindGroupHandle cloudMapBindGroup() const { return cloudMapGroup; }
+    bool weatherMapReady() const { return weatherBaked; }
 
     // Draw last in the opaque pass (background pixels only).
     void draw(rhi::CommandBuffer& cmd, rhi::BindGroupHandle frameBindGroup);
@@ -90,8 +105,15 @@ private:
     rhi::UniqueTexture cloudMap;
     rhi::UniqueFramebuffer cloudMapFb;
     rhi::UniqueSampler cloudMapSampler;
-    rhi::UniqueBindGroup cloudMapGroup; // references cloudMap + sampler
+    rhi::UniqueBindGroup cloudMapGroup; // cloudMap + weatherMap
     WatchedPipeline bakePipeline;
+
+    rhi::UniqueTexture weatherMap;
+    rhi::UniqueFramebuffer weatherMapFb;
+    rhi::UniqueSampler weatherMapSampler; // repeat: the map tiles
+    rhi::UniqueBindGroup weatherBakeGroup; // weatherMap alone, for the bake
+    WatchedPipeline weatherPipeline;
+    bool weatherBaked { false };
 };
 
 } // namespace render

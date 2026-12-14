@@ -137,6 +137,7 @@ add_library(meadows-render STATIC
     render/landscape/LightClusters.cpp
     render/landscape/MistMap.cpp
     render/landscape/NoiseVolume.cpp
+    render/landscape/FrameCapture.cpp
     render/landscape/PostFx.cpp
     render/landscape/SsdmChain.cpp
     render/landscape/FrameDecisions.cpp

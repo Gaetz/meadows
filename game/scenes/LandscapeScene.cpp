@@ -3878,6 +3878,16 @@ void LandscapeScene::createConsole() {
         refreshNpcs(engine->getDevice()); // actors need their rig/brain
         return "spawned " + args + " (transient — not saved)";
     });
+    // `capture <file.png>` writes the rendered frame to a file, read back
+    // from the GPU targets (render::FrameCapture) — never from the screen.
+    panel.addCommand("capture", [this](const str& args) -> str {
+        if (args.empty()) {
+            return "usage: capture <file.png>";
+        }
+        return renderer.requestCapture(args)
+                   ? "capture requested: " + args
+                   : "capture unavailable (pending, or no compute)";
+    });
     panel.addCommand("tp", [this](const str& args) -> str {
         std::istringstream in { args };
         f32 x = 0.0f, z = 0.0f;
@@ -3903,14 +3913,19 @@ void LandscapeScene::createConsole() {
         std::snprintf(out, sizeof(out), "teleported to %.0f %.0f", x, z);
         return out;
     });
-    // The free camera placed and aimed: `look x z up tx tz` stands it
-    // `up` metres over the ground at (x, z), looking at the ground at
-    // (tx, tz). Leaves Play for Spectator.
+    // The free camera placed and aimed: `look x z up tx tz [tup]` stands
+    // it `up` metres over the ground at (x, z), looking at the point `tup`
+    // metres over the ground at (tx, tz) — 1 m by default, more to aim at
+    // the sky. Leaves Play for Spectator.
     panel.addCommand("look", [this](const str& args) -> str {
         std::istringstream in { args };
         f32 x = 0.0f, z = 0.0f, up = 0.0f, tx = 0.0f, tz = 0.0f;
         if (!(in >> x >> z >> up >> tx >> tz)) {
-            return "usage: look <x> <z> <up> <targetX> <targetZ>";
+            return "usage: look <x> <z> <up> <targetX> <targetZ> [targetUp]";
+        }
+        f32 targetUp = 1.0f;
+        if (f32 given = 0.0f; in >> given) {
+            targetUp = given;
         }
         if (mode != SceneMode::Spectator) {
             restoreMode(SceneMode::Spectator);
@@ -3918,7 +3933,7 @@ void LandscapeScene::createConsole() {
         const Vec3 eye { x, render::terrain::height(terrainParams, x, z) + up,
                          z };
         const Vec3 target {
-            tx, render::terrain::height(terrainParams, tx, tz) + 1.0f, tz
+            tx, render::terrain::height(terrainParams, tx, tz) + targetUp, tz
         };
         const Vec3 look = glm::normalize(target - eye);
         flyCamera.camera.position = eye;

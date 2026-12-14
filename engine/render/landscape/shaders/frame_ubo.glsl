@@ -351,6 +351,11 @@ layout(std140, binding = 0) uniform FrameUbo {
     // only inside it - past it the sim carries no body. Empty (z <= x) =
     // the sim owns its whole window.
     vec4 uWaterSimOwnerRect;
+    // Weather-map clouds (clouds.glsl, cloud_volume.glsl): x = active (0 =
+    // the FBM clouds), y = weather-map UVs per metre, z = how far the
+    // map's banks push the local coverage, w = the distance (m) over
+    // which a cloud fades into the sky behind it.
+    vec4 uCloudWeatherInfo;
 };
 
 #endif

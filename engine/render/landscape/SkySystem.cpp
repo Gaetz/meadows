@@ -15,6 +15,7 @@ namespace {
 
 constexpr const char* kSkyShader = "sky";
 constexpr const char* kCloudBakeShader = "cloud_bake";
+constexpr const char* kWeatherShader = "cloud_weather";
 
 // The palette below is authored in display (sRGB-ish) space — the intuitive
 // space to pick colors in. The HDR pipeline lights in linear and re-encodes
@@ -158,13 +159,14 @@ SkySystem::SkyState SkySystem::evaluate(const Weather& weather) const {
 }
 
 void SkySystem::create(rhi::Device& device, ShaderLibrary& shaders) {
-    shaders.load(kSkyShader, { render::kFrameUbo });
+    shaders.load(kSkyShader, { render::kFrameUbo },
+                 { { "uCloudMap", 2 }, { "uWeatherMap", 16 } });
 
     if (device.caps().offscreenTargets && device.caps().hdrFormats) {
         cloudMap = { device, device.createTexture(
             { .width = kCloudMapSize,
               .height = kCloudMapSize,
-              .format = rhi::TextureFormat::R16F,
+              .format = rhi::TextureFormat::RGBA16F,
               .filter = rhi::FilterMode::Linear,
               .usage = rhi::TextureUsage_Sampled |
                        rhi::TextureUsage_RenderAttachment },
@@ -172,12 +174,35 @@ void SkySystem::create(rhi::Device& device, ShaderLibrary& shaders) {
         cloudMapFb = { device, device.createFramebuffer(
             { .colorAttachments = { { .texture = cloudMap } } }) };
         cloudMapSampler = { device, device.createSampler({}) }; // linear clamp
+        weatherMap = { device, device.createTexture(
+            { .width = kWeatherMapSize,
+              .height = kWeatherMapSize,
+              .format = rhi::TextureFormat::RGBA8,
+              .filter = rhi::FilterMode::Linear,
+              .wrap = rhi::AddressMode::Repeat,
+              .usage = rhi::TextureUsage_Sampled |
+                       rhi::TextureUsage_RenderAttachment },
+            nullptr) };
+        weatherMapFb = { device, device.createFramebuffer(
+            { .colorAttachments = { { .texture = weatherMap } } }) };
+        weatherMapSampler = { device, device.createSampler(
+            { .addressU = rhi::AddressMode::Repeat,
+              .addressV = rhi::AddressMode::Repeat }) };
         cloudMapGroup = { device, device.createBindGroup(
             { .entries = { { .binding = 2,
                              .texture = cloudMap,
-                             .sampler = cloudMapSampler } } }) };
-        shaders.load(kCloudBakeShader, { render::kFrameUbo }, {},
+                             .sampler = cloudMapSampler },
+                           { .binding = 16,
+                             .texture = weatherMap,
+                             .sampler = weatherMapSampler } } }) };
+        weatherBakeGroup = { device, device.createBindGroup(
+            { .entries = { { .binding = 16,
+                             .texture = weatherMap,
+                             .sampler = weatherMapSampler } } }) };
+        shaders.load(kCloudBakeShader, { render::kFrameUbo },
+                     { { "uNoiseVolume", 9 }, { "uWeatherMap", 16 } },
                      "fullscreen");
+        shaders.load(kWeatherShader, {}, {}, "fullscreen");
     }
     refreshPipeline(device, shaders);
 }
@@ -201,19 +226,38 @@ void SkySystem::refreshPipeline(rhi::Device& device, ShaderLibrary& shaders) {
             return device.createPipeline(
                 { .shader = shaders.get(kCloudBakeShader) });
         });
+        weatherPipeline.ensure(device, shaders, [&] {
+            return device.createPipeline(
+                { .shader = shaders.get(kWeatherShader) });
+        });
     }
 }
 
 void SkySystem::bakeCloudMap(rhi::CommandBuffer& cmd,
-                             rhi::BindGroupHandle frameBindGroup) {
+                             rhi::BindGroupHandle frameBindGroup,
+                             rhi::BindGroupHandle noiseVolumeGroup) {
     if (cloudMapFb.id() == 0 || bakePipeline.id() == 0) {
         return;
+    }
+    if (!weatherBaked && weatherPipeline.id() != 0) {
+        cmd.beginRenderPass({ .framebuffer = weatherMapFb,
+                              .loadOp = rhi::LoadOp::DontCare,
+                              .depthLoadOp = rhi::LoadOp::DontCare });
+        cmd.setPipeline(weatherPipeline);
+        cmd.draw(3);
+        cmd.endRenderPass();
+        weatherBaked = true;
     }
     cmd.beginRenderPass({ .framebuffer = cloudMapFb,
                           .loadOp = rhi::LoadOp::DontCare,
                           .depthLoadOp = rhi::LoadOp::DontCare });
     cmd.setPipeline(bakePipeline);
     cmd.setBindGroup(0, frameBindGroup);
+    // The weather map alone: the cloud map is this pass's target.
+    cmd.setBindGroup(3, weatherBakeGroup);
+    if (noiseVolumeGroup.id != 0) {
+        cmd.setBindGroup(4, noiseVolumeGroup);
+    }
     cmd.draw(3);
     cmd.endRenderPass();
 }

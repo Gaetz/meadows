@@ -709,6 +709,56 @@ live knob) + temporal EMA.
   on tall slabs); plus a display-only 3×3 blur on the composite tap
   (the froxel lesson — the EMA history stays sharp). Measured (M1
   Release, coverage 0.3): ~0.3-2.3 ms depending on sky content.
+- **Weather-map clouds** (2026-12-14, A/B "Weather-map clouds" against
+  the FBM clouds above; validated on screen by the dev).
+  Same family (Nubis), different inputs:
+  - **Weather map** (`cloud_weather.frag`, SkySystem, 1024² RGBA8 baked
+    once, tileable over 32.8 km at the reference cloud scale, binding 16
+    in the cloud-map group): R = cellular field thresholded by the
+    weather's coverage, G = banks / clear lanes, B = cloud type (top
+    height). `cloudWeatherCover` (clouds.glsl) is the one reader — dome,
+    march and bake.
+  - **3D form** (`cloud_volume.glsl`, `cloudDensityWeather`): the
+    envelope (weather map × a height gradient that NARROWS with height)
+    is the threshold of the low-frequency Perlin-Worley lane; the
+    erosion octaves are taken off the threshold MARGIN, so they move the
+    surface. Lesson: with the envelope at 1 in the cores the noise only
+    frays the rim — one smooth grey mass.
+  - **Display blur bug (fixed, affects BOTH cloud modes)**: the sky
+    clouds' display blur ran `postblur.frag`, a single-channel filter
+    writing `(r, r, r, 1)` — the tonemap received a transmittance of 1
+    and a grey in-scatter, so clouds were ADDED to the sky and never hid
+    it or the sun. The filter is now four-channel. Every cloud light gain
+    tuned before that date was tuned against the broken composite (the
+    FBM clouds look different too): `skyCloudBaseDark` 7.4 blacks out the
+    cloud at 0.38 coverage once the alpha works.
+  - **Self-shadowing, two ranges**: the first 90 m toward the sun are two
+    density taps; beyond, the 512² cloud map (RGBA16F, 16.4 km span in
+    this mode: r = optical depth through the slab along
+    `cloudLightDir()` = the ground shadow, g = height of the LIT
+    SURFACE) gives the share of the slab's depth above the point. No sun
+    march. Lessons: four stored depth levels over-shadowed every lit
+    flank; the bake's 32 m texels alone draw strata on steep sides.
+  - **Light, weather mode**: the sun body is a diffuse-transmission law
+    `1 / (1 + k tau)`, view-independent; the FBM sliders drive it through
+    the `kWeather*Share` constants of `skyclouds.frag`; the storm dimming
+    only sets in above ~0.45 coverage.
+  - **Contour-line lesson** (same symptom from three sources — strata on
+    flanks, rings on bases): one march step is optically thick, so
+    (1) the view march bisects back to the surface when it enters a
+    cloud and lights from just under it, (2) the bake bisects the lit
+    surface height, (3) the bake's samples are dithered per texel and
+    the reader's tap per pixel.
+  - Marched down to ~1° of elevation (the dome keeps the last sliver),
+    geometric step growth on long spans, aerial perspective toward the
+    sky behind (`cloudWeatherInfo.w`), ambient by height with a grey
+    base. Lane `cloudWeatherInfo` (BASE: the mirror's dome reads the
+    same map). Not done: amortization (quarter-res or a sky panorama);
+    the cloud HEIGHT (base at 950 m meets the high ground of the map —
+    to be rethought, dev note).
+  - Tool: console `capture <file.png>` (`render::FrameCapture`) writes
+    the frame read back from the GPU targets — an approximation of the
+    composite (no bloom, mist, fog, auto-exposure).
 - **Water**: global sea plane (planar mirror + oblique clip; culling
   frustum from the NON-oblique projection — Lengyel's trick corrupts the
   far plane), pool-depth bake killing foam on small ponds, submersion

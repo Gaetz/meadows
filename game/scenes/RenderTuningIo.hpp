@@ -329,6 +329,7 @@ inline constexpr WorldLane<render::AtmosphereParams, f32> kCloudGeometry[] = {
 // hand-drawn between these runs.
 inline constexpr WorldLane<RenderTuning, bool> kSkyClouds[] = {
     { &RenderTuning::skyClouds, &Tuning::skyCloudsVolumetric, "Volumetric clouds (A/B)" },
+    { &RenderTuning::skyCloudWeather, &Tuning::skyCloudsWeather, "Weather-map clouds (A/B)" },
 };
 inline constexpr WorldLane<RenderTuning, f32> kSkyCloudLook[] = {
     { &RenderTuning::skyCloudLiningLobe, &Tuning::skyCloudLiningLobe, "Cloud lining lobe g" },
@@ -337,6 +338,8 @@ inline constexpr WorldLane<RenderTuning, f32> kSkyCloudLook[] = {
     { &RenderTuning::skyCloudRimGain, &Tuning::skyCloudRimGain, "Cloud rim gain" },
     { &RenderTuning::skyCloudRimLobe, &Tuning::skyCloudRimLobe, "Cloud rim lobe g" },
     { &RenderTuning::skyCloudBaseDark, &Tuning::skyCloudBaseDark, "Cloud storm darkening" },
+    { &RenderTuning::skyCloudBanks, &Tuning::skyCloudBanks, "Cloud banks" },
+    { &RenderTuning::skyCloudHaze, &Tuning::skyCloudHaze, "Cloud haze distance (m)" },
 };
 // Ground mist (density/coverage are weather-owned: hand-drawn).
 inline constexpr WorldLane<RenderTuning, bool> kMist[] = {

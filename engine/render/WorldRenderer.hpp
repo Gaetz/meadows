@@ -27,6 +27,7 @@
 #include "engine/render/landscape/FrameDecisions.hpp"
 #include "engine/render/landscape/HeightField.hpp"
 #include "engine/render/landscape/MistMap.hpp"
+#include "engine/render/landscape/FrameCapture.hpp"
 #include "engine/render/landscape/NoiseVolume.hpp"
 #include "engine/render/landscape/TerrainLightMap.hpp"
 #include "engine/render/landscape/FireScorchMap.hpp"
@@ -406,6 +407,12 @@ public:
         // erosion — coverage/height/scale stay the weather cloudInfo
         // lanes).
         bool skyClouds { true };
+        // A/B: the weather-map clouds (cells, banks, a 3D form, baked
+        // self-shadowing) vs the FBM clouds. Drives the dome and the
+        // ground shadows too.
+        bool skyCloudWeather { true };
+        f32 skyCloudBanks { 0.6f };     // banks and clear lanes
+        f32 skyCloudHaze { 25000.0f };  // fade into the sky (m)
         // x thickness (m), y sigma (1/m), z erosion, w thickness<->coverage.
         Vec4 skyCloudShape { 440.0f, 0.065f, 0.31f, 3.4f };
         // x body gain, y body g, z ambient gain, w lining gain.
@@ -472,6 +479,13 @@ public:
         i32 waterDebug { 0 };
     };
     RenderTuning tuning;
+
+    // Development capture: writes the next rendered frame to a PNG file,
+    // read back from the GPU targets. False while one is pending or
+    // without compute support.
+    bool requestCapture(const str& path) {
+        return frameCapture.request(path);
+    }
 
 private:
     RendererConfig cfg {};
@@ -695,6 +709,8 @@ private:
     render::MistMap mistMap;
     // Shared tileable Perlin-Worley volume (mist + sky-cloud erosion).
     render::NoiseVolume noiseVolume;
+    // Development capture of the frame to a file (console `capture`).
+    render::FrameCapture frameCapture;
     // The GI voxel clipmap (docs/RENDERING.md) +
     // cascades; its tuning is the render panel's "Global illumination".
     render::RadianceCascades radianceCascades;

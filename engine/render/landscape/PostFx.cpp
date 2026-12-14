@@ -246,7 +246,8 @@ void PostFx::create(rhi::Device& device, ShaderLibrary& shaders) {
                  { { "uSceneDepth", 0 },
                    { "uCloudMap", 2 },
                    { "uNoiseVolume", 9 },
-                   { "uCloudsHistory", 10 } },
+                   { "uCloudsHistory", 10 },
+                   { "uWeatherMap", 16 } },
                  kFullscreenVert);
     shaders.load(kCopyShader, {}, { { "uSource", 0 } }, kFullscreenVert);
     shaders.load(kBlurShader, {}, { { "uSource", 0 } }, kFullscreenVert);

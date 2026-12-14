@@ -14,14 +14,19 @@
 // height-graded ambient. Temporal EMA like the mist. The tonemap
 // composites this FIRST (binding 7) — clouds are the farthest medium,
 // mist and fog veil them.
-#include "clouds.glsl" // full version: the under-cloud ray march taps
-                       // cloudShadowFactor (the baked 512² map)
+// Two implementations behind uCloudWeatherInfo.x: the FBM clouds above,
+// and the weather-map clouds (cloud_volume.glsl) — a 3D form thresholded
+// by a weather-map envelope, lit through the baked sun optical depth
+// (uCloudMap) instead of a sun march, marched almost to the horizon and
+// dissolved into the sky by distance.
+#define CLOUD_WEATHER_MAP
+#include "clouds.glsl" // full version: uCloudMap, the baked 512² field
 #include "volumetric_media.glsl"
+#include "cloud_volume.glsl"
 #include "temporal_resolve.glsl"
 #include "view_util.glsl"
 
 layout(binding = 0) uniform sampler2D uSceneDepth;
-layout(binding = 9) uniform sampler3D uNoiseVolume;
 layout(binding = 10) uniform sampler2D uCloudsHistory;
 
 layout(std140, binding = 3) uniform CloudTemporalUbo {
@@ -44,6 +49,11 @@ const float kBillowHalfWave = 100.0;
 const float kFloretHalfWave = 27.0;
 const int kStepsMax = 40;
 const int kLightSteps = 3;
+// The weather-map clouds read the FBM clouds' light gains through these
+// shares, so one set of sliders drives both. hand-tuned.
+const float kWeatherEdgeShare = 0.1;  // lining
+const float kWeatherRimShare = 0.02;  // view-thin rim
+const float kWeatherBodyShare = 0.034; // sun body
 
 // Local extinction. `cover` = the shared 2D coverage field at p.xz;
 // `thick` = the frame's effective slab thickness (coverage-scaled);
@@ -115,6 +125,57 @@ float cloudDensityVol(vec3 p, float cover, float thick, float detailAmt,
     return shaped * uCloudVolInfo.z;
 }
 
+// Sun optical depth from `p` to the top of the slab (weather-map clouds),
+// in two ranges:
+//   - the first kCloudNearSun metres: two taps of the density itself. The
+//     bake's 32 m texels cannot hold a cloud's flank — read alone, its
+//     grid shows on every steep side as strata;
+//   - beyond: the bake (uCloudMap), as the share of the slab's depth
+//     that lies between `p` and the lit surface. `dither` (two values in
+//     [0,1], new every frame) spreads the tap over a texel and a half, the
+//     temporal resolve makes a smooth filter of it: the bake only carries
+//     the large shadows, a cloud's own bulk and its neighbours'.
+// Past the baked field the second range falls back to one coarse tap.
+const float kCloudNearSun = 90.0;
+
+float cloudSunDepth(vec3 p, float h, float density, float thick,
+                    vec2 dither) {
+    vec3 lightDir = cloudLightDir();
+    vec3 p1 = p + lightDir * 20.0;
+    vec3 p2 = p + lightDir * 62.0;
+    float near =
+        cloudDensityWeather(p1, cloudWeatherCover(p1.xz), thick, 0.0, 40.0) *
+            35.0 +
+        cloudDensityWeather(p2, cloudWeatherCover(p2.xz), thick, 0.0, 55.0) *
+            55.0;
+    vec2 foot = p.xz - lightDir.xz * ((p.y - uCloudInfo.y) / lightDir.y);
+    vec2 uv = (foot - uCloudMapInfo.xy) * uCloudMapInfo.z + 0.5 +
+              (dither - 0.5) * (1.5 / 512.0);
+    float edge =
+        smoothstep(0.44, 0.49, max(abs(uv.x - 0.5), abs(uv.y - 0.5)));
+    float path = (1.0 - h) * thick / lightDir.y;
+    float fallback = 0.0;
+    if (edge > 0.0) {
+        vec3 lp = p + lightDir * (kCloudNearSun + path * 0.33);
+        fallback = cloudDensityWeather(lp, cloudWeatherCover(lp.xz), thick,
+                                       0.0, path) *
+                   max(path - kCloudNearSun, 0.0) * 0.6;
+    }
+    if (edge >= 1.0) {
+        return near + fallback;
+    }
+    vec4 lit = texture(uCloudMap, uv);
+    float under = max(lit.g - h, 0.0) * thick / lightDir.y;
+    // The cloud between `p` and the lit surface is as dense as the slab
+    // is on average along this light ray — NOT as dense as it is at `p`:
+    // the march lights a pixel from just under the cloud's surface, where
+    // the density is near zero, and a thick cloud's base would glow.
+    float column = max(lit.g * thick / lightDir.y, 1.0);
+    float far = lit.r * clamp(max(under - kCloudNearSun, 0.0) / column,
+                              0.0, 1.0);
+    return near + mix(far, fallback, edge);
+}
+
 void main() {
     if (uCloudVolInfo.x <= 0.5) {
         fragColor = vec4(0.0, 0.0, 0.0, 1.0); // neutral: feature off
@@ -160,12 +221,14 @@ void main() {
     // the march owns every direction there (the in-cloud whiteout).
     float inside = smoothstep(base - 40.0, base, uCameraPos.y) *
                    (1.0 - smoothstep(top, top + 40.0, uCameraPos.y));
-    float horizonFade = max(smoothstep(0.04, 0.10, abs(dir.y)), inside);
+    bool weatherClouds = uCloudWeatherInfo.x > 0.5;
+    vec2 band = weatherClouds ? vec2(0.012, 0.035) : vec2(0.04, 0.10);
+    float horizonFade = max(smoothstep(band.x, band.y, abs(dir.y)), inside);
     if (horizonFade <= 0.0) {
         fragColor = vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
-    float span = min(min(t1, rayLen) - t0, 15000.0);
+    float span = min(min(t1, rayLen) - t0, weatherClouds ? 30000.0 : 15000.0);
     bool marchSlab = rayLen >= t0 && span > 0.0;
     if (!marchSlab) {
         // Geometry IN FRONT of the slab: neutral, and NO temporal
@@ -193,30 +256,82 @@ void main() {
                     ? int(clamp(span / 40.0, 8.0, float(kStepsMax)))
                     : 0;
     float stepLen = marchSlab ? span / float(steps) : 0.0;
+    // Weather-map clouds: the steps GROW with distance (a geometric
+    // series over the span), so a grazing ray keeps short segments in the
+    // near clouds and spends long ones on the far bank, where a pixel
+    // covers a whole cloud anyway.
+    float growth = weatherClouds ? max(span / 4000.0, 1.0) : 1.0;
+    bool geometric = growth > 1.05;
+    float logGrowth = log(growth);
+    float emptyUntil = t0; // the last sample found clear air this far
+    bool wasEmpty = true;
     for (int i = 0; i < steps; ++i) {
         float d = t0 + (float(i) + jitter) * stepLen;
+        if (geometric) {
+            float x = (float(i) + jitter) / float(steps);
+            float grown = exp(logGrowth * x);
+            d = t0 + span * (grown - 1.0) / (growth - 1.0);
+            stepLen = span * logGrowth * grown /
+                      ((growth - 1.0) * float(steps));
+        }
         vec3 p = uCameraPos.xyz + dir * d;
-        float cover = cloudDensityAnalytic(p.xz);
-        float density = cloudDensityVol(p, cover, thick,
-                                        uCloudVolShapeInfo.w, stepLen);
+        float density =
+            weatherClouds
+                ? cloudDensityWeather(p, cloudWeatherCover(p.xz), thick,
+                                      uCloudVolShapeInfo.w, stepLen)
+                : cloudDensityVol(p, cloudDensityAnalytic(p.xz), thick,
+                                  uCloudVolShapeInfo.w, stepLen);
         if (density <= 0.0) {
+            emptyUntil = d;
+            wasEmpty = true;
             continue;
         }
         float absorb = exp(-density * stepLen);
+        if (weatherClouds && wasEmpty) {
+            // ENTERING a cloud: one step is optically thick, so the
+            // sample that first lands inside decides the pixel — and how
+            // deep it happens to land (a few metres, or most of a step)
+            // decides how shadowed it reads: the sample shells show as
+            // contour lines across the flanks. Bisect back to the surface
+            // and light the pixel from just under it.
+            float clear = emptyUntil;
+            float inside = d;
+            for (int k = 0; k < 4; ++k) {
+                float mid = 0.5 * (clear + inside);
+                vec3 mp = uCameraPos.xyz + dir * mid;
+                if (cloudDensityWeather(mp, cloudWeatherCover(mp.xz), thick,
+                                        uCloudVolShapeInfo.w, stepLen) >
+                    0.0) {
+                    inside = mid;
+                } else {
+                    clear = mid;
+                }
+            }
+            p = uCameraPos.xyz + dir * (inside + min(stepLen * 0.15, 12.0));
+        }
+        wasEmpty = false;
+        float h = clamp((p.y - base) / thick, 0.0, 1.0);
         // Short sun march: 3 taps toward the slab exit, coverage PER
         // TAP — a mid-only tap reported thick cloud at the edges and
         // killed the silver lining exactly where it lives. Distant
         // samples drop to ONE tap (the ½-res pixel out there covers a
         // whole cloud anyway).
-        int lightSteps = d > 3000.0 ? 1 : kLightSteps;
-        float lightLen = min((top - p.y) / sunUp, thick * 1.5);
-        float lstep = lightLen / float(lightSteps);
         float tauSun = 0.0;
-        for (int j = 0; j < lightSteps; ++j) {
-            vec3 lp = p + uSunDirection.xyz * ((float(j) + 0.5) * lstep);
-            tauSun += cloudDensityVol(lp, cloudDensityAnalytic(lp.xz),
-                                      thick, 0.0, lstep) *
-                      lstep;
+        if (weatherClouds) {
+            tauSun = cloudSunDepth(
+                p, h, density, thick,
+                fract(vec2(jitter, jitter * 7.31) + float(i) * 0.618));
+        } else {
+            int lightSteps = d > 3000.0 ? 1 : kLightSteps;
+            float lightLen = min((top - p.y) / sunUp, thick * 1.5);
+            float lstep = lightLen / float(lightSteps);
+            for (int j = 0; j < lightSteps; ++j) {
+                vec3 lp =
+                    p + uSunDirection.xyz * ((float(j) + 0.5) * lstep);
+                tauSun += cloudDensityVol(lp, cloudDensityAnalytic(lp.xz),
+                                          thick, 0.0, lstep) *
+                          lstep;
+            }
         }
         // STORM DIMMING, exponential (darkness perception is log — a
         // linear knob on exp(-x) gives even control all the way to
@@ -225,31 +340,82 @@ void main() {
         // AMBIENT fully and the sun BODY at 85% — only the edge
         // phenomena (lining, rim) keep their fire: black slabs rimmed
         // with light is the stormy-sunset look.
-        float h = clamp((p.y - base) / thick, 0.0, 1.0);
-        float storm = uCloudVolRimInfo.z * clamp(uCloudInfo.x, 0.0, 1.0);
+        // Weather-map clouds: fair-weather cumulus stay white — the
+        // dimming only sets in as the sky closes.
+        float storm =
+            uCloudVolRimInfo.z *
+            (weatherClouds ? 0.15 * smoothstep(0.45, 1.0, uCloudInfo.x)
+                           : clamp(uCloudInfo.x, 0.0, 1.0));
         float dim = exp(-storm * (0.6 + 0.8 * (1.0 - h)));
         // TWO sun terms: the multi-octave BODY (progressively isotropic
         // by construction — luminous cores, no rim) and the
         // direct-transmission LINING exp(-tau)·HG(high g), which
         // explodes at thin sun-facing edges — THE silver lining.
+        // Weather-map clouds: the sun body is the DIFFUSE transmission of
+        // a strongly forward-scattering slab, 1 / (1 + k tau) — white at
+        // the lit surface whatever the view direction, grey under a
+        // thick cloud, never black.
         float body =
-            mediaMultiOctaveScattering(tauSun, mu, uCloudVolLightInfo.y);
+            weatherClouds
+                ? kWeatherBodyShare / (1.0 + 0.45 * tauSun)
+                : mediaMultiOctaveScattering(tauSun, mu,
+                                             uCloudVolLightInfo.y);
         float lining =
             exp(-tauSun) * mediaHgPhase(mu, uCloudVolShapeInfo.y);
         float powder = mix(2.0 * mediaPowder(tauSun), 1.0,
                            clamp(mu * 0.5 + 0.5, 0.0, 1.0));
-        powder = mix(1.0, powder, uCloudVolShapeInfo.z);
+        // The diffuse law already holds the depth falloff.
+        powder = weatherClouds ? 1.0 : mix(1.0, powder, uCloudVolShapeInfo.z);
+        // The baked depth is exact where the sun march of the FBM clouds
+        // over-estimates it, so the same lining gain burns out: the
+        // weather-map clouds take a share of it.
+        float liningGain =
+            uCloudVolLightInfo.w * (weatherClouds ? kWeatherEdgeShare : 1.0);
         vec3 sunTerm =
             uSunColor.rgb *
             ((body * uCloudVolLightInfo.x * mix(1.0, dim, 0.85) +
-              lining * uCloudVolLightInfo.w) *
+              lining * liningGain) *
              powder);
-        vec3 ambient = skyGradient(dir) *
-                       (uCloudVolLightInfo.z * mix(0.45, 1.1, h) * dim);
+        vec3 ambient;
+        if (weatherClouds) {
+            // Ambient by HEIGHT in the cloud, not by view direction: the
+            // tops take the open sky, the bases the light off the ground
+            // and the horizon, both shut out by the cloud above.
+            vec3 skySide =
+                skyGradient(normalize(vec3(dir.x, 0.12, dir.z)));
+            // The whole dome lights a top, not the zenith alone: the
+            // pale horizon takes the blue out of it.
+            vec3 skyTop =
+                mix(skyGradient(vec3(0.0, 1.0, 0.0)), skySide, 0.55);
+            const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
+            // The blue fill is what turns the warm sun white on a top.
+            skyTop *= 1.1;
+            // A base is GREY: lit by the ground and the far horizon, it
+            // must not take the sky's blue or it reads as a veil of haze.
+            vec3 below =
+                vec3(dot(mix(uAmbientColor.rgb, skySide, 0.5), kLuma)) * 0.42;
+            float open = mix(0.25, 1.0, exp(-0.15 * tauSun));
+            ambient = mix(below, skyTop, h) *
+                      (uCloudVolLightInfo.z * dim * open);
+        } else {
+            ambient = skyGradient(dir) *
+                      (uCloudVolLightInfo.z * mix(0.45, 1.1, h) * dim);
+        }
         vec3 source = ambient + sunTerm;
+        if (weatherClouds) {
+            // Aerial perspective: a far cloud takes the colour of the sky
+            // behind it, so the layer sinks into the horizon haze.
+            source = mix(skyGradient(dir), source,
+                         exp(-d / uCloudWeatherInfo.w));
+        }
         inscatter += transmit * source * (1.0 - absorb);
         transmit *= absorb;
         if (transmit < 0.005) {
+            // An opaque cloud lets NOTHING through: half a percent of the
+            // sun disc is still a white disc on the cloud.
+            if (weatherClouds) {
+                transmit = 0.0;
+            }
             break;
         }
     }
@@ -260,9 +426,12 @@ void main() {
     // produce this — its tau knows nothing of the view thickness.
     float rimBand = smoothstep(0.15, 0.55, transmit) *
                     (1.0 - smoothstep(0.85, 0.995, transmit));
+    float rimHaze = weatherClouds
+                        ? exp(-t0 / uCloudWeatherInfo.w) * kWeatherRimShare
+                        : 1.0;
     inscatter += uSunColor.rgb *
                  (rimBand * mediaHgPhase(mu, uCloudVolRimInfo.y) *
-                  uCloudVolRimInfo.x);
+                  uCloudVolRimInfo.x * rimHaze);
 
     vec4 current = vec4(inscatter, transmit);
     current = mix(vec4(0.0, 0.0, 0.0, 1.0), current, horizonFade);

@@ -395,7 +395,13 @@ using FrameVec4x8 = Vec4[8];
       "The rect whose water the sim owns (the active map): xy = min corner,\n" \
       "zw = max corner (world m). Baked water yields to the sim windows\n" \
       "only inside it - past it the sim carries no body. Empty (z <= x) =\n" \
-      "the sim owns its whole window.")
+      "the sim owns its whole window.") \
+    X(Vec4, cloudWeatherInfo, (0.0f, 0.0f, 0.6f, 25000.0f), vec4, \
+      uCloudWeatherInfo, 0, \
+      "Weather-map clouds (clouds.glsl, cloud_volume.glsl): x = active (0 =\n" \
+      "the FBM clouds), y = weather-map UVs per metre, z = how far the\n" \
+      "map's banks push the local coverage, w = the distance (m) over\n" \
+      "which a cloud fades into the sky behind it.")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

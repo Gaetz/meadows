@@ -247,6 +247,11 @@ struct LandscapeTuningForm : Form {
     f32 skyCloudRimGain { 25.0f };  // view-thin silhouette glow
     f32 skyCloudRimLobe { 0.75f };
     f32 skyCloudBaseDark { 7.4f }; // storm-base ambient occlusion
+    // Weather-map clouds (A/B against the FBM clouds): cells and banks
+    // from a tileable map, a 3D form, self-shadowing from a baked map.
+    bool skyCloudsWeather { true };
+    f32 skyCloudBanks { 0.6f };    // how far banks push the local coverage
+    f32 skyCloudHaze { 25000.0f }; // fade into the sky behind (m)
     // Deprecated: the under-cloud sky-ray tail only lit the air BETWEEN
     // the clouds (the ground-to-cloud shafts are the froxels' job);
     // existing records keep resolving, nothing reads it.
@@ -455,6 +460,9 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(skyCloudRimGain, 0.0f, 30.0f, 1)
         REFLECT_FIELD_RANGE(skyCloudRimLobe, 0.5f, 0.97f, 2)
         REFLECT_FIELD_RANGE(skyCloudBaseDark, 0.0f, 10.0f, 2)
+        REFLECT_FIELD(skyCloudsWeather)
+        REFLECT_FIELD_RANGE(skyCloudBanks, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(skyCloudHaze, 5000.0f, 60000.0f, 0)
         REFLECT_FIELD_FLAGS(skyCloudRays, reflect::Deprecated)
         REFLECT_FIELD(terrainOctaves)
         REFLECT_FIELD(terrainLacunarity)

@@ -145,6 +145,17 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
     base.windDirInfo = { render::terrain::windDirectionFromDegrees(
                              in.atmos.windDirectionDeg),
                          in.windDrift.x, in.windDrift.y };
+    // The weather map follows the weather's pattern scale, as the FBM does.
+    base.cloudWeatherInfo = in.cloudWeatherInfo;
+    base.cloudWeatherInfo.y *=
+        in.atmos.cloudScale / render::SkySystem::kWeatherReferenceScale;
+    if (base.cloudWeatherInfo.x > 0.5f) {
+        constexpr f32 kSpan = render::SkySystem::kCloudMapSpanWeather;
+        constexpr f32 kCell = kSpan / render::SkySystem::kCloudMapSize;
+        base.cloudMapInfo = { std::floor(in.cameraPosition.x / kCell) * kCell,
+                              std::floor(in.cameraPosition.z / kCell) * kCell,
+                              1.0f / kSpan, 0.0f };
+    }
     render::FrameUniforms resolved = base;
     if (in.interiorMode) {
         // Interior mode: no sun, no sky glow, dim constant ambient, no

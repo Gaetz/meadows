@@ -42,10 +42,44 @@ float cloudDensityAnalytic(vec2 planePos) {
     return smoothstep(threshold - 0.18, threshold + 0.22, f);
 }
 
+#ifdef CLOUD_WEATHER_MAP
+// The weather map (SkySystem, cloud_weather.frag): a tileable field the sky
+// layer reads instead of the FBM when uCloudWeatherInfo.x is set.
+layout(binding = 16) uniform sampler2D uWeatherMap;
+
+// x = the 2D cloud envelope [0,1] (0 clear sky, 1 a cloud core), y = the
+// cloud type (0 flat and low, 1 towering). The weather's coverage is the
+// threshold; the map's bank channel pushes it up and down across the sky.
+vec2 cloudWeatherCover(vec2 planePos) {
+    vec2 uv = (planePos + uWindDirInfo.zw * 18.0) * uCloudWeatherInfo.y;
+    vec3 weather = texture(uWeatherMap, uv).rgb;
+    float coverage = clamp(uCloudInfo.x, 0.0, 1.0);
+    float local = clamp(coverage * (1.0 + (weather.g - 0.5) * 2.0 *
+                                              uCloudWeatherInfo.z),
+                        0.0, 1.0);
+    // A full sky is full everywhere: the banks stop opening lanes.
+    local = mix(local, 1.0, smoothstep(0.8, 1.0, coverage));
+    return vec2(clamp((weather.r - (1.0 - local) + 0.05) / 0.2, 0.0, 1.0),
+                weather.b);
+}
+#endif
+
+// The 2D cloud field of the active implementation: what the dome paints.
+float cloudCover2D(vec2 planePos) {
+#ifdef CLOUD_WEATHER_MAP
+    if (uCloudWeatherInfo.x > 0.5) {
+        return cloudWeatherCover(planePos).x;
+    }
+#endif
+    return cloudDensityAnalytic(planePos);
+}
+
 #ifndef CLOUD_BAKE_PASS
 // Baked cloud field (SkySystem renders it once per frame): every shadow
 // consumer — terrain/tree/grass lighting and the 20-step volumetric march —
-// reads ONE texture tap instead of a 4-octave FBM.
+// reads ONE texture tap instead of a 4-octave FBM. With the weather-map
+// clouds it holds the slab seen from the sun instead (r = the optical depth
+// through it; cloud_bake.frag).
 layout(binding = 2) uniform sampler2D uCloudMap;
 
 float cloudDensityAt(vec2 planePos) {
@@ -57,7 +91,11 @@ float cloudDensityAt(vec2 planePos) {
     float edge = smoothstep(0.45, 0.5,
                             max(abs(uv.x - 0.5), abs(uv.y - 0.5)));
     float mean = clamp(uCloudInfo.x, 0.0, 1.0) * 0.6;
-    return mix(texture(uCloudMap, uv).r, mean, edge);
+    float density = texture(uCloudMap, uv).r;
+    if (uCloudWeatherInfo.x > 0.5) {
+        density = 1.0 - exp(-0.15 * density); // optical depth -> opacity
+    }
+    return mix(density, mean, edge);
 }
 #endif
 
@@ -77,7 +115,11 @@ vec3 applyClouds(vec3 sky, vec3 dir) {
     float rayDown = above ? -dir.y : dir.y;
     float domeShare = 1.0;
     if (uCloudVolInfo.x > 0.5) {
-        domeShare = 1.0 - smoothstep(0.04, 0.10, rayDown);
+        // The weather-map march reaches almost to the horizon: the dome
+        // keeps only the last sliver (the same band as skyclouds.frag).
+        vec2 band = uCloudWeatherInfo.x > 0.5 ? vec2(0.012, 0.035)
+                                              : vec2(0.04, 0.10);
+        domeShare = 1.0 - smoothstep(band.x, band.y, rayDown);
         if (domeShare <= 0.0) {
             return sky;
         }
@@ -88,7 +130,7 @@ vec3 applyClouds(vec3 sky, vec3 dir) {
     }
     float t = (uCloudInfo.y - uCameraPos.y) / dir.y;
     vec2 planePos = uCameraPos.xz + dir.xz * t;
-    float density = cloudDensityAnalytic(planePos);
+    float density = cloudCover2D(planePos);
     // Horizon LOD: at grazing angles the drifting pattern compresses
     // below pixel size (shimmer) while real cloud banks visually MERGE
     // through perspective — so the pattern's contrast fades toward its

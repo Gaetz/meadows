@@ -1,0 +1,36 @@
+#version 460 core
+
+// Development capture (FrameCapture): the HDR scene under the volumetric
+// clouds, through a fixed exposure and a filmic curve, packed to RGBA8 in a
+// buffer the CPU reads back and writes to a file. An approximation of the
+// tonemap composite (no bloom, mist, fog march or auto-exposure) — enough
+// to judge shapes and lighting without reading the screen.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D uScene;
+layout(binding = 7) uniform sampler2D uSkyClouds;
+layout(std430, binding = 3) buffer CaptureOut { uint pixels[]; };
+
+const ivec2 kSize = ivec2(960, 540);
+const float kExposure = 0.6;
+
+void main() {
+    ivec2 coord = ivec2(gl_GlobalInvocationID.xy);
+    if (coord.x >= kSize.x || coord.y >= kSize.y) {
+        return;
+    }
+    // Row 0 of the file is the top of the picture.
+    vec2 uv = (vec2(coord.x, kSize.y - 1 - coord.y) + 0.5) / vec2(kSize);
+    vec3 color = textureLod(uScene, uv, 0.0).rgb;
+    vec4 clouds = textureLod(uSkyClouds, uv, 0.0);
+    color = color * clouds.a + clouds.rgb;
+    color *= kExposure;
+    // ACES fit (Narkowicz), then display gamma.
+    color = clamp(color * (2.51 * color + 0.03) /
+                      (color * (2.43 * color + 0.59) + 0.14),
+                  0.0, 1.0);
+    color = pow(color, vec3(1.0 / 2.2));
+    uvec3 c = uvec3(color * 255.0 + 0.5);
+    pixels[coord.y * kSize.x + coord.x] =
+        c.r | (c.g << 8) | (c.b << 16) | (255u << 24);
+}

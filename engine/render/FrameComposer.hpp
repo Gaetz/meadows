@@ -164,6 +164,10 @@ struct FrameComposerInputs {
     Vec4 cloudVolLightInfo { 19.9f, 0.3f, 0.9f, 30.2f };
     Vec4 cloudVolShapeInfo { 3.4f, 0.8f, 1.0f, 0.5f };
     Vec4 cloudVolRimInfo { 25.0f, 0.75f, 7.4f, 0.0f };
+    // Weather-map clouds (BASE: the mirror pass paints the same field):
+    // x = active, y = weather-map UVs per metre at the reference cloud
+    // scale, z = bank strength, w = haze distance (m).
+    Vec4 cloudWeatherInfo { 0.0f, 0.0f, 0.6f, 25000.0f };
     Vec4 mistPuffInfo { 0.5f, 0.0f, 0.0f, 0.0f };
     // x = water debug view mode (0 off).
     Vec4 waterDebugInfo { 0.0f, 0.0f, 0.0f, 0.0f };

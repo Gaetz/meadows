@@ -215,10 +215,12 @@ const WorldRenderer::SystemEntry WorldRenderer::kSystems[] = {
       [](WorldRenderer& r, rhi::Device& d, core::JobSystem& j) {
           r.mistMap.create(d, j);
           r.noiseVolume.create(d, *r.shaders); // no-op without caps
+          r.frameCapture.create(d, *r.shaders);
       },
       [](WorldRenderer& r, rhi::Device& d) {
           r.mistMap.destroy(d);
           r.noiseVolume.destroy(d);
+          r.frameCapture.destroy(d);
       },
       nullptr, nullptr },
     { "occlusion", &Mounted::occlusion,
@@ -730,6 +732,8 @@ void WorldRenderer::ensureOffscreenTarget(rhi::Device& device, u32 width,
                               .texture = offscreenColor,
                               .sampler = blitSampler } } }) };
     }
+    frameCapture.bindTargets(device, offscreenColor,
+                             postFx.skyCloudsTexture(), blitSampler);
     offscreenWidth = width;
     offscreenHeight = height;
     LOG_INFO("Offscreen scene target: {}x{}", width, height);
@@ -2228,7 +2232,7 @@ void WorldRenderer::render(engine::FrameContext& frame,
     // Bake this frame's cloud field before anything lights with it.
     if (mounted.sky && !view.interiorMode) {
         render::GpuProbe::Scope gpu { gpuProbe, frame.device, "cloudBake" };
-        sky.bakeCloudMap(frame.cmd, frameBindGroup);
+        sky.bakeCloudMap(frame.cmd, frameBindGroup, noiseVolume.bindGroup());
     }
 
     recordKeyShadowTiles(frame, snapshot, view, keyShadowPicks);
@@ -2463,6 +2467,12 @@ FrameComposerInputs WorldRenderer::composerInputs(
                                tuning.skyCloudPowder, tuning.skyCloudPuffiness },
         .cloudVolRimInfo = { tuning.skyCloudRimGain, tuning.skyCloudRimLobe,
                              tuning.skyCloudBaseDark, 0.0f },
+        .cloudWeatherInfo = { tuning.skyCloudWeather && noiseVolume.ready() &&
+                                      sky.weatherMapReady()
+                                  ? 1.0f
+                                  : 0.0f,
+                              1.0f / render::SkySystem::kWeatherMapSpan,
+                              tuning.skyCloudBanks, tuning.skyCloudHaze },
         .mistPuffInfo = { tuning.mistPuffiness, 0.0f, 0.0f, 0.0f },
         .waterDebugInfo = { static_cast<f32>(tuning.waterDebug),
                             water.simConfig().pinRiverHalfWidth,
@@ -2608,6 +2618,7 @@ void WorldRenderer::recordComposite(engine::FrameContext& frame,
                                     const RenderView& view,
                                     bool useOffscreen) {
     if (useOffscreen) {
+        frameCapture.record(frame.device, frame.cmd);
         core::FrameProbe::Scope probe { *view.probe, "composite" };
         render::GpuProbe::Scope gpu { gpuProbe, frame.device, "composite" };
         // Tonemap composite: HDR scene -> filmic curve -> gamma -> backbuffer.
