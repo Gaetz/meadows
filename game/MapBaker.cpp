@@ -964,7 +964,8 @@ bool writeMapSettlements(const std::filesystem::path& mapDir,
         for (size_t i = 0; i < path.points.size(); ++i) {
             const Vec3& p = path.points[i];
             file << p.x << " " << p.y << " " << p.z << " "
-                 << static_cast<u32>(i < path.wet.size() ? path.wet[i] : 0)
+                 << static_cast<u32>(i < path.footing.size() ? path.footing[i]
+                                                   : render::terraingen::PathFooting::Bench)
                  << "\n";
         }
         for (const auto& crossing : path.crossings) {
@@ -1016,14 +1017,15 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
                 return false;
             }
             path.points.resize(count);
-            path.wet.resize(count);
-            // The wet flag as MapPath carries it: 0 bench, 1 water, 2 a
-            // village's terraces (pathRunsOf tells them apart).
+            path.footing.resize(count);
+            // The footing by value (PathFooting's order is the format);
+            // past the last, a damaged file reads as a terrace.
             for (size_t i = 0; i < count; ++i) {
-                u32 wet = 0;
+                u32 footing = 0;
                 Vec3& p = path.points[i];
-                file >> p.x >> p.y >> p.z >> wet;
-                path.wet[i] = static_cast<u8>(std::min(wet, 2u));
+                file >> p.x >> p.y >> p.z >> footing;
+                path.footing[i] = static_cast<render::terraingen::PathFooting>(
+                    std::min(footing, static_cast<u32>(render::terraingen::PathFooting::Terrace)));
             }
             path.crossings.resize(crossings);
             for (auto& crossing : path.crossings) {

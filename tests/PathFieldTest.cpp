@@ -69,13 +69,14 @@ TEST_CASE("path field: a map path is cut at villages and bridge sites, "
     // 50..54 a fleuve, 55..79 dry.
     for (u32 i = 0; i < 80; ++i) {
         path.points.push_back({ static_cast<f32>(i) * 8.0f, 10.0f, 0.0f });
-        u8 wet = 0;
+        using enum render::terraingen::PathFooting;
+        render::terraingen::PathFooting footing = Bench;
         if (i < 10) {
-            wet = 2;
+            footing = Terrace;
         } else if (i == 30 || i == 31 || (i >= 50 && i <= 54)) {
-            wet = 1;
+            footing = Water;
         }
-        path.wet.push_back(wet);
+        path.footing.push_back(footing);
     }
     path.crossings.push_back({ { 30.0f * 8.0f, 10.0f, 0.0f }, 1 });
     path.crossings.push_back({ { 52.0f * 8.0f, 10.0f, 0.0f }, 2 });

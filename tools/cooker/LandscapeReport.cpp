@@ -2592,7 +2592,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                         sharedKm += run * 0.001f;
                         continue;
                     }
-                    if (path.wet[p] || path.wet[p - 1] || run < 0.5f) {
+                    if (!benched(path.footing[p]) || !benched(path.footing[p - 1]) || run < 0.5f) {
                         continue;
                     }
                     const u32 steps =
@@ -2693,7 +2693,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                     const Vec3& at = path.points[p];
                     since += std::hypot(at.x - path.points[p - 1].x,
                                         at.z - path.points[p - 1].z);
-                    if (since < 8.0f || path.wet[p]) {
+                    if (since < 8.0f || !benched(path.footing[p])) {
                         continue;
                     }
                     since = 0.0f;
@@ -2771,7 +2771,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                              100.0f * (ground - view.height(from.x, from.z)) / run,
                              view.height(to.x + nx * 3.0f, to.z + nz * 3.0f) - ground,
                              view.height(to.x - nx * 3.0f, to.z - nz * 3.0f) - ground,
-                             path.wet[p] ? " wet" : "");
+                             !benched(path.footing[p]) ? " wet" : "");
                 }
             }
         }
@@ -2794,7 +2794,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
             const Village& b = villages[path.to];
             f32 steep15 = 0.0f, steep20 = 0.0f, dry = 0.0f;
             for (size_t p = 2; p < path.points.size(); ++p) {
-                if (path.wet[p] || path.wet[p - 2]) {
+                if (!benched(path.footing[p]) || !benched(path.footing[p - 2])) {
                     continue;
                 }
                 const Vec3& from = path.points[p - 2];
@@ -2945,7 +2945,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                 }
                 f32 steep = 0.0f, dry = 0.0f;
                 for (size_t p = 2; p < path.points.size(); ++p) {
-                    if (path.wet[p] || path.wet[p - 2]) {
+                    if (!benched(path.footing[p]) || !benched(path.footing[p - 2])) {
                         continue;
                     }
                     const Vec3& from = path.points[p - 2];

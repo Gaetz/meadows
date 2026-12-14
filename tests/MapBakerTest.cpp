@@ -328,10 +328,12 @@ TEST_CASE("map settlements: the sidecar round-trips paths and wet flags") {
     path.to = 0;
     path.tier = 1;
     path.length = 48.0f;
-    const u8 flags[] = { 2, 2, 0, 1, 1, 0, 2 };
+    using enum render::terraingen::PathFooting;
+    const render::terraingen::PathFooting flags[] = { Terrace, Terrace, Bench, Water,
+                                                     Water, Bench, Terrace };
     for (u32 i = 0; i < 7; ++i) {
         path.points.push_back({ static_cast<f32>(i) * 8.0f, 50.0f, 3.0f });
-        path.wet.push_back(flags[i]);
+        path.footing.push_back(flags[i]);
         path.country.push_back(0.125f);
     }
     path.crossings.push_back({ { 28.0f, 49.0f, 3.0f }, 1 });
@@ -345,7 +347,7 @@ TEST_CASE("map settlements: the sidecar round-trips paths and wet flags") {
     CHECK(villages[0].level[1] == doctest::Approx(58.5f));
     CHECK(villages[0].hash == 77);
     REQUIRE(paths.size() == 1);
-    CHECK(paths[0].wet == path.wet);
+    CHECK(paths[0].footing == path.footing);
     CHECK(paths[0].points.size() == 7);
     CHECK(paths[0].country.size() == 7);
     CHECK(paths[0].country[3] == doctest::Approx(0.125f));

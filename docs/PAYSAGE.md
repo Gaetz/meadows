@@ -6229,8 +6229,11 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    2 terrasse de village), la relecture le garde (borné à 2) ; test
    aller-retour du sidecar (`MapBakerTest`, suite rapide). Livré dans
    les caches avec la recuisson de l'item 8 (sur (0,0), 291 points
-   passent de 1 à 2, rien d'autre ne bouge). L'`enum class PathGround`
-   reste à faire avec l'item 3.
+   passent de 1 à 2, rien d'autre ne bouge). Le drapeau est devenu
+   `enum class PathFooting { Bench, Water, Terrace }` (`MapPath::footing`,
+   prédicat `benched()` ; nommé ainsi parce que `ground` est partout le
+   champ de hauteur) ; le sidecar l'écrit par valeur, son ordre est le
+   format.
 2. ~~**Découper `Settlements.cpp` (3 036 l.)**~~ — **fait**, sol
    identique à l'octet (carte (0,0) recuite, 22 fichiers sur 22) :
    `Settlements.cpp` (forme et placement des villages, 670 l.),
@@ -6243,9 +6246,10 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    `pathing` (aussi pour les tests). `routeCells` et `crowdedSpots` ne
    sont plus des templates, sans appel indirect : le but d'une route
    est une donnée (`RouteGoal`, `Kind::Disk` / `Kind::Map`) et les
-   lignes déjà tracées une vue (`TracedLines`) Reste de cet item : l'état de `routeVillagePaths` en
+   lignes déjà tracées une vue (`TracedLines`). Reste de cet item : l'état de `routeVillagePaths` en
    classe `PathNetwork` (avec l'item 4).
-3. **Enums au lieu de codes bruts** :
+3. **Enums au lieu de codes bruts** (en cours, une sous-brique par
+   commit, sol identique à l'octet) — fait : `PathFooting` (item 1) :
    - `enum WaterClass` non scopé dont l'ordre numérique fait sens
      (`before < Fleuve`, `w >= Riviere`, `w - 1u`, index de `kEnter[4]`
      que `Still = 4` dépasse) → `enum class` + `waterOfTier()` /

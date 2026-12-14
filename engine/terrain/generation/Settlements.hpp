@@ -86,13 +86,19 @@ f32 villageGroundAt(const Village& village, f32 x, f32 z, f32& weight);
 // the slope is over the path's grade —, the cliffs, the water by its
 // tier, the fords), from one village's heart to the other's. `points`
 // are (x, the path's own level, z), ~8 m apart: the level is the long
-// profile held under the grade, the bench carvePaths cuts. `wet` marks
-// the points with no bench: 1 in a rivière, a fleuve or a lake, 2 on a
-// village's terraces; `crossings` are where the path enters the water,
-// one per wet run, by the highest tier met (0 = a brook the bench
+// profile held under the grade, the bench carvePaths cuts. `footing`
+// says what each point stands on (PathFooting); `crossings` are where
+// the path enters the water, one per run of Water points, by the highest tier met (0 = a brook the bench
 // bridges, 1 = a ford the bake cuts — a rivière's where the path
 // enters it, a fleuve's on its ford site, a point of the course —,
 // 2 = a bridge site).
+// What a path's point stands on: its bench (cut by carvePaths), the
+// water (a rivière, a fleuve or a lake — the water pass owns that
+// ground) or a village's terraces (they are the ground). Saved by value
+// in the map's settlements sidecar: the order is the format.
+enum class PathFooting : u8 { Bench, Water, Terrace };
+constexpr bool benched(PathFooting f) { return f == PathFooting::Bench; }
+
 struct MapPath {
     struct Crossing {
         Vec3 at { 0.0f };
@@ -105,7 +111,7 @@ struct MapPath {
     u32 tier { 1 }; // 0 sentier, 1 chemin, 2 route
     f32 length { 0.0f };
     vector<Vec3> points;
-    vector<u8> wet;
+    vector<PathFooting> footing;
     vector<Crossing> crossings;
     // Per point, the slope (1 - normal.y) of the ground before the bench
     // was cut (surveyPathCountry); empty = not surveyed.

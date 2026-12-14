@@ -308,8 +308,8 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
             }
             path.points.insert(path.points.end(), piece.points.begin() + skip,
                                piece.points.end());
-            path.wet.insert(path.wet.end(), piece.wet.begin() + skip,
-                            piece.wet.end());
+            path.footing.insert(path.footing.end(), piece.footing.begin() + skip,
+                                piece.footing.end());
             path.crossings.insert(path.crossings.end(),
                                   piece.crossings.begin(),
                                   piece.crossings.end());
@@ -353,7 +353,7 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                 if (path.points.empty() ||
                     glm::distance(path.points.back(), trunk.points[k]) > 0.01f) {
                     path.points.push_back(trunk.points[k]);
-                    path.wet.push_back(trunk.wet[k]);
+                    path.footing.push_back(trunk.footing[k]);
                 }
                 if (k == leave) {
                     break;
@@ -608,7 +608,7 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
     };
     const auto addPath = [&](const MapPath& path) {
         for (size_t k = 0; k < path.points.size(); ++k) {
-            if (!path.wet[k]) {
+            if (benched(path.footing[k])) {
                 addGoal(path.points[k], kNone);
             }
         }

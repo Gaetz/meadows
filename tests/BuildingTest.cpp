@@ -953,7 +953,7 @@ tg::MapPath pathBetween(const tg::Village& a, const tg::Village& b) {
     for (i32 i = 0; i <= steps; ++i) {
         path.points.push_back(glm::mix(
             start, end, static_cast<f32>(i) / static_cast<f32>(steps)));
-        path.wet.push_back(0);
+        path.footing.push_back(tg::PathFooting::Bench);
     }
     return path;
 }
@@ -1154,12 +1154,12 @@ TEST_CASE("village: dump the villages" * doctest::skip()) {
             file >> path.from >> path.to >> path.tier >> path.length >> count >>
                 crossings;
             path.points.resize(count);
-            path.wet.resize(count);
+            path.footing.resize(count);
             for (size_t i = 0; i < count; ++i) {
-                int wet = 0;
+                int footing = 0;
                 Vec3& p = path.points[i];
-                file >> p.x >> p.y >> p.z >> wet;
-                path.wet[i] = static_cast<u8>(wet);
+                file >> p.x >> p.y >> p.z >> footing;
+                path.footing[i] = static_cast<tg::PathFooting>(footing);
             }
             f32 skip = 0.0f;
             for (size_t i = 0; i < crossings * 4; ++i) {

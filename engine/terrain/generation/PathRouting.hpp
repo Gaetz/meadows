@@ -221,7 +221,7 @@ struct Traces {
     static i32 cellOf(f32 v) { return static_cast<i32>(std::floor(v / kCell)); }
     void add(u32 id, const MapPath& path) {
         for (u32 k = 0; k < path.points.size(); ++k) {
-            if (!path.wet[k]) {
+            if (benched(path.footing[k])) {
                 buckets[key(cellOf(path.points[k].x), cellOf(path.points[k].z))]
                     .push_back({ id, k });
             }

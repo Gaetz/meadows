@@ -32,7 +32,7 @@ namespace {
 // path it leaves or joins there). `low` / `high`, when given, are the
 // lowest and the highest ground under the line around each point: the
 // fill is bounded from the lowest, the deepest cut from the highest.
-void gradeProfile(const vector<Vec2>& line, const vector<u8>& wet, f32 gradeMax,
+void gradeProfile(const vector<Vec2>& line, const vector<PathFooting>& footing, f32 gradeMax,
                   f32 cutMax, vector<f32>& level, f32 steepMax = 0.0f,
                   f32 steepCutMax = 0.0f,
                   const vector<u8>* brook = nullptr, bool pinFront = false,
@@ -45,7 +45,10 @@ void gradeProfile(const vector<Vec2>& line, const vector<u8>& wet, f32 gradeMax,
     }
     const vector<f32> ground = level;
     // The points the profile does not move.
-    vector<u8> hold(wet.begin(), wet.end());
+    vector<u8> hold(count);
+    for (size_t i = 0; i < count; ++i) {
+        hold[i] = benched(footing[i]) ? 0 : 1;
+    }
     if (brook != nullptr) {
         for (size_t i = 0; i < count; ++i) {
             hold[i] = hold[i] || (*brook)[i];
@@ -90,7 +93,7 @@ void gradeProfile(const vector<Vec2>& line, const vector<u8>& wet, f32 gradeMax,
         const auto rise = [&](size_t from, size_t to) {
             const f32 run = glm::distance(line[from], line[to]);
             return steepMax *
-                   (wet[from] == 1 ? glm::max(run - kRouteTexel, 0.0f) : run);
+                   (footing[from] == PathFooting::Water ? glm::max(run - kRouteTexel, 0.0f) : run);
         };
         // The way down to a ford is a ramp, not the steepest step the
         // profile allows: from a brook's water the bench climbs at
@@ -155,7 +158,7 @@ vector<Vec2> crowdedSpots(const MapPath& path, u32 self, const Traces& traces,
     own.add(self, path);
     vector<Vec2> spots;
     for (u32 i = 0; i < path.points.size(); ++i) {
-        if (path.wet[i]) {
+        if (!benched(path.footing[i])) {
             continue;
         }
         const Vec3& p = path.points[i];
@@ -179,8 +182,9 @@ vector<Vec2> crowdedSpots(const MapPath& path, u32 self, const Traces& traces,
                         const f32 clear = halfOf(path) + halfOf(other) + kBankFoot;
                         // The nearest of the two segments at that point.
                         for (const u32 k : { j > 0 ? j - 1 : j, j }) {
-                            if (k + 1 >= other.points.size() || other.wet[k] ||
-                                other.wet[k + 1]) {
+                            if (k + 1 >= other.points.size() ||
+                                !benched(other.footing[k]) ||
+                                !benched(other.footing[k + 1])) {
                                 continue;
                             }
                             const Vec3& a = other.points[k];
@@ -221,7 +225,7 @@ vector<Vec2> wallSpots(const MapPath& path) {
         const Vec3& a = path.points[i - 1];
         const Vec3& b = path.points[i];
         const f32 run = dmath::hypot(b.x - a.x, b.z - a.z);
-        if (path.wet[i] || path.wet[i - 1] || run < 0.5f) {
+        if (!benched(path.footing[i]) || !benched(path.footing[i - 1]) || run < 0.5f) {
             continue;
         }
         if (std::abs(b.y - a.y) > kWallGrade * run) {
@@ -345,7 +349,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
         level.resize(points.size());
         low.resize(points.size());
         high.resize(points.size());
-        path.wet.resize(points.size());
+        path.footing.resize(points.size());
         brook.resize(points.size());
         for (size_t i = 0; i < points.size(); ++i) {
             const Vec2 p = points[i];
@@ -384,19 +388,21 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
             // down to its water and the bed is cut across it.
             const u32 cell = field.cellAt(p.x, p.y);
             const u8 w = field.water[cell];
-            path.wet[i] = w >= Riviere ? 1 : onVillage ? 2 : 0;
+            path.footing[i] = w >= Riviere ? PathFooting::Water
+                              : onVillage ? PathFooting::Terrace
+                                          : PathFooting::Bench;
             f32 water = 0.0f;
-            brook[i] = path.wet[i] == 0 && field.brookAt(p.x, p.y, water);
+            brook[i] = benched(path.footing[i]) && field.brookAt(p.x, p.y, water);
             if (brook[i]) {
                 level[i] = glm::min(level[i], water);
             }
             // In the band of the map's lines no bench is cut: the
             // point is held on the ground like a ford's.
             brook[i] = brook[i] ||
-                       (path.wet[i] == 0 && field.inLineBand(p.x, p.y));
+                       (benched(path.footing[i]) && field.inLineBand(p.x, p.y));
             // In the water the path is AT the water: the window's
             // ground at a ribbon's edge is still the bank.
-            if (path.wet[i] == 1) {
+            if (path.footing[i] == PathFooting::Water) {
                 level[i] = glm::min(level[i], field.surface[cell]);
             }
         }
@@ -417,13 +423,13 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
         for (u32 pass = 0; pass < kSettlePasses; ++pass) {
             // The profile the line should hold: the grade, no cut bound.
             vector<f32> held = level;
-            gradeProfile(points, path.wet, gradeMax, 1.0e9f, held, 0.0f, 0.0f, &brook);
+            gradeProfile(points, path.footing, gradeMax, 1.0e9f, held, 0.0f, 0.0f, &brook);
             vector<f32> shift(points.size(), 0.0f);
             vector<Vec2> normal(points.size(), Vec2 { 0.0f });
             for (size_t i = 2; i + 2 < points.size(); ++i) {
                 const Vec2 along = points[i + 1] - points[i - 1];
                 const f32 len = glm::length(along);
-                if (path.wet[i] || brook[i] || len < 0.1f) {
+                if (!benched(path.footing[i]) || brook[i] || len < 0.1f) {
                     continue;
                 }
                 normal[i] = Vec2 { -along.y, along.x } / len;
@@ -446,7 +452,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
             for (u32 smoothing = 0; smoothing < 2; ++smoothing) {
                 vector<f32> smooth = shift;
                 for (size_t i = 2; i + 2 < shift.size(); ++i) {
-                    smooth[i] = path.wet[i] ? 0.0f
+                    smooth[i] = !benched(path.footing[i]) ? 0.0f
                                             : 0.25f * shift[i - 1] + 0.5f * shift[i] +
                                                   0.25f * shift[i + 1];
                 }
@@ -464,7 +470,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
     }
     path.length = walked;
     const vector<f32> surveyed = level;
-    gradeProfile(points, path.wet, gradeMax, cutMax, level, steepMax,
+    gradeProfile(points, path.footing, gradeMax, cutMax, level, steepMax,
                  field.steepCutMax, &brook,
                  startLevel != nullptr, endLevel != nullptr,
                  field.fine != nullptr ? &low : nullptr,
@@ -473,7 +479,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
     if (deepCut != nullptr) {
         for (size_t i = 1; i < points.size(); ++i) {
             const f32 cut = surveyed[i] - level[i];
-            if (path.wet[i] || cut <= cutMax + 0.5f) {
+            if (!benched(path.footing[i]) || cut <= cutMax + 0.5f) {
                 continue;
             }
             deepCut->length += glm::distance(points[i - 1], points[i]);

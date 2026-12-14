@@ -23,7 +23,7 @@ void surveyPathCountry(vector<MapPath>& paths, const GroundRead& groundAt) {
         path.country.assign(count, 0.0f);
         core::parallelRows(static_cast<u32>(count), [&](u32 i) {
             // A village's terraces and the water make their own ground.
-            if (i < path.wet.size() && path.wet[i]) {
+            if (i < path.footing.size() && !benched(path.footing[i])) {
                 return;
             }
             const Vec3& p = path.points[i];
@@ -57,19 +57,20 @@ vector<PathRun> pathRunsOf(const vector<MapPath>& paths) {
         const size_t count = path.points.size();
         vector<u8> blocked(count, 0);
         for (size_t i = 0; i < count;) {
-            const u8 flag = i < path.wet.size() ? path.wet[i] : 0;
-            if (flag == 0) {
+            const PathFooting flag =
+                i < path.footing.size() ? path.footing[i] : PathFooting::Bench;
+            if (benched(flag)) {
                 ++i;
                 continue;
             }
             size_t end = i;
             f32 length = 0.0f;
-            while (end + 1 < count && end + 1 < path.wet.size() &&
-                   path.wet[end + 1] == flag) {
+            while (end + 1 < count && end + 1 < path.footing.size() &&
+                   path.footing[end + 1] == flag) {
                 length += glm::distance(path.points[end], path.points[end + 1]);
                 ++end;
             }
-            bool cut = flag == 2; // a village's terraces
+            bool cut = flag == PathFooting::Terrace;
             if (!cut) {
                 i32 tier = -1;
                 for (const MapPath::Crossing& crossing : path.crossings) {
@@ -165,8 +166,12 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
         for (size_t k = 0; k + 1 < path.points.size(); ++k) {
             // No bench in the water nor on a terrace; a walkable profile
             // runs its bench down to the water's edge.
-            const u8 wp = path.wet[k], wq = path.wet[k + 1];
-            if ((wp && wq) || wp == 2 || wq == 2 || ((wp || wq) && !steep)) {
+            const PathFooting fp = path.footing[k], fq = path.footing[k + 1];
+            const bool terrace =
+                fp == PathFooting::Terrace || fq == PathFooting::Terrace;
+            const bool bothOff = !benched(fp) && !benched(fq);
+            const bool oneOff = !benched(fp) || !benched(fq);
+            if (bothOff || terrace || (oneOff && !steep)) {
                 continue;
             }
             const Vec3& p = path.points[k];
