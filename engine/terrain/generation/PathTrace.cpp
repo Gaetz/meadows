@@ -15,7 +15,47 @@ namespace render::terraingen::pathing {
 
 namespace {
 
-// The path's long profile: the ground along the line held under
+// What holds a point of a path's profile where it is: nothing (the
+// profile moves it), the water or a village's terraces (the ground
+// there is theirs, PathFooting), a brook's ford (held at the brook's
+// water) or the band of the map's lines (held on the ground: no bench
+// is cut there). A ford and the band start a ramp.
+enum class Hold : u8 { Free, Water, Terrace, BrookFord, LineBand };
+constexpr bool isHeld(Hold hold) { return hold != Hold::Free; }
+constexpr bool rampsFrom(Hold hold) {
+    return hold == Hold::BrookFord || hold == Hold::LineBand;
+}
+constexpr Hold holdOf(PathFooting footing) {
+    switch (footing) {
+    case PathFooting::Water:
+        return Hold::Water;
+    case PathFooting::Terrace:
+        return Hold::Terrace;
+    case PathFooting::Bench:
+        return Hold::Free;
+    }
+    return Hold::Free;
+}
+
+// What a long profile holds to: the grade, the bound of the cut and
+// fill, the steepest it may climb past that bound (0 = no steep pass)
+// and the deepest it then cuts; `pinFront` / `pinBack` hold an end at
+// the level it comes with (the path it leaves or joins there); `low` /
+// `high`, when given, are the lowest and the highest ground under the
+// line around each point: the fill is bounded from the lowest, the
+// deepest cut from the highest.
+struct ProfileSpec {
+    f32 gradeMax { 0.0f };
+    f32 cutMax { 0.0f };
+    f32 steepMax { 0.0f };
+    f32 steepCutMax { 0.0f };
+    bool pinFront { false };
+    bool pinBack { false };
+    const vector<f32>* low { nullptr };
+    const vector<f32>* high { nullptr };
+};
+
+// The path's long profile (ProfileSpec): the ground along the line held under
 // `gradeMax` — the mean of the lowest profile of that grade over the
 // ground and the highest under it (cut = fill), smoothed, then kept
 // within `cutMax` of the ground and ON the ground where the path is in
@@ -24,21 +64,19 @@ namespace {
 // until no step of the profile climbs faster (the highest profile
 // under it at that grade, the water and the terraces being fixed
 // points): a ledge is cut through, a bank is ramped down to the water.
-// `brook` marks the points at a brook. They are fords: fixed points,
-// their level the brook's water (the bed the water pass cuts there is
-// as deep as it takes — a bench that passes over level is cut through
-// and left a slot across the path).
-// `pinFront` / `pinBack` hold an end at the level it comes with (the
-// path it leaves or joins there). `low` / `high`, when given, are the
-// lowest and the highest ground under the line around each point: the
-// fill is bounded from the lowest, the deepest cut from the highest.
-void gradeProfile(const vector<Vec2>& line, const vector<PathFooting>& footing, f32 gradeMax,
-                  f32 cutMax, vector<f32>& level, f32 steepMax = 0.0f,
-                  f32 steepCutMax = 0.0f,
-                  const vector<u8>* brook = nullptr, bool pinFront = false,
-                  bool pinBack = false,
-                  const vector<f32>* low = nullptr,
-                  const vector<f32>* high = nullptr) {
+// A brook's ford is a fixed point at the brook's water (the bed the
+// water pass cuts there is as deep as it takes — a bench that passes
+// over level is cut through and left a slot across the path); the band
+// of the map's lines is held on the ground; both start a ramp.
+// `level` comes in as the ground under each point (Hold says what holds
+// it) and leaves as the profile.
+void gradeProfile(const vector<Vec2>& line, const vector<Hold>& holds,
+                  const ProfileSpec& spec, vector<f32>& level) {
+    const f32 gradeMax = spec.gradeMax;
+    const f32 cutMax = spec.cutMax;
+    const f32 steepMax = spec.steepMax;
+    const vector<f32>* low = spec.low;
+    const vector<f32>* high = spec.high;
     const size_t count = level.size();
     if (count < 3) {
         return;
@@ -47,15 +85,10 @@ void gradeProfile(const vector<Vec2>& line, const vector<PathFooting>& footing, 
     // The points the profile does not move.
     vector<u8> hold(count);
     for (size_t i = 0; i < count; ++i) {
-        hold[i] = benched(footing[i]) ? 0 : 1;
+        hold[i] = isHeld(holds[i]) ? 1 : 0;
     }
-    if (brook != nullptr) {
-        for (size_t i = 0; i < count; ++i) {
-            hold[i] = hold[i] || (*brook)[i];
-        }
-    }
-    hold.front() = hold.front() || pinFront;
-    hold.back() = hold.back() || pinBack;
+    hold.front() = hold.front() || spec.pinFront;
+    hold.back() = hold.back() || spec.pinBack;
     vector<f32> upper = ground, lower = ground;
     for (size_t i = 1; i < count; ++i) {
         const f32 rise = gradeMax * glm::distance(line[i - 1], line[i]);
@@ -93,15 +126,15 @@ void gradeProfile(const vector<Vec2>& line, const vector<PathFooting>& footing, 
         const auto rise = [&](size_t from, size_t to) {
             const f32 run = glm::distance(line[from], line[to]);
             return steepMax *
-                   (footing[from] == PathFooting::Water ? glm::max(run - kRouteTexel, 0.0f) : run);
+                   (holds[from] == Hold::Water ? glm::max(run - kRouteTexel, 0.0f) : run);
         };
         // The way down to a ford is a ramp, not the steepest step the
         // profile allows: from a brook's water the bench climbs at
         // kFordGrade of that until it meets the profile.
-        if (brook != nullptr) {
+        {
             constexpr f32 kFordGrade = 0.5f; // hand-tuned
             const auto ramp = [&](size_t i, size_t before, f32& carry) {
-                if ((*brook)[i]) {
+                if (rampsFrom(holds[i])) {
                     carry = level[i];
                 } else if (carry < 1.0e29f) {
                     carry += kFordGrade * steepMax *
@@ -136,7 +169,7 @@ void gradeProfile(const vector<Vec2>& line, const vector<PathFooting>& footing, 
             if (!hold[i]) {
                 level[i] = glm::max(level[i],
                                     (high != nullptr ? (*high)[i] : ground[i]) -
-                                        glm::max(cutMax, steepCutMax));
+                                        glm::max(cutMax, spec.steepCutMax));
             }
         }
     }
@@ -368,7 +401,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
     // The ground under a point: the villages' terraces where the
     // path runs on one, the window's ground elsewhere.
     vector<f32> level, low, high;
-    vector<u8> brook;
+    vector<Hold> holds;
     const auto groundAt = [&](Vec2 q) {
         return field.fine != nullptr ? (*field.fine)(q.x, q.y)
                                      : bilinearWorld(window, ground, q.x, q.y);
@@ -379,7 +412,7 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
         low.resize(points.size());
         high.resize(points.size());
         path.footing.resize(points.size());
-        brook.resize(points.size());
+        holds.resize(points.size());
         for (size_t i = 0; i < points.size(); ++i) {
             const Vec2 p = points[i];
             f32 h = groundAt(p);
@@ -420,14 +453,19 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
                               : onVillage ? PathFooting::Terrace
                                           : PathFooting::Bench;
             f32 water = 0.0f;
-            brook[i] = benched(path.footing[i]) && field.brookAt(p.x, p.y, water);
-            if (brook[i]) {
+            const bool ford =
+                benched(path.footing[i]) && field.brookAt(p.x, p.y, water);
+            if (ford) {
                 level[i] = glm::min(level[i], water);
             }
             // In the band of the map's lines no bench is cut: the
             // point is held on the ground like a ford's.
-            brook[i] = brook[i] ||
-                       (benched(path.footing[i]) && field.inLineBand(p.x, p.y));
+            holds[i] = holdOf(path.footing[i]);
+            if (holds[i] == Hold::Free) {
+                holds[i] = ford                             ? Hold::BrookFord
+                           : field.inLineBand(p.x, p.y) ? Hold::LineBand
+                                                        : Hold::Free;
+            }
             // In the water the path is AT the water: the window's
             // ground at a ribbon's edge is still the bank.
             if (path.footing[i] == PathFooting::Water) {
@@ -451,13 +489,14 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
         for (u32 pass = 0; pass < kSettlePasses; ++pass) {
             // The profile the line should hold: the grade, no cut bound.
             vector<f32> held = level;
-            gradeProfile(points, path.footing, gradeMax, 1.0e9f, held, 0.0f, 0.0f, &brook);
+            gradeProfile(points, holds, { .gradeMax = gradeMax, .cutMax = 1.0e9f },
+                         held);
             vector<f32> shift(points.size(), 0.0f);
             vector<Vec2> normal(points.size(), Vec2 { 0.0f });
             for (size_t i = 2; i + 2 < points.size(); ++i) {
                 const Vec2 along = points[i + 1] - points[i - 1];
                 const f32 len = glm::length(along);
-                if (!benched(path.footing[i]) || brook[i] || len < 0.1f) {
+                if (isHeld(holds[i]) || len < 0.1f) {
                     continue;
                 }
                 normal[i] = Vec2 { -along.y, along.x } / len;
@@ -498,11 +537,16 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
     }
     path.length = walked;
     const vector<f32> surveyed = level;
-    gradeProfile(points, path.footing, gradeMax, cutMax, level, steepMax,
-                 field.steepCutMax, &brook,
-                 startLevel != nullptr, endLevel != nullptr,
-                 field.fine != nullptr ? &low : nullptr,
-                 field.fine != nullptr ? &high : nullptr);
+    gradeProfile(points, holds,
+                 { .gradeMax = gradeMax,
+                   .cutMax = cutMax,
+                   .steepMax = steepMax,
+                   .steepCutMax = field.steepCutMax,
+                   .pinFront = startLevel != nullptr,
+                   .pinBack = endLevel != nullptr,
+                   .low = field.fine != nullptr ? &low : nullptr,
+                   .high = field.fine != nullptr ? &high : nullptr },
+                 level);
     // What staying walkable cost: the stretch cut past the cut bound.
     if (deepCut != nullptr) {
         for (size_t i = 1; i < points.size(); ++i) {

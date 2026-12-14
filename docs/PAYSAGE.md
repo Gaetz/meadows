@@ -6265,7 +6265,11 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    leurs gués de fleuve passent de 1 à 3 au sidecar, relivré Release et
    Debug), `PathEnd { Settlement, MapLine, Path }` (`MapPath::end`, posé
    à la naissance du chemin ; le sidecar garde `to == from` et la
-   relecture rétablit la fin par le rang) :
+   relecture rétablit la fin par le rang), `Hold { Free, Water,
+   Terrace, BrookFord, LineBand }` par point du profil (`isHeld()`,
+   `rampsFrom()`, `holdOf()` ; les extrémités épinglées restent des
+   arguments : un bout peut être épinglé ET gué de ruisseau) et
+   `ProfileSpec` pour les réglages de `gradeProfile` (item 4 en partie) :
    - `enum WaterClass` non scopé dont l'ordre numérique fait sens
      (`before < Fleuve`, `w >= Riviere`, `w - 1u`, index de `kEnter[4]`
      que `Still = 4` dépasse) → `enum class` + `waterOfTier()` /
