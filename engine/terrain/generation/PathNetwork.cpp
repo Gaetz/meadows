@@ -622,6 +622,225 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     return std::move(out);
 }
 
+namespace {
+
+// The network the hamlets' sentiers join and grow (placeHamlets): the
+// paths and the hearts of the sites standing so far, a point per cell,
+// and the distance to them.
+class HamletNetwork {
+public:
+    HamletNetwork(RouteField&& field, const GridSpec& window, const vector<f32>& ground,
+                  const vector<Village>& villages, const vector<MapPath>& paths,
+                  const FinalizeParams& params, f32 minX, f32 minZ, f32 size)
+        : field_(std::move(field)), window_(window), ground_(ground), paths_(paths),
+          params_(params), minX_(minX), minZ_(minZ), size_(size),
+          walker_(walkerOf(PathTier::Sentier, params)), goalOf_(field_.h.size(), kNone),
+          mask_(field_.h.size(), 0), sites_(villages),
+          crowd_ { .cost = params.routeCrowdCost } {
+        for (const MapPath& path : paths) {
+            addPath(path);
+        }
+        for (u32 i = 0; i < villages.size(); ++i) {
+            addHeart(i);
+        }
+        // The lines a sentier keeps clear of: the paths, then the
+        // sentiers.
+        for (u32 k = 0; k < paths.size(); ++k) {
+            traces_.add(k, paths[k]);
+        }
+    }
+    HamletNetwork(const HamletNetwork&) = delete;
+    HamletNetwork& operator=(const HamletNetwork&) = delete;
+
+    // Measures the distance to the network as it stands.
+    void survey() {
+        toGoal_ = distanceTo(mask_, field_.n, field_.texelSize);
+        for (f32& d : toGoal_) {
+            d *= kChamferUnder;
+        }
+    }
+    // The distance from (x, z) to the network, held under the crow's
+    // (survey).
+    f32 distanceAt(f32 x, f32 z) const { return toGoal_[field_.cellAt(x, z)]; }
+    f32 cellSize() const { return field_.texelSize; }
+
+    // Links a hamlet to the network; false when no sentier reaches it.
+    bool link(const Village& v);
+
+    vector<MapPath>& sentiers() { return sentiers_; }
+    u32 rerouted() const { return again_; }
+    size_t crowdedLeft() const { return left_; }
+
+private:
+    static constexpr u32 kNone = 0xffffffffu;
+    // A route keeps out of the band of the map's lines, where no bench
+    // is cut.
+    static constexpr f32 kInset = kMapLineBand;
+    // How far past its goal's distance a sentier may look for its way.
+    static constexpr f32 kSearchMargin = 500.0f;
+    // The chamfer distance overshoots the crow's by a few percent: held
+    // under it, as the route's heuristic must be.
+    static constexpr f32 kChamferUnder = 0.9f;
+
+    // A point of the network a sentier may join, and the settlement
+    // whose heart it is (kNone on a path).
+    struct Goal {
+        Vec3 at;
+        u32 site;
+    };
+    // A sentier's try: its line, what it cuts, the goal it joins.
+    struct Sentier {
+        MapPath line;
+        DeepCut cut;
+        Goal joined;
+    };
+
+    void addGoal(const Vec3& at, u32 site) {
+        const u32 cell = field_.cellAt(at.x, at.z);
+        if (goalOf_[cell] == kNone || site != kNone) {
+            goalOf_[cell] = static_cast<u32>(goals_.size());
+            goals_.push_back({ at, site });
+            mask_[cell] = 1;
+        }
+    }
+    void addPath(const MapPath& path) {
+        for (size_t k = 0; k < path.points.size(); ++k) {
+            if (benched(path.footing[k])) {
+                addGoal(path.points[k], kNone);
+            }
+        }
+    }
+    void addHeart(u32 index) {
+        const Village& v = sites_[index];
+        f32 weight = 0.0f;
+        addGoal({ v.x, villageGroundAt(v, v.x, v.z, weight), v.z }, index);
+    }
+    // A sentier's way from `v` (the site `index`) toward the network,
+    // within `span`, and its line; none when the route finds no goal.
+    std::optional<Sentier> trySentier(const Village& v, u32 index, f32 span,
+                                      const vector<f32>* price) const;
+
+    RouteField field_;
+    const GridSpec& window_;
+    const vector<f32>& ground_;
+    const vector<MapPath>& paths_;
+    const FinalizeParams& params_;
+    f32 minX_, minZ_, size_;
+    Walker walker_;
+    vector<Goal> goals_;
+    vector<u32> goalOf_;
+    vector<u8> mask_;
+    vector<f32> toGoal_;
+    // Every site standing so far: the villages, then the hamlets.
+    vector<Village> sites_;
+    vector<MapPath> sentiers_;
+    // A line that crowds another stretch is routed again, the spot
+    // priced (crowdedSpots).
+    Traces traces_;
+    Crowd crowd_;
+    const TracedLines traced_ { paths_, &sentiers_ };
+    u32 again_ { 0 };
+    size_t left_ { 0 };
+};
+
+std::optional<HamletNetwork::Sentier> HamletNetwork::trySentier(
+    const Village& v, u32 index, f32 span, const vector<f32>* price) const {
+    const vector<u32> cells = routeCells(
+        field_, walker_, v.x, v.z, glm::max(v.x - span, minX_ + kInset),
+        glm::max(v.z - span, minZ_ + kInset), glm::min(v.x + span, minX_ + size_ - kInset),
+        glm::min(v.z + span, minZ_ + size_ - kInset), RouteGoal::ofMap(toGoal_), nullptr,
+        price);
+    if (cells.size() < 2 || goalOf_[cells.back()] == kNone) {
+        return std::nullopt;
+    }
+    Sentier made { .joined = goals_[goalOf_[cells.back()]] };
+    const Goal& joined = made.joined;
+    made.line = tracePath({ field_, window_, ground_, sites_ }, cells, walker_,
+                          { .from = { v.x, v.z },
+                            .to = { joined.at.x, joined.at.z },
+                            .endLevel = &joined.at.y,
+                            .settle = kRouteTexel,
+                            .deepCut = &made.cut });
+    made.line.from = index;
+    made.line.to = joined.site == kNone ? index : joined.site;
+    made.line.end = joined.site == kNone ? PathEnd::Path : PathEnd::Settlement;
+    made.line.tier = PathTier::Sentier;
+    return made;
+}
+
+bool HamletNetwork::link(const Village& v) {
+    const u32 index = static_cast<u32>(sites_.size());
+    const f32 nearest = distanceAt(v.x, v.z);
+    sites_.push_back(v);
+    if (nearest > 1.0e8f) {
+        // Nothing to join yet: the others come to it.
+        addHeart(index);
+        return true;
+    }
+    const f32 span = nearest / kChamferUnder + kSearchMargin;
+    const u32 self = static_cast<u32>(paths_.size() + sentiers_.size());
+    Avoided<Sentier> tried = routeAvoiding(
+        field_, crowd_, self, traces_, traced_, params_,
+        [&](const vector<f32>* price) { return trySentier(v, index, span, price); },
+        [](const Sentier& made) -> const MapPath& { return made.line; });
+    again_ += tried.rerouted;
+    const bool reached = tried.best.has_value();
+    Sentier none {};
+    Sentier& best = reached ? *tried.best : none;
+    MapPath& path = best.line;
+    const Goal& goal = best.joined;
+    // The way the sentier would walk, against the crow's line: the way
+    // it needs to climb at its grade is no way round.
+    const f32 crow =
+        reached ? glm::max(dmath::hypot(goal.at.x - v.x, goal.at.z - v.z),
+                           std::abs(path.points.front().y - goal.at.y) / walker_.gradeMax)
+                : 0.0f;
+    const SentierVerdict verdict =
+        !reached ? SentierVerdict::NoWay
+        : path.length > params_.sentierDetourMax * crow ? SentierVerdict::TooLong
+        : params_.sentierDeepMax > 0.0f && best.cut.length > params_.sentierDeepMax
+            ? SentierVerdict::TooDeep
+        : !tried.walls.empty() ? SentierVerdict::Walled
+                               : SentierVerdict::Laid;
+    switch (verdict) {
+    case SentierVerdict::Laid:
+        logDeepCut(path, best.cut);
+        left_ += tried.crowded;
+        addPath(path);
+        addHeart(index);
+        traces_.add(self, path);
+        sentiers_.push_back(std::move(path));
+        return true;
+    case SentierVerdict::NoWay:
+        LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m from "
+                 "the network)",
+                 v.x, v.z, whyOf(verdict), nearest / kChamferUnder);
+        sites_.pop_back();
+        return false;
+    case SentierVerdict::TooLong:
+        LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m "
+                 "of sentier for {:.0f} m)",
+                 v.x, v.z, whyOf(verdict), path.length, crow);
+        sites_.pop_back();
+        return false;
+    case SentierVerdict::TooDeep:
+    case SentierVerdict::Walled:
+        LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m "
+                 "of sentier for {:.0f} m)",
+                 v.x, v.z, whyOf(verdict), path.length, crow);
+        // It stands all the same, without a sentier: the walker sees it
+        // above or below and finds the way. No sentier joins a place
+        // none leaves: it is no goal of the network.
+        LOG_INFO("hamlets: the hamlet at ({:.0f}, {:.0f}) stands without a "
+                 "sentier",
+                 v.x, v.z);
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+
 HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
                         const HydrologyResult& hydro, f32 seaLevel, f32 minX,
                         f32 minZ, f32 size, const vector<Village>& villages,
@@ -639,176 +858,8 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
     if (fine) {
         surveyFine(field, fine, minX, minZ, size);
     }
-    const Walker walker = walkerOf(PathTier::Sentier, params);
-    const f32 gradeMax = walker.gradeMax;
-    constexpr u32 kNone = 0xffffffffu;
-    // A route keeps out of the band of the map's lines, where no bench
-    // is cut.
-    constexpr f32 kInset = kMapLineBand;
-    // How far past its goal's distance a sentier may look for its way.
-    constexpr f32 kSearchMargin = 500.0f;
-    // The chamfer distance overshoots the crow's by a few percent: held
-    // under it, as the route's heuristic must be.
-    constexpr f32 kChamferUnder = 0.9f;
-    // The network a sentier may join: a point per cell, and the
-    // settlement whose heart it is (kNone on a path).
-    struct Goal {
-        Vec3 at;
-        u32 site;
-    };
-    vector<Goal> goals;
-    vector<u32> goalOf(field.h.size(), kNone);
-    vector<u8> mask(field.h.size(), 0);
-    vector<f32> toGoal;
-    // Every site standing so far: the villages, then the hamlets.
-    vector<Village> sites = villages;
-    const auto addGoal = [&](const Vec3& at, u32 site) {
-        const u32 cell = field.cellAt(at.x, at.z);
-        if (goalOf[cell] == kNone || site != kNone) {
-            goalOf[cell] = static_cast<u32>(goals.size());
-            goals.push_back({ at, site });
-            mask[cell] = 1;
-        }
-    };
-    const auto addPath = [&](const MapPath& path) {
-        for (size_t k = 0; k < path.points.size(); ++k) {
-            if (benched(path.footing[k])) {
-                addGoal(path.points[k], kNone);
-            }
-        }
-    };
-    const auto addHeart = [&](u32 index) {
-        const Village& v = sites[index];
-        f32 weight = 0.0f;
-        addGoal({ v.x, villageGroundAt(v, v.x, v.z, weight), v.z }, index);
-    };
-    const auto survey = [&] {
-        toGoal = distanceTo(mask, field.n, field.texelSize);
-        for (f32& d : toGoal) {
-            d *= kChamferUnder;
-        }
-    };
-    for (const MapPath& path : paths) {
-        addPath(path);
-    }
-    for (u32 i = 0; i < villages.size(); ++i) {
-        addHeart(i);
-    }
-    // The lines a sentier keeps clear of: the paths, then the sentiers.
-    Traces traces;
-    Crowd crowd { .cost = params.routeCrowdCost };
-    for (u32 k = 0; k < paths.size(); ++k) {
-        traces.add(k, paths[k]);
-    }
-    const TracedLines traced { paths, &out.sentiers };
-    u32 again = 0;
-    size_t left = 0;
-    // Links a hamlet to the network; false when no sentier reaches it.
-    const auto link = [&](const Village& v) {
-        const u32 index = static_cast<u32>(sites.size());
-        const f32 nearest = toGoal[field.cellAt(v.x, v.z)];
-        sites.push_back(v);
-        if (nearest > 1.0e8f) {
-            // Nothing to join yet: the others come to it.
-            addHeart(index);
-            return true;
-        }
-        const f32 span = nearest / kChamferUnder + kSearchMargin;
-        // Its way and its line; a line that crowds another stretch is
-        // routed again, the spot priced (crowdedSpots).
-        struct Sentier {
-            MapPath line;
-            DeepCut cut;
-            Goal joined;
-        };
-        const u32 self = static_cast<u32>(paths.size() + out.sentiers.size());
-        Avoided<Sentier> tried = routeAvoiding(
-            field, crowd, self, traces, traced, params,
-            [&](const vector<f32>* price) -> std::optional<Sentier> {
-                const vector<u32> cells = routeCells(
-                    field, walker, v.x, v.z, glm::max(v.x - span, minX + kInset),
-                    glm::max(v.z - span, minZ + kInset),
-                    glm::min(v.x + span, minX + size - kInset),
-                    glm::min(v.z + span, minZ + size - kInset), RouteGoal::ofMap(toGoal),
-                    nullptr, price);
-                if (cells.size() < 2 || goalOf[cells.back()] == kNone) {
-                    return std::nullopt;
-                }
-                Sentier made { .joined = goals[goalOf[cells.back()]] };
-                const Goal& joined = made.joined;
-                made.line = tracePath({ field, window, ground, sites }, cells, walker,
-                                      { .from = { v.x, v.z },
-                                        .to = { joined.at.x, joined.at.z },
-                                        .endLevel = &joined.at.y,
-                                        .settle = kRouteTexel,
-                                        .deepCut = &made.cut });
-                made.line.from = index;
-                made.line.to = joined.site == kNone ? index : joined.site;
-                made.line.end =
-                    joined.site == kNone ? PathEnd::Path : PathEnd::Settlement;
-                made.line.tier = PathTier::Sentier;
-                return made;
-            },
-            [](const Sentier& made) -> const MapPath& { return made.line; });
-        again += tried.rerouted;
-        const bool reached = tried.best.has_value();
-        Sentier none {};
-        Sentier& best = reached ? *tried.best : none;
-        MapPath& path = best.line;
-        const DeepCut& deepCut = best.cut;
-        const Goal& goal = best.joined;
-        const size_t crowdedLeft = tried.crowded, wallsLeft = tried.walls.size();
-        // The way the sentier would walk, against the crow's line: the
-        // way it needs to climb at its grade is no way round.
-        const f32 crow =
-            reached ? glm::max(dmath::hypot(goal.at.x - v.x, goal.at.z - v.z),
-                               std::abs(path.points.front().y - goal.at.y) /
-                                   gradeMax)
-                    : 0.0f;
-        const SentierVerdict verdict =
-            !reached ? SentierVerdict::NoWay
-            : path.length > params.sentierDetourMax * crow
-                ? SentierVerdict::TooLong
-            : params.sentierDeepMax > 0.0f && deepCut.length > params.sentierDeepMax
-                ? SentierVerdict::TooDeep
-            : wallsLeft > 0 ? SentierVerdict::Walled
-                            : SentierVerdict::Laid;
-        switch (verdict) {
-        case SentierVerdict::Laid:
-            logDeepCut(path, deepCut);
-            left += crowdedLeft;
-            addPath(path);
-            addHeart(index);
-            traces.add(self, path);
-            out.sentiers.push_back(std::move(path));
-            return true;
-        case SentierVerdict::NoWay:
-            LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m from "
-                     "the network)",
-                     v.x, v.z, whyOf(verdict), nearest / kChamferUnder);
-            sites.pop_back();
-            return false;
-        case SentierVerdict::TooLong:
-            LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m "
-                     "of sentier for {:.0f} m)",
-                     v.x, v.z, whyOf(verdict), path.length, crow);
-            sites.pop_back();
-            return false;
-        case SentierVerdict::TooDeep:
-        case SentierVerdict::Walled:
-            LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m "
-                     "of sentier for {:.0f} m)",
-                     v.x, v.z, whyOf(verdict), path.length, crow);
-            // It stands all the same, without a sentier: the walker sees
-            // it above or below and finds the way. No sentier joins a
-            // place none leaves: it is no goal of the network.
-            LOG_INFO("hamlets: the hamlet at ({:.0f}, {:.0f}) stands without a "
-                     "sentier",
-                     v.x, v.z);
-            return true;
-        }
-        return false;
-    };
+    HamletNetwork network(std::move(field), window, ground, villages, paths, params, minX,
+                          minZ, size);
     vector<Vec2> barred;
     u32 rounds = 0;
     for (;;) {
@@ -832,13 +883,12 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
             waiting.push_back({ v, 1.0e30f });
         }
         for (;;) {
-            survey();
+            network.survey();
             size_t pick = waiting.size();
             f32 nearest = 1.0e30f;
             for (size_t k = 0; k < waiting.size(); ++k) {
-                const f32 d = toGoal[field.cellAt(waiting[k].site.x,
-                                                  waiting[k].site.z)];
-                if (d < nearest && d < waiting[k].failedAt - field.texelSize) {
+                const f32 d = network.distanceAt(waiting[k].site.x, waiting[k].site.z);
+                if (d < nearest && d < waiting[k].failedAt - network.cellSize()) {
                     nearest = d;
                     pick = k;
                 }
@@ -846,7 +896,7 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
             if (pick == waiting.size()) {
                 break;
             }
-            if (link(waiting[pick].site)) {
+            if (network.link(waiting[pick].site)) {
                 out.hamlets.push_back(waiting[pick].site);
                 waiting.erase(waiting.begin() +
                               static_cast<std::ptrdiff_t>(pick));
@@ -861,13 +911,14 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
             barred.push_back({ w.site.x, w.site.z });
         }
     }
+    out.sentiers = std::move(network.sentiers());
     f32 total = 0.0f;
     for (const MapPath& path : out.sentiers) {
         total += path.length;
     }
     LOG_INFO("sentiers: {} routed again to keep clear of a stretch, {} crowded "
              "point(s) left",
-             again, left);
+             network.rerouted(), network.crowdedLeft());
     LOG_INFO("hamlets: {} standing after {} round(s), {} site(s) out of reach; "
              "{} sentiers, {:.1f} km",
              out.hamlets.size(), rounds, barred.size(), out.sentiers.size(),
