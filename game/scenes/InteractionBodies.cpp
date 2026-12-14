@@ -47,8 +47,7 @@ bool InteractionController::updateKneel(f32 dt,
         return stop();
     }
     // The body no longer needs him: up, dead, or stabilized by another.
-    if (gameplay::lifeStateOf(handsTarget_) !=
-            gameplay::LifeState::Unconscious ||
+    if (!gameplay::needsAid(gameplay::lifeStateOf(handsTarget_)) ||
         !handsTarget_.has<world::Transform>()) {
         return stop();
     }
@@ -65,12 +64,7 @@ bool InteractionController::updateKneel(f32 dt,
     if (handsSeconds_ < duration) {
         return true;
     }
-    gameplay::StatBlock body {
-        handsTarget_.get_mut<gameplay::CoreAttributes>(),
-        handsTarget_.get_mut<gameplay::AttributeSet>(),
-        handsTarget_.get_mut<gameplay::AbilitySystem>(),
-        handsTarget_.get_mut<gameplay::CombatState>()
-    };
+    gameplay::StatBlock body = gameplay::statBlockOf(handsTarget_);
     if (gameplay::stabilize(body, *ctx.gameTags, ctx.statsTuning)) {
         str name = displayNameOf(ctx, handsTarget_);
         if (name.empty()) {
@@ -104,7 +98,7 @@ void InteractionController::startTapAction(TapAction action,
         }
         break;
     case TapAction::Stabilize:
-        if (gameplay::lifeStateOf(target) == gameplay::LifeState::Unconscious) {
+        if (gameplay::needsAid(gameplay::lifeStateOf(target))) {
             setHands(Hands::Kneeling, target); // down on his knees
         }
         break;

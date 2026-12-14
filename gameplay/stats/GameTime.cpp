@@ -24,7 +24,31 @@ bool isDowned(const GameTimeTickArgs& a) {
     return isDown(lifeState(a.combat));
 }
 
+// The Phase-A primary maxima — the derived formulas over BASE attributes
+// plus plain GAS modifiers, BEFORE the resonance/cascade mods scale them —
+// published under synthetic overlay ids (an entry without a reflected
+// field). The HUD sizes its bars from these: the sim's rule stays in ONE
+// place (buildResonanceModifiers).
+void publishTheoreticalMaxima(AbilitySystem& system) {
+    for (const VitalPair& vital : kVitals) {
+        system.current[attr(vital.theoreticalMax)] =
+            currentValueOf(system, attr(vital.max));
+    }
+}
+
 } // namespace
+
+StatModifiers recomputeCharacter(GameTimeTickArgs& a,
+                                 const StatModifiers& equipmentMods) {
+    // Phase A — resonance current values: BaseValues + GAS activeEffects.
+    recomputeStats(a.core, a.vitals, a.resonance, a.system, a.derived, nullptr);
+    publishTheoreticalMaxima(a.system);
+    // Phase B — the character's mods: resonance + cascade + equipment.
+    StatModifiers mods = buildCharacterMods(a, equipmentMods);
+    // Phase C — the full recompute under them.
+    recomputeStats(a.core, a.vitals, a.resonance, a.system, a.derived, &mods);
+    return mods;
+}
 
 bool applyBuildupResult(GameTimeTickArgs& a, const BuildupTickResult& br,
                         const StatModifiers& mods) {
@@ -128,24 +152,9 @@ void tickGameTime(GameTimeTickArgs& a, f64 gameDt, const StatModifiers& mods) {
     // Update survival GAS effects to match new need levels.
     updateSurvivalEffects(a.survival, a.system, a.vitals, a.tags, a.tuning);
 
-    // Pre-scan: register decay entries for game-time resonance effects about to expire
-    // (drugs with expiryMode="decay"). Must happen BEFORE tickGameTimeEffects removes them.
-    {
-        const u32 kOnyx = attr("onyx"), kAmber = attr("amber"), kGarnet = attr("garnet");
-        for (const ActiveEffect& active : a.system.activeEffects) {
-            if (!active.gameTime || active.infinite || !active.decayOnExpiry) continue;
-            if (active.remaining <= gdt) {
-                const f32 decayInit = (active.expiryMagnitude != 0.0f)
-                    ? active.expiryMagnitude : active.magnitude;
-                if (active.attribute == kOnyx || active.attribute == kAmber ||
-                    active.attribute == kGarnet) {
-                    a.resoDecays.list.push_back({
-                        active.attribute, decayInit, active.decayPerHour, decayInit
-                    });
-                }
-            }
-        }
-    }
+    // Game-time resonance effects about to expire (drugs) leave their decay
+    // behind — before tickGameTimeEffects removes them.
+    registerExpiringDecays(a.system, a.resoDecays, gdt, EffectClock::GameTime);
 
     // Tick game-time GAS effects (drug duration, afflictions, injuries with durationHours).
     tickGameTimeEffects(a.vitals, a.system, gameDt, a.tags);
@@ -216,10 +225,7 @@ GameTimeResult advanceGameTime(GameTimeTickArgs& a, f64 gameDt, f32 timescale,
         const f64 thisReal = std::min(remaining, kChunkReal);
         const f64 thisGame = thisReal * static_cast<f64>(timescale);
 
-        // 3-phase recompute.
-        recomputeStats(a.core, a.vitals, a.resonance, a.system, a.derived, nullptr);
-        const StatModifiers mods = buildCharacterMods(a, equipmentMods);
-        recomputeStats(a.core, a.vitals, a.resonance, a.system, a.derived, &mods);
+        const StatModifiers mods = recomputeCharacter(a, equipmentMods);
 
         const BuildupTickResult br =
             tickBuildup(a.buildup, a.system, static_cast<f32>(thisReal), a.tags, a.tuning);
@@ -232,7 +238,8 @@ GameTimeResult advanceGameTime(GameTimeTickArgs& a, f64 gameDt, f32 timescale,
         remaining -= thisReal;
     }
 
-    return { false };
+    // A death in the last chunk's game-time tick (the death clock) counts.
+    return { isDead(a) };
 }
 
 } // namespace gameplay

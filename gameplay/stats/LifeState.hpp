@@ -33,6 +33,8 @@ static_assert(std::size(kLifeStateNames) ==
 constexpr bool isDown(LifeState state) {
     return state == LifeState::Unconscious || state == LifeState::Stabilized;
 }
+// Down and still dying: the body someone can stabilize.
+constexpr bool needsAid(LifeState state) { return state == LifeState::Unconscious; }
 // Out of the fight: down or dead.
 constexpr bool outOfFight(LifeState state) { return state != LifeState::Alive; }
 

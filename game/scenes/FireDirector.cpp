@@ -18,6 +18,7 @@
 #include "game/SoundResolver.hpp"
 #include "game/scenes/NpcDirector.hpp" // Npc
 #include "game/scenes/SpiritDirector.hpp"
+#include "gameplay/actors/ActorKit.hpp" // statBlockOf
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/DerivedStats.hpp"
 #include "gameplay/ability/GameplayEffects.hpp"
@@ -327,12 +328,7 @@ void FireDirector::touch(const FireContext& ctx, ecs::Entity entity, f32& clock,
     const f32 damage = ctx.spirits.contactDamage(SpiritKind::Fire);
     if (damage > 0.0f && entity.has<gameplay::CoreAttributes>() &&
         entity.has<gameplay::CombatState>()) {
-        gameplay::StatBlock block {
-            entity.get_mut<gameplay::CoreAttributes>(),
-            entity.get_mut<gameplay::AttributeSet>(),
-            entity.get_mut<gameplay::AbilitySystem>(),
-            entity.get_mut<gameplay::CombatState>()
-        };
+        gameplay::StatBlock block = gameplay::statBlockOf(entity);
         gameplay::DamageEvent burn;
         burn.channels = { { gameplay::DamageType::Fire, damage } };
         gameplay::applyDamage(block, burn, ctx.tags, ctx.derived, nullptr,

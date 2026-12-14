@@ -66,6 +66,13 @@ struct GameTimeResult {
 StatModifiers buildCharacterMods(GameTimeTickArgs& args,
                                  const StatModifiers& equipmentMods = {});
 
+// The three-phase recompute every tick starts from: current values without
+// the cascade, the character's mods (buildCharacterMods), then the full
+// recompute under them. Returns the mods. Also publishes the pre-cascade
+// maxima the HUD sizes its bars from.
+StatModifiers recomputeCharacter(GameTimeTickArgs& args,
+                                 const StatModifiers& equipmentMods = {});
+
 // Per-frame game-time tick: health regen, essence regen, survival effects,
 // game-time GAS effects (drugs/afflictions), injury recovery, resonance decay,
 // rest accrual. Does NOT tick status buildup.

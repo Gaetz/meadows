@@ -17,6 +17,26 @@ void addResonanceDecayToResonance(const ResonanceDecays& decays, Resonance& res)
     }
 }
 
+void registerExpiringDecays(const AbilitySystem& system, ResonanceDecays& decays,
+                            f32 dt, EffectClock clock) {
+    const u32 kOnyx = attr("onyx"), kAmber = attr("amber"),
+              kGarnet = attr("garnet");
+    for (const ActiveEffect& active : system.activeEffects) {
+        if (active.gameTime != (clock == EffectClock::GameTime) ||
+            active.infinite || !active.decayOnExpiry || active.remaining > dt) {
+            continue;
+        }
+        if (active.attribute != kOnyx && active.attribute != kAmber &&
+            active.attribute != kGarnet) {
+            continue;
+        }
+        const f32 initial = active.expiryMagnitude != 0.0f ? active.expiryMagnitude
+                                                           : active.magnitude;
+        decays.list.push_back(
+            { active.attribute, initial, active.decayPerHour, initial });
+    }
+}
+
 void tickResonanceDecays(ResonanceDecays& decays, f32 gameHours) {
     for (ResonanceDecay& d : decays.list) {
         const f32 delta = d.decayPerHour * gameHours;

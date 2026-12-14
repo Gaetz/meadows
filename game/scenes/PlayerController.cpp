@@ -396,18 +396,8 @@ void PlayerController::applyHit(const PlayerContext& ctx, Npc& target,
                                 const data::WeaponForm& weapon) {
     const Vec3 eye =
         body_->position() + Vec3 { 0.0f, ctx.statsTuning.eyeHeight, 0.0f };
-    gameplay::StatBlock defender {
-        target.entity.get_mut<gameplay::CoreAttributes>(),
-        target.entity.get_mut<gameplay::AttributeSet>(),
-        target.entity.get_mut<gameplay::AbilitySystem>(),
-        target.entity.get_mut<gameplay::CombatState>()
-    };
-    gameplay::StatBlock attacker {
-        ctx.playerEntity.get_mut<gameplay::CoreAttributes>(),
-        ctx.playerEntity.get_mut<gameplay::AttributeSet>(),
-        ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
-        ctx.playerEntity.get_mut<gameplay::CombatState>()
-    };
+    gameplay::StatBlock defender = gameplay::statBlockOf(target.entity);
+    gameplay::StatBlock attacker = gameplay::statBlockOf(ctx.playerEntity);
     const auto& targetT = target.entity.get<world::Transform>();
     gameplay::StrikeGeometry geo {
         body_->position(), targetT.position,
@@ -622,12 +612,7 @@ bool PlayerController::updateSwimming(f32 dt, const PlayerContext& ctx,
         drownAccumulator += dt;
         while (drownAccumulator >= 1.0f) {
             drownAccumulator -= 1.0f;
-            gameplay::StatBlock block {
-                ctx.playerEntity.get_mut<gameplay::CoreAttributes>(),
-                ctx.playerEntity.get_mut<gameplay::AttributeSet>(),
-                ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
-                ctx.playerEntity.get_mut<gameplay::CombatState>()
-            };
+            gameplay::StatBlock block = gameplay::statBlockOf(ctx.playerEntity);
             gameplay::DamageEvent drown;
             drown.channels = { { gameplay::DamageType::Chemical,
                                  tuning.drownDamagePerSecond } };
@@ -993,12 +978,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     } else if (!wasGrounded_ && ctx.playerEntity.is_alive()) {
         const f32 fallHeight = fallPeakY_ - feetY;
         if (fallHeight >= tuning.fallMinHeight) {
-            gameplay::StatBlock block {
-                ctx.playerEntity.get_mut<gameplay::CoreAttributes>(),
-                ctx.playerEntity.get_mut<gameplay::AttributeSet>(),
-                ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
-                ctx.playerEntity.get_mut<gameplay::CombatState>()
-            };
+            gameplay::StatBlock block = gameplay::statBlockOf(ctx.playerEntity);
             if (fallHeight >= tuning.fallLethalHeight) {
                 gameplay::killOutright(block, ctx.gameTags,
                                        ctx.derivedStats, tuning);

@@ -318,7 +318,7 @@ namespace {
 // Down, alive and still dying: the body a follower comes to stabilize.
 bool needsAid(const NpcContext& ctx, ecs::Entity body) {
     return body.is_alive() && body.has<world::Transform>() &&
-           gameplay::lifeStateOf(body) == gameplay::LifeState::Unconscious;
+           gameplay::needsAid(gameplay::lifeStateOf(body));
 }
 
 bool activeFollower(const Npc& npc) {
@@ -420,10 +420,7 @@ bool NpcScheduleController::tendAlly(f32 dt, const NpcContext& ctx, Npc& npc,
         return true;
     }
     ecs::Entity body = npc.tendTarget;
-    gameplay::StatBlock block { body.get_mut<gameplay::CoreAttributes>(),
-                                body.get_mut<gameplay::AttributeSet>(),
-                                body.get_mut<gameplay::AbilitySystem>(),
-                                body.get_mut<gameplay::CombatState>() };
+    gameplay::StatBlock block = gameplay::statBlockOf(body);
     if (gameplay::stabilize(block, ctx.gameTags, ctx.statsTuning)) {
         LOG_INFO("{} stabilizes {}", npc.editorId,
                  body == ctx.playerEntity ? str { "the player" }

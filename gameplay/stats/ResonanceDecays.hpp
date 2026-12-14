@@ -16,6 +16,8 @@ struct ResonanceDecay {
     f32 initial      { 0.0f };   // snapshot for UI progress bars
 };
 
+struct AbilitySystem;
+
 struct ResonanceDecays {
     vector<ResonanceDecay> list;
 };
@@ -25,5 +27,14 @@ void addResonanceDecayToResonance(const ResonanceDecays& decays, Resonance& res)
 
 // Advances all decays toward 0 by `gameHours`; removes fully-decayed entries.
 void tickResonanceDecays(ResonanceDecays& decays, f32 gameHours);
+
+// Which clock an effect's duration runs on.
+enum class EffectClock : u8 { RealTime, GameTime };
+
+// The resonance effects of `clock` that expire within `dt` (their clock's
+// seconds) and decay on expiry leave a decay entry behind. Called BEFORE
+// the tick that removes them.
+void registerExpiringDecays(const AbilitySystem& system, ResonanceDecays& decays,
+                            f32 dt, EffectClock clock);
 
 } // namespace gameplay

@@ -101,6 +101,14 @@ void registerActorKit(const flecs::world& world);
 // registers the kit (see above).
 void attachActorKit(ecs::World& world, ecs::Entity entity);
 
+// The stat components of an actor entity, bundled for the execution
+// functions (applyDamage, stabilize, killOutright…). The entity must carry
+// the full actor kit.
+inline StatBlock statBlockOf(ecs::Entity entity) {
+    return { entity.get_mut<CoreAttributes>(), entity.get_mut<AttributeSet>(),
+             entity.get_mut<AbilitySystem>(), entity.get_mut<CombatState>() };
+}
+
 // The life state of an entity (LifeState.hpp); Alive for one that carries
 // no CombatState (not an actor) or no longer exists.
 inline LifeState lifeStateOf(ecs::Entity entity) {

@@ -1,6 +1,7 @@
 #include "world/scene/KillZ.hpp"
 
 #include "engine/core/Log.hpp"
+#include "gameplay/actors/ActorKit.hpp" // statBlockOf
 #include "gameplay/stats/Damage.hpp" // StatBlock, killOutright
 #include "world/scene/Components.hpp"
 
@@ -33,12 +34,7 @@ void enforceKillZ(ecs::World& world, f32 killZ,
         if (!entity.is_alive() || !entity.has<gameplay::AbilitySystem>()) {
             continue;
         }
-        gameplay::StatBlock block {
-            entity.get_mut<gameplay::CoreAttributes>(),
-            entity.get_mut<gameplay::AttributeSet>(),
-            entity.get_mut<gameplay::AbilitySystem>(),
-            entity.get_mut<gameplay::CombatState>()
-        };
+        gameplay::StatBlock block = gameplay::statBlockOf(entity);
         gameplay::killOutright(block, tags, derived, tuning);
         LOG_INFO("an actor fell below killZ ({:.0f})", killZ);
     }

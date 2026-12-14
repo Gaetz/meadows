@@ -33,12 +33,7 @@ namespace {
 void strike(const ProjectileContext& ctx, ecs::Entity target,
             const gameplay::Projectile& arrow, const Vec3& at,
             bool headshot) {
-    gameplay::StatBlock defender {
-        target.get_mut<gameplay::CoreAttributes>(),
-        target.get_mut<gameplay::AttributeSet>(),
-        target.get_mut<gameplay::AbilitySystem>(),
-        target.get_mut<gameplay::CombatState>()
-    };
+    gameplay::StatBlock defender = gameplay::statBlockOf(target);
     const gameplay::StrikeContext strikeCtx {
         ctx.gameTags, ctx.derivedStats, ctx.statsTuning, &ctx.eventBus,
         ctx.cues, ctx.combatRng

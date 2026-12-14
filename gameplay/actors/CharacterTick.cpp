@@ -17,76 +17,29 @@
 
 namespace gameplay {
 
-namespace {
-
-// Publish the Phase-A primary maxima — the derived
-// formulas over BASE attributes plus plain GAS modifiers, BEFORE the
-// resonance/cascade mods scale them — under synthetic overlay ids (the
-// `damage` meta-attribute precedent: an entry without a reflected
-// field). The HUD sizes its bars from these instead of re-deriving the
-// theoretical max as effectiveMax / (1 + r/100) — the sim's rule stays
-// in ONE place (buildResonanceModifiers).
-void publishTheoreticalMaxima(AbilitySystem& system) {
-    for (const VitalPair& vital : kVitals) {
-        system.current[attr(vital.theoreticalMax)] =
-            currentValueOf(system, attr(vital.max));
-    }
-}
-
-} // namespace
-
 void tickCharacter(ecs::Entity entity, f32 dt, f64 gameDt,
                    const CharacterTickContext& ctx,
                    const StatModifiers& equipmentMods) {
-    auto& core        = entity.get_mut<CoreAttributes>();
-    auto& vitals      = entity.get_mut<AttributeSet>();
-    auto& system      = entity.get_mut<AbilitySystem>();
-    auto& combat      = entity.get_mut<CombatState>();
-    auto& buildup     = entity.get_mut<StatusBuildup>();
-    auto& resonance   = entity.get_mut<Resonance>();
-    auto& survival    = entity.get_mut<Survival>();
-    auto& injuries    = entity.get_mut<Injuries>();
-    auto& resoDecays  = entity.get_mut<ResonanceDecays>();
+    GameTimeTickArgs args = gameTimeArgsFor(entity, ctx);
+    AttributeSet& vitals = args.vitals;
+    AbilitySystem& system = args.system;
+    CombatState& combat = args.combat;
 
     // Stagger / paralysis / crit-window / shaken timers decay in real time.
     tickTimedStates(combat, system, dt, ctx.tags);
 
-    // Pre-register decay entries for real-time resonance effects about to expire.
-    {
-        const u32 kOnyx = attr("onyx"), kAmber = attr("amber"), kGarnet = attr("garnet");
-        for (const ActiveEffect& active : system.activeEffects) {
-            if (active.gameTime || active.infinite || !active.decayOnExpiry) continue;
-            if (active.remaining <= dt) {
-                if (active.attribute == kOnyx || active.attribute == kAmber ||
-                    active.attribute == kGarnet) {
-                    const f32 decayInit = (active.expiryMagnitude != 0.0f)
-                        ? active.expiryMagnitude : active.magnitude;
-                    resoDecays.list.push_back({
-                        active.attribute, decayInit, active.decayPerHour, decayInit
-                    });
-                }
-            }
-        }
-    }
+    // Resonance effects about to expire leave their decay behind — before
+    // the tick removes them.
+    registerExpiringDecays(system, args.resoDecays, dt, EffectClock::RealTime);
 
     // Tick real-time GAS effects (cooldowns, duration effects, tag expiry).
     tickEffects(vitals, system, dt, ctx.tags);
 
-    // Phase A — resonance current values: Resonance BaseValues + GAS activeEffects.
-    recomputeStats(core, vitals, resonance, system, ctx.derived, nullptr);
-    publishTheoreticalMaxima(system); // pre-resonance maxima, for the HUD
-
-    // Phase B — full character mods from GAS resonance + cascade + equipment.
-    GameTimeTickArgs args { core, vitals, system, combat, buildup, survival,
-                            injuries, resonance, resoDecays,
-                            ctx.derived, ctx.tags, ctx.tuning, ctx.rng };
-    const StatModifiers mods = buildCharacterMods(args, equipmentMods);
-
-    // Phase C — full recompute with cascade mods (maxHealth, attributes, derived).
-    recomputeStats(core, vitals, resonance, system, ctx.derived, &mods);
+    const StatModifiers mods = recomputeCharacter(args, equipmentMods);
 
     // Real-time status buildup: DoT, decay, status triggers.
-    const BuildupTickResult br = tickBuildup(buildup, system, dt, ctx.tags, ctx.tuning);
+    const BuildupTickResult br =
+        tickBuildup(args.buildup, system, dt, ctx.tags, ctx.tuning);
 
     // Buildup consequences (DoT drains, bleed burst, status triggers, lethal
     // zeroing + life-state sync) — the ONE shared implementation with the
@@ -181,33 +134,18 @@ UnconsciousSkip waitOutUnconscious(ecs::Entity entity, GameClock& clock,
 void initializeActorStats(ecs::Entity entity,
                           const CharacterTickContext& ctx,
                           const StatModifiers& equipmentMods) {
-    auto& core        = entity.get_mut<CoreAttributes>();
-    auto& vitals      = entity.get_mut<AttributeSet>();
-    auto& system      = entity.get_mut<AbilitySystem>();
-    auto& combat      = entity.get_mut<CombatState>();
-    auto& buildup     = entity.get_mut<StatusBuildup>();
-    auto& survival    = entity.get_mut<Survival>();
-    auto& injuries    = entity.get_mut<Injuries>();
-    auto& resonance   = entity.get_mut<Resonance>();
-    auto& resoDecays  = entity.get_mut<ResonanceDecays>();
+    GameTimeTickArgs args = gameTimeArgsFor(entity, ctx);
+    AttributeSet& vitals = args.vitals;
+    AbilitySystem& system = args.system;
+    CombatState& combat = args.combat;
 
     // Sync initial injury GAS effects.
-    syncInjuryEffects(injuries, system, vitals, ctx.tags);
+    syncInjuryEffects(args.injuries, system, vitals, ctx.tags);
 
     // Sync initial survival GAS effects.
-    updateSurvivalEffects(survival, system, vitals, ctx.tags, ctx.tuning);
+    updateSurvivalEffects(args.survival, system, vitals, ctx.tags, ctx.tuning);
 
-    // Phase A — resonance values from GAS (no cascade yet).
-    recomputeStats(core, vitals, resonance, system, ctx.derived, nullptr);
-    publishTheoreticalMaxima(system); // seeded before the first HUD read
-
-    GameTimeTickArgs args { core, vitals, system, combat, buildup, survival,
-                            injuries, resonance, resoDecays,
-                            ctx.derived, ctx.tags, ctx.tuning, ctx.rng };
-    const StatModifiers mods = buildCharacterMods(args, equipmentMods);
-
-    // Phase C — full recompute with cascade mods.
-    recomputeStats(core, vitals, resonance, system, ctx.derived, &mods);
+    const StatModifiers mods = recomputeCharacter(args, equipmentMods);
 
     // Restore vitals to full, then recompute once more so derived stats are
     // consistent with the new maxima.
@@ -215,7 +153,7 @@ void initializeActorStats(ecs::Entity entity,
         setBaseValue(vitals, attr(vital.value),
                      currentValueOf(system, attr(vital.max)));
     }
-    recomputeStats(core, vitals, resonance, system, ctx.derived, &mods);
+    recomputeStats(args.core, vitals, args.resonance, system, ctx.derived, &mods);
     combat.posture = currentValueOf(system, attr("maxPosture"));
 
     // Health is full: the life state stands him up.

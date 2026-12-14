@@ -826,18 +826,8 @@ void NpcCombatController::updateSwing(
                 // perfect parry, events, cues) live in ONE place,
                 // resolveMeleeStrike, shared with the player side —
                 // and target-agnostic (leans on that).
-                gameplay::StatBlock defender {
-                    defenderEntity.get_mut<gameplay::CoreAttributes>(),
-                    defenderEntity.get_mut<gameplay::AttributeSet>(),
-                    defenderEntity.get_mut<gameplay::AbilitySystem>(),
-                    defenderEntity.get_mut<gameplay::CombatState>()
-                };
-                gameplay::StatBlock attacker {
-                    npc.entity.get_mut<gameplay::CoreAttributes>(),
-                    npc.entity.get_mut<gameplay::AttributeSet>(),
-                    npc.entity.get_mut<gameplay::AbilitySystem>(),
-                    npc.entity.get_mut<gameplay::CombatState>()
-                };
+                gameplay::StatBlock defender = gameplay::statBlockOf(defenderEntity);
+                gameplay::StatBlock attacker = gameplay::statBlockOf(npc.entity);
                 const auto& defenderT =
                     defenderEntity.get<world::Transform>();
                 const gameplay::StrikeGeometry geo {
