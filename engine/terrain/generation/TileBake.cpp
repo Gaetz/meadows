@@ -1150,21 +1150,22 @@ MapHydrology extractMapHydrology(
     u32 riviereFords = 0, fleuveFords = 0;
     for (const MapPath& path : out.paths) {
         for (const MapPath::Crossing& crossing : path.crossings) {
-            if (crossing.tier != 1) {
+            if (!isFord(crossing.kind)) {
                 continue;
             }
+            const bool onFleuve = crossing.kind == CrossingKind::FleuveFord;
+            // A rivière's ford joins the nearest rivière course within
+            // kRiviereReach; a fleuve's is one of its course's points.
+            constexpr f32 kRiviereReach = 60.0f;
+            constexpr f32 kOnPoint = 0.5f;
             River* nearest = nullptr;
-            f32 best = 60.0f;
-            bool onFleuve = false;
+            f32 best = kRiviereReach;
             for (River& river : out.hydro.rivers) {
                 for (const RiverPoint& p : river.points) {
                     const f32 d = dmath::hypot(p.x - crossing.at.x,
                                              p.z - crossing.at.z);
-                    if (p.tier == 2 && d < 0.5f) {
-                        best = -1.0f;
-                        nearest = &river;
-                        onFleuve = true;
-                    } else if (p.tier == 1 && d < best) {
+                    if (onFleuve ? p.tier == 2 && d < kOnPoint
+                                 : p.tier == 1 && d < best) {
                         best = d;
                         nearest = &river;
                     }

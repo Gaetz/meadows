@@ -115,9 +115,10 @@ MapOverlay MapController::gatherOverlay(const MapContext& ctx,
         (path.tier == render::terraingen::PathTier::Sentier ? overlay.sentiers : overlay.paths)
             .push_back(std::move(line));
         for (const auto& crossing : path.crossings) {
-            if (crossing.tier >= 1) { // a brook is stepped over
-                overlay.crossings.push_back(
-                    { crossing.at.x, crossing.at.z, crossing.tier });
+            using render::terraingen::CrossingKind;
+            if (crossing.kind != CrossingKind::Step) { // a brook is stepped over
+                overlay.crossings.push_back({ crossing.at.x, crossing.at.z,
+                                              crossing.kind == CrossingKind::Bridge });
             }
         }
     }

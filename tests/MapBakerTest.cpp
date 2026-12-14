@@ -336,7 +336,8 @@ TEST_CASE("map settlements: the sidecar round-trips paths and wet flags") {
         path.footing.push_back(flags[i]);
         path.country.push_back(0.125f);
     }
-    path.crossings.push_back({ { 28.0f, 49.0f, 3.0f }, 1 });
+    path.crossings.push_back(
+        { { 28.0f, 49.0f, 3.0f }, render::terraingen::CrossingKind::FleuveFord });
     REQUIRE(game::writeMapSettlements(dir, { village }, { path }));
 
     vector<Village> villages;
@@ -353,6 +354,6 @@ TEST_CASE("map settlements: the sidecar round-trips paths and wet flags") {
     CHECK(paths[0].country.size() == 7);
     CHECK(paths[0].country[3] == doctest::Approx(0.125f));
     REQUIRE(paths[0].crossings.size() == 1);
-    CHECK(paths[0].crossings[0].tier == 1);
+    CHECK(paths[0].crossings[0].kind == render::terraingen::CrossingKind::FleuveFord);
     std::filesystem::remove_all(dir, ec);
 }

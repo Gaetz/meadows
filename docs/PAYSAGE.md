@@ -6257,7 +6257,13 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    (`benchOf()` → `BenchSpec`, `walkerOf()`, `nameOf()`, `kGradeFloor`
    nommé ; `tracePath` reçoit le `Walker` au lieu de trois nombres ; le
    `PathForm` des records garde son `i32`, comparé à la valeur de
-   l'enum) :
+   l'enum), `CrossingKind { Step, RiviereFord, Bridge, FleuveFord }`
+   (ordre = format du sidecar, le gué de fleuve ajouté en dernier : un
+   ancien sidecar se relit ; `tracePath` tranche la traversée par un
+   `WetRun`, `kFordedFifths` nommé ; TileBake lit le type au lieu de
+   deviner le fleuve à 0,5 m ; sol des cinq cartes identique, seuls
+   leurs gués de fleuve passent de 1 à 3 au sidecar, relivré Release et
+   Debug) :
    - `enum WaterClass` non scopé dont l'ordre numérique fait sens
      (`before < Fleuve`, `w >= Riviere`, `w - 1u`, index de `kEnter[4]`
      que `Still = 4` dépasse) → `enum class` + `waterOfTier()` /

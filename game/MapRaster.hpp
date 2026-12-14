@@ -66,7 +66,7 @@ struct MapOverlay {
     struct Crossing {
         f32 x { 0.0f };
         f32 z { 0.0f };
-        u32 tier { 1 };
+        bool bridge { false }; // else a ford
     };
     vector<Site> sites;
     vector<vector<Vec2>> paths; // world (x, z) polylines

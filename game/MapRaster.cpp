@@ -345,7 +345,7 @@ void drawMapOverlay(vector<u8>& pixels, const MapRasterDesc& desc,
     for (const f32 inset : { 0.0f, 1.0f }) {
         for (const u32 bridge : { 0u, 1u }) {
             for (const MapOverlay::Crossing& crossing : overlay.crossings) {
-                if ((crossing.tier >= 2) == (bridge == 1u)) {
+                if (crossing.bridge == (bridge == 1u)) {
                     const Vec2 c = texelOf(crossing.x, crossing.z);
                     strokeSegment(mask, size, c, c, kCrossingRadius - inset);
                 }

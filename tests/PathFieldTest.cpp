@@ -78,8 +78,10 @@ TEST_CASE("path field: a map path is cut at villages and bridge sites, "
         }
         path.footing.push_back(footing);
     }
-    path.crossings.push_back({ { 30.0f * 8.0f, 10.0f, 0.0f }, 1 });
-    path.crossings.push_back({ { 52.0f * 8.0f, 10.0f, 0.0f }, 2 });
+    path.crossings.push_back(
+        { { 30.0f * 8.0f, 10.0f, 0.0f }, render::terraingen::CrossingKind::RiviereFord });
+    path.crossings.push_back(
+        { { 52.0f * 8.0f, 10.0f, 0.0f }, render::terraingen::CrossingKind::Bridge });
 
     const vector<render::PathRun> runs = render::terraingen::pathRunsOf({ path });
     REQUIRE(runs.size() == 2);

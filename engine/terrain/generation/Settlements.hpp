@@ -82,17 +82,6 @@ f32 villageLaneAt(const Village& village);
 // the skirt).
 f32 villageGroundAt(const Village& village, f32 x, f32 z, f32& weight);
 
-// A path between two villages: the route a walker takes on the map's
-// final ground (least cost: the grade of each step — switchbacks where
-// the slope is over the path's grade —, the cliffs, the water by its
-// tier, the fords), from one village's heart to the other's. `points`
-// are (x, the path's own level, z), ~8 m apart: the level is the long
-// profile held under the grade, the bench carvePaths cuts. `footing`
-// says what each point stands on (PathFooting); `crossings` are where
-// the path enters the water, one per run of Water points, by the highest tier met (0 = a brook the bench
-// bridges, 1 = a ford the bake cuts — a rivière's where the path
-// enters it, a fleuve's on its ford site, a point of the course —,
-// 2 = a bridge site).
 // A path's rank: a sentier, a hamlet's way (a walker's: narrow, a
 // steeper grade held in switchbacks), or a chemin, between the villages
 // and out to the map's lines (a cart's). Saved by value in the
@@ -118,6 +107,18 @@ inline BenchSpec benchOf(PathTier tier, const FinalizeParams& params) {
                              params.pathSteepMax };
 }
 
+// How a path crosses a run of water: a brook stepped over (the bench
+// bridges it), a ford — a rivière's where the path enters it, a
+// fleuve's on one of its ford sites, a point of its course; the bake
+// cuts both — or a bridge site (a fleuve off its fords, a lake). Saved
+// by value in the settlements sidecar: the order is the format
+// (FleuveFord came last; an older sidecar holds its fleuve fords as
+// RiviereFord).
+enum class CrossingKind : u8 { Step, RiviereFord, Bridge, FleuveFord };
+constexpr bool isFord(CrossingKind kind) {
+    return kind == CrossingKind::RiviereFord || kind == CrossingKind::FleuveFord;
+}
+
 // What a path's point stands on: its bench (cut by carvePaths), the
 // water (a rivière, a fleuve or a lake — the water pass owns that
 // ground) or a village's terraces (they are the ground). Saved by value
@@ -125,10 +126,19 @@ inline BenchSpec benchOf(PathTier tier, const FinalizeParams& params) {
 enum class PathFooting : u8 { Bench, Water, Terrace };
 constexpr bool benched(PathFooting f) { return f == PathFooting::Bench; }
 
+// A path between two villages: the route a walker takes on the map's
+// final ground (least cost: the grade of each step — switchbacks where
+// the slope is over the path's grade —, the cliffs, the water by its
+// tier, the fords), from one village's heart to the other's. `points`
+// are (x, the path's own level, z), ~8 m apart: the level is the long
+// profile held under the grade, the bench carvePaths cuts. `footing`
+// says what each point stands on (PathFooting); `crossings` are where
+// the path enters the water, one per run of Water points, by how it
+// crosses (CrossingKind).
 struct MapPath {
     struct Crossing {
         Vec3 at { 0.0f };
-        u32 tier { 0 }; // 0 brook, 1 ford (rivière or fleuve), 2 bridge site
+        CrossingKind kind { CrossingKind::Step };
     };
     // Indices into the map's villages. A sentier that joins another
     // path on its way (not a settlement's heart) has to == from.

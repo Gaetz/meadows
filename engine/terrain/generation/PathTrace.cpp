@@ -254,25 +254,44 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
     const f32 cutMax = walker.cutMax;
     const f32 steepMax = walker.steepMax;
     // The crossings, on the route's own cells (the smoothed line
-    // below grazes the bands' edges): one per wet run, at its
-    // entry, by the highest tier met (a lake alone counts as a
-    // fleuve: no ford). A fleuve walked on one of its fords is a ford
-    // (tier 1), placed on the ford's site.
+    // below grazes the bands' edges): one per wet run, at its entry.
     vector<MapPath::Crossing> crossed;
     {
-        // The wet run being walked: its fleuve cells, those of them on
-        // a ford, the ford's site.
+        // The wet run being walked: the water it met, its fleuve cells,
+        // those of them on a ford, the ford's site.
+        struct WetRun {
+            bool riviere { false };
+            bool still { false };
+            u32 fleuve { 0 };
+            u32 forded { 0 };
+            u16 site { 0 };
+        };
+        // A fleuve walked on its ford for four fifths of its cells at
+        // least is forded there: the route's moves may graze the ford's
+        // edge.
+        constexpr u32 kFordedFifths = 4;
         bool inWater = false;
-        u32 fleuve = 0, forded = 0;
-        u16 site = 0;
+        WetRun run;
+        // How the run crosses: a lake is bridged (no ford), a fleuve
+        // forded on its site or bridged, a rivière forded where the path
+        // enters it, a brook stepped over.
         const auto close = [&] {
-            // The route's moves may graze the ford's edge.
-            if (inWater && site != 0 && forded * 5 >= fleuve * 4 &&
-                crossed.back().tier <= 1) {
-                crossed.back().tier = 1;
-                crossed.back().at = field.fleuveFords[site - 1];
-            } else if (inWater && fleuve > 0) {
-                crossed.back().tier = 2;
+            if (!inWater) {
+                return;
+            }
+            MapPath::Crossing& crossing = crossed.back();
+            if (run.still) {
+                crossing.kind = CrossingKind::Bridge;
+            } else if (run.fleuve > 0) {
+                if (run.site != 0 && run.forded * 5 >= run.fleuve * kFordedFifths) {
+                    crossing.kind = CrossingKind::FleuveFord;
+                    crossing.at = field.fleuveFords[run.site - 1];
+                } else {
+                    crossing.kind = CrossingKind::Bridge;
+                }
+            } else {
+                crossing.kind = run.riviere ? CrossingKind::RiviereFord
+                                            : CrossingKind::Step;
             }
         };
         for (const u32 cell : cells) {
@@ -285,24 +304,27 @@ MapPath tracePath(const RouteField& field, const GridSpec& window,
             if (!inWater) {
                 crossed.push_back({ { field.x(cell % field.n), field.h[cell],
                                       field.z(cell / field.n) },
-                                    0 });
-                fleuve = forded = 0;
-                site = 0;
+                                    CrossingKind::Step });
+                run = WetRun {};
             }
             inWater = true;
-            if (w == WaterClass::Fleuve) {
-                ++fleuve;
+            switch (w) {
+            case WaterClass::Fleuve:
+                ++run.fleuve;
                 if (field.fleuveFord[cell] != 0) {
-                    ++forded;
-                    site = field.fleuveFord[cell];
+                    ++run.forded;
+                    run.site = field.fleuveFord[cell];
                 }
-            } else {
-                // A brook is stepped over, a rivière forded, a lake
-                // bridged.
-                const u32 tier = w == WaterClass::Brook     ? 0u
-                                 : w == WaterClass::Riviere ? 1u
-                                                            : 2u;
-                crossed.back().tier = glm::max(crossed.back().tier, tier);
+                break;
+            case WaterClass::Riviere:
+                run.riviere = true;
+                break;
+            case WaterClass::Still:
+                run.still = true;
+                break;
+            case WaterClass::Brook:
+            case WaterClass::Dry:
+                break;
             }
         }
         close();

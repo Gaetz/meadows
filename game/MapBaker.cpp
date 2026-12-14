@@ -970,7 +970,7 @@ bool writeMapSettlements(const std::filesystem::path& mapDir,
         }
         for (const auto& crossing : path.crossings) {
             file << crossing.at.x << " " << crossing.at.y << " "
-                 << crossing.at.z << " " << crossing.tier << "\n";
+                 << crossing.at.z << " " << static_cast<u32>(crossing.kind) << "\n";
         }
         // The slope the path was cut in, per point, in thousandths.
         if (path.country.size() == path.points.size()) {
@@ -1034,8 +1034,14 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
             }
             path.crossings.resize(crossings);
             for (auto& crossing : path.crossings) {
-                file >> crossing.at.x >> crossing.at.y >> crossing.at.z >>
-                    crossing.tier;
+                u32 how = 0;
+                file >> crossing.at.x >> crossing.at.y >> crossing.at.z >> how;
+                // By value (CrossingKind's order is the format); past the
+                // last, a damaged file reads as a bridge site.
+                crossing.kind = how <= static_cast<u32>(
+                                           render::terraingen::CrossingKind::FleuveFord)
+                                    ? static_cast<render::terraingen::CrossingKind>(how)
+                                    : render::terraingen::CrossingKind::Bridge;
             }
             paths.push_back(std::move(path));
         } else if (kind == "country" && !paths.empty()) {

@@ -72,19 +72,19 @@ vector<PathRun> pathRunsOf(const vector<MapPath>& paths) {
             }
             bool cut = flag == PathFooting::Terrace;
             if (!cut) {
-                i32 tier = -1;
+                bool crossed = false, bridged = false;
                 for (const MapPath::Crossing& crossing : path.crossings) {
                     for (size_t k = i; k <= end; ++k) {
                         const Vec2 delta { path.points[k].x - crossing.at.x,
                                            path.points[k].z - crossing.at.z };
                         if (glm::length(delta) < kCrossingReach) {
-                            tier = glm::max(tier,
-                                            static_cast<i32>(crossing.tier));
+                            crossed = true;
+                            bridged = bridged || crossing.kind == CrossingKind::Bridge;
                             break;
                         }
                     }
                 }
-                cut = tier >= 2 || (tier < 0 && length > kFordLength);
+                cut = bridged || (!crossed && length > kFordLength);
             }
             if (cut) {
                 for (size_t k = i; k <= end; ++k) {

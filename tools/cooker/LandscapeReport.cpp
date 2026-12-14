@@ -48,6 +48,13 @@ namespace cooker {
 
 namespace {
 
+// The report's columns of path crossings: brooks stepped over, fords
+// (a rivière's or a fleuve's), bridge sites.
+u32 crossingSlot(render::terraingen::CrossingKind kind) {
+    using render::terraingen::CrossingKind;
+    return kind == CrossingKind::Step ? 0u : kind == CrossingKind::Bridge ? 2u : 1u;
+}
+
 using render::terraingen::TileBakeParams;
 
 struct Census {
@@ -2833,8 +2840,8 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
             over20.push_back(100.0f * steep20 / glm::max(dry, 1.0f));
             totalKm += path.length * 0.001f;
             for (const auto& crossing : path.crossings) {
-                ++crossed[glm::min<u32>(crossing.tier, 2)];
-                if (crossing.tier >= 2) {
+                ++crossed[crossingSlot(crossing.kind)];
+                if (crossing.kind == render::terraingen::CrossingKind::Bridge) {
                     bridgeSites.push_back(fmt::format("({:.0f}, {:.0f})",
                                                       crossing.at.x, crossing.at.z));
                 }
@@ -2872,7 +2879,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
             u32 fleuveCount = 0;
             for (const auto& path : villagePaths) {
                 for (const auto& crossing : path.crossings) {
-                    if (crossing.tier != 1) {
+                    if (!render::terraingen::isFord(crossing.kind)) {
                         continue;
                     }
                     const render::terraingen::River* course = nullptr;
@@ -2981,7 +2988,7 @@ void reportSettlements(const ReportContext& ctx, const vis::Raster& r) {
                     ++toHamlet;
                 }
                 for (const auto& crossing : path.crossings) {
-                    ++sCrossed[glm::min<u32>(crossing.tier, 2)];
+                    ++sCrossed[crossingSlot(crossing.kind)];
                 }
             }
             LOG_INFO("  settlements, the hamlets' sentiers: {} for {} hamlets, "

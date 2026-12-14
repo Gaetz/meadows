@@ -125,7 +125,7 @@ TEST_CASE("map raster: the overlay paints a path and its crossings") {
         line.push_back({ x, 384.0f });
     }
     overlay.paths.push_back(line);
-    overlay.crossings.push_back({ 64.0f, 300.0f, 2 });
+    overlay.crossings.push_back({ 64.0f, 300.0f, true });
 
     vector<u8> painted = ground;
     game::drawMapOverlay(painted, desc, overlay);
