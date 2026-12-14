@@ -133,16 +133,16 @@ public:
 
     // On his knees by an unconscious body, stabilizing it: the player
     // controller holds him still and lowers his eye.
-    bool kneeling() const { return kneelTarget_.is_alive(); }
+    bool kneeling() const { return holds(Hands::Kneeling); }
     // A body over the shoulder (Shift+[E] held on it): the player
     // controller sheathes, slows him down and forbids sprint, jump, dodge
     // and sneak; [E] lays the body down in front of him.
-    bool carrying() const { return carried_.is_alive(); }
+    bool carrying() const { return holds(Hands::Carrying); }
     // An object held in front of the eye ([E] held on it, then it stays
     // up by itself): the player controller keeps his hands off the
     // weapon; [E] sets it down, [F] throws it — held, [F] charges the
     // throw (the ring) and lets fly on release.
-    bool grabbing() const { return grabbed_.is_alive(); }
+    bool grabbing() const { return holds(Hands::Grabbing); }
     // The world goes (map swap, scene exit): the grabbed object and the
     // carried body are let go.
     void dropHeld(const InteractionContext& ctx);
@@ -155,7 +155,7 @@ public:
 
     // HUD/ImGui reads (the scene ANDs its own playMode where relevant).
     bool promptVisible() const {
-        return promptEntity.is_alive() && fadeDirection == 0 &&
+        return promptEntity.is_alive() && fade_ == Fade::Clear &&
                !promptLabel_.empty();
     }
     const str& promptLabel() const { return promptLabel_; }
@@ -164,9 +164,39 @@ public:
     }
     const str& talkLine() const { return talkLine_; }
     f32 fadeAlpha() const { return fadeAlpha_; }
-    bool fading() const { return fadeDirection != 0; }
+    bool fading() const { return fade_ != Fade::Clear; }
 
 private:
+    // What the hands are at: one state and one target, every change
+    // through setHands (which restarts the state's clock).
+    enum class Hands : u8 {
+        Empty,
+        Arming,   // the tap-or-hold gesture, armed on handsTarget_
+        Kneeling, // stabilizing handsTarget_
+        Carrying, // handsTarget_ over the shoulder
+        Grabbing, // handsTarget_ held in front of the eye
+    };
+    void setHands(Hands hands, ecs::Entity target = {});
+    bool holds(Hands hands) const {
+        return hands_ == hands && handsTarget_.is_alive();
+    }
+    // The grabbed object in the hand: held, being lowered ([E]) or its
+    // throw being charged ([F] held).
+    enum class GrabPhase : u8 { Held, SettingDown, Charging };
+
+    // The fade through black: out, the armed action at black, in.
+    enum class Fade : u8 { Clear, Out, In };
+    // What runs at the black of the fade — one action at a time.
+    struct AtBlack {
+        enum class Kind : u8 { None, Travel, Rest, Action };
+        Kind kind { Kind::None };
+        core::Guid travel {};            // Travel: the target marker reference
+        f32 hours { 0.0f };              // Rest: the rest/sleep
+        std::function<void()> action {}; // Action: a scene action
+    };
+    void beginFade(AtBlack atBlack);
+    void tickFade(f32 dt, const InteractionContext& ctx);
+
     // Rest/sleep on furniture, at the black of the
     // fade — gameplay::sleep() advances the game clock (the sky follows
     // on the next frame), decays hunger/thirst over the skipped time,
@@ -199,6 +229,7 @@ private:
     // interactHoldSeconds it runs holdTap_, held that long it runs
     // holdAction_ (the ring shows the hold). Dropped when the target gets
     // out of reach.
+    void armHold(ecs::Entity target, TapAction tap, HoldAction hold);
     void updateHold(f32 dt, const InteractionContext& ctx);
     // An object the hand can take: on the ground or a small prop (a
     // StaticForm that snaps to the ground and carries no light, flame or
@@ -233,33 +264,27 @@ private:
     str promptLabel_;
     str talkLine_; // placeholder dialogue bubble / toast
     f32 talkTimer { 0.0f };
-    core::Guid pendingTravel {};    // armed target marker reference
-    f32 pendingSleepHours { 0.0f }; // armed rest/sleep, at black
-    std::function<void()> pendingAtBlack_; // armed scene action, at black
-    // The body being stabilized and the time on the knees.
-    ecs::Entity kneelTarget_ {};
-    f32 kneelSeconds_ { 0.0f };
-    // A move key still held from the walk up does not break the kneel:
-    // only a step pressed once every move key was let go.
+    Hands hands_ { Hands::Empty };
+    ecs::Entity handsTarget_ {};
+    f32 handsSeconds_ { 0.0f }; // in the state: the hold, the kneel
+    // Kneeling: a move key still held from the walk up does not break the
+    // kneel, only a step pressed once every move key was let go.
     bool kneelMoveReleased_ { false };
-    // The body the Shift+[E] press armed, and how long it has been held.
-    ecs::Entity holdTarget_ {};
-    f32 holdSeconds_ { 0.0f };
+    // Arming: what the tap and the hold do.
     TapAction holdTap_ { TapAction::None };
     HoldAction holdAction_ { HoldAction::Carry };
-    // The object in hand, its body, its half extent, how far its mesh
-    // reaches below its pivot, and the throw's charge (0..1 while [F] is
-    // held; negative = not charging).
-    ecs::Entity grabbed_ {};
+    // Grabbing: the object's body, its half extent, how far its mesh
+    // reaches below its pivot, and the phase's clock (SettingDown: the
+    // seconds lowered; Charging: the throw's charge, 0..1).
     phys::BodyId grabBody_ { 0 };
     f32 grabRadius_ { 0.0f };
     f32 grabBelow_ { 0.0f };
-    f32 throwCharge_ { -1.0f };
-    f32 setDownSeconds_ { -1.0f }; // the [E] lowering under way; negative = none
-    ecs::Entity carried_ {}; // over the shoulder
+    GrabPhase grabPhase_ { GrabPhase::Held };
+    f32 grabClock_ { 0.0f };
     f32 actionProgress_ { -1.0f };
-    f32 fadeAlpha_ { 0.0f };        // 0 = clear, 1 = black
-    i32 fadeDirection { 0 };        // +1 fading out, -1 fading in
+    Fade fade_ { Fade::Clear };
+    AtBlack atBlack_;
+    f32 fadeAlpha_ { 0.0f }; // 0 = clear, 1 = black
     // Travel fade: extra seconds spent holding at black while the arrival
     // floor's collider is still cooking (see the fade-in probe).
     f32 fadeHoldSeconds { 0.0f };

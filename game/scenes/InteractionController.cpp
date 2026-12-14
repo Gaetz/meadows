@@ -135,11 +135,22 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
     }
     // On his knees or under a body, the player has his hands full: no
     // prompt meanwhile (but the one that lays the body down).
-    const bool kneelingNow = updateKneel(dt, ctx);
-    const bool carryingNow = updateCarry(dt, ctx);
-    const bool grabbingNow = updateGrab(dt, ctx);
-    if (fadeDirection == 0 && ctx.playMode && ctx.player && !kneelingNow &&
-        !carryingNow && !grabbingNow) {
+    bool handsFull = false;
+    switch (hands_) {
+    case Hands::Kneeling:
+        handsFull = updateKneel(dt, ctx);
+        break;
+    case Hands::Carrying:
+        handsFull = updateCarry(dt, ctx);
+        break;
+    case Hands::Grabbing:
+        handsFull = updateGrab(dt, ctx);
+        break;
+    case Hands::Empty:
+    case Hands::Arming:
+        break;
+    }
+    if (fade_ == Fade::Clear && ctx.playMode && ctx.player && !handsFull) {
         // Aim test: nearest interactable within reach, roughly in front
         // of the eye. One scorer for every kind. The base reach and
         // the eye height are §5-tunable; the per-kind reach RATIOS stay
@@ -359,27 +370,20 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
             ctx.actions->pressed(ctx.input, InputAction::Interact)) {
             switch (promptKind) {
             case PromptKind::Door:
-                pendingTravel =
-                    promptEntity.get<world::DoorTarget>().targetReference;
-                fadeDirection = 1;
+                beginTravel(
+                    promptEntity.get<world::DoorTarget>().targetReference);
                 break;
             case PromptKind::Item:
                 // A tap takes it, a hold grabs it (updateHold settles
                 // which); what the hand cannot grab is taken at once.
                 if (grabRadius(ctx, promptEntity) >= 0.0f) {
-                    holdTarget_ = promptEntity;
-                    holdSeconds_ = 0.0f;
-                    holdTap_ = TapAction::Take;
-                    holdAction_ = HoldAction::Grab;
+                    armHold(promptEntity, TapAction::Take, HoldAction::Grab);
                 } else {
                     takeItem(promptEntity, ctx);
                 }
                 break;
             case PromptKind::Prop:
-                holdTarget_ = promptEntity;
-                holdSeconds_ = 0.0f;
-                holdTap_ = TapAction::None;
-                holdAction_ = HoldAction::Grab;
+                armHold(promptEntity, TapAction::None, HoldAction::Grab);
                 break;
             case PromptKind::Actor: {
                 if (pocketable(ctx, promptEntity)) {
@@ -412,11 +416,10 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 if (ctx.actions->down(ctx.input, InputAction::SprintDodge)) {
                     // Shift+[E]: a tap runs the Shift layer's action, a
                     // hold carries (updateHold settles which).
-                    holdTarget_ = promptEntity;
-                    holdSeconds_ = 0.0f;
-                    holdTap_ = searchOnly || tendFirst ? TapAction::Search
-                                                       : TapAction::Stabilize;
-                    holdAction_ = HoldAction::Carry;
+                    armHold(promptEntity,
+                            searchOnly || tendFirst ? TapAction::Search
+                                                    : TapAction::Stabilize,
+                            HoldAction::Carry);
                 } else {
                     startTapAction(tendFirst ? TapAction::Stabilize
                                              : TapAction::Search,
@@ -464,8 +467,7 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                     screen = furniture->screen;
                 }
                 if (screen.empty() || !ctx.tryShowScreen(screen)) {
-                    pendingSleepHours = hours;
-                    fadeDirection = 1;
+                    beginFade({ .kind = AtBlack::Kind::Rest, .hours = hours });
                 }
                 break;
             }
@@ -474,7 +476,9 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
             }
         }
 
-        updateHold(dt, ctx);
+        if (hands_ == Hands::Arming) {
+            updateHold(dt, ctx);
+        }
 
         // [F] on an unconscious body: the finishing blow, charged while
         // [F] stays held (the player controller owns the swing).
@@ -526,50 +530,79 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
             }
         }
     }
-    // Fade state machine: out -> travel at black -> in (duration
-    // §5-tunable, 0.3 s by default).
-    const f32 kFadeSpeed =
-        1.0f / glm::max(ctx.statsTuning.travelFadeSeconds, 0.01f);
-    if (fadeDirection > 0) {
-        fadeAlpha_ += dt * kFadeSpeed;
-        if (fadeAlpha_ >= 1.0f) {
-            fadeAlpha_ = 1.0f;
-            if (pendingAtBlack_) {
-                const std::function<void()> atBlack =
-                    std::move(pendingAtBlack_);
-                pendingAtBlack_ = nullptr;
-                atBlack();
-            } else if (pendingSleepHours > 0.0f) {
-                rest(pendingSleepHours, ctx);
-                pendingSleepHours = 0.0f;
-            } else {
-                ctx.travel(pendingTravel);
-                pendingTravel = core::Guid {};
-            }
-            fadeDirection = -1;
+    tickFade(dt, ctx);
+}
+
+void InteractionController::setHands(Hands hands, ecs::Entity target) {
+    hands_ = hands;
+    handsTarget_ = target;
+    handsSeconds_ = 0.0f;
+    kneelMoveReleased_ = false;
+    grabPhase_ = GrabPhase::Held;
+    grabClock_ = 0.0f;
+    if (hands != Hands::Grabbing) {
+        grabBody_ = 0;
+    }
+}
+
+void InteractionController::beginFade(AtBlack atBlack) {
+    atBlack_ = std::move(atBlack);
+    fade_ = Fade::Out;
+}
+
+// Out -> the armed action at black -> in (duration §5-tunable).
+void InteractionController::tickFade(f32 dt, const InteractionContext& ctx) {
+    const f32 speed = 1.0f / glm::max(ctx.statsTuning.travelFadeSeconds, 0.01f);
+    switch (fade_) {
+    case Fade::Clear:
+        break;
+    case Fade::Out: {
+        fadeAlpha_ += dt * speed;
+        if (fadeAlpha_ < 1.0f) {
+            break;
         }
-    } else if (fadeDirection < 0) {
+        fadeAlpha_ = 1.0f;
+        // Taken out first: the action may arm the next fade's.
+        AtBlack atBlack = std::move(atBlack_);
+        atBlack_ = AtBlack {};
+        switch (atBlack.kind) {
+        case AtBlack::Kind::None:
+            break;
+        case AtBlack::Kind::Travel:
+            ctx.travel(atBlack.travel);
+            break;
+        case AtBlack::Kind::Rest:
+            rest(atBlack.hours, ctx);
+            break;
+        case AtBlack::Kind::Action:
+            atBlack.action();
+            break;
+        }
+        fade_ = Fade::In;
+        break;
+    }
+    case Fade::In:
         // Hold at black until the world is SOLID under the player: after
         // a travel the arrival cell's meshes may still be decoding and
         // the collider cook is budgeted — fading in before the floor
         // exists dropped the player through it.
         // Timeout keeps an authoring hole from freezing the game black.
-        if (fadeAlpha_ >= 1.0f && ctx.playMode && ctx.player &&
-            ctx.physics) {
+        if (fadeAlpha_ >= 1.0f && ctx.playMode && ctx.player && ctx.physics) {
             fadeHoldSeconds += dt;
             const phys::RayHit floor = ctx.physics->rayCast(
                 ctx.player->position() + Vec3 { 0.0f, 0.5f, 0.0f },
                 { 0.0f, -1.0f, 0.0f }, 6.0f);
             if (!floor.hit && fadeHoldSeconds < 5.0f) {
-                return; // still cooking — stay black, player stays frozen
+                break; // still cooking — stay black, player stays frozen
             }
         }
         fadeHoldSeconds = 0.0f;
-        fadeAlpha_ -= dt * kFadeSpeed;
+        fadeAlpha_ -= dt * speed;
         if (fadeAlpha_ <= 0.0f) {
             fadeAlpha_ = 0.0f;
-            fadeDirection = 0;
+            fade_ = Fade::Clear;
         }
+        break;
     }
 }
 
@@ -596,13 +629,11 @@ void InteractionController::wait(f32 hours, const InteractionContext& ctx) {
 }
 
 void InteractionController::beginTravel(const core::Guid& targetReference) {
-    pendingTravel = targetReference;
-    fadeDirection = 1;
+    beginFade({ .kind = AtBlack::Kind::Travel, .travel = targetReference });
 }
 
 void InteractionController::fadeThrough(std::function<void()> atBlack) {
-    pendingAtBlack_ = std::move(atBlack);
-    fadeDirection = 1;
+    beginFade({ .kind = AtBlack::Kind::Action, .action = std::move(atBlack) });
 }
 
 void InteractionController::say(str line, f32 seconds) {
@@ -612,17 +643,12 @@ void InteractionController::say(str line, f32 seconds) {
 
 bool InteractionController::updateKneel(f32 dt,
                                         const InteractionContext& ctx) {
-    if (!kneelTarget_.is_alive()) {
-        kneelTarget_ = ecs::Entity {};
-        return false;
-    }
     const auto stop = [this] {
-        kneelTarget_ = ecs::Entity {};
-        kneelSeconds_ = 0.0f;
+        setHands(Hands::Empty);
         return false;
     };
-    if (fadeDirection != 0 || !ctx.playMode || !ctx.player ||
-        !ctx.gameTags) {
+    if (!handsTarget_.is_alive() || fade_ != Fade::Clear || !ctx.playMode ||
+        !ctx.player || !ctx.gameTags) {
         return stop();
     }
     // The player breaks it off: a step, a swing, a jump.
@@ -637,35 +663,35 @@ bool InteractionController::updateKneel(f32 dt,
         return stop();
     }
     // The body no longer needs him: up, dead, or stabilized by another.
-    if (gameplay::lifeStateOf(kneelTarget_) !=
+    if (gameplay::lifeStateOf(handsTarget_) !=
             gameplay::LifeState::Unconscious ||
-        !kneelTarget_.has<world::Transform>()) {
+        !handsTarget_.has<world::Transform>()) {
         return stop();
     }
     const f32 distance =
-        glm::length(kneelTarget_.get<world::Transform>().position -
+        glm::length(handsTarget_.get<world::Transform>().position -
                     ctx.player->position());
     if (distance > ctx.statsTuning.interactionRange * 1.5f) { // hand-tuned
         return stop();
     }
-    kneelSeconds_ += dt;
+    handsSeconds_ += dt;
     const f32 duration =
         glm::max(ctx.statsTuning.stabilizeActionSeconds, 1.0e-3f);
-    actionProgress_ = glm::min(kneelSeconds_ / duration, 1.0f);
-    if (kneelSeconds_ < duration) {
+    actionProgress_ = glm::min(handsSeconds_ / duration, 1.0f);
+    if (handsSeconds_ < duration) {
         return true;
     }
     gameplay::StatBlock body {
-        kneelTarget_.get_mut<gameplay::CoreAttributes>(),
-        kneelTarget_.get_mut<gameplay::AttributeSet>(),
-        kneelTarget_.get_mut<gameplay::AbilitySystem>(),
-        kneelTarget_.get_mut<gameplay::CombatState>()
+        handsTarget_.get_mut<gameplay::CoreAttributes>(),
+        handsTarget_.get_mut<gameplay::AttributeSet>(),
+        handsTarget_.get_mut<gameplay::AbilitySystem>(),
+        handsTarget_.get_mut<gameplay::CombatState>()
     };
     if (gameplay::stabilize(body, *ctx.gameTags, ctx.statsTuning)) {
         str name = "?";
-        if (kneelTarget_.has<world::RefId>()) {
+        if (handsTarget_.has<world::RefId>()) {
             if (const data::Form* base =
-                    ctx.forms.get(kneelTarget_.get<world::RefId>().base)) {
+                    ctx.forms.get(handsTarget_.get<world::RefId>().base)) {
                 name = data::displayNameOf(ctx.forms, base->id);
             }
         }
@@ -677,9 +703,8 @@ bool InteractionController::updateKneel(f32 dt,
 
 void InteractionController::onHitTaken(const gameplay::Event& event,
                                        ecs::Entity playerEntity) {
-    if (kneelTarget_.is_alive() && event.target == playerEntity) {
-        kneelTarget_ = ecs::Entity {}; // a blow breaks it off
-        kneelSeconds_ = 0.0f;
+    if (hands_ == Hands::Kneeling && event.target == playerEntity) {
+        setHands(Hands::Empty); // a blow breaks it off
     }
 }
 
@@ -699,9 +724,7 @@ void InteractionController::startTapAction(TapAction action,
         break;
     case TapAction::Stabilize:
         if (gameplay::lifeStateOf(target) == gameplay::LifeState::Unconscious) {
-            kneelTarget_ = target; // down on his knees
-            kneelSeconds_ = 0.0f;
-            kneelMoveReleased_ = false;
+            setHands(Hands::Kneeling, target); // down on his knees
         }
         break;
     }
@@ -781,7 +804,7 @@ void InteractionController::startGrab(ecs::Entity target,
     const auto& transform = target.get<world::Transform>();
     ctx.physics->setKinematic(body, true);
     ctx.physics->holdKinematic(body, transform.position, transform.rotation);
-    grabbed_ = target;
+    setHands(Hands::Grabbing, target);
     grabBody_ = body;
     grabRadius_ = radius;
     grabBelow_ = 0.0f;
@@ -789,24 +812,18 @@ void InteractionController::startGrab(ecs::Entity target,
             ctx.meshes->cpuMesh(target.get<world::MeshRender>().model)) {
         grabBelow_ = glm::max(-cpu->boundsMin.y * transform.scale.y, 0.0f);
     }
-    throwCharge_ = -1.0f;
-    setDownSeconds_ = -1.0f;
     LOG_INFO("Grab: took hold of an object");
 }
 
 bool InteractionController::updateGrab(f32 dt,
                                        const InteractionContext& ctx) {
-    if (grabbed_.id() == 0) {
-        return false;
-    }
-    if (!grabbed_.is_alive() || !ctx.looseProps || !ctx.physics ||
-        ctx.looseProps->bodyOf(grabbed_) != grabBody_) {
-        grabbed_ = ecs::Entity {}; // gone with its cell
-        grabBody_ = 0;
+    if (!handsTarget_.is_alive() || !ctx.looseProps || !ctx.physics ||
+        ctx.looseProps->bodyOf(handsTarget_) != grabBody_) {
+        setHands(Hands::Empty); // gone with its cell
         return false;
     }
     // A fall or a fade (doors, sleep) drops it where it is.
-    if (!ctx.playMode || !ctx.player || fadeDirection != 0 ||
+    if (!ctx.playMode || !ctx.player || fade_ != Fade::Clear ||
         gameplay::outOfFight(gameplay::lifeStateOf(ctx.playerEntity))) {
         releaseGrab(ctx, Vec3 { 0.0f });
         return true;
@@ -814,33 +831,39 @@ bool InteractionController::updateGrab(f32 dt,
     // [E] sets it down: it is lowered to the ground ahead over
     // kSetDownSeconds, then leaves the hand at rest.
     constexpr f32 kSetDownSeconds = 0.25f; // hand-tuned
-    if (setDownSeconds_ < 0.0f && throwCharge_ < 0.0f &&
-        ctx.actions->pressed(ctx.input, InputAction::Interact)) {
-        setDownSeconds_ = 0.0f;
-    } else if (setDownSeconds_ >= 0.0f) {
-        setDownSeconds_ += dt;
-        if (setDownSeconds_ >= kSetDownSeconds) {
-            releaseGrab(ctx, Vec3 { 0.0f }); // on the ground since last frame
-            return true;
-        }
-    }
     // [F] throws along the look, a little lofted; held, it charges from
     // throwMinSpeed to throwMaxSpeed over throwChargeSeconds.
     const gameplay::StatsTuningForm& tuning = ctx.statsTuning;
-    if (throwCharge_ < 0.0f && setDownSeconds_ < 0.0f &&
-        ctx.actions->pressed(ctx.input, InputAction::InteractAlt)) {
-        throwCharge_ = 0.0f;
+    switch (grabPhase_) {
+    case GrabPhase::Held:
+        if (ctx.actions->pressed(ctx.input, InputAction::Interact)) {
+            grabPhase_ = GrabPhase::SettingDown;
+            grabClock_ = 0.0f;
+        } else if (ctx.actions->pressed(ctx.input, InputAction::InteractAlt)) {
+            grabPhase_ = GrabPhase::Charging;
+            grabClock_ = 0.0f;
+        }
+        break;
+    case GrabPhase::SettingDown:
+        grabClock_ += dt;
+        if (grabClock_ >= kSetDownSeconds) {
+            releaseGrab(ctx, Vec3 { 0.0f }); // on the ground since last frame
+            return true;
+        }
+        break;
+    case GrabPhase::Charging:
+        break;
     }
-    if (throwCharge_ >= 0.0f) {
+    if (grabPhase_ == GrabPhase::Charging) {
         if (ctx.actions->down(ctx.input, InputAction::InteractAlt)) {
-            throwCharge_ = glm::min(
-                throwCharge_ + dt / glm::max(tuning.throwChargeSeconds, 0.05f),
+            grabClock_ = glm::min(
+                grabClock_ + dt / glm::max(tuning.throwChargeSeconds, 0.05f),
                 1.0f);
-            actionProgress_ = throwCharge_;
+            actionProgress_ = grabClock_;
         } else {
             constexpr f32 kLoft = 0.15f; // hand-tuned
             const f32 speed = glm::mix(tuning.throwMinSpeed,
-                                       tuning.throwMaxSpeed, throwCharge_);
+                                       tuning.throwMaxSpeed, grabClock_);
             const Vec3 direction = glm::normalize(
                 ctx.cameraForward + Vec3 { 0.0f, kLoft, 0.0f });
             LOG_INFO("Grab: thrown at {:.1f} m/s", speed);
@@ -875,19 +898,19 @@ bool InteractionController::updateGrab(f32 dt,
     }
     const f32 floor = ground + grabBelow_ + kGroundClear;
     target.y = glm::max(target.y, floor);
-    if (setDownSeconds_ >= 0.0f) {
+    if (grabPhase_ == GrabPhase::SettingDown) {
         target.y = glm::mix(target.y, floor,
-                            glm::min(setDownSeconds_ / (kSetDownSeconds * 0.8f),
+                            glm::min(grabClock_ / (kSetDownSeconds * 0.8f),
                                      1.0f));
     }
     ctx.physics->holdKinematic(grabBody_, target,
-                               grabbed_.get<world::Transform>().rotation);
+                               handsTarget_.get<world::Transform>().rotation);
     // The only prompt: set it down or throw it.
-    promptEntity = grabbed_;
+    promptEntity = handsTarget_;
     promptKind = PromptKind::None;
     str name;
     if (const data::Form* base =
-            ctx.forms.get(grabbed_.get<world::RefId>().base)) {
+            ctx.forms.get(handsTarget_.get<world::RefId>().base)) {
         name = data::displayNameOf(ctx.forms, base->id);
     }
     promptLabel_ =
@@ -900,87 +923,95 @@ bool InteractionController::updateGrab(f32 dt,
 
 void InteractionController::releaseGrab(const InteractionContext& ctx,
                                         const Vec3& velocity) {
-    if (grabbed_.is_alive() && ctx.physics && ctx.looseProps &&
-        ctx.looseProps->bodyOf(grabbed_) == grabBody_) {
+    if (hands_ != Hands::Grabbing) {
+        return;
+    }
+    if (handsTarget_.is_alive() && ctx.physics && ctx.looseProps &&
+        ctx.looseProps->bodyOf(handsTarget_) == grabBody_) {
         ctx.physics->setKinematic(grabBody_, false);
         ctx.physics->setLinearVelocity(grabBody_, velocity);
     }
-    grabbed_ = ecs::Entity {};
-    grabBody_ = 0;
-    throwCharge_ = -1.0f;
-    setDownSeconds_ = -1.0f;
+    setHands(Hands::Empty);
     promptEntity = ecs::Entity {};
     promptLabel_.clear();
 }
 
 void InteractionController::dropHeld(const InteractionContext& ctx) {
-    releaseGrab(ctx, Vec3 { 0.0f });
-    if (carried_.id() != 0) {
+    switch (hands_) {
+    case Hands::Grabbing:
+        releaseGrab(ctx, Vec3 { 0.0f });
+        break;
+    case Hands::Carrying:
         dropCarried(ctx);
+        break;
+    case Hands::Arming:
+        setHands(Hands::Empty);
+        break;
+    case Hands::Empty:
+    case Hands::Kneeling:
+        break;
     }
-    holdTarget_ = ecs::Entity {};
-    holdSeconds_ = 0.0f;
+    promptEntity = ecs::Entity {};
+    promptLabel_.clear();
+}
+
+void InteractionController::armHold(ecs::Entity target, TapAction tap,
+                                    HoldAction hold) {
+    setHands(Hands::Arming, target);
+    holdTap_ = tap;
+    holdAction_ = hold;
 }
 
 void InteractionController::updateHold(f32 dt,
                                        const InteractionContext& ctx) {
-    if (holdTarget_.id() == 0) {
-        return;
-    }
-    const auto disarm = [this] {
-        holdTarget_ = ecs::Entity {};
-        holdSeconds_ = 0.0f;
-    };
+    const ecs::Entity target = handsTarget_;
     // Walking on while the key is down keeps the gesture: only a body
     // gone or out of reach drops it (the kneel's leash).
-    if (!holdTarget_.is_alive() || !holdTarget_.has<world::Transform>() ||
-        glm::length(holdTarget_.get<world::Transform>().position -
+    if (!target.is_alive() || !target.has<world::Transform>() ||
+        glm::length(target.get<world::Transform>().position -
                     ctx.player->position()) >
             ctx.statsTuning.interactionRange * 1.5f) { // hand-tuned
-        disarm();
+        setHands(Hands::Empty);
         return;
     }
     const f32 threshold = glm::max(ctx.statsTuning.interactHoldSeconds, 0.05f);
     if (!ctx.actions->down(ctx.input, InputAction::Interact)) {
         // Released early: the tap.
-        if (holdSeconds_ < threshold) {
-            startTapAction(holdTap_, holdTarget_, ctx);
+        const bool tapped = handsSeconds_ < threshold;
+        setHands(Hands::Empty);
+        if (tapped) {
+            startTapAction(holdTap_, target, ctx);
         }
-        disarm();
         return;
     }
-    holdSeconds_ += dt;
+    handsSeconds_ += dt;
     // The ring shows past a beat, so a tap never flashes it.
     constexpr f32 kRingDelay = 0.15f; // hand-tuned
-    if (holdSeconds_ >= kRingDelay) {
-        actionProgress_ = glm::min(holdSeconds_ / threshold, 1.0f);
+    if (handsSeconds_ >= kRingDelay) {
+        actionProgress_ = glm::min(handsSeconds_ / threshold, 1.0f);
     }
-    if (holdSeconds_ >= threshold) {
+    if (handsSeconds_ >= threshold) {
+        setHands(Hands::Empty);
         switch (holdAction_) {
         case HoldAction::Carry:
-            carried_ = holdTarget_;
-            kneelTarget_ = ecs::Entity {};
+            setHands(Hands::Carrying, target);
             LOG_INFO("Carry: lifted a body");
             break;
         case HoldAction::Grab:
-            startGrab(holdTarget_, ctx);
+            startGrab(target, ctx);
             break;
         }
-        disarm();
     }
 }
 
 bool InteractionController::updateCarry(f32 /*dt*/,
                                         const InteractionContext& ctx) {
-    if (carried_.id() == 0) {
-        return false;
-    }
-    if (!carried_.is_alive() || !carried_.has<world::Transform>()) {
-        carried_ = ecs::Entity {};
+    if (!handsTarget_.is_alive() || !handsTarget_.has<world::Transform>()) {
+        setHands(Hands::Empty);
         return false;
     }
     // A fall, a fade (doors, sleep) or [E]: he is laid down.
-    if (!ctx.playMode || !ctx.player || fadeDirection != 0 ||
+    if (!ctx.playMode || !ctx.player || fade_ != Fade::Clear ||
         gameplay::outOfFight(gameplay::lifeStateOf(ctx.playerEntity)) ||
         ctx.actions->pressed(ctx.input, InputAction::Interact)) {
         dropCarried(ctx);
@@ -997,18 +1028,18 @@ bool InteractionController::updateCarry(f32 /*dt*/,
     constexpr f32 kShoulderDrop = 0.55f; // hand-tuned
     constexpr f32 kShoulderSide = 0.3f;  // hand-tuned
     constexpr f32 kLegsAhead = 0.75f;    // hand-tuned
-    auto& transform = carried_.get_mut<world::Transform>();
+    auto& transform = handsTarget_.get_mut<world::Transform>();
     transform.position = eye - Vec3 { 0.0f, kShoulderDrop, 0.0f } +
                          right * kShoulderSide + forward * kLegsAhead;
     transform.rotation = glm::angleAxis(std::atan2(forward.x, forward.z),
                                         Vec3 { 0.0f, 1.0f, 0.0f });
     // The only prompt: lay him down.
-    promptEntity = carried_;
+    promptEntity = handsTarget_;
     promptKind = PromptKind::None;
     str name;
-    if (carried_.has<world::RefId>()) {
+    if (handsTarget_.has<world::RefId>()) {
         if (const data::Form* base =
-                ctx.forms.get(carried_.get<world::RefId>().base)) {
+                ctx.forms.get(handsTarget_.get<world::RefId>().base)) {
             name = data::displayNameOf(ctx.forms, base->id);
         }
     }
@@ -1018,7 +1049,7 @@ bool InteractionController::updateCarry(f32 /*dt*/,
 }
 
 void InteractionController::dropCarried(const InteractionContext& ctx) {
-    if (carried_.is_alive() && carried_.has<world::Transform>() &&
+    if (handsTarget_.is_alive() && handsTarget_.has<world::Transform>() &&
         ctx.player) {
         // Laid across in front of the player, on the ground he stands on.
         Vec3 forward { ctx.cameraForward.x, 0.0f, ctx.cameraForward.z };
@@ -1027,14 +1058,14 @@ void InteractionController::dropCarried(const InteractionContext& ctx) {
         const Vec3 right { -forward.z, 0.0f, forward.x };
         constexpr f32 kLayAhead = 0.9f;  // hand-tuned
         constexpr f32 kLayAcross = 0.8f; // hand-tuned
-        auto& transform = carried_.get_mut<world::Transform>();
+        auto& transform = handsTarget_.get_mut<world::Transform>();
         transform.position =
             ctx.player->position() + forward * kLayAhead + right * kLayAcross;
         transform.rotation = glm::angleAxis(std::atan2(right.x, right.z),
                                             Vec3 { 0.0f, 1.0f, 0.0f });
         LOG_INFO("Carry: laid a body down");
     }
-    carried_ = ecs::Entity {};
+    setHands(Hands::Empty);
     promptEntity = ecs::Entity {};
     promptLabel_.clear();
 }
@@ -1045,21 +1076,11 @@ void InteractionController::reset() {
     promptLabel_.clear();
     talkLine_.clear();
     talkTimer = 0.0f;
-    pendingTravel = core::Guid {};
-    pendingSleepHours = 0.0f;
-    pendingAtBlack_ = nullptr;
+    atBlack_ = AtBlack {};
     fadeAlpha_ = 0.0f;
-    fadeDirection = 0;
+    fade_ = Fade::Clear;
     fadeHoldSeconds = 0.0f;
-    kneelTarget_ = ecs::Entity {};
-    kneelSeconds_ = 0.0f;
-    holdTarget_ = ecs::Entity {};
-    holdSeconds_ = 0.0f;
-    carried_ = ecs::Entity {};
-    grabbed_ = ecs::Entity {};
-    grabBody_ = 0;
-    throwCharge_ = -1.0f;
-    setDownSeconds_ = -1.0f;
+    setHands(Hands::Empty);
     actionProgress_ = -1.0f;
 }
 
