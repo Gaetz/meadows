@@ -18,6 +18,32 @@ namespace render::terraingen {
 
 using namespace pathing;
 
+namespace {
+
+// How a hamlet's sentier comes out: laid; no walkable way to the
+// network found, or too long a way round (the site is given up, its
+// place waits for the network to come nearer); or a way that is there
+// but no sentier takes it — cut through the rock, or up a wall —: the
+// hamlet stands all the same, without one.
+enum class SentierVerdict : u8 { Laid, NoWay, TooLong, TooDeep, Walled };
+constexpr const char* whyOf(SentierVerdict verdict) {
+    switch (verdict) {
+    case SentierVerdict::Laid:
+        return "laid";
+    case SentierVerdict::NoWay:
+        return "no way to the network";
+    case SentierVerdict::TooLong:
+        return "too long a way round";
+    case SentierVerdict::TooDeep:
+        return "a way cut too deep for a sentier";
+    case SentierVerdict::Walled:
+        return "a wall across its sentier";
+    }
+    return "";
+}
+
+} // namespace
+
 vector<PathGate> pathGatesOf(const vector<MapLine>& lines,
                              const GroundRead& groundAt, f32 seaLevel) {
     // Hand-tuned.
@@ -651,9 +677,6 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
         MapPath path;
         DeepCut deepCut;
         Goal goal {};
-        const char* why = "no way to the network";
-        // In sight of the network and no walkable way to it.
-        bool apart = false;
         const u32 self = static_cast<u32>(paths.size() + out.sentiers.size());
         size_t fewest = ~size_t { 0 };
         size_t crowdedLeft = 0, wallsLeft = 0;
@@ -697,40 +720,47 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
             crowd.raise(field, spots, attempt + 1);
         }
         crowd.clear();
-        if (reached) {
-            // No sentier walks around the country to get there; the
-            // way it needs to climb at its grade is no way round.
-            const f32 crow =
-                glm::max(dmath::hypot(goal.at.x - v.x, goal.at.z - v.z),
-                         std::abs(path.points.front().y - goal.at.y) / gradeMax);
-            if (path.length > params.sentierDetourMax * crow) {
-                reached = false;
-                why = "too long a way round";
-            } else if (params.sentierDeepMax > 0.0f &&
-                       deepCut.length > params.sentierDeepMax) {
-                // No one cuts a sentier through the rock.
-                reached = false;
-                apart = true;
-                why = "a way cut too deep for a sentier";
-            } else if (wallsLeft > 0) {
-                // Nor up a wall.
-                reached = false;
-                apart = true;
-                why = "a wall across its sentier";
-            }
-            if (!reached) {
-                LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m "
-                         "of sentier for {:.0f} m)",
-                         v.x, v.z, why, path.length, crow);
-            } else {
-                logDeepCut(path, deepCut);
-            }
-        } else {
+        // The way the sentier would walk, against the crow's line: the
+        // way it needs to climb at its grade is no way round.
+        const f32 crow =
+            reached ? glm::max(dmath::hypot(goal.at.x - v.x, goal.at.z - v.z),
+                               std::abs(path.points.front().y - goal.at.y) /
+                                   gradeMax)
+                    : 0.0f;
+        const SentierVerdict verdict =
+            !reached ? SentierVerdict::NoWay
+            : path.length > params.sentierDetourMax * crow
+                ? SentierVerdict::TooLong
+            : params.sentierDeepMax > 0.0f && deepCut.length > params.sentierDeepMax
+                ? SentierVerdict::TooDeep
+            : wallsLeft > 0 ? SentierVerdict::Walled
+                            : SentierVerdict::Laid;
+        switch (verdict) {
+        case SentierVerdict::Laid:
+            logDeepCut(path, deepCut);
+            left += crowdedLeft;
+            addPath(path);
+            addHeart(index);
+            traces.add(self, path);
+            out.sentiers.push_back(std::move(path));
+            return true;
+        case SentierVerdict::NoWay:
             LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m from "
                      "the network)",
-                     v.x, v.z, why, nearest / kChamferUnder);
-        }
-        if (!reached && apart) {
+                     v.x, v.z, whyOf(verdict), nearest / kChamferUnder);
+            sites.pop_back();
+            return false;
+        case SentierVerdict::TooLong:
+            LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m "
+                     "of sentier for {:.0f} m)",
+                     v.x, v.z, whyOf(verdict), path.length, crow);
+            sites.pop_back();
+            return false;
+        case SentierVerdict::TooDeep:
+        case SentierVerdict::Walled:
+            LOG_INFO("hamlets: the site at ({:.0f}, {:.0f}) — {} ({:.0f} m "
+                     "of sentier for {:.0f} m)",
+                     v.x, v.z, whyOf(verdict), path.length, crow);
             // It stands all the same, without a sentier: the walker sees
             // it above or below and finds the way. No sentier joins a
             // place none leaves: it is no goal of the network.
@@ -739,16 +769,7 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
                      v.x, v.z);
             return true;
         }
-        if (!reached) {
-            sites.pop_back();
-            return false;
-        }
-        left += crowdedLeft;
-        addPath(path);
-        addHeart(index);
-        traces.add(self, path);
-        out.sentiers.push_back(std::move(path));
-        return true;
+        return false;
     };
     vector<Vec2> barred;
     u32 rounds = 0;
