@@ -6224,14 +6224,14 @@ algorithmes sont sains et déterministes (audit 0) ; la structure n'a pas
 suivi. Tout ce qui suit se fait **bit-exact** (golden de
 `MapBakerTest`), sauf mention.
 
-1. **Bug — le sidecar écrase `wet` 2 en 1** : `writeMapSettlements`
-   écrit `wet ? 1 : 0` (`game/MapBaker.cpp` ~967), la relecture garde
-   `wet != 0` (~1023) ; en jeu `pathRunsOf` ne voit jamais la terrasse de
-   village (`flag == 2`) : ces tronçons sont jugés comme de l'eau. Le
-   sol cuit n'est pas touché (`carvePaths` lit le chemin en mémoire),
-   le champ de chemin (peinture, scatter) l'est. Corriger avec
-   `enum class PathGround : u8 { Bench, Water, Terrace }` sérialisé +
-   test aller-retour du sidecar (format du sidecar, pas du sol).
+1. ~~**Bug — le sidecar écrase `wet` 2 en 1**~~ — **corrigé** :
+   `writeMapSettlements` écrit le drapeau tel quel (0 banquette, 1 eau,
+   2 terrasse de village), la relecture le garde (borné à 2) ; test
+   aller-retour du sidecar (`MapBakerTest`, suite rapide). **Les
+   caches déjà cuits gardent leurs 1** jusqu'à la prochaine recuisson
+   (le sidecar s'écrit avec la carte) : pas de bump pour ça seul, il
+   part avec le prochain bump livré (item 8 ou une brique de sol).
+   L'`enum class PathGround` reste à faire avec l'item 3.
 2. **Découper `Settlements.cpp` (3 036 l.)**, déplacement pur :
    - `Settlements.cpp` — forme et placement des villages (~670 l.) ;
    - `RouteField.cpp` — `WaterClass`, `RouteField`, `routeField`,

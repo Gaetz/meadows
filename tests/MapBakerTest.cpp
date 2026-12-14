@@ -307,3 +307,49 @@ TEST_CASE("map seam: two neighbour maps publish the same line") {
 
 TEST_SUITE_END();
 
+// The settlements sidecar keeps every wet flag: a village's terraces (2)
+// must not come back as water (1), pathRunsOf judges them apart.
+TEST_CASE("map settlements: the sidecar round-trips paths and wet flags") {
+    const auto dir = std::filesystem::temp_directory_path() /
+                     "meadows-settlements-test";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+
+    Village village;
+    village.x = 120.0f;
+    village.z = -40.0f;
+    village.levels = 2;
+    village.level[0] = 50.0f;
+    village.level[1] = 58.5f;
+    village.hash = 77;
+    MapPath path;
+    path.from = 0;
+    path.to = 0;
+    path.tier = 1;
+    path.length = 48.0f;
+    const u8 flags[] = { 2, 2, 0, 1, 1, 0, 2 };
+    for (u32 i = 0; i < 7; ++i) {
+        path.points.push_back({ static_cast<f32>(i) * 8.0f, 50.0f, 3.0f });
+        path.wet.push_back(flags[i]);
+        path.country.push_back(0.125f);
+    }
+    path.crossings.push_back({ { 28.0f, 49.0f, 3.0f }, 1 });
+    REQUIRE(game::writeMapSettlements(dir, { village }, { path }));
+
+    vector<Village> villages;
+    vector<MapPath> paths;
+    REQUIRE(game::readMapSettlements(dir, villages, paths));
+    REQUIRE(villages.size() == 1);
+    CHECK(villages[0].levels == 2);
+    CHECK(villages[0].level[1] == doctest::Approx(58.5f));
+    CHECK(villages[0].hash == 77);
+    REQUIRE(paths.size() == 1);
+    CHECK(paths[0].wet == path.wet);
+    CHECK(paths[0].points.size() == 7);
+    CHECK(paths[0].country.size() == 7);
+    CHECK(paths[0].country[3] == doctest::Approx(0.125f));
+    REQUIRE(paths[0].crossings.size() == 1);
+    CHECK(paths[0].crossings[0].tier == 1);
+    std::filesystem::remove_all(dir, ec);
+}

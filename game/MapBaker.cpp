@@ -964,7 +964,8 @@ bool writeMapSettlements(const std::filesystem::path& mapDir,
         for (size_t i = 0; i < path.points.size(); ++i) {
             const Vec3& p = path.points[i];
             file << p.x << " " << p.y << " " << p.z << " "
-                 << (i < path.wet.size() && path.wet[i] ? 1 : 0) << "\n";
+                 << static_cast<u32>(i < path.wet.size() ? path.wet[i] : 0)
+                 << "\n";
         }
         for (const auto& crossing : path.crossings) {
             file << crossing.at.x << " " << crossing.at.y << " "
@@ -1016,11 +1017,13 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
             }
             path.points.resize(count);
             path.wet.resize(count);
+            // The wet flag as MapPath carries it: 0 bench, 1 water, 2 a
+            // village's terraces (pathRunsOf tells them apart).
             for (size_t i = 0; i < count; ++i) {
-                int wet = 0;
+                u32 wet = 0;
                 Vec3& p = path.points[i];
                 file >> p.x >> p.y >> p.z >> wet;
-                path.wet[i] = wet != 0;
+                path.wet[i] = static_cast<u8>(std::min(wet, 2u));
             }
             path.crossings.resize(crossings);
             for (auto& crossing : path.crossings) {
