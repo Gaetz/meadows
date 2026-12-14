@@ -404,22 +404,37 @@ struct DeepCut {
 };
 void logDeepCut(const MapPath& path, const DeepCut& cut);
 
-// The path a route's cells draw from `from` to `to`: its line, its
-// crossings, its long profile on the window's ground and the terraces
-// of `villages`. `startLevel` / `endLevel` pin the level it leaves from
-// and arrives at (the path it leaves or joins there); `cellPoint`
-// receives, per cell, the point of the line nearest to it. `settle` > 0
-// lets the line seek its level on the window's
-// ground, up to that far to either side of the route: the route reads
-// its grades on the smoothed field, so on a hillside the ground under
-// its line strays from the profile by the slope times a few meters —
-// a line that slides across the slope finds the profile again without
-// a cut.
-MapPath tracePath(const RouteField& field, const GridSpec& window,
-                  const vector<f32>& ground, const vector<Village>& villages,
-                  const vector<u32>& cells, Vec2 from, Vec2 to,
-                  const f32* startLevel, const f32* endLevel,
-                  const Walker& walker, f32 settle = 0.0f,
-                  DeepCut* deepCut = nullptr, vector<u32>* cellPoint = nullptr);
+// The ground a route's line is traced on: the route field (its fine
+// ground, if any), the window's ground elsewhere, the terraces of
+// `villages`.
+struct TraceGround {
+    const RouteField& field;
+    const GridSpec& window;
+    const vector<f32>& ground;
+    const vector<Village>& villages;
+};
+// How a line is traced. `startLevel` / `endLevel` pin the level it
+// leaves from and arrives at (the path it leaves or joins there);
+// `cellPoint` receives, per cell, the point of the line nearest to it;
+// `deepCut` the stretch its profile cuts past the bound. `settle` > 0
+// lets the line seek its level on the ground, up to that far to either
+// side of the route: the route reads its grades on the smoothed field,
+// so on a hillside the ground under its line strays from the profile by
+// the slope times a few meters — a line that slides across the slope
+// finds the profile again without a cut.
+struct TraceSpec {
+    Vec2 from { 0.0f };
+    Vec2 to { 0.0f };
+    const f32* startLevel { nullptr };
+    const f32* endLevel { nullptr };
+    f32 settle { 0.0f };
+    DeepCut* deepCut { nullptr };
+    vector<u32>* cellPoint { nullptr };
+};
+
+// The path a route's cells draw from `spec.from` to `spec.to`: its line,
+// its crossings, its long profile held by `walker`.
+MapPath tracePath(const TraceGround& on, const vector<u32>& cells, const Walker& walker,
+                  const TraceSpec& spec);
 
 } // namespace render::terraingen::pathing

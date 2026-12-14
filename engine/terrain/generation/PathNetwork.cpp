@@ -318,10 +318,14 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                 return;
             }
             vector<u32> cellPoint;
-            const MapPath piece = tracePath(
-                field, window, ground, villages, own, from, to,
-                pinned ? &fromLevel : nullptr, toLevel, walker, 0.0f, &deepCut,
-                &cellPoint);
+            const MapPath piece =
+                tracePath({ field, window, ground, villages }, own, walker,
+                          { .from = from,
+                            .to = to,
+                            .startLevel = pinned ? &fromLevel : nullptr,
+                            .endLevel = toLevel,
+                            .deepCut = &deepCut,
+                            .cellPoint = &cellPoint });
             // The stretch starts on the point the line stands on.
             const size_t skip = path.points.empty() ? 0 : 1;
             const u32 base = static_cast<u32>(path.points.size() - skip);
@@ -674,9 +678,12 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
                 }
                 Sentier made { .joined = goals[goalOf[cells.back()]] };
                 const Goal& joined = made.joined;
-                made.line = tracePath(field, window, ground, sites, cells, { v.x, v.z },
-                                      { joined.at.x, joined.at.z }, nullptr,
-                                      &joined.at.y, walker, kRouteTexel, &made.cut);
+                made.line = tracePath({ field, window, ground, sites }, cells, walker,
+                                      { .from = { v.x, v.z },
+                                        .to = { joined.at.x, joined.at.z },
+                                        .endLevel = &joined.at.y,
+                                        .settle = kRouteTexel,
+                                        .deepCut = &made.cut });
                 made.line.from = index;
                 made.line.to = joined.site == kNone ? index : joined.site;
                 made.line.end =
