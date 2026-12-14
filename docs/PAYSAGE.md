@@ -6242,8 +6242,10 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    internes partagés dans `generation/PathRouting.hpp`, espace
    `pathing` (aussi pour les tests). `routeCells` et `crowdedSpots` ne
    sont plus des templates (heuristique et `pathOf` en
-   `std::function`, appelés une fois par cellule / par voisin : coût
-   nul mesuré). Reste de cet item : l'état de `routeVillagePaths` en
+   `std::function`, appelés une fois par cellule de fenêtre / par
+   voisin de trace : routage 9,1 → 11,2 s sur (0,0), dans le bruit de
+   la machine chargée — le premier étage, intouché, passait lui
+   1,1 → 1,8 s ; à remesurer machine calme) Reste de cet item : l'état de `routeVillagePaths` en
    classe `PathNetwork` (avec l'item 4).
 3. **Enums au lieu de codes bruts** :
    - `enum WaterClass` non scopé dont l'ordre numérique fait sens
