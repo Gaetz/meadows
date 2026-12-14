@@ -13,6 +13,34 @@
 > constants, acceleration formula… to be folded back into THIS file).
 > Update both when a rule lands or a value is (re)tuned.
 >
+> **TODO, in the order agreed with the dev** (numbers = the audit's rows):
+> 1. **Finish the unconsciousness & death loop** (§4, "Unconscious"):
+>    - the finish chance's **motives** (a hungry animal wants to eat, an
+>      enemy avenges a dead relative) as bonuses on the per-actor %;
+>    - quests telling **kill X / molest X / capture X** apart, in bricks:
+>      a "tie up" action (rope in the bag, a bound state the waking cannot
+>      flee from), the three objective kinds, a demo quest exercising them;
+>    - docs: the audit's row 1 and `userdoc/` (stabilize, search, finish,
+>      carry, grab, pickpocket, companions tending).
+> 2. **The two high-impact gaps, together with the dev's planned
+>    rebalance** (more attribute points, each worth less):
+>    - row 2 — attribute **progression** (skill thresholds, level-up +5
+>      max; `applyEffect` cannot write `CoreAttributes` bases yet, a
+>      silent no-op);
+>    - row 3 — **per-actor authored attributes** (`ActorForm` has none:
+>      every NPC is 6/6/6, insight 0).
+> 3. **The rest of the audit, as one batch of small fixes**: row 6
+>    `shaken` has no consumer; row 9 no source of diseases/psychoses;
+>    row 10 resonance unclamped (−100..1500); row 11 the resonance-state
+>    tags (`Status.Wound/Exhaustion/Stress/Stimulation`); row 12 at most
+>    two fractures; row 13 attack speed / bonus attack / range / dodge
+>    stats; row 17 overencumbered blocks only one action; row 18 injuries
+>    always hit the torso; fold "the doc is behind the code" into this
+>    file; clean-up (`AttributeSet.armorRating` unread, obsolete
+>    `bleedBurstDamage`, check `registerStatsComponents` vs saves).
+> 4. **Later**: dismemberment (§4), pickpocket follow-ups (stealth skill
+>    XP, stolen-item flag confiscated by guards, fences).
+>
 > **Scope tags:** `[6]` = vertical-slice core (built first, tested in 2D).
 > `[7]` = full system (bolts onto the 6 machinery, still 2D). Everything is
 > validated in 2D before streaming (Phase 8) and 3D (Phase 9).
