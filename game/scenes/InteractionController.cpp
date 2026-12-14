@@ -231,19 +231,13 @@ void InteractionController::scanPrompt(const InteractionContext& ctx) {
                        entity != ctx.playerEntity) {
                 // A dead actor is searched, not talked to; an
                 // unconscious one offers the body actions.
-                bool isDead = false;
-                bool isDowned = false;
-                for (const auto& npc : ctx.npcs) {
-                    if (npc->entity == entity) {
-                        isDead = npc->dead;
-                        isDowned = npc->downed;
-                        break;
-                    }
-                }
+                // Read from the life state itself: the scene's mirrors
+                // lag a body finished on the ground.
+                const gameplay::LifeState life = gameplay::lifeStateOf(entity);
                 consider(e, transform.position,
-                         isDowned ? PromptKind::Unconscious
-                         : isDead ? PromptKind::Corpse
-                                  : PromptKind::Actor,
+                         life == gameplay::LifeState::Dead ? PromptKind::Corpse
+                         : gameplay::isDown(life)          ? PromptKind::Unconscious
+                                                           : PromptKind::Actor,
                          reach * (2.8f / 3.0f), always);
             } else if (entity.has<world::FurnitureMarker>()) {
                 // The furniture's interaction picks the prompt: a

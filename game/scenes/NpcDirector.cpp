@@ -165,6 +165,7 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         if (npc.dead) {
             // The death transition (anim graph, State.Dead gate) plays; the
             // body stays. Despawn: a later slice.
+            npc.downed = false; // finished on the ground: a corpse, not a body to tend
             schedule_.releaseFurniture(ctx, npc); // D1: a corpse frees its seat
             npc.attacking = false;   // a death mid-swing cancels it
             npc.weaponDrawn = false; // the club drops with him (visually)
