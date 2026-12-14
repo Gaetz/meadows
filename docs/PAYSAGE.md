@@ -6216,6 +6216,102 @@ Deux points laissés ouverts, à trancher à Z5.2 : les chemins relient
 les sites HABITÉS et les moyens restent « légèrement hors chemin »
 (§4 §5) ; Z5.1 vise le moyen tant que les sites n'existent pas.
 
+#### TODO — qualité du code des chemins (relecture du 2026-12-14)
+
+Relecture fichier par fichier de `Settlements.cpp/.hpp`, `VillageLots`,
+des parties chemins de `Finalize`, `TileBake` et du rapport. Les
+algorithmes sont sains et déterministes (audit 0) ; la structure n'a pas
+suivi. Tout ce qui suit se fait **bit-exact** (golden de
+`MapBakerTest`), sauf mention.
+
+1. **Bug — le sidecar écrase `wet` 2 en 1** : `writeMapSettlements`
+   écrit `wet ? 1 : 0` (`game/MapBaker.cpp` ~967), la relecture garde
+   `wet != 0` (~1023) ; en jeu `pathRunsOf` ne voit jamais la terrasse de
+   village (`flag == 2`) : ces tronçons sont jugés comme de l'eau. Le
+   sol cuit n'est pas touché (`carvePaths` lit le chemin en mémoire),
+   le champ de chemin (peinture, scatter) l'est. Corriger avec
+   `enum class PathGround : u8 { Bench, Water, Terrace }` sérialisé +
+   test aller-retour du sidecar (format du sidecar, pas du sol).
+2. **Découper `Settlements.cpp` (3 036 l.)**, déplacement pur :
+   - `Settlements.cpp` — forme et placement des villages (~670 l.) ;
+   - `RouteField.cpp` — `WaterClass`, `RouteField`, `routeField`,
+     `surveyFine`, `Walker`, `moveCost`, `routeCells` (~720 l.) ;
+   - `PathTrace.cpp` — `gradeProfile`, `tracePath`, `Traces`, `Crowd`,
+     points encombrés / murs (~500 l.) ;
+   - `PathNetwork.cpp` — `pathGatesOf`, `routeVillagePaths`,
+     `placeHamlets` (~850 l. ; `placeSites` exposé), l'état de
+     `routeVillagePaths` (posés, traces, foule, union-find) en classe
+     `PathNetwork` ;
+   - `PathCarve.cpp` — `surveyPathCountry`, `pathRunsOf`, `carvePaths` ;
+   - un en-tête interne `generation/PathRouting.hpp` qui expose ces
+     internes aux tests.
+3. **Enums au lieu de codes bruts** :
+   - `enum WaterClass` non scopé dont l'ordre numérique fait sens
+     (`before < Fleuve`, `w >= Riviere`, `w - 1u`, index de `kEnter[4]`
+     que `Still = 4` dépasse) → `enum class` + `waterOfTier()` /
+     `crossingOf()`, table `kWater[] {enter, wade}`, `kBridgeCost`
+     nommé, `switch` plat dans `moveCost` ;
+   - le tier de chemin en `u32` (0 sentier / 1 chemin / 2 jamais
+     produit), le même `tier == 0 ? sentier… : path…` répété ~9 fois →
+     `enum class PathTier` + `BenchSpec benchOf(PathTier, params)` et
+     `walkerOf()` (champs `path*` / `sentier*` de FinalizeParams
+     inchangés : clés de réflexion stables) ;
+   - `Crossing::tier` ne dit pas rivière ou fleuve (TileBake le
+     retrouve par recherche géométrique à 0,5 m) → `Kind {Step,
+     RiviereFord, FleuveFord, Bridge}` ; « chemin de porte » et « sentier
+     qui rejoint un chemin » codés `to == from` → `enum class PathEnd` ;
+   - les tableaux par point de `tracePath` (`brook` = gué de ruisseau OU
+     bande de ligne de carte, fusionné dans `hold`) → un seul `enum
+     class Hold {Free, Water, Terrace, BrookFord, LineBand, Pinned}` ;
+   - le verdict `link` des hameaux (`reached`, `apart`, `why`) →
+     `enum class SentierVerdict` tranché dans un `switch`, sur le modèle
+     de `enum class Link` de `lay` ; `LotKind::role` 0/1/2 → enum.
+4. **Fonctions-dieu** : `tracePath` (248 l., 14 paramètres) →
+   `crossingsOf`, `lineOf`, `surveyLine`, `settleLine`, `gradeProfile`
+   avec un `TraceSpec` ; `routeVillagePaths` (412 l., lambdas `compose`
+   ~96 l. et `lay` ~84 l. qui capturent ~15 locales) ; `placeHamlets`
+   (270 l., `link` 120 l.) ; `placeBuildings` (`VillageLots`, 466 l.) ;
+   `gradeProfile` (11 paramètres dont deux bools et des pointeurs
+   nullables) → `ProfileSpec`.
+5. **Doublons** : la boucle de re-routage autour des points encombrés
+   (deux copies) → `routeAvoiding()` ; lissage 1-2-1 (×4 + rapport),
+   projection point-segment (×3 + rapport), boucle de boîte de cellules
+   bornée (×6 : `RouteField` devrait être un `GridSpec` + `cellRange`),
+   sous-échantillonnage (×2), âge / ruine des lots (×2) ; constantes
+   `kBankFoot` (×2), `kBankRun` local qui masque celui du village,
+   `kAspect` / `roll01` recopiés dans `VillageLots` → exportés.
+6. **Le rapport a son propre routeur** (`LandscapeReport.cpp`
+   ~1515-1720 : autre enum, fleuve à 3 000 contre 10 000, 8 voisins
+   contre 16, sans base de pente ni coût d'épingle) : l'instrument
+   `paths` mesure un cousin du routeur livré (§2.11). Le brancher sur
+   `routeCells` par l'en-tête interne (chiffres du rapport seuls).
+7. **Tests** : seuls `pathGatesOf` et `pathRunsOf` ont des tests
+   unitaires, le reste n'est couvert que par le golden. À ajouter :
+   bornes de pente et de coupe de `gradeProfile` et ses points fixes,
+   table de prix de `moveCost`, classement des franchissements, lacets
+   de `routeCells` sur un cône synthétique, aller-retour du sidecar.
+8. **Réglages** : profils de marcheur (`kCart*` / `kFoot*`),
+   `kHairpinCost`, `kFleuveFord*` (5), `Crowd::kCost/kTries`,
+   `kSteepCutMax`, `kRouteMargin` → FinalizeParams (clé de bake bouge,
+   sol identique : caches à relivrer) ; les autres nombres seulement
+   nommés (`seaLevel + 0.5`, bande 12 m, 200 / 24 / 400 m, plancher de
+   pente 0,02, `forded*5 >= fleuve*4`, 60 m de TileBake, sentinelles
+   1e29 / 1e30). Deux anciens modes « 0 = ancienne règle » restent
+   (`pathLaidCost <= 0`, `routeGradeBaseline == 0`) : demander au dev
+   s'il faut les retirer.
+9. **Perf (bit-exact)** : `routeCells` alloue et remet à zéro `best`,
+   `parent`, `held` (cellules × 16 états, ~240 Mo pour une liaison de
+   6 km) à chaque essai → arène réutilisée ou tampons à génération ;
+   `placeHamlets` refait le chamfer complet à chaque choix → drapeau
+   sale ; le relevé de `tracePath` appelle `villageGroundAt` pour chaque
+   village à chaque point (et `villageSpine` à chaque appel) → filtre
+   par distance.
+
+À garder : l'heuristique exacte de `routeCells` (Dijkstra arrière,
+`kUnder`, clés de tas à ordre total), l'annulation qui passe par le
+chemin « pas de route », `enum class Link` de `lay`, `dmath::`
+partout, les contrats d'en-tête de `Settlements.hpp`.
+
 #### Journal
 
 - **2026-11-23 — Z5.0 livrée : l'instrument `paths` (rapport seul, aucun

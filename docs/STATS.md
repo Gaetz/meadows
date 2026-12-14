@@ -41,6 +41,80 @@
 > 4. **Later**: dismemberment (§4), pickpocket follow-ups (stealth skill
 >    XP, stolen-item flag confiscated by guards, fences).
 >
+> **Code quality TODO** (file-by-file review, 2026-12-14). The core is
+> sound (trait tables with `static_assert`, single-writer timers,
+> sim-pure arbiters, one strike resolver, no §2.9 violation); the debt is
+> in state that outgrew those patterns and in game-side god functions.
+> Most important first:
+> 1. **Bug — fall and drowning are not unmitigated**: they fake it with
+>    `armorPenetration` / `resistPenetration = 1000`
+>    (`PlayerController.cpp` ~644, ~1030) but `applyDamage` still takes
+>    the flat defense / will reduction (`Damage.cpp` ~84); the test
+>    (`TypedDamageTest.cpp` ~234) only checks `> 0`. Fix:
+>    `enum class Mitigation { Full, None }` on `DamageEvent` + an
+>    exact-value test.
+> 2. **Life state as an enum**: Alive / Unconscious / Stabilized / Dead
+>    lives in three tags, `CombatState::dead`, three clocks and the
+>    `Npc::dead/downed` mirrors, written from ~9 places (the clock reset
+>    block copied in `updateLifeState` and `killActor`), the same tag
+>    query rewritten ~9 times. → `enum class LifeState` reflected in
+>    `CombatState`, `setLifeState()` the only writer (clocks + mirror
+>    tags), a `lifeState()` query and a generic `hasTag()` in
+>    AbilitySystem. Removes the Damage ↔ Combat include cycle.
+> 3. **Player body control as an enum**: `StanceFrame` bools
+>    (`staggered`, `prostrate`, `fallen`, `kneeling`, `carrying`), three
+>    near-identical early-outs in `updateStance`, locomotion re-testing
+>    them → `enum class BodyControl` decided sim-pure next to
+>    `decidePlayerAction`, one `releaseHands()`, a per-state row
+>    `{speedFactor, canJump, canSprint, canAct}`.
+> 4. **InteractionController**: the hands = four entity handles +
+>    sentinel floats (`throwCharge_`, `setDownSeconds_`,
+>    `actionProgress_`), reset in ~8 places → `enum class Hands`
+>    + one target + `setHands()`; the fade = `fadeDirection` + three
+>    pending fields → `enum class Fade` + one pending action. Split
+>    `update` (~445 lines, two parallel `PromptKind` switches) into
+>    `scanPrompt`, `labelFor`, `onInteract`, `onInteractAlt`, `tickFade`;
+>    then move it out into files by concern (bodies, carry/grab,
+>    pickpocket, fade/travel).
+> 5. **PlayerDefeat**: `awaitingAid_` is a hidden sub-phase, `phase_`
+>    written in 7 places → `Phase { Standing, Finishing, AwaitingAid,
+>    FadingToSkip, Dead }` + `enter(Phase)`.
+> 6. **NpcCombatController** (`update` ~300 lines) overrides
+>    `chooseCombatMove`'s verdict with a healer / bare-handed / finishing
+>    if-chain (~448-480), untestable headless → fold those inputs into
+>    `CombatSituation` and test them.
+> 7. **Duplicates**: resonance-decay pre-scan (CharacterTick vs
+>    GameTime), the 3-phase recompute (×3), hand-built
+>    `GameTimeTickArgs` (×2 despite `gameTimeArgsFor`), the
+>    resonance-gated roll (Injuries vs Afflictions), `StatBlock` built
+>    from an entity (×6 → `statBlockOf()`), "a harmless finishing blow
+>    kills anyway" (×2 → `gameplay::finish()`), `needsAid` (×3), player
+>    vs NPC stabilize progress (the player never gets State.Tending),
+>    `gearPower` hard-coding channels, `isUpgrade` slot strings, the
+>    channel → attribute groups and endurance names (×2 each).
+> 8. **Correctness of results**: `UnconsciousEvent` return unused;
+>    `GameTimeResult::died` unread and false when death fires in the
+>    last chunk of a skip → fix or delete.
+> 9. **Per-frame effect churn**: `syncInjuryEffects` /
+>    `updateSurvivalEffects` remove and re-apply every infinite effect
+>    each frame → re-sync on change only.
+> 10. **Magic numbers to tuning**: penetration pivot 5 (CharacterStats),
+>     resonance 1/2, 1/4, 15, StatusBuildup 10, encumbrance, the
+>     Injuries tables (+ the fracture 0.5 duplicated in MeleeStrike),
+>     `hours >= 8` duplicating `comfortableSleepHours`, max need 100.
+>     Tag string literals → `tags::` constants (NpcCombat,
+>     PlayerController).
+> 11. **Split `StatsTuningForm`** (~150 fields incl. HUD scale, banter,
+>     mercenary prices, eye height) into Stats / Combat / Follower /
+>     PlayerFeel tuning forms; `applyBlock`'s 11 positional parameters →
+>     `BlockParams`.
+> 12. **Clean-up**: dead `updateStagger` / `updateParalysis` /
+>     `updateCritWindow`, `bleedBurstDamage`, `combatMoveName` duplicating
+>     `kCombatMoveNames`; comments breaking the durable-comment policy
+>     (plan tags N1/N2/N4, A5, review 7b, [7+], audit U5-3, S4, D1/D2/C4a;
+>     history comments in Drugs.hpp, Afflictions.hpp — stale —,
+>     GameTime.hpp, StatsTuning.cpp, PlayerController.cpp ~991).
+>
 > **Scope tags:** `[6]` = vertical-slice core (built first, tested in 2D).
 > `[7]` = full system (bolts onto the 6 machinery, still 2D). Everything is
 > validated in 2D before streaming (Phase 8) and 3D (Phase 9).
