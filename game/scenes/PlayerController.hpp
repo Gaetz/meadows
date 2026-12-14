@@ -169,11 +169,7 @@ private:
     // plus the facts both halves read.
     struct StanceFrame {
         gameplay::PlayerAction action { gameplay::PlayerAction::Idle };
-        bool staggered { false };    // State.Staggered, read once (§4)
-        bool prostrate { false };    // State.CriticalWeakness: knocked down
-        bool fallen { false };       // unconscious or dead: no control
-        bool kneeling { false };     // stabilizing a body: held still
-    bool carrying { false };     // a body on the shoulder: slow, hands full
+        gameplay::BodyControl control { gameplay::BodyControl::Free };
         bool rangedWeapon { false }; // equipped weapon fires projectiles
     };
     // The stance half of the frame — R draw/sheathe (the ONLY
@@ -185,6 +181,9 @@ private:
     // camera/entity-transform sync tail.
     void updateLocomotion(f32 dt, const PlayerContext& ctx,
                           const StanceFrame& frame);
+    // Drops the guard and the bow draw, and what else `control` takes
+    // from the hands (the weapon away, the crouch, the finishing target).
+    void releaseHands(const PlayerContext& ctx, gameplay::BodyControl control);
     void tryAttack(const PlayerContext& ctx);
     // The equipped weapon (inventory), or the context fallback.
     const data::WeaponForm* equippedWeapon(const PlayerContext& ctx) const;

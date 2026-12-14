@@ -63,12 +63,17 @@
 >    AbilitySystem. Damage no longer includes Combat. A stabilized body
 >    now reloads stabilized (its tag used to be lost). Old saves: a
 >    corpse saved before reloads unconscious (`dead` is no longer read).
-> 3. **Player body control as an enum**: `StanceFrame` bools
->    (`staggered`, `prostrate`, `fallen`, `kneeling`, `carrying`), three
->    near-identical early-outs in `updateStance`, locomotion re-testing
->    them → `enum class BodyControl` decided sim-pure next to
->    `decidePlayerAction`, one `releaseHands()`, a per-state row
->    `{speedFactor, canJump, canSprint, canAct}`.
+> 3. ~~**Player body control as an enum**~~ — **done**: `enum class
+>    BodyControl { Free, Staggered, Prostrate, Fallen, Kneeling,
+>    Carrying, Grabbing }` decided sim-pure by `decideBodyControl`
+>    (`gameplay/combat/PlayerAction`), one row of `kBodyControlTraits`
+>    per state (`handsBusy`, `losesSwing`, `reeling`, `canMove`,
+>    `canJump`, `canSprint`, `canDodge`, `lying`); `StanceFrame` carries
+>    the one value, the three early-outs of `updateStance` are one
+>    `releaseHands()`, locomotion reads the row. Two behaviours follow
+>    the table: a prostrate player always counts as reeling (the tags
+>    used to be read apart) and no longer pays the sprint cost while on
+>    the ground.
 > 4. **InteractionController**: the hands = four entity handles +
 >    sentinel floats (`throwCharge_`, `setDownSeconds_`,
 >    `actionProgress_`), reset in ~8 places → `enum class Hands`

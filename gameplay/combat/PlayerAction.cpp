@@ -2,6 +2,25 @@
 
 namespace gameplay {
 
+BodyControl decideBodyControl(const BodyControlInputs& in) {
+    if (in.outOfFight) {
+        return BodyControl::Fallen;
+    }
+    if (in.kneeling) {
+        return BodyControl::Kneeling;
+    }
+    if (in.carrying) {
+        return BodyControl::Carrying;
+    }
+    if (in.grabbing) {
+        return BodyControl::Grabbing;
+    }
+    if (in.prostrate) {
+        return BodyControl::Prostrate;
+    }
+    return in.staggered ? BodyControl::Staggered : BodyControl::Free;
+}
+
 PlayerAction decidePlayerAction(const PlayerActionInputs& in) {
     // A swing already in flight keeps playing — it outlasts everything
     // but death (the MeleeSwing machine finishes its arc even reeling).

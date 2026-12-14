@@ -658,60 +658,35 @@ PlayerController::StanceFrame
 PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
     platform::Input& input = ctx.input;
     StanceFrame frame;
-    // Unconscious or dead (docs/STATS.md §4): the body lies on the ground
-    // and nothing the player presses acts — the swing in flight is lost,
-    // the guard and the bow draw drop.
-    if (gameplay::outOfFight(gameplay::lifeStateOf(ctx.playerEntity))) {
-        frame.fallen = true;
-        frame.prostrate = true;
-        finishTarget_ = ecs::Entity {};
+    // What holds the body this frame (gameplay::decideBodyControl): every
+    // "can he…" below reads its row of traits.
+    {
+        gameplay::BodyControlInputs in;
+        in.outOfFight =
+            gameplay::outOfFight(gameplay::lifeStateOf(ctx.playerEntity));
+        in.kneeling = ctx.interaction.kneeling();
+        in.carrying = ctx.interaction.carrying();
+        in.grabbing = ctx.interaction.grabbing();
+        if (ctx.playerEntity.is_alive()) {
+            const auto& system = ctx.playerEntity.get<gameplay::AbilitySystem>();
+            in.staggered =
+                gameplay::hasTag(system, ctx.gameTags, gameplay::tags::Staggered);
+            in.prostrate = gameplay::hasTag(system, ctx.gameTags,
+                                            gameplay::tags::CriticalWeakness);
+        }
+        frame.control = gameplay::decideBodyControl(in);
+    }
+    const gameplay::BodyControlTraits& body = gameplay::traitsOf(frame.control);
+    // Knocked down or worse: the swing in flight is lost (a mere stagger
+    // lets it finish its arc).
+    if (body.losesSwing && ctx.playerEntity.is_alive()) {
         auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
         if (swing.phase != gameplay::SwingPhase::Idle) {
             gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
         }
-        gameplay::syncStateTag(
-            ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
-            ctx.gameTags, "State.Blocking", false);
-        bowCharge_ = -1.0f;
-        return frame;
     }
-    // On his knees by an unconscious body (InteractionController owns the
-    // action): hands busy, no guard, no swing, no draw.
-    if (ctx.interaction.kneeling()) {
-        frame.kneeling = true;
-        if (ctx.playerEntity.is_alive()) {
-            auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
-            if (swing.phase != gameplay::SwingPhase::Idle) {
-                gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
-            }
-            gameplay::syncStateTag(
-                ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
-                ctx.gameTags, "State.Blocking", false);
-        }
-        bowCharge_ = -1.0f;
-        return frame;
-    }
-    // A body on the shoulder or an object in hand (InteractionController
-    // owns them): weapon away, no guard, no swing, no draw; a body also
-    // stands him up.
-    if (ctx.interaction.carrying() || ctx.interaction.grabbing()) {
-        frame.carrying = ctx.interaction.carrying();
-        weaponDrawn_ = false;
-        bowCharge_ = -1.0f;
-        if (frame.carrying && sneaking_ && body_->setCrouched(false)) {
-            sneaking_ = false;
-        }
-        if (ctx.playerEntity.is_alive()) {
-            auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
-            if (swing.phase != gameplay::SwingPhase::Idle) {
-                gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
-            }
-            auto& system = ctx.playerEntity.get_mut<gameplay::AbilitySystem>();
-            gameplay::syncStateTag(system, ctx.gameTags, "State.Blocking",
-                                   false);
-            gameplay::syncStateTag(system, ctx.gameTags, "State.Sneaking",
-                                   sneaking_);
-        }
+    if (body.handsBusy) {
+        releaseHands(ctx, frame.control);
         return frame;
     }
     // RMB held = raised guard — the State.Blocking tag is the §6
@@ -746,26 +721,7 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
             ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
             ctx.gameTags, "State.Sneaking", sneaking_);
     }
-    // STATS.md §4: staggered = can't act, parry or dodge, very slow.
-    if (ctx.playerEntity.is_alive()) {
-        if (const auto tag = ctx.gameTags.find("State.Staggered")) {
-            frame.staggered =
-                ctx.playerEntity.get<gameplay::AbilitySystem>().tags.has(
-                    *tag);
-        }
-        if (const auto tag =
-                ctx.gameTags.find(gameplay::tags::CriticalWeakness)) {
-            frame.prostrate =
-                ctx.playerEntity.get<gameplay::AbilitySystem>().tags.has(
-                    *tag);
-        }
-        // Knocked down: the swing in flight is lost (a mere stagger lets
-        // it finish its arc).
-        auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
-        if (frame.prostrate && swing.phase != gameplay::SwingPhase::Idle) {
-            gameplay::setSwingPhase(swing, gameplay::SwingPhase::Idle);
-        }
-    }
+    const bool staggered = body.reeling;
     const data::WeaponForm* held = equippedWeapon(ctx);
     frame.rangedWeapon = held && held->projectileSpeed > 0.0f;
     // THE action decision — every exclusion (guard vs swing,
@@ -778,7 +734,7 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         gameplay::PlayerActionInputs in;
         in.weaponDrawn = weaponDrawn_;
         in.rangedWeapon = frame.rangedWeapon;
-        in.staggered = frame.staggered;
+        in.staggered = staggered;
         in.blockHeld = ctx.actions->down(input, InputAction::Block);
         in.swingInFlight = swing.phase != gameplay::SwingPhase::Idle;
         in.drawingBow = bowCharge_ >= 0.0f;
@@ -797,7 +753,7 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
     // The melee path needs a live actor (the old tryAttack early-out);
     // the bow path never had that gate.
     bool drewThisFrame = false;
-    if (!weaponDrawn_ && !frame.staggered &&
+    if (!weaponDrawn_ && !staggered &&
         ctx.actions->pressed(input, InputAction::Attack) &&
         (frame.rangedWeapon ? bowCharge_ < 0.0f
                             : ctx.playerEntity.is_alive())) {
@@ -812,14 +768,14 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         // loose); melee inputs stay out of the way. 7b: a bow raises no
         // guard, so only the stagger inhibits/cuts the draw.
         if (!drewThisFrame) {
-            updateBowDraw(dt, ctx, *held, frame.staggered);
+            updateBowDraw(dt, ctx, *held, staggered);
         }
     } else {
         if (bowCharge_ >= 0.0f) {
             bowCharge_ = -1.0f; // weapon swapped mid-draw: let it down
         }
         if (frame.action == gameplay::PlayerAction::Idle &&
-            !frame.staggered && !drewThisFrame &&
+            !staggered && !drewThisFrame &&
             ctx.actions->pressed(input, InputAction::Attack)) {
             tryAttack(ctx);
         }
@@ -828,10 +784,43 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
     return frame;
 }
 
+// No weapon action while the hands are busy or the body is down: the
+// guard and the bow draw drop (the swing is already lost); what else goes
+// depends on what holds them.
+void PlayerController::releaseHands(const PlayerContext& ctx,
+                                    gameplay::BodyControl control) {
+    bowCharge_ = -1.0f;
+    switch (control) {
+    case gameplay::BodyControl::Fallen:
+        finishTarget_ = ecs::Entity {};
+        break;
+    case gameplay::BodyControl::Carrying:
+        // A body on the shoulder stands him up.
+        if (sneaking_ && body_->setCrouched(false)) {
+            sneaking_ = false;
+        }
+        [[fallthrough]];
+    case gameplay::BodyControl::Grabbing:
+        weaponDrawn_ = false;
+        break;
+    case gameplay::BodyControl::Kneeling:
+    case gameplay::BodyControl::Free:
+    case gameplay::BodyControl::Staggered:
+    case gameplay::BodyControl::Prostrate:
+        break;
+    }
+    if (ctx.playerEntity.is_alive()) {
+        auto& system = ctx.playerEntity.get_mut<gameplay::AbilitySystem>();
+        gameplay::syncStateTag(system, ctx.gameTags, "State.Blocking", false);
+        gameplay::syncStateTag(system, ctx.gameTags, "State.Sneaking", sneaking_);
+    }
+}
+
 void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                                         const StanceFrame& frame) {
     platform::Input& input = ctx.input;
-    const bool staggered = frame.staggered;
+    const gameplay::BodyControlTraits& body = gameplay::traitsOf(frame.control);
+    const bool staggered = body.reeling;
     const bool blocking =
         frame.action == gameplay::PlayerAction::Blocking;
     // Look, always captured in Play (no LMB gymnastics in a game) —
@@ -844,9 +833,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     const f32 yaw = flyCamera.camera.yaw;
     const Vec3 forward { std::sin(yaw), 0.0f, -std::cos(yaw) };
     const Vec3 right { std::cos(yaw), 0.0f, std::sin(yaw) };
-    const Vec2 axis = frame.fallen || frame.kneeling
-                          ? Vec2 { 0.0f }
-                          : platform::moveAxis(input);
+    const Vec2 axis = body.canMove ? platform::moveAxis(input) : Vec2 { 0.0f };
     const Vec3 wish = forward * axis.y + right * axis.x;
     const bool moving = glm::dot(wish, wish) > 0.0f;
 
@@ -903,7 +890,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         if (shiftHeldSeconds > 0.0f &&
             shiftHeldSeconds <= tuning.dodgeTapSeconds &&
             dodgeTimer <= 0.0f && ctx.playerEntity.is_alive() &&
-            !frame.fallen && !frame.kneeling && !frame.carrying) {
+            body.canDodge) {
             // The tap is only a REQUEST — the same arbiter that owns
             // every exclusion (stagger, swing in flight, guard, draw)
             // answers it; no guard is re-checked here. Swing state is
@@ -947,21 +934,28 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                            ctx.actions->down(input,
                                              InputAction::SprintDodge) &&
                            energy > 1.0f && !ctx.overencumbered &&
-                           !blocking && !frame.carrying;
+                           !blocking && body.canSprint;
     // Crouched, the base pace is the sneakSpeed stat instead of the jog.
     const f32 pace = sneaking_ ? sneakSpeed : jog;
     f32 targetSpeed = sprinting ? pace * tuning.sprintMultiplier : pace;
     if (blocking) {
         targetSpeed *= tuning.blockSpeedFactor; // guarding is careful
     }
-    if (staggered) {
+    switch (frame.control) {
+    case gameplay::BodyControl::Staggered:
         targetSpeed *= tuning.staggerSpeedFactor; // §4: reeling is slow
-    }
-    if (frame.carrying) {
+        break;
+    case gameplay::BodyControl::Carrying:
         targetSpeed *= tuning.carrySpeedFactor; // a body on the shoulder
-    }
-    if (frame.prostrate) {
+        break;
+    case gameplay::BodyControl::Prostrate:
+    case gameplay::BodyControl::Fallen:
         targetSpeed = 0.0f; // on the ground
+        break;
+    case gameplay::BodyControl::Free:
+    case gameplay::BodyControl::Kneeling:
+    case gameplay::BodyControl::Grabbing:
+        break;
     }
     const Vec3 target =
         moving ? glm::normalize(wish) * targetSpeed : Vec3 { 0.0f };
@@ -974,8 +968,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         velocity = dodgeDir * (jog * tuning.dodgeSpeedMultiplier);
     }
     if (ctx.actions->pressed(input, InputAction::Jump) &&
-        !ctx.overencumbered && !frame.prostrate && !frame.kneeling &&
-        !frame.carrying) {
+        !ctx.overencumbered && body.canJump) {
         // Jump velocity from the jumpPower stat (default sheet 104
         // → the previous hand-tuned 5.0 m/s via jumpPowerScale3D).
         f32 jump = jumpSpeed; // fallback without a Player actor
@@ -1073,14 +1066,14 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     // ENTITY transform tracks the capsule (the sim's view). Knocked down,
     // the eye drops to the ground fast and rises with the get-up.
     constexpr f32 kFallSeconds = 0.3f; // hand-tuned
-    if (frame.prostrate) {
+    if (body.lying) {
         prostrateBlend_ = glm::min(1.0f, prostrateBlend_ + dt / kFallSeconds);
     } else {
         prostrateBlend_ = glm::max(
             0.0f, prostrateBlend_ -
                       dt / glm::max(ctx.statsTuning.getUpSeconds, 0.05f));
     }
-    kneelBlend_ = frame.kneeling
+    kneelBlend_ = frame.control == gameplay::BodyControl::Kneeling
                       ? glm::min(1.0f, kneelBlend_ + dt / kFallSeconds)
                       : glm::max(0.0f, kneelBlend_ - dt / kFallSeconds);
     // On the knees the eye sits at the crouch height.
