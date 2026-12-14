@@ -187,7 +187,7 @@ void densify(const Vec2& a, const Vec2& b, vector<Vec2>& out) {
 }
 
 // One kind of a role, by the kinds' frequencies; -1 when the role has none.
-i32 drawKind(const vector<LotKind>& kinds, u32 role, f32 roll, i32 avoid) {
+i32 drawKind(const vector<LotKind>& kinds, LotRole role, f32 roll, i32 avoid) {
     f32 total = 0.0f;
     for (size_t i = 0; i < kinds.size(); ++i) {
         if (kinds[i].role == role && static_cast<i32>(i) != avoid) {
@@ -275,13 +275,13 @@ VillagePlan placeBuildings(const vector<Village>& villages,
 
         // The kinds this village is made of: one dwelling above all, a
         // second one, a farm and an outbuilding.
-        const i32 house = drawKind(kinds, 0, roll01(h, 1), -1);
+        const i32 house = drawKind(kinds, LotRole::Dwelling, roll01(h, 1), -1);
         if (house < 0) {
             continue;
         }
-        i32 second = drawKind(kinds, 0, roll01(h, 2), house);
-        i32 farm = drawKind(kinds, 1, roll01(h, 3), -1);
-        i32 outbuilding = drawKind(kinds, 2, roll01(h, 4), -1);
+        i32 second = drawKind(kinds, LotRole::Dwelling, roll01(h, 2), house);
+        i32 farm = drawKind(kinds, LotRole::Farm, roll01(h, 3), -1);
+        i32 outbuilding = drawKind(kinds, LotRole::Outbuilding, roll01(h, 4), -1);
         second = second < 0 ? house : second;
         farm = farm < 0 ? house : farm;
         outbuilding = outbuilding < 0 ? house : outbuilding;

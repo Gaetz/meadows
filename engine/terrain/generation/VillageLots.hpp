@@ -16,10 +16,20 @@
 
 namespace render::terraingen {
 
+// What a building is to its village. The building types' forms hold it
+// by value: the order is the format.
+enum class LotRole : u8 { Dwelling, Farm, Outbuilding };
+// A form's role, its value clamped to the roles.
+constexpr LotRole lotRoleOf(i32 value) {
+    return value <= 0 ? LotRole::Dwelling
+           : value == 1 ? LotRole::Farm
+                        : LotRole::Outbuilding;
+}
+
 // A kind of building a village may hold: the flat mirror of a building
 // type, in the order the caller keeps its types.
 struct LotKind {
-    u32 role { 0 };         // 0 a dwelling, 1 a farm, 2 an outbuilding
+    LotRole role { LotRole::Dwelling };
     f32 frequency { 1.0f }; // its weight when a village draws its kinds
 };
 

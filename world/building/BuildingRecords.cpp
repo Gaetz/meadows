@@ -108,9 +108,11 @@ LotBake bakeLot(const VillageBuildingPlan& plan, u32 index) {
     out.shell = building::mergedMesh(bake);
     if (lotHasInterior(lot)) {
         out.fit = building::interiorFit(bake);
-        // Role 2 is an outbuilding: nobody sleeps or eats there.
-        out.interior.furniture =
-            building::furnish(bake, lot.seed, plan.types[lot.kind].role != 2);
+        // Nobody sleeps or eats in an outbuilding.
+        using render::terraingen::LotRole;
+        out.interior.furniture = building::furnish(
+            bake, lot.seed,
+            render::terraingen::lotRoleOf(plan.types[lot.kind].role) != LotRole::Outbuilding);
         out.interior.anchors = std::move(bake.anchors);
     }
     return out;

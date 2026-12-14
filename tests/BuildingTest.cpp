@@ -907,7 +907,7 @@ struct TestKinds {
 
     TestKinds() {
         for (const auto& [name, type] : types) {
-            kinds.push_back({ static_cast<u32>(type.role), type.frequency });
+            kinds.push_back({ tg::lotRoleOf(type.role), type.frequency });
         }
         boxOf = [this](u32 kind, u32 seed) {
             const building::LotExtent e =

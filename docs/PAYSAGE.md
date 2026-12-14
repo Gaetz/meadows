@@ -6248,8 +6248,8 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    est une donnée (`RouteGoal`, `Kind::Disk` / `Kind::Map`) et les
    lignes déjà tracées une vue (`TracedLines`). Reste de cet item : l'état de `routeVillagePaths` en
    classe `PathNetwork` (avec l'item 4).
-3. **Enums au lieu de codes bruts** (en cours, une sous-brique par
-   commit, sol identique à l'octet) — fait : `PathFooting` (item 1),
+3. ~~**Enums au lieu de codes bruts**~~ — **fait**, une sous-brique
+   par commit, sol identique à l'octet : `PathFooting` (item 1),
    `WaterClass` (`enum class` au rang documenté, `waterOfTier()`,
    `unbenched()`, table `kWaterPrice {enter, drag}`, `kBridgeCost`,
    `switch` plat dans `moveCost` ; le drapeau `courses` du tampon
@@ -6269,7 +6269,11 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    Terrace, BrookFord, LineBand }` par point du profil (`isHeld()`,
    `rampsFrom()`, `holdOf()` ; les extrémités épinglées restent des
    arguments : un bout peut être épinglé ET gué de ruisseau) et
-   `ProfileSpec` pour les réglages de `gradeProfile` (item 4 en partie) :
+   `ProfileSpec` pour les réglages de `gradeProfile` (item 4 en partie),
+   `SentierVerdict { Laid, NoWay, TooLong, TooDeep, Walled }` tranché
+   dans un `switch`, `LotRole { Dwelling, Farm, Outbuilding }`
+   (`lotRoleOf()` borne la valeur du formulaire comme le `clamp`
+   d'avant ; le formulaire garde son `i32`). Le plan d'origine :
    - `enum WaterClass` non scopé dont l'ordre numérique fait sens
      (`before < Fleuve`, `w >= Riviere`, `w - 1u`, index de `kEnter[4]`
      que `Still = 4` dépasse) → `enum class` + `waterOfTier()` /

@@ -29,8 +29,7 @@ VillageBuildingPlan planVillageBuildings(
     for (const data::BuildingTypeForm* form : library) {
         out.typeNames.push_back(form->editorId);
         out.types.push_back(toBuildingType(*form));
-        kinds.push_back({ static_cast<u32>(glm::clamp(form->role, 0, 2)),
-                          form->frequency });
+        kinds.push_back({ render::terraingen::lotRoleOf(form->role), form->frequency });
     }
     out.states = render::terraingen::villageStates(villages);
     out.plan = render::terraingen::placeBuildings(
