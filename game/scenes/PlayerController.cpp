@@ -21,7 +21,7 @@
 #include "gameplay/ability/GameplayAbility.hpp" // tryActivate
 #include "gameplay/ability/GameplayEffects.hpp"
 #include "gameplay/ability/Tags.hpp" // CriticalWeakness
-#include "gameplay/combat/Combat.hpp"           // downedOrDead
+#include "gameplay/actors/ActorKit.hpp"         // lifeStateOf
 #include "gameplay/combat/MeleeStrike.hpp"      // the ONE strike resolution
 #include "gameplay/combat/MeleeSwing.hpp"       // the blade-touch swing
 #include "gameplay/cue/GameplayCues.hpp"        // Cue.Hit/Block/Parry
@@ -271,16 +271,8 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
     if (finishTarget_.id() != 0) {
         const bool held = ctx.actions &&
                           ctx.actions->down(ctx.input, InputAction::InteractAlt);
-        bool bodyDown = false;
-        if (finishTarget_.is_alive() &&
-            finishTarget_.has<gameplay::AbilitySystem>()) {
-            const auto& tags =
-                finishTarget_.get<gameplay::AbilitySystem>().tags;
-            const auto downed = ctx.gameTags.find(gameplay::tags::Downed);
-            const auto dead = ctx.gameTags.find(gameplay::tags::Dead);
-            bodyDown = downed && tags.has(*downed) &&
-                       !(dead && tags.has(*dead));
-        }
+        const bool bodyDown =
+            gameplay::isDown(gameplay::lifeStateOf(finishTarget_));
         const bool beforeBlow =
             swing.phase == gameplay::SwingPhase::Windup ||
             swing.phase == gameplay::SwingPhase::Charging;
@@ -482,13 +474,12 @@ void PlayerController::finishBody(const PlayerContext& ctx, Npc& target) {
     if (weapon) {
         applyHit(ctx, target, *weapon);
     }
-    auto& system = target.entity.get_mut<gameplay::AbilitySystem>();
-    if (const auto dead = ctx.gameTags.find(gameplay::tags::Dead);
-        !dead || system.tags.has(*dead)) {
+    if (gameplay::lifeStateOf(target.entity) == gameplay::LifeState::Dead) {
         return; // the blow did it
     }
     // No weapon, or a blow that did no harm: he dies all the same.
-    gameplay::killActor(system, ctx.gameTags,
+    gameplay::killActor(target.entity.get_mut<gameplay::AbilitySystem>(),
+                        ctx.gameTags,
                         target.entity.get_mut<gameplay::CombatState>());
     if (!weapon && !target.hostile) {
         witnessCrime(ctx, target,
@@ -670,9 +661,7 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
     // Unconscious or dead (docs/STATS.md §4): the body lies on the ground
     // and nothing the player presses acts — the swing in flight is lost,
     // the guard and the bow draw drop.
-    if (ctx.playerEntity.is_alive() &&
-        gameplay::downedOrDead(
-            ctx.playerEntity.get<gameplay::AbilitySystem>(), ctx.gameTags)) {
+    if (gameplay::outOfFight(gameplay::lifeStateOf(ctx.playerEntity))) {
         frame.fallen = true;
         frame.prostrate = true;
         finishTarget_ = ecs::Entity {};

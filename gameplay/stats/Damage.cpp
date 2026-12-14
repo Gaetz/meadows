@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "gameplay/combat/Combat.hpp"    // updateLifeState
+#include "gameplay/stats/LifeState.hpp"
 #include "engine/core/Rng.hpp"
 #include "gameplay/stats/CharacterStats.hpp" // recomputeStats
 
@@ -71,8 +71,7 @@ DamageResult applyDamage(StatBlock& target, const DamageEvent& event,
     // its posture sits at 0 and a re-break would restart the stagger and the
     // window on every hit — a stun-lock until death.
     const bool alreadyBroken = target.combat.critWindowSeconds > 0.0f;
-    const auto downedTag = tags.find(tags::Downed);
-    const bool wasDowned = downedTag && sys.tags.has(*downedTag);
+    const bool wasDowned = isDown(lifeState(target.combat));
 
     // Per channel: flat reduction (defense / will, capped at 25 + attr % of the
     // raw amount) then percentage reduction (armor / resistance, 0..100%).
@@ -175,7 +174,7 @@ DamageResult applyDamage(StatBlock& target, const DamageEvent& event,
                         tuning.shakenSeconds, Grant::Overwrite);
     }
 
-    updateLifeState(target.system, tags, &target.combat); // health 0 → down
+    updateLifeState(target.system, tags, target.combat); // health 0 → down
     return result;
 }
 
@@ -262,48 +261,29 @@ void updateShaken(CombatState& combat, AbilitySystem& system, f32 dt,
                    kTimedStates[static_cast<size_t>(TimedState::Shaken)]);
 }
 
-namespace {
-
-bool holds(const AbilitySystem& system, const GameplayTagRegistry& tags,
-           std::string_view name) {
-    const auto tag = tags.find(name);
-    return tag && system.tags.has(*tag);
-}
-
-} // namespace
-
 bool knockOut(StatBlock& target, const GameplayTagRegistry& tags) {
-    if (holds(target.system, tags, tags::Downed) ||
-        holds(target.system, tags, tags::Dead)) {
+    if (lifeState(target.combat) != LifeState::Alive) {
         return false;
     }
     // The pipeline's own terminal write (reflected BaseValue + recompute:
     // updateLifeState reads CURRENT), then the single life-state derive.
     setBaseValue(target.vitals, attr("health"), 0.0f);
     recomputeCurrent(target.vitals, target.system);
-    updateLifeState(target.system, tags, &target.combat);
+    updateLifeState(target.system, tags, target.combat);
     return true;
 }
 
 bool stabilize(StatBlock& target, const GameplayTagRegistry& tags,
                const StatsTuningForm& tuning) {
-    if (!holds(target.system, tags, tags::Downed) ||
-        holds(target.system, tags, tags::Dead) ||
-        holds(target.system, tags, tags::Stabilized)) {
+    if (lifeState(target.combat) != LifeState::Unconscious) {
         return false;
     }
-    const auto stabilized = tags.find(tags::Stabilized);
-    if (!stabilized) {
-        return false;
-    }
-    target.system.tags.add(*stabilized, tags);
+    setLifeState(target.combat, target.system, tags, LifeState::Stabilized);
     const f32 minutes = std::max(
         tuning.stabilizeWakeMinutesMin,
         tuning.stabilizeWakeMinutesBase -
             target.core.constitution * tuning.stabilizeWakeMinutesPerConstitution);
     target.combat.wakeHours = minutes / 60.0f;
-    target.combat.unconsciousHours = 0.0f;
-    target.combat.selfStabilizeRollHours = 0.0f;
     return true;
 }
 
@@ -311,23 +291,23 @@ UnconsciousEvent tickUnconscious(StatBlock& target, f64 gameDt,
                                  core::Rng* rng,
                                  const GameplayTagRegistry& tags,
                                  const StatsTuningForm& tuning) {
-    if (!holds(target.system, tags, tags::Downed) ||
-        holds(target.system, tags, tags::Dead)) {
+    CombatState& combat = target.combat;
+    const LifeState state = lifeState(combat);
+    if (!isDown(state)) {
         return UnconsciousEvent::None;
     }
-    CombatState& combat = target.combat;
     const f32 hours = static_cast<f32>(gameDt / 3600.0);
-    if (combat.wakeHours > 0.0f) {
+    if (state == LifeState::Stabilized) {
         combat.wakeHours -= hours;
         if (combat.wakeHours > 0.0f) {
             return UnconsciousEvent::None;
         }
         // §2.9 execution calculation: the pipeline's own terminal write
         // (reflected BaseValue + recompute), then the life-state derive
-        // drops Downed / Stabilized and the clocks (health > 0).
+        // stands him up (health > 0).
         setBaseValue(target.vitals, attr("health"), 1.0f);
         recomputeCurrent(target.vitals, target.system);
-        updateLifeState(target.system, tags, &combat);
+        updateLifeState(target.system, tags, combat);
         grantTimedState(combat, target.system, tags, TimedState::Staggered,
                         tuning.wakeGetUpSeconds, Grant::Extend);
         return UnconsciousEvent::Woke;

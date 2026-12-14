@@ -82,7 +82,7 @@
 #include "engine/rhi/Device.hpp"
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/GameplayAbility.hpp"
-#include "gameplay/combat/Combat.hpp"     // downedOrDead
+#include "gameplay/actors/ActorKit.hpp"  // lifeStateOf
 #include "gameplay/combat/MeleeSwing.hpp" // the viewmodel swing arc
 #include "gameplay/cue/GameplayCues.hpp"  // toEmitterParams (fx cmd)
 #include "gameplay/actors/ActorKit.hpp"
@@ -4736,10 +4736,7 @@ PlayerDefeatContext LandscapeScene::makePlayerDefeatContext() {
 }
 
 bool LandscapeScene::playerOutOfFight() const {
-    return playerEntity.is_alive() &&
-           playerEntity.has<gameplay::AbilitySystem>() &&
-           gameplay::downedOrDead(playerEntity.get<gameplay::AbilitySystem>(),
-                                  gameTags);
+    return gameplay::outOfFight(gameplay::lifeStateOf(playerEntity));
 }
 
 FollowerContext LandscapeScene::makeFollowerContext() {

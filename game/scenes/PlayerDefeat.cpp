@@ -15,10 +15,9 @@
 #include "engine/render/Camera3D.hpp"
 #include "game/scenes/NpcDirector.hpp" // Npc
 #include "gameplay/ability/AbilitySystem.hpp"
-#include "gameplay/ability/Tags.hpp"
 #include "gameplay/actors/ActorState.hpp" // FollowerState (the aid wait)
 #include "gameplay/actors/CharacterTick.hpp" // waitOutUnconscious
-#include "gameplay/combat/Combat.hpp"        // killActor
+#include "gameplay/actors/ActorKit.hpp"      // lifeStateOf
 #include "gameplay/combat/Defeat.hpp"        // rollFinisher, robDefeated
 #include "gameplay/combat/MeleeSwing.hpp"
 #include "gameplay/stats/Damage.hpp"         // CombatState
@@ -31,9 +30,8 @@ namespace {
 
 constexpr std::string_view kDeathScreen = "death";
 
-bool holds(const PlayerDefeatContext& ctx, std::string_view name) {
-    const auto tag = ctx.gameTags.find(name);
-    return tag && ctx.playerEntity.get<gameplay::AbilitySystem>().tags.has(*tag);
+gameplay::LifeState lifeOf(const PlayerDefeatContext& ctx) {
+    return gameplay::lifeStateOf(ctx.playerEntity);
 }
 
 str actorName(const PlayerDefeatContext& ctx, const Npc& npc) {
@@ -101,8 +99,8 @@ void PlayerDefeatController::update(f32 dt, const PlayerDefeatContext& ctx) {
         !ctx.playerEntity.has<gameplay::AbilitySystem>()) {
         return;
     }
-    const bool dead = holds(ctx, gameplay::tags::Dead);
-    const bool downed = holds(ctx, gameplay::tags::Downed);
+    const bool dead = lifeOf(ctx) == gameplay::LifeState::Dead;
+    const bool downed = gameplay::isDown(lifeOf(ctx));
     switch (phase_) {
     case Phase::Standing:
         if (dead) {
@@ -195,7 +193,7 @@ void PlayerDefeatController::finish(f32 dt, const PlayerDefeatContext& ctx) {
     Npc* killer = npcOf(ctx, killer_.id());
     // The killer's blow kills him in the damage pipeline (a hit on an
     // unconscious actor); this only settles what that leaves.
-    if (!holds(ctx, gameplay::tags::Dead)) {
+    if (lifeOf(ctx) != gameplay::LifeState::Dead) {
         if (!killer || killer->dead || killer->downed) {
             // The killer fell before his blow: the others spare him.
             LOG_INFO("defeat: the finisher is down, the player is spared");
@@ -295,7 +293,7 @@ void PlayerDefeatController::spare(const PlayerDefeatContext& ctx,
 bool PlayerDefeatController::aidSettled(f32 dt,
                                         const PlayerDefeatContext& ctx) {
     aidSeconds_ += dt;
-    if (holds(ctx, gameplay::tags::Stabilized)) {
+    if (lifeOf(ctx) == gameplay::LifeState::Stabilized) {
         return true;
     }
     if (aidSeconds_ >= ctx.statsTuning.aidWaitSeconds) {

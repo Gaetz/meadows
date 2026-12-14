@@ -2,7 +2,7 @@
 
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/GameplayTags.hpp"
-#include "gameplay/combat/Combat.hpp" // updateLifeState (fall lethal case)
+#include "gameplay/stats/LifeState.hpp"
 #include "gameplay/stats/CharacterStats.hpp"
 #include "gameplay/stats/CoreAttributes.hpp"
 #include "gameplay/stats/Damage.hpp"
@@ -257,7 +257,7 @@ TEST_CASE("fall damage: free below the floor, linear above, lethal past cap") {
     Fixture g;
     StatBlock lethalBlock = g.block();
     killOutright(lethalBlock, g.tags, g.derived, tuning);
-    updateLifeState(g.system, g.tags); // the caller's usual follow-up
+    updateLifeState(g.system, g.tags, g.combat); // the caller's usual follow-up
     CHECK(currentValueOf(g.system, attr("health")) <= 0.0f);
     CHECK(g.system.tags.has(*g.tags.find("State.Dead")));
 }

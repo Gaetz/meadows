@@ -8,6 +8,7 @@
 #include "gameplay/ability/GameplayAbility.hpp"
 #include "gameplay/ability/GameplayEffects.hpp"
 #include "gameplay/combat/Combat.hpp"
+#include "gameplay/stats/Damage.hpp" // CombatState
 
 using core::Guid;
 using namespace gameplay;
@@ -21,9 +22,10 @@ TEST_CASE("combat: life state tracks current health crossing zero") {
 
     AttributeSet set;
     AbilitySystem system;
+    CombatState combat;
     initializeCurrent(system, set);
 
-    updateLifeState(system, registry);
+    updateLifeState(system, registry, combat);
     CHECK_FALSE(system.tags.has(dead));
 
     EffectForm lethal;
@@ -32,9 +34,10 @@ TEST_CASE("combat: life state tracks current health crossing zero") {
     lethal.magnitude = 100.0f;
     lethal.duration = "instant";
     applyEffect(set, system, lethal, registry);
-    updateLifeState(system, registry);
+    updateLifeState(system, registry, combat);
     CHECK(system.tags.has(downed)); // health hit 0: knocked out
     CHECK_FALSE(system.tags.has(dead));
+    CHECK(lifeState(combat) == LifeState::Unconscious);
 
     EffectForm revive;
     revive.attribute = "health";
@@ -42,9 +45,10 @@ TEST_CASE("combat: life state tracks current health crossing zero") {
     revive.magnitude = 25.0f;
     revive.duration = "instant";
     applyEffect(set, system, revive, registry);
-    updateLifeState(system, registry);
+    updateLifeState(system, registry, combat);
     CHECK_FALSE(system.tags.has(downed)); // back up
     CHECK_FALSE(system.tags.has(dead));
+    CHECK(lifeState(combat) == LifeState::Alive);
 }
 
 TEST_CASE("combat: an attack ability knocks the target out, the next one finishes it") {
@@ -74,6 +78,7 @@ TEST_CASE("combat: an attack ability knocks the target out, the next one finishe
     initializeCurrent(attackerSystem, attackerSet);
     AttributeSet targetSet;
     AbilitySystem targetSystem;
+    CombatState targetCombat;
     initializeCurrent(targetSystem, targetSet);
 
     const AbilityForm& ability = *db.find<AbilityForm>(attackId);
@@ -81,19 +86,20 @@ TEST_CASE("combat: an attack ability knocks the target out, the next one finishe
     const GameplayTag dead = *registry.find("State.Dead");
 
     CHECK(performAttack(ability, attackerSet, attackerSystem, targetSet,
-                        targetSystem, nullptr, ctx));
+                        targetSystem, targetCombat, nullptr, ctx));
     CHECK(baseValueOf(targetSet, attr("health")) == 40.0f);
     CHECK_FALSE(targetSystem.tags.has(dead));
 
     CHECK(performAttack(ability, attackerSet, attackerSystem, targetSet,
-                        targetSystem, nullptr, ctx));
+                        targetSystem, targetCombat, nullptr, ctx));
     CHECK(baseValueOf(targetSet, attr("health")) == 0.0f);
     const GameplayTag downed = *registry.find("State.Downed");
     CHECK(targetSystem.tags.has(downed)); // two 60-damage hits: out
     CHECK_FALSE(targetSystem.tags.has(dead));
 
     CHECK(performAttack(ability, attackerSet, attackerSystem, targetSet,
-                        targetSystem, nullptr, ctx));
+                        targetSystem, targetCombat, nullptr, ctx));
     CHECK(targetSystem.tags.has(dead)); // the third finishes it
     CHECK_FALSE(targetSystem.tags.has(downed));
+    CHECK(lifeState(targetCombat) == LifeState::Dead);
 }

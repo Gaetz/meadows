@@ -11,6 +11,7 @@
 #include "gameplay/ability/GameplayTags.hpp"
 #include "gameplay/ability/Tags.hpp"
 #include "gameplay/stats/CoreAttributes.hpp"
+#include "gameplay/stats/LifeState.hpp"
 #include "gameplay/stats/StatsTuning.hpp"
 
 // Typed damage + posture/stagger (docs/STATS.md §3-§4). The mitigation pipeline is
@@ -162,18 +163,17 @@ struct CombatState {
     f32 shakenSeconds { 0.0f };
     // Unconsciousness (docs/STATS.md §4), in GAME hours (it outlasts a
     // time skip): `unconsciousHours` = time left before death while
-    // State.Downed and not stabilized (0 = not armed yet: tickUnconscious
-    // arms it on the first tick down); `wakeHours` = time left before
-    // waking once stabilized (> 0 ⇔ State.Stabilized);
-    // `selfStabilizeRollHours` = time left before the next
-    // self-stabilization roll while the death clock runs. `dead` = the actor
-    // was killed (finished, bled out, killed outright): health 0 is
-    // unconsciousness unless this is set — it is what makes a corpse
-    // reload dead, owned tags not being saved.
+    // Unconscious (0 = not armed yet: tickUnconscious arms it on the
+    // first tick down); `wakeHours` = time left before waking while
+    // Stabilized; `selfStabilizeRollHours` = time left before the next
+    // self-stabilization roll while the death clock runs. `life` = the
+    // LifeState ordinal (LifeState.hpp; written by setLifeState only):
+    // saved, it is what makes a corpse reload dead and a stabilized body
+    // reload stabilized, owned tags not being saved.
     f32 unconsciousHours { 0.0f };
     f32 wakeHours { 0.0f };
     f32 selfStabilizeRollHours { 0.0f };
-    bool dead { false };
+    i32 life { 0 };
 
     REFLECT_BEGIN(CombatState, void)
         REFLECT_FIELD(posture)
@@ -185,7 +185,7 @@ struct CombatState {
         REFLECT_FIELD(unconsciousHours)
         REFLECT_FIELD(wakeHours)
         REFLECT_FIELD(selfStabilizeRollHours)
-        REFLECT_FIELD(dead)
+        REFLECT_FIELD_ENUM(life, kLifeStates)
     REFLECT_END()
 };
 

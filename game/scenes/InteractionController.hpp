@@ -83,7 +83,8 @@ struct InteractionContext {
     std::function<void(f32 hours)> applySleep;
     // Wait (campfire): same skip WITHOUT the sleep-need restore.
     std::function<void(f32 hours)> applyWait;
-    // The tags the unconscious-body actions read (Downed, Stabilized).
+    // The tag registry (the player's State.Sneaking; the stabilize and
+    // knock-out calls sync the life-state mirror tags).
     const gameplay::GameplayTagRegistry* gameTags { nullptr };
     // [F] on an unconscious body: the player's finishing blow — a heavy
     // charged while [F] is held (PlayerController::beginFinish).

@@ -101,7 +101,7 @@ ecs::Entity spawnHumanoid(ecs::World& world, const DerivedStatRegistry& derived,
     e.get_mut<AttributeSet>().health = currentValueOf(system, attr("maxHealth"));
     recomputeStats(e.get<CoreAttributes>(), e.get_mut<AttributeSet>(), system,
                    derived, nullptr);
-    updateLifeState(system, tags, &e.get_mut<CombatState>());
+    updateLifeState(system, tags, e.get_mut<CombatState>());
     return e;
 }
 

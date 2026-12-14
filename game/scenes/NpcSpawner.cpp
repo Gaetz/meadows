@@ -10,6 +10,7 @@
 #include "engine/render/landscape/TerrainNoise.hpp" // terrain::height
 #include "engine/rhi/Device.hpp"
 #include "game/scenes/NpcDirector.hpp"    // Npc, NpcContext
+#include "gameplay/actors/ActorKit.hpp" // lifeStateOf
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/actors/CharacterForms.hpp" // gameplay::ActorTagForm
 #include "gameplay/actors/FollowerForms.hpp"  // FollowerClassForm
@@ -300,30 +301,15 @@ void NpcSpawner::refreshNpcs(
         }
         finalizeActorSpawn(entity, actorId);
     }
-    // Seed the death flag from the (possibly restored) life
-    // state, so a corpse reloaded from a save or a cell re-entry never fires a
-    // spurious OnDeath edge on its first tick.
-    if (const auto deadTag = ctx.gameTags.find("State.Dead")) {
-        for (auto& npcPtr : npcs) {
-            if (npcPtr->entity.is_alive() &&
-                npcPtr->entity.has<gameplay::AbilitySystem>()) {
-                npcPtr->dead =
-                    npcPtr->entity.get<gameplay::AbilitySystem>().tags.has(
-                        *deadTag);
-            }
-        }
-    }
-    // Same seeding for the downed mirror — an actor reloaded
-    // unconscious (applySavedState re-derived State.Downed) must not
-    // fire a spurious downed edge (OnDowned on the bus).
-    if (const auto downedTag = ctx.gameTags.find("State.Downed")) {
-        for (auto& npcPtr : npcs) {
-            if (npcPtr->entity.is_alive() &&
-                npcPtr->entity.has<gameplay::AbilitySystem>()) {
-                npcPtr->downed =
-                    npcPtr->entity.get<gameplay::AbilitySystem>().tags.has(
-                        *downedTag);
-            }
+    // Seed the life mirrors from the (possibly restored) life state, so
+    // a corpse reloaded from a save or a cell re-entry never fires a
+    // spurious OnDeath edge on its first tick, nor an actor reloaded
+    // unconscious a spurious OnDowned.
+    for (auto& npcPtr : npcs) {
+        if (npcPtr->entity.is_alive()) {
+            const gameplay::LifeState life = gameplay::lifeStateOf(npcPtr->entity);
+            npcPtr->dead = life == gameplay::LifeState::Dead;
+            npcPtr->downed = gameplay::isDown(life);
         }
     }
     // Refresh the entity->Npc map (this is the only place npcs

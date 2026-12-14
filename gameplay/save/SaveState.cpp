@@ -16,7 +16,7 @@
 #include "gameplay/ability/Tags.hpp"
 #include "gameplay/actors/ActorKit.hpp"
 #include "gameplay/actors/ScriptVars.hpp"
-#include "gameplay/combat/Combat.hpp"
+#include "gameplay/stats/LifeState.hpp"
 
 namespace gameplay {
 
@@ -504,7 +504,7 @@ void applySavedState(ecs::Entity entity, const SavedActorRecords& saved,
         // (a dead actor must load dead; initializeActorStats cleared it).
         // Owned tags are not captured state; this is their re-derivation:
         // the Follower.Protected mirror from the restored FollowerState,
-        // the life state from health + the restored CombatState.dead (a
+        // the life state from health + the restored CombatState.life (a
         // corpse reloads dead, a knocked-out actor reloads down).
         if (entity.has<FollowerState>()) {
             syncStateTag(system, registry, tags::FollowerProtected,
@@ -520,10 +520,9 @@ void applySavedState(ecs::Entity entity, const SavedActorRecords& saved,
         // the raw AttributeSet here would stomp maxHealth/... with the
         // authored seeds until that tick.
         recomputeCurrent(set, system);
-        updateLifeState(system, registry,
-                        entity.has<CombatState>()
-                            ? &entity.get_mut<CombatState>()
-                            : nullptr);
+        if (entity.has<CombatState>()) {
+            updateLifeState(system, registry, entity.get_mut<CombatState>());
+        }
     }
 }
 

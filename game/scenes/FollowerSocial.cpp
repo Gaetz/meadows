@@ -24,7 +24,6 @@
                                              // AffinityRuleForm
 #include "gameplay/actors/Followers.hpp"  // followTuning, adoptOnHit,
                                           // affinityDelta
-#include "gameplay/combat/Combat.hpp"     // updateLifeState (revive)
 #include "gameplay/event/EventBus.hpp"    // gameplay::Event (aggro)
 #include "gameplay/interaction/FurnitureForms.hpp" // the grave form
 #include "gameplay/inventory/Inventory.hpp" // the player's bag (revive)

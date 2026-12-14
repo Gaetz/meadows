@@ -1,7 +1,6 @@
 #include "world/scene/KillZ.hpp"
 
 #include "engine/core/Log.hpp"
-#include "gameplay/ability/Tags.hpp"
 #include "gameplay/stats/Damage.hpp" // StatBlock, killOutright
 #include "world/scene/Components.hpp"
 
@@ -12,21 +11,19 @@ void enforceKillZ(ecs::World& world, f32 killZ,
                   const gameplay::DerivedStatRegistry& derived,
                   const gameplay::StatsTuningForm& tuning,
                   ecs::Entity exempt) {
-    const auto dead = tags.find(gameplay::tags::Dead);
-
     // Snapshot DURING the query, act AFTER it (the TriggerSystem
     // discipline): killOutright only mutates existing components today,
     // but the house pattern stays immune to future drift.
     vector<ecs::Entity> below;
     world.handle()
-        .query_builder<const Transform, const gameplay::AbilitySystem>()
+        .query_builder<const Transform, const gameplay::CombatState>()
         .build()
         .each([&](flecs::entity entity, const Transform& transform,
-                  const gameplay::AbilitySystem& system) {
+                  const gameplay::CombatState& combat) {
             if (transform.position.y >= killZ || entity == exempt) {
                 return;
             }
-            if (dead && system.tags.has(*dead)) {
+            if (gameplay::lifeState(combat) == gameplay::LifeState::Dead) {
                 return; // already a corpse — no re-kill, no log spam
             }
             below.push_back(entity);

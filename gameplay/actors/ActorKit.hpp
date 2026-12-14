@@ -101,4 +101,12 @@ void registerActorKit(const flecs::world& world);
 // registers the kit (see above).
 void attachActorKit(ecs::World& world, ecs::Entity entity);
 
+// The life state of an entity (LifeState.hpp); Alive for one that carries
+// no CombatState (not an actor) or no longer exists.
+inline LifeState lifeStateOf(ecs::Entity entity) {
+    return entity.is_alive() && entity.has<CombatState>()
+               ? lifeState(entity.get<CombatState>())
+               : LifeState::Alive;
+}
+
 } // namespace gameplay

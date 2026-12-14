@@ -4,7 +4,7 @@
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/Attributes.hpp"    // attr, currentValueOf
 #include "gameplay/ability/GameplayTags.hpp"
-#include "gameplay/combat/Combat.hpp"          // updateLifeState
+#include "gameplay/stats/LifeState.hpp"
 #include "gameplay/save/SaveState.hpp"
 #include "gameplay/stats/CharacterStats.hpp"   // registerStatsComponents, recomputeStats
 #include "gameplay/stats/CoreAttributes.hpp"
@@ -62,7 +62,7 @@ void reviveToFull(ecs::Entity e, const DerivedStatRegistry& derived,
         currentValueOf(sys, attr("maxHealth"));
     recomputeStats(e.get<CoreAttributes>(), e.get_mut<AttributeSet>(), sys,
                    derived, nullptr);
-    updateLifeState(sys, tags);
+    updateLifeState(sys, tags, e.get_mut<CombatState>());
 }
 
 } // namespace
@@ -90,7 +90,7 @@ TEST_CASE("death persists across an unload/reload (capture -> respawn -> apply)"
         auto& sys = bandit.get_mut<AbilitySystem>();
         recomputeStats(bandit.get<CoreAttributes>(),
                        bandit.get_mut<AttributeSet>(), sys, derived, nullptr);
-        updateLifeState(sys, tags, &bandit.get_mut<CombatState>());
+        updateLifeState(sys, tags, bandit.get_mut<CombatState>());
         killActor(sys, tags, bandit.get_mut<CombatState>());
     }
     REQUIRE(bandit.get<AbilitySystem>().tags.has(deadTag));
@@ -112,7 +112,7 @@ TEST_CASE("death persists across an unload/reload (capture -> respawn -> apply)"
     REQUIRE(sawStats);
     CHECK(statsForm.get<f32>("health") == doctest::Approx(0.0f));
     // ...and the death itself: health 0 alone reloads unconscious.
-    CHECK(statsForm.get<bool>("dead"));
+    CHECK(statsForm.get<i32>("life") == static_cast<i32>(LifeState::Dead));
 
     SavedActorRecords saved;
     saved.stats = &statsForm;

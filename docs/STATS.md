@@ -47,18 +47,22 @@
 > in state that outgrew those patterns and in game-side god functions.
 > Most important first:
 > 1. ~~**Bug — fall and drowning are not unmitigated**~~ — **done**:
-   `enum class Mitigation { Full, None }` on `DamageEvent`; `None` lands
-   the channels on health as they are (no flat, no %, no prone factor);
-   fall and drowning use it instead of the penetration-1000 fake; the
-   test checks exact values (9 m = 50, not 36).
-2. **Life state as an enum**: Alive / Unconscious / Stabilized / Dead
->    lives in three tags, `CombatState::dead`, three clocks and the
->    `Npc::dead/downed` mirrors, written from ~9 places (the clock reset
->    block copied in `updateLifeState` and `killActor`), the same tag
->    query rewritten ~9 times. → `enum class LifeState` reflected in
->    `CombatState`, `setLifeState()` the only writer (clocks + mirror
->    tags), a `lifeState()` query and a generic `hasTag()` in
->    AbilitySystem. Removes the Damage ↔ Combat include cycle.
+>    `enum class Mitigation { Full, None }` on `DamageEvent`; `None` lands
+>    the channels on health as they are (no flat, no %, no prone factor);
+>    fall and drowning use it instead of the penetration-1000 fake; the
+>    test checks exact values (9 m = 50, not 36).
+> 2. ~~**Life state as an enum**~~ — **done**: `enum class LifeState
+>    { Alive, Unconscious, Stabilized, Dead }` (`gameplay/stats/
+>    LifeState`), saved as `CombatState.life` (replaces `dead`);
+>    `setLifeState()` the only writer (clocks reset on a change, the
+>    three tags kept as mirrors for data); `updateLifeState` /
+>    `killActor` / `stabilize` / `tickUnconscious` / `knockOut` go
+>    through it; readers use `lifeState()` / `lifeStateOf(entity)`
+>    (ActorKit) with `isDown()` / `outOfFight()` (`downedOrDead` gone);
+>    `Npc::dead/downed` stay scene mirrors written from it; `hasTag()` in
+>    AbilitySystem. Damage no longer includes Combat. A stabilized body
+>    now reloads stabilized (its tag used to be lost). Old saves: a
+>    corpse saved before reloads unconscious (`dead` is no longer read).
 > 3. **Player body control as an enum**: `StanceFrame` bools
 >    (`staggered`, `prostrate`, `fallen`, `kneeling`, `carrying`), three
 >    near-identical early-outs in `updateStance`, locomotion re-testing
@@ -450,7 +454,10 @@ the heavy's execution only).
   `stabilizeWakeMinutes*`, `selfStabilizeChancePerConstitution`,
   `selfStabilizeRollHours`; the clocks are
   game-time (`CombatState.unconsciousHours` / `wakeHours`, they run through a
-  time skip) and `CombatState.dead` is what makes a corpse reload dead.
+  time skip) and `CombatState.life` (the `LifeState`, `gameplay/stats/
+  LifeState.hpp`) is what makes a corpse reload dead and a stabilized
+  body reload stabilized; `State.Downed` / `State.Stabilized` /
+  `State.Dead` are its mirror tags.
   Back on his feet (waking, or a heal), the actor is staggered for
   `wakeGetUpSeconds` while he gets up off the ground. Followers follow the
   same rule.

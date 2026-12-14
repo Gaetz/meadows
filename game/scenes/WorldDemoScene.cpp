@@ -15,6 +15,7 @@
 #include "gameplay/ability/GameplayAbility.hpp"
 #include "gameplay/ability/GameplayEffects.hpp"
 #include "gameplay/combat/Combat.hpp"
+#include "gameplay/stats/Damage.hpp" // CombatState
 #include "gameplay/stats/CharacterStats.hpp"
 #include "gameplay/stats/StatsTuning.hpp"
 #include "quest/Dialogue.hpp"
@@ -119,13 +120,18 @@ void WorldDemoScene::render(engine::FrameContext& frame) {
 }
 
 void WorldDemoScene::update(f32 dt) {
-    // GAS tick (§6): advance active effects + refresh life state on every actor.
+    // GAS tick (§6): advance active effects + refresh life state on every
+    // actor that has one (CombatState).
     world.handle()
-        .query<gameplay::AttributeSet, gameplay::AbilitySystem>()
+        .query<gameplay::AttributeSet, gameplay::AbilitySystem,
+               gameplay::CombatState*>()
         .each([&](flecs::entity, gameplay::AttributeSet& set,
-                  gameplay::AbilitySystem& system) {
+                  gameplay::AbilitySystem& system,
+                  gameplay::CombatState* combat) {
             gameplay::tickEffects(set, system, dt, tags);
-            gameplay::updateLifeState(system, tags);
+            if (combat) {
+                gameplay::updateLifeState(system, tags, *combat);
+            }
         });
 }
 

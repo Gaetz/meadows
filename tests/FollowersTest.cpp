@@ -17,7 +17,7 @@
 #include "gameplay/actors/FollowerForms.hpp" // AffinityRuleForm
 #include "gameplay/actors/Followers.hpp"
 #include "gameplay/event/EventBus.hpp" // eventKind (rule matching)
-#include "gameplay/combat/Combat.hpp"       // updateLifeState (downed routing)
+#include "gameplay/stats/LifeState.hpp"
 #include "gameplay/condition/Condition.hpp" // the recruit-refusal gate
 #include "gameplay/save/SaveForms.hpp"
 #include "gameplay/stats/CharacterStats.hpp" // recomputeStats
@@ -404,7 +404,7 @@ struct DownFixture {
     void hitToZero() {
         vitals.health = 0.0f;
         recompute();
-        gameplay::updateLifeState(system, tags, &combat);
+        gameplay::updateLifeState(system, tags, combat);
     }
 };
 
@@ -469,7 +469,7 @@ TEST_CASE("followers: survival extremes drive resonance, never health") {
         CHECK(resonanceOnly);
     }
     f.recompute();
-    gameplay::updateLifeState(f.system, f.tags);
+    gameplay::updateLifeState(f.system, f.tags, f.combat);
     CHECK(f.vitals.health > 0.0f);
     CHECK_FALSE(f.system.tags.has(f.dead));
 }

@@ -56,7 +56,7 @@ struct KnockoutFixture {
     void hitToZero() {
         vitals.health = 0.0f;
         recompute();
-        updateLifeState(system, tags, &combat);
+        updateLifeState(system, tags, combat);
     }
     StatBlock block() { return StatBlock { core, vitals, system, combat }; }
     GameTimeTickArgs args(core::Rng* rng = nullptr) {
@@ -90,7 +90,7 @@ TEST_CASE("unconscious: 0 HP knocks out, a heal stands up, death sticks") {
     // Health back above 0 (a potion) stands him up.
     f.vitals.health = 10.0f;
     f.recompute();
-    updateLifeState(f.system, f.tags, &f.combat);
+    updateLifeState(f.system, f.tags, f.combat);
     CHECK_FALSE(f.has(tags::Downed));
     CHECK_FALSE(f.has(tags::Dead));
 
@@ -99,17 +99,17 @@ TEST_CASE("unconscious: 0 HP knocks out, a heal stands up, death sticks") {
     killActor(f.system, f.tags, f.combat);
     CHECK(f.has(tags::Dead));
     CHECK_FALSE(f.has(tags::Downed));
-    CHECK(f.combat.dead);
-    updateLifeState(f.system, f.tags, &f.combat);
+    CHECK(lifeState(f.combat) == LifeState::Dead);
+    updateLifeState(f.system, f.tags, f.combat);
     CHECK(f.has(tags::Dead));
     CHECK_FALSE(f.has(tags::Downed));
 
     // A resurrection (health above 0) clears the flag with the tag.
     f.vitals.health = 10.0f;
     f.recompute();
-    updateLifeState(f.system, f.tags, &f.combat);
+    updateLifeState(f.system, f.tags, f.combat);
     CHECK_FALSE(f.has(tags::Dead));
-    CHECK_FALSE(f.combat.dead);
+    CHECK(lifeState(f.combat) == LifeState::Alive);
 }
 
 TEST_CASE("unconscious: a corpse re-derives dead, a knocked-out actor down") {
@@ -118,19 +118,34 @@ TEST_CASE("unconscious: a corpse re-derives dead, a knocked-out actor down") {
     KnockoutFixture corpse;
     corpse.vitals.health = 0.0f;
     corpse.recompute();
-    corpse.combat.dead = true;
-    updateLifeState(corpse.system, corpse.tags, &corpse.combat);
+    corpse.combat.life = static_cast<i32>(LifeState::Dead);
+    updateLifeState(corpse.system, corpse.tags, corpse.combat);
     CHECK(corpse.has(tags::Dead));
     CHECK_FALSE(corpse.has(tags::Downed));
 
     KnockoutFixture out;
     out.vitals.health = 0.0f;
     out.recompute();
+    out.combat.life = static_cast<i32>(LifeState::Unconscious);
     out.combat.unconsciousHours = 2.5f;
-    updateLifeState(out.system, out.tags, &out.combat);
+    updateLifeState(out.system, out.tags, out.combat);
     CHECK(out.has(tags::Downed));
     CHECK_FALSE(out.has(tags::Dead));
     CHECK(out.combat.unconsciousHours == doctest::Approx(2.5f)); // kept
+
+    // Stabilized is saved too: he reloads stabilized, his wake clock kept
+    // (a second stabilize is refused).
+    KnockoutFixture tended;
+    tended.vitals.health = 0.0f;
+    tended.recompute();
+    tended.combat.life = static_cast<i32>(LifeState::Stabilized);
+    tended.combat.wakeHours = 0.75f;
+    updateLifeState(tended.system, tended.tags, tended.combat);
+    CHECK(tended.has(tags::Downed));
+    CHECK(tended.has(tags::Stabilized));
+    CHECK(tended.combat.wakeHours == doctest::Approx(0.75f));
+    StatBlock block = tended.block();
+    CHECK_FALSE(stabilize(block, tended.tags, tended.tuning));
 }
 
 TEST_CASE("unconscious: dies after constitution game hours") {
@@ -144,7 +159,7 @@ TEST_CASE("unconscious: dies after constitution game hours") {
     CHECK(f.tickHours(1.5) == UnconsciousEvent::Died);
     CHECK(f.has(tags::Dead));
     CHECK_FALSE(f.has(tags::Downed));
-    CHECK(f.combat.dead);
+    CHECK(lifeState(f.combat) == LifeState::Dead);
     // A corpse ticks nothing more.
     CHECK(f.tickHours(1.0) == UnconsciousEvent::None);
 
@@ -302,7 +317,7 @@ TEST_CASE("unconscious: any hit finishes him; an outright kill skips the fall") 
     CHECK(result.healthDamage > 0.0f);
     CHECK(f.has(tags::Dead));
     CHECK_FALSE(f.has(tags::Downed));
-    CHECK(f.combat.dead);
+    CHECK(lifeState(f.combat) == LifeState::Dead);
 
     // A blow that takes a standing actor to 0 only knocks him out...
     KnockoutFixture g;

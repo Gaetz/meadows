@@ -5,7 +5,7 @@
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/Attributes.hpp"
 #include "gameplay/ability/Tags.hpp"
-#include "gameplay/combat/Combat.hpp"
+#include "gameplay/stats/LifeState.hpp"
 #include "gameplay/stats/CoreAttributes.hpp"
 #include "gameplay/stats/Damage.hpp"
 #include "gameplay/stats/GameTime.hpp"
@@ -168,16 +168,13 @@ UnconsciousSkip waitOutUnconscious(ecs::Entity entity, GameClock& clock,
                                    const StatModifiers& equipmentMods,
                                    f32 maxHours) {
     constexpr f32 kStepHours = 0.25f; // hand-tuned: the skip's resolution
-    const auto holds = [&](std::string_view name) {
-        const auto tag = ctx.tags.find(name);
-        return tag && entity.get<AbilitySystem>().tags.has(*tag);
-    };
+    const auto state = [&] { return lifeState(entity.get<CombatState>()); };
     UnconsciousSkip skip;
-    while (skip.hours < maxHours && holds(tags::Downed)) {
+    while (skip.hours < maxHours && isDown(state())) {
         waitCharacter(entity, clock, kStepHours, ctx, equipmentMods);
         skip.hours += kStepHours;
     }
-    skip.died = holds(tags::Dead);
+    skip.died = state() == LifeState::Dead;
     return skip;
 }
 
@@ -221,8 +218,8 @@ void initializeActorStats(ecs::Entity entity,
     recomputeStats(core, vitals, resonance, system, ctx.derived, &mods);
     combat.posture = currentValueOf(system, attr("maxPosture"));
 
-    // Clear State.Dead if health was just restored above 0.
-    updateLifeState(system, ctx.tags, &combat);
+    // Health is full: the life state stands him up.
+    updateLifeState(system, ctx.tags, combat);
 }
 
 } // namespace gameplay

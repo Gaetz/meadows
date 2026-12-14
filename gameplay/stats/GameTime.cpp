@@ -3,7 +3,7 @@
 #include <algorithm>
 
 #include "gameplay/ability/GameplayEffects.hpp" // tickGameTimeEffects
-#include "gameplay/combat/Combat.hpp"            // updateLifeState
+#include "gameplay/stats/LifeState.hpp"
 #include "gameplay/stats/GameClock.hpp"
 #include "gameplay/stats/Rest.hpp"               // accrueRest
 #include "gameplay/stats/ResonanceDecays.hpp"    // tickResonanceDecays
@@ -13,8 +13,7 @@ namespace gameplay {
 namespace {
 
 bool isDead(const GameTimeTickArgs& a) {
-    const auto dead = a.tags.find(tags::Dead);
-    return dead && a.system.tags.has(*dead);
+    return lifeState(a.combat) == LifeState::Dead;
 }
 
 // A DOWNED actor must not regenerate either — health
@@ -22,8 +21,7 @@ bool isDead(const GameTimeTickArgs& a) {
 // revive/bleedout paths own the exit from Downed, exactly like the
 // corpse-regen gate above owns Dead).
 bool isDowned(const GameTimeTickArgs& a) {
-    const auto downed = a.tags.find(tags::Downed);
-    return downed && a.system.tags.has(*downed);
+    return isDown(lifeState(a.combat));
 }
 
 } // namespace
@@ -76,7 +74,7 @@ bool applyBuildupResult(GameTimeTickArgs& a, const BuildupTickResult& br,
         if (br.deathTriggered) {
             killActor(a.system, a.tags, a.combat);
         } else {
-            updateLifeState(a.system, a.tags, &a.combat);
+            updateLifeState(a.system, a.tags, a.combat);
         }
     }
     return isDead(a);

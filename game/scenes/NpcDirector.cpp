@@ -13,6 +13,7 @@
 #include "engine/core/Log.hpp"            // the downed-edge trace
 #include "game/SceneSubmit.hpp"           // RenderSnapshot extract
 #include "game/WeaponMeshes.hpp"          // the visible sword guid
+#include "gameplay/actors/ActorKit.hpp" // lifeStateOf
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/actors/ActorState.hpp" // FollowerState (follow dispatch)
 #include "gameplay/ai/ScheduleSystem.hpp" // updateInterruption edges
@@ -90,8 +91,6 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
                                                    ctx.gameTags,
                                                    ctx.statsTuning,
                                                    &ctx.combatRng };
-    const auto deadTag = ctx.gameTags.find("State.Dead");
-    const auto downedTag = ctx.gameTags.find("State.Downed");
     // Sneak: a crouched player is HALF the target — sight range, the
     // LOS aim point and the blade capsule all read this one bool.
     bool playerSneaking = false;
@@ -144,12 +143,12 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             gameplay::foldAgeModifiers(npc.age, ctx.statsTuning, npcMods);
         }
         gameplay::tickCharacter(npc.entity, dt, gameDt, tickCtx, npcMods);
-        const auto& npcSys = npc.entity.get<gameplay::AbilitySystem>();
+        const gameplay::LifeState life = gameplay::lifeStateOf(npc.entity);
         const bool wasDead = npc.dead;
-        npc.dead = deadTag && npcSys.tags.has(*deadTag);
+        npc.dead = life == gameplay::LifeState::Dead;
         // The live->dead EDGE is the gameplay event — quests
         // (kill tasks) and crime listen on the bus. Reload paths never fire
-        // it: refreshNpcs seeds npc.dead from the tag.
+        // it: refreshNpcs seeds npc.dead from the life state.
         if (npc.dead && !wasDead) {
             ctx.eventBus.dispatch(
                 { gameplay::eventKind(gameplay::events::OnDeath),
@@ -187,7 +186,7 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         // graph lays him down on State.Downed and plays the get-up once
         // it drops; the waking stagger holds him while it plays.
         const bool wasDowned = npc.downed;
-        npc.downed = downedTag && npcSys.tags.has(*downedTag);
+        npc.downed = gameplay::isDown(life);
         if (npc.downed && !wasDowned) {
             npc.combatTarget = ecs::Entity {};
             ctx.eventBus.dispatch(

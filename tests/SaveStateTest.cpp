@@ -289,7 +289,7 @@ TEST_CASE("save state: a knocked-out actor loads unconscious, clocks kept") {
         gameplay::initializeCurrent(system, vitals);
         gameplay::recomputeCurrent(vitals, system);
         auto& combat = out.get_mut<gameplay::CombatState>();
-        gameplay::updateLifeState(system, tags, &combat);
+        gameplay::updateLifeState(system, tags, combat);
         combat.unconsciousHours = 3.25f;
         REQUIRE(system.tags.has(*tags.find("State.Downed")));
     }

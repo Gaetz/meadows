@@ -126,7 +126,7 @@ struct Npc {
     // Combat.
     bool hostile { false }; // ActorTagForm child "Faction.Bandits"
     bool guard { false };   // D2: "Faction.VillageGuard" — hostile while Wanted
-    bool dead { false };    // mirrors the GAS State.Dead tag
+    bool dead { false };    // mirrors LifeState::Dead
     // Thrown (an earth bump under the feet): a kinematic vertical
     // offset over the ground snap, falling back under gravity.
     f32 airHeight { 0.0f };
@@ -138,10 +138,10 @@ struct Npc {
     // A fleeing fighter reached the interior's exit: the scene sweep
     // despawns him and may respawn him outside (LandscapeScene).
     bool escapedInterior { false };
-    // Mirrors State.Downed (an active follower at 0 HP —
-    // kneeling, out of the fight, revivable). Same idiom as `dead` above:
-    // the director mirrors the tag each frame, everything game-side (the
-    // [E] prompt, combat targeting, the party frame) reads the bool.
+    // Mirrors gameplay::isDown (0 HP, unconscious or stabilized — out of
+    // the fight, revivable). Same idiom as `dead` above: the director
+    // mirrors the life state each frame, everything game-side (the [E]
+    // prompt, combat targeting, the party frame) reads the bool.
     bool downed { false };
     // Mirrors "MeleeSwing in flight" for the State.Attacking anim
     // gate (same idiom as `sitting`/`dead` above — the tag-check callback

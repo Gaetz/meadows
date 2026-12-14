@@ -64,4 +64,10 @@ void syncStateTag(AbilitySystem& system, const GameplayTagRegistry& registry,
     }
 }
 
+bool hasTag(const AbilitySystem& system, const GameplayTagRegistry& registry,
+            std::string_view name) {
+    const auto tag = registry.find(name);
+    return tag && system.tags.has(*tag);
+}
+
 } // namespace gameplay

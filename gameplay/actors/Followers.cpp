@@ -17,7 +17,6 @@
 #include "gameplay/actors/FollowerForms.hpp" // AffinityRuleForm,
                                              //   classAttributesAt
 #include "gameplay/event/EventBus.hpp"       // eventKind (rule matching)
-#include "gameplay/combat/Combat.hpp"        // updateLifeState (the ONE write point)
 #include "gameplay/stats/CoreAttributes.hpp" // the 9 bases (class curves)
 #include "gameplay/stats/Damage.hpp"         // StatBlock, CombatState
 #include "gameplay/stats/Injuries.hpp"       // addInjury, syncInjuryEffects

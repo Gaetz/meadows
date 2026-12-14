@@ -22,7 +22,7 @@
 #include "gameplay/actors/FollowerProgression.hpp" // pickPower, pickHealTarget
 #include "gameplay/ability/GameplayAbility.hpp" // tryActivate
 #include "gameplay/ability/Tags.hpp"            // CriticalWeakness
-#include "gameplay/combat/Combat.hpp"           // downedOrDead
+#include "gameplay/actors/ActorKit.hpp"         // lifeStateOf
 #include "gameplay/stats/GameClock.hpp"         // spare window
 #include "gameplay/combat/CombatAi.hpp"         // chooseCombatMove
 #include "gameplay/combat/MeleeStrike.hpp"      // the ONE strike resolution
@@ -65,11 +65,7 @@ bool targetArmed(const NpcContext& ctx, const CombatTarget& target,
 
 // The player lies unconscious or dead.
 bool playerOutOfFight(const NpcContext& ctx) {
-    return ctx.playerEntity.is_alive() &&
-           ctx.playerEntity.has<gameplay::AbilitySystem>() &&
-           gameplay::downedOrDead(
-               ctx.playerEntity.get<gameplay::AbilitySystem>(),
-               ctx.gameTags);
+    return gameplay::outOfFight(gameplay::lifeStateOf(ctx.playerEntity));
 }
 } // namespace
 

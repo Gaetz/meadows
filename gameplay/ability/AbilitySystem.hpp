@@ -119,4 +119,8 @@ f32 currentValueOf(const AbilitySystem& system, u32 attrId); // 0 if absent
 void syncStateTag(AbilitySystem& system, const GameplayTagRegistry& registry,
                   std::string_view name, bool on);
 
+// Whether the actor holds the tag `name`; false if it is not registered.
+bool hasTag(const AbilitySystem& system, const GameplayTagRegistry& registry,
+            std::string_view name);
+
 } // namespace gameplay

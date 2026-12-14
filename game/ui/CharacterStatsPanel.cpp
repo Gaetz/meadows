@@ -10,7 +10,7 @@
 
 #include "gameplay/ability/Attributes.hpp"
 #include "gameplay/ability/GameplayEffects.hpp"
-#include "gameplay/combat/Combat.hpp"
+#include "gameplay/stats/LifeState.hpp"
 #include "gameplay/stats/Afflictions.hpp"
 #include "gameplay/stats/CharacterStats.hpp"
 #include "gameplay/stats/CoreAttributes.hpp"
@@ -89,8 +89,12 @@ void drawCharacterStatsPanel(ecs::Entity actor,
     if (const auto pa = ctx.tags.find("State.Paralyzed"); pa && system.tags.has(*pa)) {
         ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "PARALYZED (%.1fs)", combat.paralysisSeconds);
     }
-    if (const auto dead = ctx.tags.find("State.Dead"); dead && system.tags.has(*dead)) {
-        ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), "DEAD");
+    if (const gameplay::LifeState life = gameplay::lifeState(combat);
+        life != gameplay::LifeState::Alive) {
+        const std::string_view name =
+            gameplay::kLifeStateNames[static_cast<size_t>(life)];
+        ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), "%.*s",
+                           static_cast<int>(name.size()), name.data());
     }
 
     ImGui::SeparatorText("Resonance");

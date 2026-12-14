@@ -13,7 +13,7 @@
 #include "game/WeaponMeshes.hpp" // arrowMeshGuid
 #include "game/scenes/NpcDirector.hpp" // Npc
 #include "gameplay/ability/AbilitySystem.hpp"
-#include "gameplay/combat/Combat.hpp"      // downedOrDead
+#include "gameplay/actors/ActorKit.hpp"    // lifeStateOf
 #include "gameplay/combat/MeleeStrike.hpp" // resolveStrikeDamage
 #include "gameplay/combat/MeleeSwing.hpp"  // segmentHitsActor
 #include "gameplay/cue/GameplayCues.hpp"
@@ -150,9 +150,7 @@ void ProjectileDirector::update(f32 dt, const ProjectileContext& ctx) {
         // enemies' roll (docs/STATS.md §4), not a stray arrow's.
         if (!consumed && ctx.player && ctx.playerEntity.is_alive() &&
             ctx.playerEntity.id() != arrow.shooter && !ctx.godMode &&
-            !gameplay::downedOrDead(
-                ctx.playerEntity.get<gameplay::AbilitySystem>(),
-                ctx.gameTags)) {
+            !gameplay::outOfFight(gameplay::lifeStateOf(ctx.playerEntity))) {
             if (gameplay::segmentHitsActor(from, arrow.position,
                                            ctx.player->position(),
                                            ctx.player->isCrouched())) {

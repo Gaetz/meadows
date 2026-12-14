@@ -241,7 +241,8 @@ void CombatArenaScene::update(f32 dt) {
         gameplay::tickCharacter(c.entity, dt, gameDt, ctx, equipmentModsFor(c.entity));
         // Idempotent life-state refresh (cheap): guards any path that drops
         // health to 0 without going through applyDamage.
-        gameplay::updateLifeState(c.entity.get_mut<gameplay::AbilitySystem>(), tags);
+        gameplay::updateLifeState(c.entity.get_mut<gameplay::AbilitySystem>(), tags,
+                                  c.entity.get_mut<gameplay::CombatState>());
     }
 
     // Integrate movement and push combatants out of solids. Dummies have zero
@@ -429,7 +430,7 @@ void CombatArenaScene::updatePlayerAttack(f32 dt) {
                                     gameplay::parseStatusType(weapon->buildupType),
                                     weapon->buildupAmount, system, tags);
         }
-        gameplay::updateLifeState(system, tags);
+        gameplay::updateLifeState(system, tags, combat);
         // The sim announces the impact as a CUE — presentation-agnostic
         // (headless = no handler = no-op). This scene's handler sparks.
         cues.emit({ "Cue.Hit.Slash", targetT.position,
@@ -561,7 +562,7 @@ void CombatArenaScene::drawUi() {
             gameplay::applyDamage(
                 block, gameplay::DamageEvent { { { gameplay::DamageType::Lightning, 40.0f } }, 0.0f },
                 tags, derived, &mods, tuning);
-            gameplay::updateLifeState(system, tags);
+            gameplay::updateLifeState(system, tags, combat);
         }
     }
     ImGui::SameLine();

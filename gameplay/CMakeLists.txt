@@ -34,6 +34,7 @@ add_library(meadows-gameplay STATIC
     stats/ResonanceDecays.cpp
     stats/Survival.cpp
     stats/Damage.cpp
+    stats/LifeState.cpp
     stats/EquipmentStats.cpp
     stats/Rest.cpp
     stats/StatusBuildup.cpp

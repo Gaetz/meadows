@@ -27,6 +27,7 @@
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/stats/StatusBuildup.hpp"
 #include "gameplay/ability/GameplayEffects.hpp"
+#include "gameplay/actors/ActorKit.hpp"       // lifeStateOf
 #include "gameplay/actors/ActorState.hpp"     // gameplay::VendorState
 #include "gameplay/actors/CharacterForms.hpp" // gameplay::applyLoadout
 #include "gameplay/actors/FollowerProgression.hpp" // canCarry
@@ -203,18 +204,15 @@ std::optional<core::Guid> argGuid(const vector<str>& args) {
 // corpse (or a plain chest) keeps the old free-transfer behavior —
 // owns graves. Resolution = the identity check (ActorForm.
 // followerCategory != "", the FollowerController::followerActorForm
-// mirror), aliveness = the State.Dead tag the whole scene reads.
+// mirror), aliveness = his life state.
 const data::ActorForm* livingFollower(const UiRouterContext& ctx,
                                       ecs::Entity entity) {
     if (!entity.is_alive() || !entity.has<world::RefId>() ||
         !entity.has<gameplay::FollowerState>()) {
         return nullptr;
     }
-    if (entity.has<gameplay::AbilitySystem>()) {
-        if (const auto dead = ctx.gameTags.find("State.Dead");
-            dead && entity.get<gameplay::AbilitySystem>().tags.has(*dead)) {
-            return nullptr;
-        }
+    if (gameplay::lifeStateOf(entity) == gameplay::LifeState::Dead) {
+        return nullptr;
     }
     const auto& refId = entity.get<world::RefId>();
     const data::Form* base = ctx.forms.get(refId.base);

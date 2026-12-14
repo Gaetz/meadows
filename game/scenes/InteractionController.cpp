@@ -20,6 +20,7 @@
 #include "data/forms/FormQuery.hpp"        // displayNameOf
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/Tags.hpp"       // Downed, Dead, Stabilized
+#include "gameplay/actors/ActorKit.hpp"   // lifeStateOf
 #include "gameplay/actors/ActorState.hpp" // FollowerState (gear access)
 #include "gameplay/event/EventBus.hpp"     // gameplay::Event
 #include "gameplay/stats/CoreAttributes.hpp"
@@ -64,8 +65,8 @@ bool bodyHolds(const InteractionContext& ctx, ecs::Entity body,
         !body.has<gameplay::AbilitySystem>()) {
         return false;
     }
-    const auto tag = ctx.gameTags->find(name);
-    return tag && body.get<gameplay::AbilitySystem>().tags.has(*tag);
+    return gameplay::hasTag(body.get<gameplay::AbilitySystem>(), *ctx.gameTags,
+                            name);
 }
 
 // An active follower: the player's blade spares him on the ground, and so
@@ -313,7 +314,8 @@ void InteractionController::update(f32 dt, const InteractionContext& ctx) {
                 // with the carry; the finishing blow spares companions.
                 const bool companion = activeFollower(promptEntity);
                 const bool stabilized =
-                    bodyHolds(ctx, promptEntity, gameplay::tags::Stabilized);
+                    gameplay::lifeStateOf(promptEntity) ==
+                    gameplay::LifeState::Stabilized;
                 const bool shift =
                     ctx.actions->down(ctx.input, InputAction::SprintDodge);
                 if (companion == shift) {
@@ -635,9 +637,8 @@ bool InteractionController::updateKneel(f32 dt,
         return stop();
     }
     // The body no longer needs him: up, dead, or stabilized by another.
-    if (!bodyHolds(ctx, kneelTarget_, gameplay::tags::Downed) ||
-        bodyHolds(ctx, kneelTarget_, gameplay::tags::Dead) ||
-        bodyHolds(ctx, kneelTarget_, gameplay::tags::Stabilized) ||
+    if (gameplay::lifeStateOf(kneelTarget_) !=
+            gameplay::LifeState::Unconscious ||
         !kneelTarget_.has<world::Transform>()) {
         return stop();
     }
@@ -697,8 +698,7 @@ void InteractionController::startTapAction(TapAction action,
         }
         break;
     case TapAction::Stabilize:
-        if (bodyHolds(ctx, target, gameplay::tags::Downed) &&
-            !bodyHolds(ctx, target, gameplay::tags::Stabilized)) {
+        if (gameplay::lifeStateOf(target) == gameplay::LifeState::Unconscious) {
             kneelTarget_ = target; // down on his knees
             kneelSeconds_ = 0.0f;
             kneelMoveReleased_ = false;
@@ -807,8 +807,7 @@ bool InteractionController::updateGrab(f32 dt,
     }
     // A fall or a fade (doors, sleep) drops it where it is.
     if (!ctx.playMode || !ctx.player || fadeDirection != 0 ||
-        bodyHolds(ctx, ctx.playerEntity, gameplay::tags::Downed) ||
-        bodyHolds(ctx, ctx.playerEntity, gameplay::tags::Dead)) {
+        gameplay::outOfFight(gameplay::lifeStateOf(ctx.playerEntity))) {
         releaseGrab(ctx, Vec3 { 0.0f });
         return true;
     }
@@ -982,8 +981,7 @@ bool InteractionController::updateCarry(f32 /*dt*/,
     }
     // A fall, a fade (doors, sleep) or [E]: he is laid down.
     if (!ctx.playMode || !ctx.player || fadeDirection != 0 ||
-        bodyHolds(ctx, ctx.playerEntity, gameplay::tags::Downed) ||
-        bodyHolds(ctx, ctx.playerEntity, gameplay::tags::Dead) ||
+        gameplay::outOfFight(gameplay::lifeStateOf(ctx.playerEntity)) ||
         ctx.actions->pressed(ctx.input, InputAction::Interact)) {
         dropCarried(ctx);
         return true; // the press is spent

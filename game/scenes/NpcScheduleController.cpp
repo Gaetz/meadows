@@ -17,6 +17,7 @@
 #include "gameplay/actors/FollowerFollow.hpp"  // decideFollow
 #include "gameplay/ability/GameplayEffects.hpp" // applyEffect/removeById (D1)
 #include "gameplay/ability/Tags.hpp"
+#include "gameplay/actors/ActorKit.hpp"   // lifeStateOf
 #include "gameplay/actors/ActorState.hpp" // FollowerState (the tend package)
 #include "gameplay/stats/CoreAttributes.hpp"
 #include "gameplay/stats/Damage.hpp" // stabilize
@@ -316,17 +317,8 @@ namespace {
 
 // Down, alive and still dying: the body a follower comes to stabilize.
 bool needsAid(const NpcContext& ctx, ecs::Entity body) {
-    if (!body.is_alive() || !body.has<gameplay::AbilitySystem>() ||
-        !body.has<world::Transform>()) {
-        return false;
-    }
-    const auto& owned = body.get<gameplay::AbilitySystem>().tags;
-    const auto holds = [&](std::string_view name) {
-        const auto tag = ctx.gameTags.find(name);
-        return tag && owned.has(*tag);
-    };
-    return holds(gameplay::tags::Downed) && !holds(gameplay::tags::Dead) &&
-           !holds(gameplay::tags::Stabilized);
+    return body.is_alive() && body.has<world::Transform>() &&
+           gameplay::lifeStateOf(body) == gameplay::LifeState::Unconscious;
 }
 
 bool activeFollower(const Npc& npc) {

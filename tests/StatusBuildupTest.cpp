@@ -271,7 +271,7 @@ TEST_CASE("status buildup: ignition/electrocution DoT scale with vitality, not w
 
 // --- applyBuildupResult: the ONE shared consequence path ----------------------------
 
-#include "gameplay/combat/Combat.hpp"   // updateLifeState
+#include "gameplay/stats/LifeState.hpp"
 #include "gameplay/stats/GameTime.hpp"  // applyBuildupResult, GameTimeTickArgs
 
 namespace {
@@ -324,7 +324,7 @@ TEST_CASE("buildup result: lethal zeroing writes base health AND State.Dead "
     // next life-state sync resurrected the actor (and it reloaded alive).
     CHECK(f.vitals.health == 0.0f);
     CHECK(f.sys.tags.has(*f.tags.find("State.Dead")));
-    updateLifeState(f.sys, f.tags); // a later sync must keep the corpse dead
+    updateLifeState(f.sys, f.tags, f.combat); // a later sync must keep the corpse dead
     CHECK(f.sys.tags.has(*f.tags.find("State.Dead")));
 }
 
