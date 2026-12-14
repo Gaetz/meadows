@@ -1,8 +1,12 @@
 #include "gameplay/stats/CharacterStats.hpp"
 
+#include <iterator>
+
 #include "engine/ecs/World.hpp"
 #include "gameplay/ability/GameplayEffects.hpp" // recomputeCurrent
+#include "gameplay/stats/CoreAttributes.hpp"    // kPrimaryChannels
 #include "gameplay/stats/Damage.hpp"            // CombatState
+#include "gameplay/stats/EquipmentStats.hpp"    // kAttributeEndurances
 #include "gameplay/stats/Injuries.hpp"          // Injuries
 #include "gameplay/stats/Resonance.hpp"
 #include "gameplay/stats/StatusBuildup.hpp"
@@ -18,6 +22,19 @@ void registerStatsComponents(ecs::World& world) {
     world.handle().component<CombatState>();     // runtime: posture / stagger
     world.handle().component<Injuries>();        // runtime: body-part injuries
 }
+
+namespace {
+
+// Σ of the BASE values of a primary's three attributes.
+f32 primarySum(const StatView& v, const PrimaryChannel& channel) {
+    f32 sum = 0.0f;
+    for (const char* attribute : channel.attributes) {
+        sum += v.base(attribute);
+    }
+    return sum;
+}
+
+} // namespace
 
 void registerCoreDerivedStats(DerivedStatRegistry& registry,
                               const StatsTuningForm& tuning) {
@@ -41,17 +58,14 @@ void registerCoreDerivedStats(DerivedStatRegistry& registry,
         if (authored > 0.0f) {
             return authored; // balance override wins over the formula
         }
-        return (v.base("strength") + v.base("constitution") + v.base("grace")) *
-               t.attributeToMax;
+        return primarySum(v, kPrimaryChannels[0]) * t.attributeToMax;
     } });
-    registry.add({ attr("maxEnergy"), core, [t](const StatView& v) {
-        return (v.base("dexterity") + v.base("alacrity") + v.base("perception")) *
-               t.attributeToMax;
-    } });
-    registry.add({ attr("maxEssence"), core, [t](const StatView& v) {
-        return (v.base("charisma") + v.base("ego") + v.base("insight")) *
-               t.attributeToMax;
-    } });
+    for (size_t i = 1; i < std::size(kPrimaryChannels); ++i) {
+        const PrimaryChannel& channel = kPrimaryChannels[i];
+        registry.add({ attr(channel.max), core, [t, &channel](const StatView& v) {
+            return primarySum(v, channel) * t.attributeToMax;
+        } });
+    }
 
     // Defensive stats (docs/STATS.md §3).
     const f32 m = t.mitigationPerAttribute;
@@ -127,17 +141,11 @@ void registerCoreDerivedStats(DerivedStatRegistry& registry,
 
     // Endurance = the per-type status-buildup threshold (docs/STATS.md §3):
     // dexterity → poison/bleed, alacrity → mental/disease, perception → curse/death.
-    const auto endurance = [&](const char* stat, const char* attribute) {
-        registry.add({ attr(stat), core, [t, attribute](const StatView& v) {
-            return t.enduranceBase + v.get(attribute) * t.endurancePerAttribute;
+    for (const AttributeEndurance& row : kAttributeEndurances) {
+        registry.add({ attr(row.stat), core, [t, &row](const StatView& v) {
+            return t.enduranceBase + v.get(row.attribute) * t.endurancePerAttribute;
         } });
-    };
-    endurance("endurancePoison", "dexterity");
-    endurance("enduranceBleed", "dexterity");
-    endurance("enduranceMental", "alacrity");
-    endurance("enduranceDisease", "alacrity");
-    endurance("enduranceCurse", "perception");
-    endurance("enduranceDeath", "perception");
+    }
     // Elemental endurance = enduranceBase + matching resistance (docs/STATS.md §3).
     // Reads the resist* derived stat (not the raw attribute) so equipment armor
     // propagates: a fire-resistant coat also resists ignition, and iron's negative

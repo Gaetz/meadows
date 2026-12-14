@@ -99,18 +99,17 @@
 >    `gameplay::resolveCombatMove(move, situation)`, applied after the
 >    brain (C++ or script) and tested headless. `update` itself is still
 >    long: splitting it stays open.
-> 7. **Duplicates**: resonance-decay pre-scan (CharacterTick vs
->    GameTime), the 3-phase recompute (×3), hand-built
->    `GameTimeTickArgs` (×2 despite `gameTimeArgsFor`), the
->    resonance-gated roll (Injuries vs Afflictions), `StatBlock` built
->    from an entity (×6 → `statBlockOf()`), "a harmless finishing blow
->    kills anyway" (×2 → `gameplay::finish()`), `needsAid` (×3), player
->    vs NPC stabilize progress (the player never gets State.Tending),
->    `gearPower` hard-coding channels, `isUpgrade` slot strings, the
->    channel → attribute groups and endurance names (×2 each).
-> 8. **Correctness of results**: `UnconsciousEvent` return unused;
->    `GameTimeResult::died` unread and false when death fires in the
->    last chunk of a skip → fix or delete.
+> 7. ~~**Duplicates**~~ — **done**: `recomputeCharacter` (the 3-phase
+>    recompute), `registerExpiringDecays` (the decay pre-scan),
+>    `gameTimeArgsFor` everywhere, `rollUnderDissonance` (injuries and
+>    afflictions), `statBlockOf`, `finish`, `needsAid`, `kPrimaryChannels`
+>    (channel → attributes → max), `kAttributeEndurances`, `armorSlotOf` +
+>    `kArmorSlotNames`, `gearPower` over `kDamageTypes`. Left open: the
+>    player kneeling to stabilize does not carry State.Tending (the anim
+>    graph reads that tag — needs a visual check before it is mirrored).
+> 8. ~~**Correctness of results**~~ — **done**: `GameTimeResult::died`
+>    is true when death fires in the last chunk of a skip;
+>    `UnconsciousEvent` stays (the headless tests read it).
 > 9. **Per-frame effect churn**: `syncInjuryEffects` /
 >    `updateSurvivalEffects` remove and re-apply every infinite effect
 >    each frame → re-sync on change only.

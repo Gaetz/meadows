@@ -13,12 +13,9 @@ void armorModifiers(const data::ArmorForm& armor, StatModifiers& mods) {
     }
     // Status-buildup endurances (ignition/glaciation/electrocution follow the
     // resist* fields above via the derived-stat formulas — not folded here).
-    mods.add[attr("endurancePoison")] += armor.endurancePoison;
-    mods.add[attr("enduranceBleed")] += armor.enduranceBleed;
-    mods.add[attr("enduranceMental")] += armor.enduranceMental;
-    mods.add[attr("enduranceDisease")] += armor.enduranceDisease;
-    mods.add[attr("enduranceCurse")] += armor.enduranceCurse;
-    mods.add[attr("enduranceDeath")] += armor.enduranceDeath;
+    for (const AttributeEndurance& row : kAttributeEndurances) {
+        mods.add[attr(row.stat)] += armor.*row.armor;
+    }
     // weight → encumbrance, exposure → temperature: both deferred to a later pass.
 }
 
@@ -178,12 +175,11 @@ bool itemUnremovable(const data::FormDatabase& forms, const core::Guid& item) {
 f32 gearPower(const data::FormDatabase& forms, const core::Guid& item) {
     if (const auto* weapon = forms.find<data::WeaponForm>(item)) {
         f32 power = weapon->damage; // legacy 2D-era fallback channel
-        power = power < weapon->slashAttack ? weapon->slashAttack : power;
-        power = power < weapon->pierceAttack ? weapon->pierceAttack : power;
-        power = power < weapon->bluntAttack ? weapon->bluntAttack : power;
-        power = power < weapon->fireAttack ? weapon->fireAttack : power;
-        power = power < weapon->lightningAttack ? weapon->lightningAttack
-                                                : power;
+        for (const DamageTypeTraits& row : kDamageTypes) {
+            if (row.attack != nullptr && power < weapon->*row.attack) {
+                power = weapon->*row.attack;
+            }
+        }
         return power;
     }
     if (const auto* armor = forms.find<data::ArmorForm>(item)) {
@@ -196,31 +192,34 @@ std::optional<GearSlot> isUpgrade(const data::FormDatabase& forms,
                                   const core::Guid& item,
                                   const Equipment& equipment) {
     std::optional<GearSlot> slot;
-    const core::Guid* current = nullptr;
     if (forms.find<data::WeaponForm>(item)) {
         slot = GearSlot::Weapon;
-        current = &equipment.weapon;
     } else if (const auto* armor = forms.find<data::ArmorForm>(item)) {
-        if (armor->slot == "head") {
-            slot = GearSlot::Head;
-            current = &equipment.head;
-        } else if (armor->slot == "torso") {
-            slot = GearSlot::Torso;
-            current = &equipment.torso;
-        } else if (armor->slot == "arms") {
-            slot = GearSlot::Arms;
-            current = &equipment.arms;
-        } else if (armor->slot == "legs") {
-            slot = GearSlot::Legs;
-            current = &equipment.legs;
-        }
+        slot = armorSlotOf(armor->slot);
     }
-    if (!slot || *current == item) {
-        return std::nullopt; // not gear / unknown slot / already worn
+    if (!slot) {
+        return std::nullopt; // not gear / unknown slot name
+    }
+    const core::Guid* current = &gearSlotRef(equipment, *slot);
+    if (*current == item) {
+        return std::nullopt; // already worn
     }
     const f32 incumbent =
         current->isValid() ? gearPower(forms, *current) : 0.0f;
     return gearPower(forms, item) > incumbent ? slot : std::nullopt;
+}
+
+std::optional<GearSlot> armorSlotOf(std::string_view name) {
+    for (size_t i = 0; i < std::size(kArmorSlotNames); ++i) {
+        if (kArmorSlotNames[i] == name) {
+            return static_cast<GearSlot>(i + 1); // Weapon is slot 0
+        }
+    }
+    return std::nullopt;
+}
+
+const core::Guid& gearSlotRef(const Equipment& equipment, GearSlot slot) {
+    return gearSlotRef(const_cast<Equipment&>(equipment), slot);
 }
 
 core::Guid& gearSlotRef(Equipment& equipment, GearSlot slot) {

@@ -109,6 +109,15 @@ inline StatBlock statBlockOf(ecs::Entity entity) {
              entity.get_mut<AbilitySystem>(), entity.get_mut<CombatState>() };
 }
 
+// A finishing blow's outcome: the body dies whatever the blow did — a
+// harmless one, or none at all, kills all the same. No-op on the dead.
+inline void finish(ecs::Entity entity, const GameplayTagRegistry& tags) {
+    auto& combat = entity.get_mut<CombatState>();
+    if (lifeState(combat) != LifeState::Dead) {
+        killActor(entity.get_mut<AbilitySystem>(), tags, combat);
+    }
+}
+
 // The life state of an entity (LifeState.hpp); Alive for one that carries
 // no CombatState (not an actor) or no longer exists.
 inline LifeState lifeStateOf(ecs::Entity entity) {

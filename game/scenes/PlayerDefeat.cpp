@@ -201,11 +201,8 @@ void PlayerDefeatController::finish(f32 dt, const PlayerDefeatContext& ctx) {
         if (finishLanded_ ||
             finishSeconds_ >= ctx.statsTuning.finishTurnSeconds +
                                   ctx.statsTuning.finishTimeoutSeconds) {
-            // A blow that did no harm, or one that never came: he dies
-            // all the same.
-            killActor(ctx.playerEntity.get_mut<gameplay::AbilitySystem>(),
-                      ctx.gameTags,
-                      ctx.playerEntity.get_mut<gameplay::CombatState>());
+            // The blow landed, or never came.
+            gameplay::finish(ctx.playerEntity, ctx.gameTags);
         } else {
             return;
         }

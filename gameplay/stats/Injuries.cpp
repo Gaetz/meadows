@@ -1,5 +1,7 @@
 #include "gameplay/stats/Injuries.hpp"
 
+#include "gameplay/stats/Resonance.hpp" // rollUnderDissonance
+
 #include <algorithm>
 
 #include "gameplay/ability/Attributes.hpp" // AttributeSet
@@ -178,11 +180,7 @@ f64 injuryBaseChance(InjuryType type, f32 healthFractionRemoved) {
 
 bool rollInjury(Injuries& injuries, InjuryType type, BodyPart part, f64 baseChance,
                 f32 onyxResonance, core::Rng& rng) {
-    if (onyxResonance >= 0.0f) {
-        return false; // resonance resistance: cannot be injured (§2)
-    }
-    const f64 chance = baseChance * (-static_cast<f64>(onyxResonance) / 100.0);
-    if (!rng.chance(chance)) {
+    if (!rollUnderDissonance(baseChance, onyxResonance, rng)) {
         return false;
     }
     addInjury(injuries, type, part);

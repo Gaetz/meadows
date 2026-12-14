@@ -1,6 +1,8 @@
 #pragma once
 
+#include <iterator>
 #include <optional>
+#include <string_view>
 
 #include "data/forms/CoreForms.hpp"           // WeaponForm, ArmorForm
 #include "gameplay/ability/AbilitySystem.hpp"  // AbilitySystem, attr
@@ -89,5 +91,32 @@ std::optional<GearSlot> isUpgrade(const data::FormDatabase& forms,
 
 // The Equipment field for a slot (the toggleEquip slot mapping, shared).
 core::Guid& gearSlotRef(Equipment& equipment, GearSlot slot);
+const core::Guid& gearSlotRef(const Equipment& equipment, GearSlot slot);
+
+// The ArmorForm.slot names, in GearSlot order after Weapon.
+inline constexpr std::string_view kArmorSlotNames[] = { "head", "torso", "arms",
+                                                        "legs" };
+static_assert(std::size(kArmorSlotNames) == static_cast<size_t>(GearSlot::Legs),
+              "kArmorSlotNames must mirror GearSlot after Weapon");
+
+// The slot an ArmorForm.slot name designates; nullopt for an unknown name.
+std::optional<GearSlot> armorSlotOf(std::string_view name);
+
+// The status endurances an attribute drives: the derived threshold stat,
+// its source attribute and the armor bonus that raises it. The elemental
+// endurances follow the resist* stats instead (CharacterStats).
+struct AttributeEndurance {
+    const char* stat;
+    const char* attribute;
+    f32 data::ArmorForm::* armor;
+};
+inline constexpr AttributeEndurance kAttributeEndurances[] = {
+    { "endurancePoison",  "dexterity",  &data::ArmorForm::endurancePoison },
+    { "enduranceBleed",   "dexterity",  &data::ArmorForm::enduranceBleed },
+    { "enduranceMental",  "alacrity",   &data::ArmorForm::enduranceMental },
+    { "enduranceDisease", "alacrity",   &data::ArmorForm::enduranceDisease },
+    { "enduranceCurse",   "perception", &data::ArmorForm::enduranceCurse },
+    { "enduranceDeath",   "perception", &data::ArmorForm::enduranceDeath },
+};
 
 } // namespace gameplay

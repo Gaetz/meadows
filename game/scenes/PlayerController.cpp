@@ -467,10 +467,7 @@ void PlayerController::finishBody(const PlayerContext& ctx, Npc& target) {
     if (gameplay::lifeStateOf(target.entity) == gameplay::LifeState::Dead) {
         return; // the blow did it
     }
-    // No weapon, or a blow that did no harm: he dies all the same.
-    gameplay::killActor(target.entity.get_mut<gameplay::AbilitySystem>(),
-                        ctx.gameTags,
-                        target.entity.get_mut<gameplay::CombatState>());
+    gameplay::finish(target.entity, ctx.gameTags);
     if (!weapon && !target.hostile) {
         witnessCrime(ctx, target,
                      body_->position() +

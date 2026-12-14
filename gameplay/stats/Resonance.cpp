@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <initializer_list>
+#include <iterator>
+
+#include "gameplay/stats/CoreAttributes.hpp" // kPrimaryChannels
 
 namespace gameplay {
 
@@ -41,20 +43,25 @@ void buildResonanceModifiers(const Resonance& res, StatModifiers& mods,
     // A drug (N4) breaks harmony: the channels act independently (no cascade).
     const Resonance eff = harmonyBroken ? res : harmonyEffective(res);
 
-    const auto channel = [&](f32 r, std::initializer_list<const char*> attrs,
-                             const char* maxField) {
+    const f32 values[] = { eff.onyx, eff.amber, eff.garnet }; // table order
+    for (size_t i = 0; i < std::size(kPrimaryChannels); ++i) {
+        const PrimaryChannel& channel = kPrimaryChannels[i];
+        const f32 r = values[i];
         const f32 offset = std::trunc(r / 15.0f); // ±1 attribute per 15 points
-        for (const char* a : attrs) {
-            mods.add[attr(a)] += offset;
+        for (const char* attribute : channel.attributes) {
+            mods.add[attr(attribute)] += offset;
         }
         // mul defaults to the multiplicative identity, then scales by (1 + r%).
-        auto [it, inserted] = mods.mul.try_emplace(attr(maxField), 1.0f);
+        auto [it, inserted] = mods.mul.try_emplace(attr(channel.max), 1.0f);
         it->second *= (1.0f + r / 100.0f);
-    };
+    }
+}
 
-    channel(eff.onyx, { "strength", "constitution", "grace" }, "maxHealth");
-    channel(eff.amber, { "dexterity", "alacrity", "perception" }, "maxEnergy");
-    channel(eff.garnet, { "charisma", "ego", "insight" }, "maxEssence");
+bool rollUnderDissonance(f64 baseChance, f32 resonance, core::Rng& rng) {
+    if (resonance >= 0.0f) {
+        return false; // no draw: the stream stays untouched
+    }
+    return rng.chance(baseChance * (-static_cast<f64>(resonance) / 100.0));
 }
 
 } // namespace gameplay

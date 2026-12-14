@@ -39,4 +39,18 @@ struct CoreAttributes {
     REFLECT_END()
 };
 
+// One row per primary: its resonance channel, its maximum and the three
+// attributes that feed it. The derived maxima and the resonance modifiers
+// both read this table.
+struct PrimaryChannel {
+    const char* resonance;
+    const char* max;
+    const char* attributes[3];
+};
+inline constexpr PrimaryChannel kPrimaryChannels[] = {
+    { "onyx",   "maxHealth",  { "strength", "constitution", "grace" } },
+    { "amber",  "maxEnergy",  { "dexterity", "alacrity", "perception" } },
+    { "garnet", "maxEssence", { "charisma", "ego", "insight" } },
+};
+
 } // namespace gameplay

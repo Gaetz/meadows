@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/Defines.hpp"
+#include "engine/core/Rng.hpp"
 #include "engine/reflect/Reflect.hpp"
 #include "gameplay/ability/DerivedStats.hpp" // StatModifiers
 
@@ -37,5 +38,10 @@ Resonance harmonyEffective(const Resonance& res);
 // active, N4), the channels are independent — the cascade is skipped.
 void buildResonanceModifiers(const Resonance& res, StatModifiers& mods,
                              bool harmonyBroken = false);
+
+// The roll every resonance-gated misfortune shares (injuries, afflictions):
+// a channel at or above 0 resists outright, without drawing; below, the
+// chance is baseChance scaled by the dissonance (−resonance / 100).
+bool rollUnderDissonance(f64 baseChance, f32 resonance, core::Rng& rng);
 
 } // namespace gameplay
