@@ -61,9 +61,26 @@ struct CombatSituation {
     f32 healthFraction { 1.0f }; // current / max health, 0..1
     f32 courage { 0.75f };       // ActorForm — flees below (1 - courage)
     bool targetOpen { false };   // target in its critical window (prostrate)
+    // The actor's role in this fight, read by resolveCombatMove alone.
+    // An active follower healer holds a support band around
+    // supportDistance instead of closing in (docs/FOLLOWERS.md §7).
+    bool supportBand { false };
+    f32 supportDistance { 0.0f };
+    bool bareHanded { false };  // no weapon in hand
+    bool targetArmed { false }; // the target holds one
+    bool finishing { false };   // sent to finish an unconscious target
 };
 
+// The brain: the move the geometry, the health and the cooldown ask for.
 CombatMove chooseCombatMove(const CombatSituation& situation);
+
+// What the actor's role makes of the brain's move (chooseCombatMove's or a
+// brain script's), in this order: the finisher neither flees nor circles —
+// he walks up and strikes the charged heavy; a support band turns any
+// closing move (strike, heavy, approach) into a strafe, or a flee when the
+// target is inside three quarters of the band; bare hands against a
+// weapon run instead of closing in (against bare hands, fists).
+CombatMove resolveCombatMove(CombatMove move, const CombatSituation& situation);
 
 // The brain-script contract (docs/BOSS-SCRIPTING.md): a Lua decide()
 // returns a move NAME — this maps it back, nullopt for anything else

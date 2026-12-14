@@ -30,6 +30,28 @@ CombatMove chooseCombatMove(const CombatSituation& s) {
     return CombatMove::Approach;
 }
 
+CombatMove resolveCombatMove(CombatMove move, const CombatSituation& s) {
+    if (s.finishing) {
+        return s.distance <= s.attackRange ? CombatMove::Heavy
+                                           : CombatMove::Approach;
+    }
+    const bool closing = move == CombatMove::Strike ||
+                         move == CombatMove::Heavy ||
+                         move == CombatMove::Approach;
+    if (!closing) {
+        return move;
+    }
+    constexpr f32 kTooClose = 0.75f; // of the band; hand-tuned
+    if (s.supportBand) {
+        return s.distance < s.supportDistance * kTooClose ? CombatMove::Flee
+                                                          : CombatMove::Strafe;
+    }
+    if (s.bareHanded && s.targetArmed) {
+        return CombatMove::Flee;
+    }
+    return move;
+}
+
 std::optional<CombatMove> parseCombatMove(std::string_view name) {
     return reflect::parseEnum<CombatMove>(kCombatMoves, name);
 }

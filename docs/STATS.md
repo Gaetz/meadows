@@ -92,10 +92,13 @@
 >    AwaitingAid, FadingToSkip, Dead }`, `enter(Phase)` the only writer
 >    (it restarts the phase's clocks), `beginSkip()` arms the fade;
 >    `awaitingAid_` is gone. Not validated in game yet (compiled only).
-> 6. **NpcCombatController** (`update` ~300 lines) overrides
->    `chooseCombatMove`'s verdict with a healer / bare-handed / finishing
->    if-chain (~448-480), untestable headless → fold those inputs into
->    `CombatSituation` and test them.
+> 6. ~~**NpcCombatController**~~ — **done** for the override chain:
+>    the healer band, bare hands against a weapon and the finisher are
+>    `CombatSituation` inputs (`supportBand` / `supportDistance`,
+>    `bareHanded`, `targetArmed`, `finishing`) read by the sim-pure
+>    `gameplay::resolveCombatMove(move, situation)`, applied after the
+>    brain (C++ or script) and tested headless. `update` itself is still
+>    long: splitting it stays open.
 > 7. **Duplicates**: resonance-decay pre-scan (CharacterTick vs
 >    GameTime), the 3-phase recompute (×3), hand-built
 >    `GameTimeTickArgs` (×2 despite `gameTimeArgsFor`), the

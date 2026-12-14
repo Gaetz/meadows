@@ -92,3 +92,47 @@ TEST_CASE("brain move names map back to moves; anything else falls "
     CHECK(!gameplay::parseCombatMove("Strike").has_value()); // exact names
     CHECK(!gameplay::parseCombatMove("dance").has_value());
 }
+
+TEST_CASE("combat role: the finisher, the support band and bare hands have "
+          "the last word on the brain's move") {
+    using gameplay::resolveCombatMove;
+    CombatSituation s;
+    s.distance = 1.0f;
+    s.attackRange = 1.8f;
+    // No role: the brain's move stands, whatever it is.
+    for (const CombatMove move : { CombatMove::Approach, CombatMove::Strike,
+                                   CombatMove::Strafe, CombatMove::Flee,
+                                   CombatMove::Heavy }) {
+        CHECK(resolveCombatMove(move, s) == move);
+    }
+
+    // A support band never closes in: inside three quarters of the band
+    // it backs off, else it circles; a strafe or a flee stays as it is.
+    s.supportBand = true;
+    s.supportDistance = 8.0f;
+    s.distance = 5.0f;
+    CHECK(resolveCombatMove(CombatMove::Strike, s) == CombatMove::Flee);
+    CHECK(resolveCombatMove(CombatMove::Approach, s) == CombatMove::Flee);
+    s.distance = 7.0f;
+    CHECK(resolveCombatMove(CombatMove::Heavy, s) == CombatMove::Strafe);
+    CHECK(resolveCombatMove(CombatMove::Approach, s) == CombatMove::Strafe);
+    CHECK(resolveCombatMove(CombatMove::Flee, s) == CombatMove::Flee);
+    s.supportBand = false;
+
+    // Bare hands run from a weapon, and fight bare hands with fists.
+    s.bareHanded = true;
+    CHECK(resolveCombatMove(CombatMove::Strike, s) == CombatMove::Strike);
+    s.targetArmed = true;
+    CHECK(resolveCombatMove(CombatMove::Strike, s) == CombatMove::Flee);
+    CHECK(resolveCombatMove(CombatMove::Approach, s) == CombatMove::Flee);
+    CHECK(resolveCombatMove(CombatMove::Strafe, s) == CombatMove::Strafe);
+
+    // The finisher walks up and strikes the heavy, whatever else holds.
+    s.finishing = true;
+    s.distance = 6.0f;
+    CHECK(resolveCombatMove(CombatMove::Flee, s) == CombatMove::Approach);
+    s.distance = 1.0f;
+    CHECK(resolveCombatMove(CombatMove::Strafe, s) == CombatMove::Heavy);
+    s.supportBand = true;
+    CHECK(resolveCombatMove(CombatMove::Strike, s) == CombatMove::Heavy);
+}

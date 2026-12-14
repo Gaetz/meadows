@@ -390,7 +390,16 @@ bool NpcCombatController::update(
             gameplay::currentValueOf(npcSys,
                                      gameplay::attr("maxHealth")),
             1.0f);
-        const gameplay::CombatSituation situation {
+        // A "healer" holds a SUPPORT band instead of closing in — only an
+        // ACTIVE follower: a hostile with the style keeps the default
+        // brain.
+        const bool supportBand =
+            npc.combatStyle == gameplay::CombatStyle::Healer &&
+            npc.entity.has<gameplay::FollowerState>() &&
+            npc.entity.get<gameplay::FollowerState>().followerActive;
+        const f32 supportDistance =
+            glm::max(ctx.statsTuning.healerPreferredDistance, 2.0f);
+        gameplay::CombatSituation situation {
             targetDistance,
             attackRange,
             reach + 1.0f,
@@ -403,6 +412,12 @@ bool NpcCombatController::update(
             npc.courage,
             targetOpen(ctx, target)
         };
+        situation.supportBand = supportBand;
+        situation.supportDistance = supportDistance;
+        situation.bareHanded = npc.bareHanded;
+        situation.targetArmed =
+            npc.bareHanded && targetArmed(ctx, target, npcByEntity);
+        situation.finishing = npc.finishing;
         // The C++ brain by default; a brain SCRIPT (Lua, decision
         // tick — never per frame) overrides the move when it
         // returns a valid name. Errors fall back silently
@@ -435,45 +450,11 @@ bool NpcCombatController::update(
                 move = *npc.brainMove;
             }
         }
-        // A "healer" holds a SUPPORT band instead of
-        // closing in — Strike/Approach re-route onto the existing
-        // strafe/flee machinery around healerPreferredDistance (the
-        // archer-band idea; docs/FOLLOWERS.md §7 tactical roles). Only
-        // for an ACTIVE follower — a hostile with the style keeps the
-        // default brain (iso-behavior).
-        f32 strafeRange = attackRange;
-        f32 strafeReach = reach;
-        if (npc.combatStyle == gameplay::CombatStyle::Healer &&
-            npc.entity.has<gameplay::FollowerState>() &&
-            npc.entity.get<gameplay::FollowerState>().followerActive) {
-            const f32 preferred =
-                glm::max(ctx.statsTuning.healerPreferredDistance, 2.0f);
-            strafeRange = preferred - 0.5f;
-            strafeReach = preferred - 0.5f;
-            if (move == gameplay::CombatMove::Strike ||
-                move == gameplay::CombatMove::Heavy ||
-                move == gameplay::CombatMove::Approach) {
-                move = targetDistance < preferred * 0.75f
-                           ? gameplay::CombatMove::Flee
-                           : gameplay::CombatMove::Strafe;
-            }
-        }
-        // Bare hands against a weapon: he runs instead of closing in (a
-        // strafing band, the healer's, holds as it is). Against bare hands
-        // he fights with his fists.
-        if (npc.bareHanded && targetArmed(ctx, target, npcByEntity) &&
-            (move == gameplay::CombatMove::Strike ||
-             move == gameplay::CombatMove::Heavy ||
-             move == gameplay::CombatMove::Approach)) {
-            move = gameplay::CombatMove::Flee;
-        }
-        // The finisher neither flees nor circles: he walks up and strikes
-        // the charged heavy.
-        if (npc.finishing) {
-            move = targetDistance <= attackRange
-                       ? gameplay::CombatMove::Heavy
-                       : gameplay::CombatMove::Approach;
-        }
+        // The role has the last word (the finisher, the support band,
+        // bare hands against a weapon); the support band strafes wide.
+        move = gameplay::resolveCombatMove(move, situation);
+        const f32 strafeRange = supportBand ? supportDistance - 0.5f : attackRange;
+        const f32 strafeReach = supportBand ? supportDistance - 0.5f : reach;
         // Intent trace (a bow-band strafe reads
         // as a flee from the outside) — one line per TRANSITION, with
         // the health fraction so a real flee is self-explaining.
