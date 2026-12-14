@@ -130,21 +130,21 @@ void gradeProfile(const vector<Vec2>& line, const vector<Hold>& holds,
             const auto ramp = [&](size_t i, size_t before, f32& carry) {
                 if (rampsFrom(holds[i])) {
                     carry = level[i];
-                } else if (carry < 1.0e29f) {
+                } else if (!isUnset(carry)) {
                     carry += kFordGrade * steepMax *
                              glm::distance(line[before], line[i]);
                     if (hold[i] || carry >= level[i]) {
-                        carry = 1.0e30f; // the ramp is out
+                        carry = kUnset; // the ramp is out
                     } else {
                         level[i] = carry;
                     }
                 }
             };
-            f32 carry = 1.0e30f;
+            f32 carry = kUnset;
             for (size_t i = 0; i < count; ++i) {
                 ramp(i, i > 0 ? i - 1 : 0, carry);
             }
-            carry = 1.0e30f;
+            carry = kUnset;
             for (size_t i = count; i-- > 0;) {
                 ramp(i, i + 1 < count ? i + 1 : i, carry);
             }
@@ -280,10 +280,10 @@ vector<MapPath::Crossing> crossingsOf(const RouteField& field, const vector<u32>
         u32 forded { 0 };
         u16 site { 0 };
     };
-    // A fleuve walked on its ford for four fifths of its cells at
-    // least is forded there: the route's moves may graze the ford's
-    // edge.
-    constexpr u32 kFordedFifths = 4;
+    // A fleuve walked on its ford for kForded of every kOutOf of its
+    // cells at least is forded there: the route's moves may graze the
+    // ford's edge.
+    constexpr u32 kForded = 4, kOutOf = 5;
     bool inWater = false;
     WetRun run;
     // How the run crosses: a lake is bridged (no ford), a fleuve
@@ -297,7 +297,7 @@ vector<MapPath::Crossing> crossingsOf(const RouteField& field, const vector<u32>
         if (run.still) {
             crossing.kind = CrossingKind::Bridge;
         } else if (run.fleuve > 0) {
-            if (run.site != 0 && run.forded * 5 >= run.fleuve * kFordedFifths) {
+            if (run.site != 0 && run.forded * kOutOf >= run.fleuve * kForded) {
                 crossing.kind = CrossingKind::FleuveFord;
                 crossing.at = field.fleuveFords[run.site - 1];
             } else {

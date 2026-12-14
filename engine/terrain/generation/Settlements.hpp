@@ -26,6 +26,9 @@ namespace render::terraingen {
 // A village's footprint is an ellipse this much longer across its axis
 // than along it.
 constexpr f32 kVillageAspect = 1.2f;
+// Ground less than this over the sea level is the sea's to the
+// settlements and their paths (its wash on the shore).
+constexpr f32 kSeaShore = 0.5f;
 
 struct Village {
     f32 x { 0.0f };

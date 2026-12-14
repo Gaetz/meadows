@@ -230,9 +230,9 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
     f.water.assign(cells, WaterClass::Dry);
     f.ford.assign(cells, 0);
     f.fleuveFord.assign(cells, 0);
-    f.surface.assign(cells, 1.0e30f);
+    f.surface.assign(cells, kUnset);
     f.brook.assign(cells, 0);
-    vector<f32> brookAway(cells, 1.0e30f);
+    vector<f32> brookAway(cells, kUnset);
     for (u32 r = 0; r < f.n; ++r) {
         for (u32 c = 0; c < f.n; ++c) {
             f.h[static_cast<size_t>(r) * f.n + c] =
@@ -267,7 +267,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
     for (u32 r = 0; r < f.n; ++r) {
         for (u32 c = 0; c < f.n; ++c) {
             const size_t i = static_cast<size_t>(r) * f.n + c;
-            if (f.h[i] < seaLevel + 0.5f) {
+            if (f.h[i] < seaLevel + kSeaShore) {
                 f.water[i] = WaterClass::Still;
             }
         }
@@ -293,13 +293,23 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                        }
                    });
     };
-    // A band at least 12 m of half-width: no move slips through a brook.
+    // A course is stamped every kStampStep along its segments, over a
+    // band of kWetBand half-width at least: no move slips through a
+    // brook. A course under kCourseHalfMin is no water to cross; a
+    // segment past kCourseGap is a gap in the course, not water.
+    constexpr f32 kWetBand = 12.0f;
+    constexpr f32 kStampStep = 8.0f;
+    constexpr f32 kCourseHalfMin = 0.5f;
+    constexpr f32 kCourseGap = 200.0f;
+    // A rivière's ford serves the cells within kRiviereFordRadius.
+    constexpr f32 kRiviereFordRadius = 24.0f;
     for (const River& river : hydro.rivers) {
         for (size_t k = 0; k + 1 < river.points.size(); ++k) {
             const RiverPoint& p = river.points[k];
             const RiverPoint& q = river.points[k + 1];
             const f32 len = dmath::hypot(q.x - p.x, q.z - p.z);
-            if (p.halfWidth < 0.5f || q.halfWidth < 0.5f || len > 200.0f) {
+            if (p.halfWidth < kCourseHalfMin || q.halfWidth < kCourseHalfMin ||
+                len > kCourseGap) {
                 continue;
             }
             const bool brook = p.tier == 0;
@@ -307,12 +317,12 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                 f.brooks.push_back({ { p.x, p.z }, { q.x, q.z }, p.surface, q.surface,
                                      p.halfWidth, q.halfWidth });
             }
-            const u32 steps = glm::max(1u, static_cast<u32>(len / 8.0f));
+            const u32 steps = glm::max(1u, static_cast<u32>(len / kStampStep));
             for (u32 s = 0; s <= steps; ++s) {
                 const f32 t = static_cast<f32>(s) / static_cast<f32>(steps);
                 const f32 x = glm::mix(p.x, q.x, t), z = glm::mix(p.z, q.z, t);
                 const f32 radius =
-                    glm::max(glm::mix(p.halfWidth, q.halfWidth, t), 12.0f);
+                    glm::max(glm::mix(p.halfWidth, q.halfWidth, t), kWetBand);
                 if (brook) {
                     const f32 reach = radius + f.texelSize;
                     f.forCells(f.cellRange(x - reach, z - reach, x + reach, z + reach),
@@ -335,23 +345,28 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
             }
         }
         for (const Vec2& spot : river.fords) {
-            stamp(f.ford, spot.x, spot.y, 24.0f, u8 { 1 });
+            stamp(f.ford, spot.x, spot.y, kRiviereFordRadius, u8 { 1 });
         }
     }
     // The fleuves' fords, once every course is stamped.
+    // A fleuve's section is read for a ford between kSectionMin (a
+    // shorter one has no slope to read) and kSectionGap (a longer one
+    // is a gap in the course).
+    constexpr f32 kSectionMin = 1.0f;
+    constexpr f32 kSectionGap = 400.0f;
     u32 sections = 0, quiet = 0, shallow = 0;
     for (const River& river : hydro.rivers) {
         struct Site {
             Vec3 at { 0.0f };
             Vec2 across { 0.0f };
             f32 half { 0.0f };
-            f32 bank { 1.0e30f };
+            f32 bank { kUnset };
         };
         // The walker's ford: the full-cap core of the bed's.
         Site best;
         i32 stretch = -1;
         const auto keep = [&] {
-            if (best.bank > 1.0e29f || f.fleuveFords.size() >= 0xfffeu) {
+            if (isUnset(best.bank) || f.fleuveFords.size() >= 0xfffeu) {
                 return;
             }
             f.fleuveFords.push_back(best.at);
@@ -393,7 +408,7 @@ RouteField routeField(const GridSpec& window, const vector<f32>& ground,
                 stretch = here;
             }
             const f32 len = dmath::hypot(down.x - up.x, down.z - up.z);
-            if (len < 1.0f || len > 400.0f) {
+            if (len < kSectionMin || len > kSectionGap) {
                 continue;
             }
             ++sections;
@@ -446,7 +461,7 @@ void surveyFine(RouteField& f, const GroundRead& fine, f32 minX, f32 minZ,
             if (x < minX || x > minX + size) {
                 continue;
             }
-            f32 lo = 1.0e30f, hi = -1.0e30f;
+            f32 lo = kUnset, hi = -kUnset;
             for (u32 tz = 0; tz < kTaps; ++tz) {
                 for (u32 tx = 0; tx < kTaps; ++tx) {
                     const f32 g = fine(
@@ -565,7 +580,7 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
         // Held a hair under, so the sums' rounding never overshoots it.
         constexpr f32 kUnder = 0.999f;
         vector<f32>& away = memo.away;
-        away.assign(windowCells, 1.0e30f);
+        away.assign(windowCells, kUnset);
         {
             SlotHeap back { windowCells };
             for (i32 row = r0; row <= r1; ++row) {
@@ -617,7 +632,7 @@ vector<u32> routeCells(const RouteField& f, const Walker& walker, f32 ax, f32 az
     const auto heuristic = [&](i32 row, i32 c) {
         return away[static_cast<size_t>(row - r0) * w + (c - c0)];
     };
-    vector<f32> best(states, 1.0e30f);
+    vector<f32> best(states, kUnset);
     vector<u32> parent(states, 0xffffffffu);
     vector<f32> held(states, 0.0f); // the grade held on arrival
     // (f-score, state), the cheapest first.

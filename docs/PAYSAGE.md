@@ -6327,7 +6327,7 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    bornes de pente et de coupe de `gradeProfile` et ses points fixes,
    table de prix de `moveCost`, classement des franchissements, lacets
    de `routeCells` sur un cône synthétique, aller-retour du sidecar.
-8. **Réglages** — ~~profils de marcheur, coût d'épingle, gués de
+8. **Réglages et nombres** — ~~profils de marcheur, coût d'épingle, gués de
    fleuve, foule, coupe raide, marge de route → FinalizeParams~~ —
    **fait** : `pathOverGrade` / `pathTurnCost`, `sentierOverGrade` /
    `sentierTurnCost`, `routeHairpinCost`, `routeMargin`,
@@ -6341,10 +6341,17 @@ suivi. Tout ce qui suit se fait **bit-exact** (golden de
    bougée par réflexion, pas la version ; cinq cartes recuites,
    tranches, vue d'ensemble et images identiques à l'octet près (le
    manifeste et le sidecar changent seuls) ; caches livrés Release et
-   Debug. Reste : les autres nombres seulement nommés
-   (`seaLevel + 0.5`, bande 12 m, 200 / 24 / 400 m, plancher de pente
-   0,02, `forded*5 >= fleuve*4`, 60 m de TileBake, sentinelles
-   1e29 / 1e30).
+   Debug. Les autres nombres sont **nommés**, sans effet sur le sol
+   (cartes (0,0) et (1,0) recuites identiques à l'octet) :
+   `kSeaShore` (`Settlements.hpp`, la mer pour les villages et leurs
+   chemins), `kWetBand`, `kStampStep`, `kCourseHalfMin`, `kCourseGap`,
+   `kRiviereFordRadius`, `kSectionMin` / `kSectionGap` (le champ de
+   route), `kForded` / `kOutOf` (le fleuve guéé), `kUnset` / `isUnset`
+   (`PathRouting.hpp`, la sentinelle des distances, coûts et niveaux) ;
+   `kGradeFloor` et `kRiviereReach` l'étaient déjà. Restent hors des
+   chemins : le `seaLevel + 0.5` de l'hydrologie (Finalize,
+   MapHydrology, MasterNetwork, l'évasement des embouchures) et le
+   plancher `-1e30` de `carvePaths`, contrat de `Finalize.hpp`.
 9. **Perf (bit-exact)** — **fait**. Les trois pistes notées ici
    (allocation de `best` / `parent` / `held`, chamfer refait à chaque
    choix, relevé de `tracePath` village par village) se sont révélées

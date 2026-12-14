@@ -426,7 +426,7 @@ vector<Village> pathing::placeSites(const GridSpec& window, const vector<f32>& g
     for (u32 r = 0; r < n; ++r) {
         for (u32 c = 0; c < n; ++c) {
             const size_t i = static_cast<size_t>(r) * n + c;
-            if (h[i] < seaLevel + 0.5f) {
+            if (h[i] < seaLevel + kSeaShore) {
                 wet[i] = 1;
             } else if (lakeCovering(hydro.lakes, gx(c), gz(r))) {
                 wet[i] = 1;

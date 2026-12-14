@@ -85,7 +85,7 @@ vector<PathGate> pathGatesOf(const vector<MapLine>& lines,
         // The walk in from the strip's far edge on one side, to every
         // node up to the line.
         const auto walkIn = [&](i32 from) {
-            vector<f32> cost(h.size(), 1.0e30f);
+            vector<f32> cost(h.size(), kUnset);
             using Entry = std::pair<f32, u32>;
             std::priority_queue<Entry, vector<Entry>, std::greater<Entry>> open;
             for (i32 i = 0; i < nodes; ++i) {
@@ -135,7 +135,7 @@ vector<PathGate> pathGatesOf(const vector<MapLine>& lines,
         const i32 ends = static_cast<i32>(kEnds / kStep);
         const i32 band = static_cast<i32>(kMapLineBand / kStep);
         PathGate best;
-        f32 bestScore = 1.0e29f, bestGrade = 0.0f, bestWalk = 0.0f;
+        f32 bestScore = kUnset, bestGrade = 0.0f, bestWalk = 0.0f;
         for (i32 i = ends; i < nodes - ends; ++i) {
             const f32 along = line.alongMin + kStep * static_cast<f32>(i);
             bool clear = true;
@@ -188,7 +188,7 @@ vector<PathGate> pathGatesOf(const vector<MapLine>& lines,
                 best = { p.x, p.y, h[on] };
             }
         }
-        if (bestScore < 1.0e29f) {
+        if (!isUnset(bestScore)) {
             LOG_INFO("path gates: line {} = {:.0f} — gate at ({:.0f}, {:.0f}), "
                      "{:.0f} m, the ground about it {:.0f} %, the walk in from "
                      "{:.0f} m on both sides {:.0f} m",
@@ -250,7 +250,7 @@ vector<VillageLink> gateLinksOf(const vector<Village>& villages,
     vector<std::pair<f32, VillageLink>> leaving;
     for (size_t g = 0; g < gates.size(); ++g) {
         size_t nearest = villages.size();
-        f32 best = 1.0e30f;
+        f32 best = kUnset;
         for (size_t a = 0; a < villages.size(); ++a) {
             const f32 d =
                 dmath::hypot(villages[a].x - gates[g].x, villages[a].z - gates[g].z);
@@ -890,12 +890,12 @@ HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
         };
         vector<Waiting> waiting;
         for (const Village& v : fresh) {
-            waiting.push_back({ v, 1.0e30f });
+            waiting.push_back({ v, kUnset });
         }
         for (;;) {
             network.survey();
             size_t pick = waiting.size();
-            f32 nearest = 1.0e30f;
+            f32 nearest = kUnset;
             for (size_t k = 0; k < waiting.size(); ++k) {
                 const f32 d = network.distanceAt(waiting[k].site.x, waiting[k].site.z);
                 if (d < nearest && d < waiting[k].failedAt - network.cellSize()) {

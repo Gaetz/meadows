@@ -138,7 +138,7 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
     constexpr f32 kHollowHalf = 2.6f;
     // The nearest dry segment of any path per texel, its level there and
     // its path's tier.
-    vector<f32> nearest(height.size(), 1.0e30f), target(height.size(), 0.0f);
+    vector<f32> nearest(height.size(), kUnset), target(height.size(), 0.0f);
     vector<PathTier> tierAt(height.size(), PathTier::Chemin);
     // Whether the texel's bench may cut past the cut bound.
     vector<u8> deep(height.size(), 0);
@@ -198,7 +198,7 @@ void carvePaths(const GridSpec& fine, vector<f32>& height,
         }
     }
     for (size_t i = 0; i < height.size(); ++i) {
-        if (nearest[i] > 1.0e29f) {
+        if (isUnset(nearest[i])) {
             continue;
         }
         const BenchSpec texelBench = benchOf(tierAt[i], params);

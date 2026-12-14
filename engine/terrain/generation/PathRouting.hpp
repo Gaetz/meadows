@@ -88,6 +88,11 @@ struct Walker {
     f32 steepMax;
     f32 cutMax;
 };
+// What a distance, a cost or a water level holds where nothing has
+// reached yet; any value reached stays far under it.
+inline constexpr f32 kUnset = 1.0e30f;
+inline constexpr bool isUnset(f32 v) { return v > 1.0e29f; }
+
 // The least grade a route holds, whatever the tuning: a walker held to
 // the flat finds no way up any slope.
 inline constexpr f32 kGradeFloor = 0.02f;
@@ -144,7 +149,7 @@ struct RouteField : GridSpec {
     vector<Vec3> fleuveFords;
     vector<u16> fleuveFord;
     // The water's level over a wet cell (the lowest of the courses and
-    // lakes that cover it; over 1e29 = dry).
+    // lakes that cover it; kUnset = dry).
     vector<f32> surface;
     // The brooks' courses, segment by segment, and per cell the segment
     // nearest to it + 1 (0 = none).
@@ -183,7 +188,7 @@ struct RouteField : GridSpec {
         const u32 last =
             glm::min(static_cast<u32>(brooks.size()) - 1, near - 1 + kAround);
         bool found = false;
-        f32 nearest = 1.0e30f;
+        f32 nearest = kUnset;
         for (u32 k = first; k <= last; ++k) {
             const BrookSegment& seg = brooks[k];
             const Vec2 along = seg.b - seg.a;
