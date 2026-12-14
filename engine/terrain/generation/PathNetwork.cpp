@@ -204,6 +204,350 @@ vector<PathGate> pathGatesOf(const vector<MapLine>& lines,
     return gates;
 }
 
+namespace {
+
+// A link of the village network: two villages, or a village and a gate
+// (b past villages.size(): gate b - villages.size()).
+using VillageLink = std::pair<size_t, size_t>;
+
+f32 villageDistance(const vector<Village>& villages, size_t a, size_t b) {
+    return dmath::hypot(villages[a].x - villages[b].x, villages[a].z - villages[b].z);
+}
+
+// The links between villages, in the order the paths come out: each pair
+// within reach with no third village nearer to both, the shortest first.
+vector<VillageLink> villageLinksOf(const vector<Village>& villages,
+                                   const FinalizeParams& params) {
+    vector<VillageLink> links;
+    for (size_t a = 0; a < villages.size(); ++a) {
+        for (size_t b = a + 1; b < villages.size(); ++b) {
+            const f32 d = villageDistance(villages, a, b);
+            if (d > params.villagePathReach || villages[a].hamlet || villages[b].hamlet) {
+                continue;
+            }
+            bool between = false;
+            for (size_t k = 0; k < villages.size() && !between; ++k) {
+                between = k != a && k != b && !villages[k].hamlet &&
+                          villageDistance(villages, a, k) < d &&
+                          villageDistance(villages, b, k) < d;
+            }
+            if (!between) {
+                links.push_back({ a, b });
+            }
+        }
+    }
+    std::stable_sort(links.begin(), links.end(), [&](const auto& l, const auto& r) {
+        return villageDistance(villages, l.first, l.second) <
+               villageDistance(villages, r.first, r.second);
+    });
+    return links;
+}
+
+// The gates' links, laid once the villages are linked: each gate to the
+// village nearest to it, the nearest gate first.
+vector<VillageLink> gateLinksOf(const vector<Village>& villages,
+                                const vector<PathGate>& gates) {
+    vector<std::pair<f32, VillageLink>> leaving;
+    for (size_t g = 0; g < gates.size(); ++g) {
+        size_t nearest = villages.size();
+        f32 best = 1.0e30f;
+        for (size_t a = 0; a < villages.size(); ++a) {
+            const f32 d =
+                dmath::hypot(villages[a].x - gates[g].x, villages[a].z - gates[g].z);
+            if (!villages[a].hamlet && d < best) {
+                best = d;
+                nearest = a;
+            }
+        }
+        if (nearest < villages.size()) {
+            leaving.push_back({ best, { nearest, villages.size() + g } });
+        }
+    }
+    std::stable_sort(leaving.begin(), leaving.end(),
+                     [](const auto& l, const auto& r) { return l.first < r.first; });
+    vector<VillageLink> links;
+    for (const auto& link : leaving) {
+        links.push_back(link.second);
+    }
+    return links;
+}
+
+// A path's length on the ground's plane.
+f32 planLengthOf(const MapPath& path) {
+    f32 length = 0.0f;
+    for (size_t k = 1; k < path.points.size(); ++k) {
+        length += dmath::hypot(path.points[k].x - path.points[k - 1].x,
+                               path.points[k].z - path.points[k - 1].z);
+    }
+    return length;
+}
+
+// The network of a map's villages, laid link by link (routeVillagePaths).
+// The network is ONE: each link walks the paths already laid wherever
+// they serve it — the same line at the same level, not a line of its own
+// a few meters off at a level of its own (two benches side by side or
+// across one another are a wall between them). Where it leaves a laid
+// path or joins one, its own stretch starts and ends ON that path's
+// point, at its level.
+class VillageNetwork {
+public:
+    // How a link came out: laid, no way found, or walled (lay with
+    // `hold`).
+    enum class Link { Laid, NoWay, Walled };
+
+    VillageNetwork(RouteField&& field, const GridSpec& window, const vector<f32>& ground,
+                   const vector<Village>& villages, const vector<PathGate>& gates,
+                   const FinalizeParams& params, f32 minX, f32 minZ, f32 size)
+        : field_(std::move(field)), window_(window), ground_(ground), villages_(villages),
+          gates_(gates), params_(params), minX_(minX), minZ_(minZ), size_(size),
+          walker_(walkerOf(PathTier::Chemin, params)), goalRadius_(2.0f * field_.texelSize),
+          crowd_ { .cost = params.routeCrowdCost }, group_(villages.size()) {
+        laid_.cost = params.pathLaidCost;
+        laid_.path.assign(field_.h.size(), kNoPath);
+        laid_.point.assign(field_.h.size(), 0);
+        for (size_t v = 0; v < group_.size(); ++v) {
+            group_[v] = v;
+        }
+    }
+    VillageNetwork(const VillageNetwork&) = delete;
+    VillageNetwork& operator=(const VillageNetwork&) = delete;
+
+    // Lays a link's path. A line whose own level holds a wall is routed
+    // again like one that crowds a stretch; with `hold`, a village link
+    // still walled is not laid (Walled, the wall in `wallAt`).
+    Link lay(size_t a, size_t b, bool hold, Vec2& wallAt);
+
+    // The villages a laid path joins, by way of others or not.
+    size_t groupOf(size_t v) {
+        while (group_[v] != v) {
+            group_[v] = group_[group_[v]];
+            v = group_[v];
+        }
+        return v;
+    }
+
+    vector<MapPath>& paths() { return out_; }
+    u32 rerouted() const { return again_; }
+    u32 gatesLinked() const { return gone_; }
+    size_t crowdedLeft() const { return left_; }
+    f32 sharedLength() const { return shared_; }
+
+private:
+    // A route keeps out of the band of the map's lines, where no bench
+    // is cut.
+    static constexpr f32 kInset = kMapLineBand;
+
+    // A link's line on a route: the laid paths' points where it walks
+    // them, stretches of its own between.
+    struct Composed {
+        MapPath path;
+        DeepCut deepCut;
+        // The cells of its own stretches and their points on its line.
+        vector<std::pair<u32, u32>> ownCells;
+        f32 shared { 0.0f };
+    };
+
+    // The route of a link: the two ends' window grown by the margin,
+    // kept inside the rect.
+    vector<u32> route(size_t a, Vec2 goal, const vector<f32>* crowd) const {
+        const Village& va = villages_[a];
+        return routeCells(
+            field_, walker_, va.x, va.z,
+            glm::max(glm::min(va.x, goal.x) - params_.routeMargin, minX_ + kInset),
+            glm::max(glm::min(va.z, goal.y) - params_.routeMargin, minZ_ + kInset),
+            glm::min(glm::max(va.x, goal.x) + params_.routeMargin, minX_ + size_ - kInset),
+            glm::min(glm::max(va.z, goal.y) + params_.routeMargin, minZ_ + size_ - kInset),
+            RouteGoal::disk(goal, goalRadius_), &laid_, crowd);
+    }
+
+    Composed compose(size_t a, size_t to, PathEnd ending, Vec2 end, const f32* endLevel,
+                     const vector<u32>& cells) const;
+
+    RouteField field_;
+    const GridSpec& window_;
+    const vector<f32>& ground_;
+    const vector<Village>& villages_;
+    const vector<PathGate>& gates_;
+    const FinalizeParams& params_;
+    f32 minX_, minZ_, size_;
+    Walker walker_;
+    f32 goalRadius_;
+    Laid laid_;
+    vector<MapPath> out_;
+    // A line that crowds another stretch is routed again, the spot
+    // priced: the try with the fewest crowded points stands.
+    Traces traces_;
+    Crowd crowd_;
+    const TracedLines traced_ { out_ };
+    vector<size_t> group_;
+    u32 again_ { 0 };
+    u32 gone_ { 0 };
+    size_t left_ { 0 };
+    f32 shared_ { 0.0f };
+};
+
+VillageNetwork::Composed VillageNetwork::compose(size_t a, size_t to, PathEnd ending,
+                                                 Vec2 end, const f32* endLevel,
+                                                 const vector<u32>& cells) const {
+    Composed made;
+    MapPath& path = made.path;
+    path.from = static_cast<u32>(a);
+    path.to = static_cast<u32>(to);
+    path.end = ending;
+    // The stretch being gathered: its cells, where it starts.
+    vector<u32> own;
+    Vec2 from { villages_[a].x, villages_[a].z };
+    f32 fromLevel = 0.0f;
+    bool pinned = false;
+    const auto closeOwn = [&](Vec2 to, const f32* toLevel) {
+        if (own.empty() && glm::distance(from, to) < 0.5f) {
+            return;
+        }
+        vector<u32> cellPoint;
+        const MapPath piece = tracePath({ field_, window_, ground_, villages_ }, own, walker_,
+                                        { .from = from,
+                                          .to = to,
+                                          .startLevel = pinned ? &fromLevel : nullptr,
+                                          .endLevel = toLevel,
+                                          .deepCut = &made.deepCut,
+                                          .cellPoint = &cellPoint });
+        // The stretch starts on the point the line stands on.
+        const size_t skip = path.points.empty() ? 0 : 1;
+        const u32 base = static_cast<u32>(path.points.size() - skip);
+        for (size_t k = 0; k < own.size(); ++k) {
+            made.ownCells.push_back({ own[k], base + cellPoint[k] });
+        }
+        path.points.insert(path.points.end(), piece.points.begin() + skip,
+                           piece.points.end());
+        path.footing.insert(path.footing.end(), piece.footing.begin() + skip,
+                            piece.footing.end());
+        path.crossings.insert(path.crossings.end(), piece.crossings.begin(),
+                              piece.crossings.end());
+        own.clear();
+    };
+    for (size_t i = 0; i < cells.size();) {
+        const u32 on = laid_.path[cells[i]];
+        if (on == kNoPath) {
+            own.push_back(cells[i++]);
+            continue;
+        }
+        // The run walked on that path: its cells while their points
+        // follow one another, a cell or two off the line (a corner cut)
+        // taken with it.
+        size_t last = i;
+        for (;;) {
+            size_t next = last + 1;
+            while (next < cells.size() && next <= last + 3 &&
+                   laid_.path[cells[next]] == kNoPath) {
+                ++next;
+            }
+            if (next >= cells.size() || next > last + 3 || laid_.path[cells[next]] != on) {
+                break;
+            }
+            const u32 p = laid_.point[cells[last]];
+            const u32 q = laid_.point[cells[next]];
+            if ((p > q ? p - q : q - p) > Laid::kFollow * static_cast<u32>(next - last)) {
+                break;
+            }
+            last = next;
+        }
+        const MapPath& trunk = out_[on];
+        const u32 first = laid_.point[cells[i]];
+        const u32 leave = laid_.point[cells[last]];
+        closeOwn({ trunk.points[first].x, trunk.points[first].z }, &trunk.points[first].y);
+        const size_t before = path.points.size();
+        for (u32 k = first;; k += leave > first ? 1u : 0xffffffffu) {
+            if (path.points.empty() ||
+                glm::distance(path.points.back(), trunk.points[k]) > 0.01f) {
+                path.points.push_back(trunk.points[k]);
+                path.footing.push_back(trunk.footing[k]);
+            }
+            if (k == leave) {
+                break;
+            }
+        }
+        for (size_t k = glm::max<size_t>(before, 1); k < path.points.size(); ++k) {
+            made.shared += dmath::hypot(path.points[k].x - path.points[k - 1].x,
+                                        path.points[k].z - path.points[k - 1].z);
+        }
+        from = { trunk.points[leave].x, trunk.points[leave].z };
+        fromLevel = trunk.points[leave].y;
+        pinned = true;
+        i = last + 1;
+    }
+    closeOwn(end, endLevel);
+    path.length = planLengthOf(path);
+    return made;
+}
+
+VillageNetwork::Link VillageNetwork::lay(size_t a, size_t b, bool hold, Vec2& wallAt) {
+    const u32 index = static_cast<u32>(out_.size());
+    const PathGate* gate = b >= villages_.size() ? &gates_[b - villages_.size()] : nullptr;
+    const Vec2 goal = gate != nullptr ? Vec2 { gate->x, gate->z }
+                                      : Vec2 { villages_[b].x, villages_[b].z };
+    // A gate is reached from the point facing it inside the band: the
+    // line crosses the band straight, on the ground the gate was read on.
+    const Vec2 reach =
+        gate != nullptr
+            ? glm::clamp(goal, Vec2 { minX_ + kInset, minZ_ + kInset },
+                         Vec2 { minX_ + size_ - kInset, minZ_ + size_ - kInset })
+            : goal;
+    Avoided<Composed> tried = routeAvoiding(
+        field_, crowd_, index, traces_, traced_, params_,
+        [&](const vector<f32>* price) -> std::optional<Composed> {
+            const vector<u32> cells = route(a, reach, price);
+            if (cells.size() < 2) {
+                return std::nullopt;
+            }
+            return compose(a, gate != nullptr ? a : b,
+                           gate != nullptr ? PathEnd::MapLine : PathEnd::Settlement, goal,
+                           gate != nullptr ? &gate->level : nullptr, cells);
+        },
+        [](const Composed& made) -> const MapPath& { return made.path; });
+    again_ += tried.rerouted;
+    const vector<Vec2>& walls = tried.walls;
+    if (!tried.best) {
+        if (gate != nullptr) {
+            LOG_INFO("village paths: no way to the gate at ({:.0f}, {:.0f})", gate->x,
+                     gate->z);
+        }
+        return Link::NoWay;
+    }
+    Composed& best = *tried.best;
+    if (hold && gate == nullptr && !walls.empty()) {
+        wallAt = walls.front();
+        return Link::Walled;
+    }
+    if (!walls.empty()) {
+        LOG_INFO("village paths: the only way from village {} to {} holds "
+                 "{} wall(s), the first at ({:.0f}, {:.0f})",
+                 a, gate != nullptr ? "its gate" : "its neighbour", walls.size(),
+                 walls.front().x, walls.front().y);
+    }
+    if (gate != nullptr) {
+        ++gone_;
+        LOG_INFO("village paths: village {} leaves the map at ({:.0f}, "
+                 "{:.0f}), level {:.1f} m, by {:.0f} m of path",
+                 a, gate->x, gate->z, gate->level, best.path.length);
+    } else {
+        group_[groupOf(a)] = groupOf(b);
+    }
+    left_ += tried.crowded;
+    shared_ += best.shared;
+    logDeepCut(best.path, best.deepCut);
+    for (const auto& [cell, point] : best.ownCells) {
+        if (laid_.path[cell] == kNoPath) {
+            laid_.path[cell] = index;
+            laid_.point[cell] = point;
+        }
+    }
+    traces_.add(index, best.path);
+    out_.push_back(std::move(best.path));
+    return Link::Laid;
+}
+
+} // namespace
+
 vector<MapPath> routeVillagePaths(const GridSpec& window,
                                   const vector<f32>& ground,
                                   const HydrologyResult& hydro, f32 seaLevel,
@@ -213,10 +557,9 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
                                   const GroundRead& fine,
                                   const vector<PathGate>& gates,
                                   const std::atomic<bool>* cancel) {
-    vector<MapPath> out;
     if (params.villagePathReach <= 0.0f || villages.empty() ||
         (villages.size() < 2 && gates.empty())) {
-        return out;
+        return {};
     }
     RouteField field =
         routeField(window, ground, hydro, seaLevel, minX, minZ, size, params);
@@ -224,307 +567,17 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     if (fine) {
         surveyFine(field, fine, minX, minZ, size);
     }
-    const Walker walker = walkerOf(PathTier::Chemin, params);
-    const auto dist = [&](size_t a, size_t b) {
-        return dmath::hypot(villages[a].x - villages[b].x,
-                          villages[a].z - villages[b].z);
-    };
-    // The links, in the order the paths come out: village to village.
-    vector<std::pair<size_t, size_t>> links;
-    for (size_t a = 0; a < villages.size(); ++a) {
-        for (size_t b = a + 1; b < villages.size(); ++b) {
-            const f32 d = dist(a, b);
-            if (d > params.villagePathReach || villages[a].hamlet ||
-                villages[b].hamlet) {
-                continue;
-            }
-            bool between = false;
-            for (size_t k = 0; k < villages.size() && !between; ++k) {
-                between = k != a && k != b && !villages[k].hamlet &&
-                          dist(a, k) < d && dist(b, k) < d;
-            }
-            if (!between) {
-                links.push_back({ a, b });
-            }
-        }
-    }
-    // A route keeps out of the band of the map's lines, where no bench
-    // is cut.
-    constexpr f32 kInset = kMapLineBand;
-    const f32 goalRadius = 2.0f * field.texelSize;
-    // The route of a link: the two ends' window grown by the margin,
-    // kept inside the rect.
-    const auto route = [&](size_t a, Vec2 goal, const Laid* laid,
-                           const vector<f32>* crowd = nullptr) {
-        const Village& va = villages[a];
-        return routeCells(
-            field, walker, va.x, va.z,
-            glm::max(glm::min(va.x, goal.x) - params.routeMargin, minX + kInset),
-            glm::max(glm::min(va.z, goal.y) - params.routeMargin, minZ + kInset),
-            glm::min(glm::max(va.x, goal.x) + params.routeMargin, minX + size - kInset),
-            glm::min(glm::max(va.z, goal.y) + params.routeMargin, minZ + size - kInset),
-            RouteGoal::disk(goal, goalRadius), laid, crowd);
-    };
-    const auto lengthOf = [](const MapPath& path) {
-        f32 length = 0.0f;
-        for (size_t k = 1; k < path.points.size(); ++k) {
-            length += dmath::hypot(path.points[k].x - path.points[k - 1].x,
-                                 path.points[k].z - path.points[k - 1].z);
-        }
-        return length;
-    };
-    f32 total = 0.0f, shared = 0.0f;
-    u32 crossings = 0;
-    // The network is ONE: the links are routed in turn, the shortest
-    // first, and each walks the paths already laid wherever they
-    // serve it — the same line at the same level, not a line of its
-    // own a few meters off at a level of its own (two benches side
-    // by side or across one another are a wall between them). Where
-    // it leaves a laid path or joins one, its own stretch starts
-    // and ends ON that path's point, at its level.
-    std::stable_sort(links.begin(), links.end(),
-                     [&](const auto& l, const auto& r) {
-                         return dist(l.first, l.second) < dist(r.first, r.second);
-                     });
-    Laid laid;
-    laid.cost = params.pathLaidCost;
-    laid.path.assign(field.h.size(), kNoPath);
-    laid.point.assign(field.h.size(), 0);
-    // A link's line on a route: the laid paths' points where it
-    // walks them, stretches of its own between.
-    struct Composed {
-        MapPath path;
-        DeepCut deepCut;
-        // The cells of its own stretches and their points on its line.
-        vector<std::pair<u32, u32>> ownCells;
-        f32 shared { 0.0f };
-    };
-    const auto compose = [&](size_t a, size_t to, PathEnd ending, Vec2 end,
-                             const f32* endLevel, const vector<u32>& cells) {
-        Composed made;
-        MapPath& path = made.path;
-        path.from = static_cast<u32>(a);
-        path.to = static_cast<u32>(to);
-        path.end = ending;
-        DeepCut& deepCut = made.deepCut;
-        vector<std::pair<u32, u32>>& ownCells = made.ownCells;
-        // The stretch being gathered: its cells, where it starts.
-        vector<u32> own;
-        Vec2 from { villages[a].x, villages[a].z };
-        f32 fromLevel = 0.0f;
-        bool pinned = false;
-        const auto closeOwn = [&](Vec2 to, const f32* toLevel) {
-            if (own.empty() && glm::distance(from, to) < 0.5f) {
-                return;
-            }
-            vector<u32> cellPoint;
-            const MapPath piece =
-                tracePath({ field, window, ground, villages }, own, walker,
-                          { .from = from,
-                            .to = to,
-                            .startLevel = pinned ? &fromLevel : nullptr,
-                            .endLevel = toLevel,
-                            .deepCut = &deepCut,
-                            .cellPoint = &cellPoint });
-            // The stretch starts on the point the line stands on.
-            const size_t skip = path.points.empty() ? 0 : 1;
-            const u32 base = static_cast<u32>(path.points.size() - skip);
-            for (size_t k = 0; k < own.size(); ++k) {
-                ownCells.push_back({ own[k], base + cellPoint[k] });
-            }
-            path.points.insert(path.points.end(), piece.points.begin() + skip,
-                               piece.points.end());
-            path.footing.insert(path.footing.end(), piece.footing.begin() + skip,
-                                piece.footing.end());
-            path.crossings.insert(path.crossings.end(),
-                                  piece.crossings.begin(),
-                                  piece.crossings.end());
-            own.clear();
-        };
-        for (size_t i = 0; i < cells.size();) {
-            const u32 on = laid.path[cells[i]];
-            if (on == kNoPath) {
-                own.push_back(cells[i++]);
-                continue;
-            }
-            // The run walked on that path: its cells while their
-            // points follow one another, a cell or two off the line
-            // (a corner cut) taken with it.
-            size_t last = i;
-            for (;;) {
-                size_t next = last + 1;
-                while (next < cells.size() && next <= last + 3 &&
-                       laid.path[cells[next]] == kNoPath) {
-                    ++next;
-                }
-                if (next >= cells.size() || next > last + 3 ||
-                    laid.path[cells[next]] != on) {
-                    break;
-                }
-                const u32 p = laid.point[cells[last]];
-                const u32 q = laid.point[cells[next]];
-                if ((p > q ? p - q : q - p) >
-                    Laid::kFollow * static_cast<u32>(next - last)) {
-                    break;
-                }
-                last = next;
-            }
-            const MapPath& trunk = out[on];
-            const u32 first = laid.point[cells[i]];
-            const u32 leave = laid.point[cells[last]];
-            closeOwn({ trunk.points[first].x, trunk.points[first].z },
-                     &trunk.points[first].y);
-            const size_t before = path.points.size();
-            for (u32 k = first;; k += leave > first ? 1u : 0xffffffffu) {
-                if (path.points.empty() ||
-                    glm::distance(path.points.back(), trunk.points[k]) > 0.01f) {
-                    path.points.push_back(trunk.points[k]);
-                    path.footing.push_back(trunk.footing[k]);
-                }
-                if (k == leave) {
-                    break;
-                }
-            }
-            for (size_t k = glm::max<size_t>(before, 1); k < path.points.size();
-                 ++k) {
-                made.shared +=
-                    dmath::hypot(path.points[k].x - path.points[k - 1].x,
-                               path.points[k].z - path.points[k - 1].z);
-            }
-            from = { trunk.points[leave].x, trunk.points[leave].z };
-            fromLevel = trunk.points[leave].y;
-            pinned = true;
-            i = last + 1;
-        }
-        closeOwn(end, endLevel);
-        path.length = lengthOf(path);
-        return made;
-    };
-    // A line that crowds another stretch is routed again, the spot
-    // priced: the try with the fewest crowded points stands.
-    Traces traces;
-    Crowd crowd { .cost = params.routeCrowdCost };
-    const TracedLines traced { out };
-    // The gates, once the villages are linked: each to the village
-    // nearest to it, the nearest gate first — a link past
-    // villages.size() is a gate's. Its route stays out of the
-    // lines' band; its line crosses the band straight to the gate.
-    {
-        vector<std::pair<f32, std::pair<size_t, size_t>>> leaving;
-        for (size_t g = 0; g < gates.size(); ++g) {
-            size_t nearest = villages.size();
-            f32 best = 1.0e30f;
-            for (size_t a = 0; a < villages.size(); ++a) {
-                const f32 d = dmath::hypot(villages[a].x - gates[g].x,
-                                         villages[a].z - gates[g].z);
-                if (!villages[a].hamlet && d < best) {
-                    best = d;
-                    nearest = a;
-                }
-            }
-            if (nearest < villages.size()) {
-                leaving.push_back({ best, { nearest, villages.size() + g } });
-            }
-        }
-        std::stable_sort(leaving.begin(), leaving.end(),
-                         [](const auto& l, const auto& r) {
-                             return l.first < r.first;
-                         });
-        for (const auto& link : leaving) {
-            links.push_back(link.second);
-        }
-    }
-    u32 again = 0, gone = 0, round = 0;
-    size_t left = 0;
-    // The villages a laid path joins, by way of others or not.
-    vector<size_t> group(villages.size());
-    for (size_t v = 0; v < group.size(); ++v) {
-        group[v] = v;
-    }
-    const auto groupOf = [&](size_t v) {
-        while (group[v] != v) {
-            group[v] = group[group[v]];
-            v = group[v];
-        }
-        return v;
-    };
-    // Lays a link's path. A line whose own level holds a wall is
-    // routed again like one that crowds a stretch; with `hold`, a
-    // village link still walled is not laid (Walled, the wall in
-    // `wallAt`).
-    enum class Link { Laid, NoWay, Walled };
-    const auto lay = [&](size_t a, size_t b, bool hold, Vec2& wallAt) {
-        const u32 index = static_cast<u32>(out.size());
-        const PathGate* gate =
-            b >= villages.size() ? &gates[b - villages.size()] : nullptr;
-        const Vec2 goal = gate != nullptr
-                              ? Vec2 { gate->x, gate->z }
-                              : Vec2 { villages[b].x, villages[b].z };
-        // A gate is reached from the point facing it inside the
-        // band: the line crosses the band straight, on the ground
-        // the gate was read on.
-        const Vec2 reach =
-            gate != nullptr
-                ? glm::clamp(goal, Vec2 { minX + kInset, minZ + kInset },
-                             Vec2 { minX + size - kInset, minZ + size - kInset })
-                : goal;
-        Avoided<Composed> tried = routeAvoiding(
-            field, crowd, index, traces, traced, params,
-            [&](const vector<f32>* price) -> std::optional<Composed> {
-                const vector<u32> cells = route(a, reach, &laid, price);
-                if (cells.size() < 2) {
-                    return std::nullopt;
-                }
-                return compose(a, gate != nullptr ? a : b,
-                               gate != nullptr ? PathEnd::MapLine : PathEnd::Settlement,
-                               goal, gate != nullptr ? &gate->level : nullptr, cells);
-            },
-            [](const Composed& made) -> const MapPath& { return made.path; });
-        again += tried.rerouted;
-        const vector<Vec2>& bestWalls = tried.walls;
-        if (!tried.best) {
-            if (gate != nullptr) {
-                LOG_INFO("village paths: no way to the gate at ({:.0f}, {:.0f})",
-                         gate->x, gate->z);
-            }
-            return Link::NoWay;
-        }
-        Composed& best = *tried.best;
-        if (hold && gate == nullptr && !bestWalls.empty()) {
-            wallAt = bestWalls.front();
-            return Link::Walled;
-        }
-        if (!bestWalls.empty()) {
-            LOG_INFO("village paths: the only way from village {} to {} holds "
-                     "{} wall(s), the first at ({:.0f}, {:.0f})",
-                     a, gate != nullptr ? "its gate" : "its neighbour",
-                     bestWalls.size(), bestWalls.front().x, bestWalls.front().y);
-        }
-        if (gate != nullptr) {
-            ++gone;
-            LOG_INFO("village paths: village {} leaves the map at ({:.0f}, "
-                     "{:.0f}), level {:.1f} m, by {:.0f} m of path",
-                     a, gate->x, gate->z, gate->level, best.path.length);
-        } else {
-            group[groupOf(a)] = groupOf(b);
-        }
-        left += tried.crowded;
-        shared += best.shared;
-        logDeepCut(best.path, best.deepCut);
-        for (const auto& [cell, point] : best.ownCells) {
-            if (laid.path[cell] == kNoPath) {
-                laid.path[cell] = index;
-                laid.point[cell] = point;
-            }
-        }
-        traces.add(index, best.path);
-        out.push_back(std::move(best.path));
-        return Link::Laid;
-    };
+    // The links are routed in turn, the villages' shortest first, then
+    // the gates'.
+    vector<VillageLink> links = villageLinksOf(villages, params);
+    const vector<VillageLink> leaving = gateLinksOf(villages, gates);
+    links.insert(links.end(), leaving.begin(), leaving.end());
+    VillageNetwork network(std::move(field), window, ground, villages, gates, params, minX,
+                           minZ, size);
     // The walled links wait for the others: one whose villages the
     // network joins anyway is not laid — the walker goes round, the
-    // village in sight above or below; one that is the only way
-    // stands, wall and all.
+    // village in sight above or below; one that is the only way stands,
+    // wall and all.
     struct Walled {
         size_t a, b;
         Vec2 at;
@@ -532,36 +585,41 @@ vector<MapPath> routeVillagePaths(const GridSpec& window,
     vector<Walled> walled;
     for (const auto& [a, b] : links) {
         Vec2 at { 0.0f };
-        if (lay(a, b, true, at) == Link::Walled) {
+        if (network.lay(a, b, true, at) == VillageNetwork::Link::Walled) {
             walled.push_back({ a, b, at });
         }
     }
+    u32 round = 0;
     for (const Walled& link : walled) {
-        if (groupOf(link.a) == groupOf(link.b)) {
+        if (network.groupOf(link.a) == network.groupOf(link.b)) {
             ++round;
             LOG_INFO("village paths: no path from village {} to village {} "
                      "({:.0f} m apart) — a wall at ({:.0f}, {:.0f}), the way "
                      "goes round by the others",
-                     link.a, link.b, dist(link.a, link.b), link.at.x, link.at.y);
+                     link.a, link.b, villageDistance(villages, link.a, link.b), link.at.x,
+                     link.at.y);
             continue;
         }
         Vec2 at { 0.0f };
-        lay(link.a, link.b, false, at);
+        network.lay(link.a, link.b, false, at);
     }
+    vector<MapPath>& out = network.paths();
     LOG_INFO("village paths: {} walled link(s), {} left to the way round",
              walled.size(), round);
     LOG_INFO("village paths: {} link(s) routed again to keep clear of a "
              "stretch, {} crowded point(s) left; {} of {} gate(s) linked",
-             again, left, gone, gates.size());
+             network.rerouted(), network.crowdedLeft(), network.gatesLinked(), gates.size());
+    f32 total = 0.0f;
+    u32 crossings = 0;
     for (const MapPath& path : out) {
         total += path.length;
         crossings += static_cast<u32>(path.crossings.size());
     }
     LOG_INFO("village paths: {:.1f} km walked by more than one link",
-             shared * 0.001f);
+             network.sharedLength() * 0.001f);
     LOG_INFO("village paths: {} routed, {:.1f} km, {} course crossings",
              out.size(), total * 0.001f, crossings);
-    return out;
+    return std::move(out);
 }
 
 HamletPlan placeHamlets(const GridSpec& window, const vector<f32>& ground,
