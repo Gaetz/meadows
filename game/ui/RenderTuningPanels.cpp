@@ -389,6 +389,10 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
         // and the shared height pyramid master A/B (consumers off it fall
         // back to their exact pointwise paths).
         drawLanes<kTerrainFar>(r.tuning);
+        // The two grounds deposited under the snow line (terrain.frag):
+        // the dry turf, then the alpine meadow above it.
+        ImGui::SeparatorText("Subalpine heath stages");
+        drawLanes<kHeathStages>(r.tuning);
     }
     if (ImGui::CollapsingHeader("Vegetation")) {
         drawLanes<kSeasons>(r.tuning);

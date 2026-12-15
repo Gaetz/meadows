@@ -150,6 +150,7 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
     base.cloudWeatherInfo = in.cloudWeatherInfo;
     base.cloudLayerInfo = in.cloudLayerInfo;
     base.cloudSheetInfo = in.cloudSheetInfo;
+    base.heathInfo = in.heathInfo;
     base.farHorizonInfo = in.farHorizonInfo;
     if (in.skyAmbientAmount > 0.0f) {
         const SkyAmbient ambient = evaluateSkyAmbient(

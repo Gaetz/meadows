@@ -444,6 +444,12 @@ public:
         f32 skyCloudSheetSwell { 0.38f };  // troughs, share of the thickness
         f32 skyCloudSheetSlope { 0.45f };  // shading of slopes off the sun
         f32 skyCloudSheetTrough { 0.4f };  // shading of the troughs
+        // Subalpine heath stages (FrameUniforms::heathInfo): metres
+        // below the snow line where each deposit starts / is settled.
+        f32 heathTurfStart { 260.0f };
+        f32 heathTurfFull { 140.0f };
+        f32 heathMeadowStart { 170.0f };
+        f32 heathMeadowFull { 50.0f };
         // The sky clouds march one pixel in N per frame (1, 2 or 4); the
         // others keep their reprojected history. 1 = the A/B reference.
         i32 skyCloudAmortize { 4 };

@@ -447,7 +447,11 @@ using FrameVec4x8 = Vec4[8];
       "The sea of clouds' modelling: x = swell depth (share of the\n" \
       "thickness the troughs sink), y = shading of the slopes turned from\n" \
       "the sun, z = shading of the troughs; w = the sky clouds are\n" \
-      "marched on one pixel in w per frame (1 = every pixel).")
+      "marched on one pixel in w per frame (1 = every pixel).") \
+    X(Vec4, heathInfo, (260.0f, 140.0f, 170.0f, 50.0f), vec4, uHeathInfo, 0, \
+      "Subalpine heath stages, metres below the snow line: x = the dry\n" \
+      "turf starts, y = it is settled, z = the alpine meadow starts,\n" \
+      "w = it is settled (x > y, z > w).")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

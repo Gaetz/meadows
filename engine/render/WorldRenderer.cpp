@@ -2552,6 +2552,14 @@ FrameComposerInputs WorldRenderer::composerInputs(
                                 tuning.skyCloudAmortize >= 4
                                     ? 4
                                     : tuning.skyCloudAmortize >= 2 ? 2 : 1) },
+        // A stage settles above where it starts: the pairs stay ordered
+        // whatever the sliders say.
+        .heathInfo = { glm::max(tuning.heathTurfStart,
+                                tuning.heathTurfFull + 1.0f),
+                       tuning.heathTurfFull,
+                       glm::max(tuning.heathMeadowStart,
+                                tuning.heathMeadowFull + 1.0f),
+                       tuning.heathMeadowFull },
         .farHorizonInfo =
             tuning.farReliefLight && tuning.farTerrain &&
                     farRings[kInnerRing].horizonStamp() == receiverHorizonStamp

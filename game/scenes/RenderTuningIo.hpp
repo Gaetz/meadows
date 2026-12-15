@@ -212,6 +212,27 @@ inline constexpr WorldLane<RenderTuning, bool> kTerrainFar[] = {
     { &RenderTuning::farHorizon, &Tuning::farHorizon, "Far horizon ring (24 km)" },
     { &RenderTuning::sharedHeightField, &Tuning::sharedHeightField, "Shared height field" },
 };
+// Subalpine heath stages, metres below the snow line.
+inline constexpr WorldLane<RenderTuning, f32> kHeathStages[] = {
+    { &RenderTuning::heathTurfStart, &Tuning::heathTurfStart, "Heath turf: starts (m under snow line)" },
+    { &RenderTuning::heathTurfFull, &Tuning::heathTurfFull, "Heath turf: settled (m under snow line)" },
+    { &RenderTuning::heathMeadowStart, &Tuning::heathMeadowStart, "Alpine meadow: starts (m under snow line)" },
+    { &RenderTuning::heathMeadowFull, &Tuning::heathMeadowFull, "Alpine meadow: settled (m under snow line)" },
+};
+// Screen-space grounding and relief: hand-drawn in the Post-processing
+// panel (a combo, nested sliders), saved through these.
+inline constexpr WorldLane<RenderTuning, bool> kScreenGrounding[] = {
+    { &RenderTuning::contactShadows, &Tuning::contactShadows, "Contact shadows" },
+    { &RenderTuning::ssao, &Tuning::ssao, "SSAO" },
+};
+inline constexpr WorldLane<RenderTuning, f32> kScreenGroundingLook[] = {
+    { &RenderTuning::ssaoStrength, &Tuning::ssaoIntensity, "SSAO strength" },
+    { &RenderTuning::ssaoRadius, &Tuning::ssaoRadius, "SSAO radius (m)" },
+    { &RenderTuning::ssdmAmp, &Tuning::ssdmAmp, "SSDM amplitude (m)" },
+};
+inline constexpr WorldLane<RenderTuning, i32> kSsdm[] = {
+    { &RenderTuning::ssdmMode, &Tuning::ssdmMode, "SSDM" },
+};
 inline constexpr WorldLane<RenderTuning, f32> kSeasons[] = {
     { &RenderTuning::seasonAutumn, &Tuning::seasonAutumn, "Season: autumn" },
     { &RenderTuning::seasonLeafFall, &Tuning::seasonLeafFall, "Season: leaf fall" },

@@ -69,8 +69,11 @@ void RenderTuningIo::applyTuning(
                    render::TerrainSystem::kMaxViewRadius);
 
     // The 1:1 knobs ride the lane tables (captureTuning walks the SAME
-    // tables back). (tuning.ssaoStrength is unused — screen AO removed.)
+    // tables back). (The deprecated tuning.ssaoStrength is not read: the
+    // half-res SSAO saves through ssaoIntensity.)
     reflect::applyLanes(r.tuning, tuning, kTerrainFar, kSeasons,
+                        kHeathStages, kScreenGrounding,
+                        kScreenGroundingLook, kSsdm,
                         kClusteredLights, kSkyAmbient, kSkyAmbientLook,
                         kSkyAmbientGround, kSkyBounce, kSkyBounceLook,
                         kScreenGi, kScreenGiLook, kScreenGiCost,
@@ -209,6 +212,8 @@ void RenderTuningIo::applyRcTuning(render::WorldRenderer& r,
 void RenderTuningIo::captureTuning(const render::WorldRenderer& r,
                                    data::LandscapeTuningForm& out) {
     reflect::captureLanes(r.tuning, out, kTerrainFar, kSeasons,
+                          kHeathStages, kScreenGrounding,
+                          kScreenGroundingLook, kSsdm,
                           kClusteredLights, kSkyAmbient, kSkyAmbientLook,
                         kSkyAmbientGround, kSkyBounce, kSkyBounceLook,
                         kScreenGi, kScreenGiLook, kScreenGiCost,

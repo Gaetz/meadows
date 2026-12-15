@@ -295,6 +295,20 @@ struct LandscapeTuningForm : Form {
     f32 skyCloudSheetTrough { 0.4f };
     // The sky clouds march one pixel in N per frame (1, 2 or 4).
     i32 skyCloudAmortize { 4 };
+    // Screen-space grounding and relief (Post-processing panel).
+    bool contactShadows { true };
+    bool ssao { true };
+    f32 ssaoIntensity { 0.85f };
+    f32 ssaoRadius { 0.7f }; // meters
+    i32 ssdmMode { 2 };      // 0 off, 1 half res, 2 full res
+    f32 ssdmAmp { 0.12f };   // meters
+    // Subalpine heath stages (terrain.frag deposits): metres BELOW the
+    // snow line where each ground starts and where it is fully settled
+    // — the dry turf first, the alpine meadow above it.
+    f32 heathTurfStart { 260.0f };
+    f32 heathTurfFull { 140.0f };
+    f32 heathMeadowStart { 170.0f };
+    f32 heathMeadowFull { 50.0f };
     // Deprecated: the under-cloud sky-ray tail only lit the air BETWEEN
     // the clouds (the ground-to-cloud shafts are the froxels' job);
     // existing records keep resolving, nothing reads it.
@@ -529,6 +543,16 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(skyCloudSheetSlope, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(skyCloudSheetTrough, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(skyCloudAmortize, 1.0f, 4.0f)
+        REFLECT_FIELD(contactShadows)
+        REFLECT_FIELD(ssao)
+        REFLECT_FIELD_RANGE(ssaoIntensity, 0.0f, 2.0f, 2)
+        REFLECT_FIELD_RANGE(ssaoRadius, 0.2f, 2.0f, 2)
+        REFLECT_FIELD_RANGE(ssdmMode, 0.0f, 2.0f)
+        REFLECT_FIELD_RANGE(ssdmAmp, 0.02f, 0.3f, 2)
+        REFLECT_FIELD_RANGE(heathTurfStart, 0.0f, 600.0f, 0)
+        REFLECT_FIELD_RANGE(heathTurfFull, 0.0f, 600.0f, 0)
+        REFLECT_FIELD_RANGE(heathMeadowStart, 0.0f, 600.0f, 0)
+        REFLECT_FIELD_RANGE(heathMeadowFull, 0.0f, 600.0f, 0)
         REFLECT_FIELD_FLAGS(skyCloudRays, reflect::Deprecated)
         REFLECT_FIELD(terrainOctaves)
         REFLECT_FIELD(terrainLacunarity)

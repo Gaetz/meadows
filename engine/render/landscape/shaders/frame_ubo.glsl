@@ -399,6 +399,10 @@ layout(std140, binding = 0) uniform FrameUbo {
     // the sun, z = shading of the troughs; w = the sky clouds are
     // marched on one pixel in w per frame (1 = every pixel).
     vec4 uCloudSheetInfo;
+    // Subalpine heath stages, metres below the snow line: x = the dry
+    // turf starts, y = it is settled, z = the alpine meadow starts,
+    // w = it is settled (x > y, z > w).
+    vec4 uHeathInfo;
 };
 
 #endif

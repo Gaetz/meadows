@@ -138,10 +138,10 @@ void main() {
     // instance of the patch field gnaws each adoption edge instead of
     // tracing a level contour.
     float heathLevel = h + wander * 26.0 - (snowLine + snowOffset);
-    float turfBand = smoothstep(-260.0, -140.0, heathLevel);
+    float turfBand = smoothstep(-uHeathInfo.x, -uHeathInfo.y, heathLevel);
     float turfPatch =
         turfBand > 0.001 ? snowPatch01(vWorldPos.xz * 0.31) : 0.5;
-    float meadowBand = smoothstep(-170.0, -50.0, heathLevel);
+    float meadowBand = smoothstep(-uHeathInfo.z, -uHeathInfo.w, heathLevel);
     float meadowPatch =
         meadowBand > 0.001 ? snowPatch01(vWorldPos.xz * 0.27 + 91.0) : 0.5;
     // Steppe dry-grass band: the blended biome SANDINESS is the per-
