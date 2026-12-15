@@ -649,6 +649,20 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
         // (docs/RENDERING.md §5). Needs compute; the checkbox is inert
         // (and the budget stays 24) when the culling pass is absent.
         drawLanes<kClusteredLights>(r.tuning);
+        // A/B: the ambient spread over the directions from the sky
+        // (zenith on the ground, horizon on the walls, the ground's
+        // return underneath) vs one colour everywhere.
+        drawLanes<kSkyAmbient>(r.tuning);
+        drawLanes<kSkyAmbientLook>(r.tuning);
+        ImGui::ColorEdit3("Sky ambient: ground bounce",
+                          &r.tuning.skyAmbientGround.x,
+                          ImGuiColorEditFlags_Float);
+        // A/B: the bounce follows what the terrain light map baked —
+        // how sunlit the ground around is, and the light the slopes
+        // above the horizon send back (a lit valley wall fills the
+        // shaded one).
+        drawLanes<kSkyBounce>(r.tuning);
+        drawLanes<kSkyBounceLook>(r.tuning);
         ImGui::Checkbox("Shadows", &r.tuning.shadows);
         ImGui::SameLine();
         ImGui::Checkbox("Cascade debug tint", &r.tuning.cascadeDebug);

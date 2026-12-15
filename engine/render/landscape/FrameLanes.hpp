@@ -407,7 +407,23 @@ using FrameVec4x8 = Vec4[8];
       "Cloud layers of the weather-map clouds: x = cover of the thin high\n" \
       "layer the dome paints, y = its altitude (m), z = how far the low\n" \
       "layer is one flat sheet (0 = cumulus, 1 = sea of clouds), w = the\n" \
-      "low layer's thickness (m).")
+      "low layer's thickness (m).") \
+    X(Vec4, skyAmbient0, (), vec4, uSkyAmbient0, 0, \
+      "Directional sky ambient (render::SkyAmbient, skyAmbient() in\n" \
+      "common.glsl): rgb = the constant term, w = how far surfaces use it\n" \
+      "(0 = the single uAmbientColor everywhere).") \
+    X(Vec4, skyAmbientX, (), vec4, uSkyAmbientX, 0, \
+      "rgb = the sky ambient's slope along the normal's x, w = 1 when the\n" \
+      "sun bounce reads the terrain light map's baked returns.") \
+    X(Vec4, skyAmbientY, (), vec4, uSkyAmbientY, 0, \
+      "rgb = the sky ambient's slope along the normal's y, w = strength\n" \
+      "of the baked slope return.") \
+    X(Vec4, skyAmbientZ, (), vec4, uSkyAmbientZ, 0, \
+      "rgb = the sky ambient's slope along the normal's z.") \
+    X(Vec4, skyBounce, (), vec4, uSkyBounce, 0, \
+      "rgb = sunlight returned by fully lit ground onto a surface facing\n" \
+      "straight down; the receiver scales it by how sunlit the ground\n" \
+      "around is. w = that amount for a flat plain in full sun.")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

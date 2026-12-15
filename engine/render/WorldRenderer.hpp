@@ -381,6 +381,17 @@ public:
         // Clustered-forward light culling (docs/RENDERING.md §5); gates
         // both the dispatch and the shaders' clustered path.
         bool clusteredLights { true };
+        // A/B: the ambient follows the surface normal, derived from the
+        // sky (render::SkyAmbient), vs one colour for every direction.
+        bool skyAmbient { true };
+        f32 skyAmbientTint { 0.5f };  // 0 authored hue .. 1 the sky's colours
+        f32 skyAmbientEnergy { 0.5f }; // 0 authored level .. 1 the sky's
+        Vec3 skyAmbientGround { 0.13f, 0.12f, 0.08f }; // ground return
+        // A/B: the sun bounce follows the terrain light map's baked
+        // returns (lit ground around, lit slopes above the horizon) vs
+        // the receiver's own sun visibility over a flat ground.
+        bool skyBounceBaked { true };
+        f32 skyBounceSlope { 1.0f }; // strength of the slopes' return
         bool terrainLight { true }; // worker-baked terrain sun/sky map
         bool farTerrain { true };   // distant silhouettes (§3.6)
         bool farHorizon { true };   // the 57.6 km horizon ring (§6.0c)

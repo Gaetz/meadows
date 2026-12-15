@@ -8,6 +8,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "engine/render/landscape/GrassSpecies.hpp"
+#include "engine/render/landscape/SkyAmbient.hpp"
 
 namespace render {
 
@@ -148,6 +149,19 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
     // The weather map follows the weather's pattern scale, as the FBM does.
     base.cloudWeatherInfo = in.cloudWeatherInfo;
     base.cloudLayerInfo = in.cloudLayerInfo;
+    if (in.skyAmbientAmount > 0.0f) {
+        const SkyAmbient ambient = evaluateSkyAmbient(
+            in.sky, { .cloudCoverage = in.atmos.cloudCoverage,
+                      .skyTint = in.skyAmbientTint,
+                      .skyEnergy = in.skyAmbientEnergy,
+                      .weatherLevel = in.atmos.ambientIntensity,
+                      .groundBounce = in.skyAmbientGround });
+        base.skyAmbient0 = { ambient.constant, in.skyAmbientAmount };
+        base.skyAmbientX = { ambient.x, in.skyBounceBaked ? 1.0f : 0.0f };
+        base.skyAmbientY = { ambient.y, in.skyBounceSlope };
+        base.skyAmbientZ = { ambient.z, 0.0f };
+        base.skyBounce = { ambient.sunBounce, ambient.flatGroundLit };
+    }
     base.cloudInfo.y += in.cloudHeightOffset;
     base.cloudWeatherInfo.y *=
         in.atmos.cloudScale / render::SkySystem::kWeatherReferenceScale;
@@ -178,6 +192,8 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
         resolved.ambientColor = { in.interiorAmbient *
                                       glm::mix(1.0f, outside, couple),
                                   base.ambientColor.w };
+        // The room ambient is authored, not the sky's.
+        resolved.skyAmbient0.w = 0.0f;
         resolved.fogInfo = { 0.0f, 0.02f, 0.0f, 100000.0f };
         resolved.sunScreen = { 0.5f, 0.5f, 0.0f, 0.0f };
         if (!in.froxelFog) {

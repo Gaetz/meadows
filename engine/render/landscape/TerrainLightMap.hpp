@@ -18,7 +18,9 @@ namespace render {
 // around the focus, R = sun visibility (the height function marched
 // toward the sun — mountains cast on valleys far beyond the CSM),
 // G = sky openness (8 azimuth horizons — valley floors get less sky
-// ambient). Re-baked on a worker when the QUANTIZED sun steps (the
+// ambient), B = how sunlit the ground around is, A = the sunlight
+// returned by the terrain rising above the horizon (the two inputs of
+// the ambient's sun bounce, terrainlight.glsl). Re-baked on a worker when the QUANTIZED sun steps (the
 // cascade hysteresis, ~8 real seconds) or the focus strays; sampled by
 // terrain/mesh/skinned at texture unit 7 via uTerrainLightInfo.
 class TerrainLightMap {
@@ -50,7 +52,9 @@ public:
 
 private:
     struct Baked {
-        vector<u8> pixels; // RGBA8, R = sun visibility, G = sky openness
+        // RGBA8: R = sun visibility, G = sky openness, B = ground
+        // return, A = slope return.
+        vector<u8> pixels;
         Vec2 center {};
         Vec3 sun {};
         u64 gen { 0 };
@@ -61,6 +65,7 @@ private:
         u32 seed { 0 };
         bool skyReused { false };
         f64 bakeMs { 0.0 };
+        f64 sunReturnMs { 0.0 }; // the B/A pass, part of bakeMs
     };
 
     core::BakeMailbox<Baked> mailbox;

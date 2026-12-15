@@ -34,7 +34,9 @@ void main() {
     float ndl = dot(n, uSunDirection.xyz);
     float diffuse = stylizedDiffuse(ndl, max(ndl, 0.0));
     // Interior hemispheric ambient — KEEP IN SYNC with mesh.frag.
-    vec3 ambient = uAmbientColor.rgb;
+    // Terrain light factors — KEEP IN SYNC with mesh.frag.
+    vec4 tl = terrainLight(vWorldPos);
+    vec3 ambient = skyAmbient(n, tl.z, tl.w);
     if (uVegInfo.y > 0.5) {
         float up = n.y * 0.5 + 0.5;
         ambient *= mix(vec3(0.50, 0.42, 0.36), vec3(1.35, 1.30, 1.22), up);
@@ -46,8 +48,6 @@ void main() {
                                   uStylizedSpecInfo.z),
                               uStylizedSpecInfo.y) *
                  uStylizedSpecInfo.x * diffuse * uAmbientColor.w;
-    // Terrain light factors — KEEP IN SYNC with mesh.frag.
-    vec2 tl = terrainLightFactors(vWorldPos);
     // The GI technique branch — KEEP IN SYNC with mesh.frag.
     vec3 lit = albedo * (giAmbient(vWorldPos, n, ambient * tl.y) +
                          uSunColor.rgb * ((diffuse + spec) * tl.x) +

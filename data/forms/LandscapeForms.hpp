@@ -164,6 +164,19 @@ struct LandscapeTuningForm : Form {
     // Clustered forward (docs/RENDERING.md §5): per-cluster light lists
     // replace the per-pixel 24-light loop and unlock the full budget.
     bool clusteredLights { true };
+    // Directional sky ambient (render::SkyAmbient), A/B against the
+    // single ambient colour: how much of the sky's own colour and of its
+    // own level it takes, and what the ground returns of the light it
+    // receives.
+    bool skyAmbientDirectional { true };
+    f32 skyAmbientTint { 0.5f };
+    f32 skyAmbientEnergy { 0.5f };
+    Vec3 skyAmbientGround { 0.13f, 0.12f, 0.08f };
+    // The ambient's sun bounce from the terrain light map's baked
+    // returns (A/B against the receiver's own sun visibility), and the
+    // strength of what the slopes above the horizon send.
+    bool skyBounceBaked { true };
+    f32 skyBounceSlope { 1.0f };
     // V4/H4 froxel fog: the A/B against the 2D march, and the interiors'
     // uniform dust density (window projectors carve their slabs in it).
     bool froxelFog { true };
@@ -404,6 +417,12 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(shadowResolution, 1024.0f, 4096.0f)
         REFLECT_FIELD_RANGE(reflectionScale, 0.25f, 0.5f, 2)
         REFLECT_FIELD(clusteredLights)
+        REFLECT_FIELD(skyAmbientDirectional)
+        REFLECT_FIELD_RANGE(skyAmbientTint, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(skyAmbientEnergy, 0.0f, 1.0f, 2)
+        REFLECT_FIELD(skyAmbientGround)
+        REFLECT_FIELD(skyBounceBaked)
+        REFLECT_FIELD_RANGE(skyBounceSlope, 0.0f, 3.0f, 2)
         REFLECT_FIELD(froxelFog)
         REFLECT_FIELD_RANGE(froxelTemporalBlend, 0.02f, 1.0f, 2)
         REFLECT_FIELD_RANGE(froxelDustNoise, 0.0f, 1.0f, 2)

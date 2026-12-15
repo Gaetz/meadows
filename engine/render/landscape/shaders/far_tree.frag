@@ -89,7 +89,7 @@ void main() {
         vec3 nl = normalize(vec3(vUv.x * 2.0, (vUv.y - mid) * 1.5, 0.8));
         vec3 n = normalize(right * nl.x + up * nl.y + fwd * nl.z);
         float ndl = clamp(dot(n, uSunDirection.xyz) * 0.8 + 0.2, 0.0, 1.0);
-        vec3 lit = albedo * (uAmbientColor.rgb + uSunColor.rgb * (ndl * cloudVis));
+        vec3 lit = albedo * (skyAmbient(n, uSkyBounce.w * cloudVis, 0.0) + uSunColor.rgb * (ndl * cloudVis));
         fragColor = vec4(applyFog(lit, vWorldPos, cloudVis), 1.0);
         return;
     }
@@ -136,6 +136,8 @@ void main() {
     // Flat lighting: no normal on a silhouette — ambient + a slice of
     // sun that follows the cloud shadows so the far woods flicker with
     // the passing clouds like everything else.
-    vec3 lit = tint * (uAmbientColor.rgb + uSunColor.rgb * (0.55 * cloudVis));
+    vec3 lit = tint * (skyAmbient(vec3(0.0, 1.0, 0.0), uSkyBounce.w * cloudVis,
+                              0.0) +
+                       uSunColor.rgb * (0.55 * cloudVis));
     fragColor = vec4(applyFog(lit, vWorldPos, cloudVis), 1.0);
 }

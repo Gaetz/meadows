@@ -71,7 +71,9 @@ void RenderTuningIo::applyTuning(
     // The 1:1 knobs ride the lane tables (captureTuning walks the SAME
     // tables back). (tuning.ssaoStrength is unused — screen AO removed.)
     reflect::applyLanes(r.tuning, tuning, kTerrainFar, kSeasons,
-                        kClusteredLights, kInteriorDaylight, kInteriorDust,
+                        kClusteredLights, kSkyAmbient, kSkyAmbientLook,
+                        kSkyAmbientGround, kSkyBounce, kSkyBounceLook,
+                        kInteriorDaylight, kInteriorDust,
                         kFogTail, kSkyClouds, kSkyCloudLook, kMist,
                         kMistCover, kMistSun, kMistNoise, kMistDetail,
                         kExposure, kAutoExposure, kGrade);
@@ -206,7 +208,9 @@ void RenderTuningIo::applyRcTuning(render::WorldRenderer& r,
 void RenderTuningIo::captureTuning(const render::WorldRenderer& r,
                                    data::LandscapeTuningForm& out) {
     reflect::captureLanes(r.tuning, out, kTerrainFar, kSeasons,
-                          kClusteredLights, kInteriorDaylight, kInteriorDust,
+                          kClusteredLights, kSkyAmbient, kSkyAmbientLook,
+                        kSkyAmbientGround, kSkyBounce, kSkyBounceLook,
+                        kInteriorDaylight, kInteriorDust,
                           kFogTail, kSkyClouds, kSkyCloudLook, kMist,
                           kMistCover, kMistSun, kMistNoise, kMistDetail,
                           kExposure, kAutoExposure, kGrade);

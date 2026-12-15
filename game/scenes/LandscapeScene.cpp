@@ -3888,6 +3888,49 @@ void LandscapeScene::createConsole() {
                    ? "capture requested: " + args
                    : "capture unavailable (pending, or no compute)";
     });
+    panel.addCommand("skyambient", [this](const str& args) -> str {
+        // skyambient <0|1> [level] [colour]: the panel's "Directional
+        // sky ambient (A/B)" and its two sliders.
+        std::istringstream in { args };
+        i32 on = -1;
+        if (!(in >> on) || (on != 0 && on != 1)) {
+            return "usage: skyambient <0|1> [level 0-1] [colour 0-1]";
+        }
+        renderer.tuning.skyAmbient = on == 1;
+        if (f32 level = 0.0f; in >> level) {
+            renderer.tuning.skyAmbientEnergy = glm::clamp(level, 0.0f, 1.0f);
+        }
+        if (f32 colour = 0.0f; in >> colour) {
+            renderer.tuning.skyAmbientTint = glm::clamp(colour, 0.0f, 1.0f);
+        }
+        return renderer.tuning.skyAmbient ? "sky ambient: directional"
+                                          : "sky ambient: single colour";
+    });
+    panel.addCommand("skybounce", [this](const str& args) -> str {
+        // skybounce <0|1> [slope]: the panel's "Baked sun bounce (A/B)"
+        // and its slope-return strength.
+        std::istringstream in { args };
+        i32 on = -1;
+        if (!(in >> on) || (on != 0 && on != 1)) {
+            return "usage: skybounce <0|1> [slope 0-3]";
+        }
+        renderer.tuning.skyBounceBaked = on == 1;
+        if (f32 slope = 0.0f; in >> slope) {
+            renderer.tuning.skyBounceSlope = glm::clamp(slope, 0.0f, 3.0f);
+        }
+        return on == 1 ? "sun bounce: baked" : "sun bounce: flat ground";
+    });
+    panel.addCommand("gi", [this](const str& args) -> str {
+        // gi <0|1>: classic ambient / radiance cascades (the panel's
+        // technique choice).
+        if (args != "0" && args != "1") {
+            return "usage: gi <0|1>";
+        }
+        renderer.giTuning().technique =
+            args == "1" ? render::GiTechnique::RadianceCascades
+                        : render::GiTechnique::Classic;
+        return args == "1" ? "gi: radiance cascades" : "gi: classic";
+    });
     panel.addCommand("tp", [this](const str& args) -> str {
         std::istringstream in { args };
         f32 x = 0.0f, z = 0.0f;

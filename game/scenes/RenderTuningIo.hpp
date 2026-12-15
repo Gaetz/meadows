@@ -277,6 +277,23 @@ inline constexpr WorldLane<render::GrassScatterTuning, bool> kGrassScatterTint[]
 inline constexpr WorldLane<RenderTuning, bool> kClusteredLights[] = {
     { &RenderTuning::clusteredLights, &Tuning::clusteredLights, "Clustered lights (64-light budget)" },
 };
+inline constexpr WorldLane<RenderTuning, bool> kSkyAmbient[] = {
+    { &RenderTuning::skyAmbient, &Tuning::skyAmbientDirectional, "Directional sky ambient (A/B)" },
+};
+inline constexpr WorldLane<RenderTuning, f32> kSkyAmbientLook[] = {
+    { &RenderTuning::skyAmbientTint, &Tuning::skyAmbientTint, "Sky ambient: sky colour" },
+    { &RenderTuning::skyAmbientEnergy, &Tuning::skyAmbientEnergy, "Sky ambient: sky level" },
+};
+// (hand-drawn as a colour.)
+inline constexpr WorldLane<RenderTuning, Vec3> kSkyAmbientGround[] = {
+    { &RenderTuning::skyAmbientGround, &Tuning::skyAmbientGround, "Sky ambient: ground bounce" },
+};
+inline constexpr WorldLane<RenderTuning, bool> kSkyBounce[] = {
+    { &RenderTuning::skyBounceBaked, &Tuning::skyBounceBaked, "Baked sun bounce (A/B)" },
+};
+inline constexpr WorldLane<RenderTuning, f32> kSkyBounceLook[] = {
+    { &RenderTuning::skyBounceSlope, &Tuning::skyBounceSlope, "Sun bounce: slope return" },
+};
 inline constexpr WorldLane<RenderTuning, f32> kInteriorDaylight[] = {
     { &RenderTuning::interiorDaylightWeight, &Tuning::interiorDaylightWeight, "Interior daylight coupling" },
 };

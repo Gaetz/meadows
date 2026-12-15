@@ -143,6 +143,7 @@ add_library(meadows-render STATIC
     render/landscape/FrameDecisions.cpp
     render/landscape/RadianceCascades.cpp
     render/landscape/ShadowMapper.cpp
+    render/landscape/SkyAmbient.cpp
     render/landscape/SkySystem.cpp
     render/landscape/SplatTextures.cpp
     render/landscape/TerrainLightMap.cpp

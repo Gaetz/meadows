@@ -82,9 +82,12 @@ void main() {
     float cloudVis = cloudShadowFactor(vWorldPos);
     float shadow = stylizedShadow(shadowFactor(vWorldPos, n)) * cloudVis;
     // Distant terrain shadow + sky openness.
-    vec2 tl = terrainLightFactors(vWorldPos);
+    vec4 tl = terrainLight(vWorldPos);
     // The ONE GI technique branch (gi.glsl) — Classic stays intact.
-    vec3 ambient = giAmbient(vWorldPos, n, uAmbientColor.rgb * tl.y);
+    vec3 ambient = giAmbient(vWorldPos, n,
+                             skyAmbient(n, tl.z * cloudVis,
+                                        tl.w * cloudVis) *
+                                 tl.y);
     // Direct local lights on the meadow, CLUSTERED PATH ONLY
     // (docs/RENDERING.md §5 B4) — the blade's blended normal feeds the
     // shared shading; root AO keeps the carpet's depth under torchlight.

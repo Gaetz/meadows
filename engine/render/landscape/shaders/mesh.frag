@@ -38,7 +38,9 @@ void main() {
     // dead-flat constant ambient is the #1 "ugly interior" cause — floors
     // catch the bright/cool top light, ceilings the warm dark floor
     // bounce, walls sit between. Exterior stays byte-identical.
-    vec3 ambient = uAmbientColor.rgb;
+    // Long-range terrain sun shadow (x) + sky openness (y).
+    vec4 tl = terrainLight(vWorldPos);
+    vec3 ambient = skyAmbient(n, tl.z, tl.w);
     if (uVegInfo.y > 0.5) {
         float up = n.y * 0.5 + 0.5;
         ambient *= mix(vec3(0.50, 0.42, 0.36), vec3(1.35, 1.30, 1.22), up);
@@ -54,8 +56,6 @@ void main() {
                                   uStylizedSpecInfo.z),
                               uStylizedSpecInfo.y) *
                  uStylizedSpecInfo.x * diffuse * uAmbientColor.w;
-    // Long-range terrain sun shadow (x) + sky openness (y).
-    vec2 tl = terrainLightFactors(vWorldPos);
     // The ONE GI technique branch (gi.glsl) — Classic stays intact.
     vec3 lit = albedo * (giAmbient(vWorldPos, n, ambient * tl.y) +
                          uSunColor.rgb * ((diffuse + spec) * tl.x) +

@@ -1,5 +1,6 @@
 #include "engine/render/landscape/TerrainLightMap.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <utility>
@@ -25,12 +26,14 @@ namespace {
 // copied (TerrainLightMap::lastPixels).
 void bakeTexel(const TerrainParams& params,
                const HeightField::Snapshot* field, f32 x, f32 z,
-               const Vec3& sun, const u8* skyIn, u8& outSun, u8& outSky) {
+               const Vec3& sun, const u8* skyIn, u8& outSun, u8& outSky,
+               f32& outHeight) {
     const auto ground = [&](f32 sx, f32 sz, f32 minTexel) {
         return field ? field->heightCoarse(sx, sz, minTexel)
                      : terrain::height(params, sx, sz);
     };
     const f32 h0 = ground(x, z, 4.0f) + 1.2f; // eye-ish height
+    outHeight = h0;
 
     // R — sun visibility: march toward the sun; blocked when the terrain
     // rises above the ray. Soft edge: accumulate how far above.
@@ -79,6 +82,157 @@ void bakeTexel(const TerrainParams& params,
     outSky = static_cast<u8>(glm::clamp(openness, 0.0f, 1.0f) * 255.0f);
 }
 
+// Mean of a kSize² byte grid over the square of `radius` texels around
+// each texel (clamped at the borders), through a summed-area table.
+class BoxMean {
+public:
+    BoxMean(const vector<u8>& values, u32 size)
+        : size(size), sums(static_cast<size_t>(size + 1) * (size + 1), 0) {
+        for (u32 row = 0; row < size; ++row) {
+            u32 rowSum = 0;
+            for (u32 col = 0; col < size; ++col) {
+                rowSum += values[static_cast<size_t>(row) * size + col];
+                at(col + 1, row + 1) = at(col + 1, row) + rowSum;
+            }
+        }
+    }
+
+    // In [0, 1] for bytes read as 0..255.
+    f32 mean(i32 col, i32 row, i32 radius) const {
+        const i32 last = static_cast<i32>(size);
+        const u32 x0 = static_cast<u32>(glm::clamp(col - radius, 0, last));
+        const u32 x1 =
+            static_cast<u32>(glm::clamp(col + radius + 1, 0, last));
+        const u32 z0 = static_cast<u32>(glm::clamp(row - radius, 0, last));
+        const u32 z1 =
+            static_cast<u32>(glm::clamp(row + radius + 1, 0, last));
+        const u32 area = (x1 - x0) * (z1 - z0);
+        if (area == 0) {
+            return 0.0f;
+        }
+        const u32 sum = get(x1, z1) - get(x0, z1) - get(x1, z0) + get(x0, z0);
+        return static_cast<f32>(sum) / (255.0f * static_cast<f32>(area));
+    }
+
+private:
+    u32& at(u32 col, u32 row) {
+        return sums[static_cast<size_t>(row) * (size + 1) + col];
+    }
+    u32 get(u32 col, u32 row) const {
+        return sums[static_cast<size_t>(row) * (size + 1) + col];
+    }
+
+    u32 size;
+    vector<u32> sums;
+};
+
+// B and A of the bake — the sunlight the terrain sends back, gathered on
+// the texel grid itself (no terrain evaluation: `heights` and the sun
+// channel are the first pass's).
+//   B "ground return": how sunlit the ground around the texel is — the
+//     mean over ~75 m of (sun visibility x cosine of the sun on the
+//     slope). A flat sunlit plain gives sun.y.
+//   A "slope return": the same quantity on the terrain that rises ABOVE
+//     the texel's horizon, weighted by the solid angle it takes of an
+//     up-facing receiver's hemisphere (8 azimuths, ~290 m reach). A
+//     sunlit valley wall lights the valley floor and the shaded wall
+//     facing it.
+// Returns false when `stop` was raised.
+bool bakeSunReturn(vector<u8>& pixels, const vector<f32>& heights,
+                   const Vec3& sun, f32 texel,
+                   const std::atomic<bool>& stop) {
+    constexpr u32 n = TerrainLightMap::kSize;
+    constexpr i32 kGroundRadius = 12; // texels
+    constexpr i32 kSmoothRadius = 1; // half-resolution texels
+    constexpr i32 kSteps[] = { 3, 6, 12, 24, 48, 96 }; // texels
+    const auto heightAt = [&](i32 col, i32 row) {
+        const i32 last = static_cast<i32>(n) - 1;
+        return heights[static_cast<size_t>(glm::clamp(row, 0, last)) * n +
+                       static_cast<size_t>(glm::clamp(col, 0, last))];
+    };
+
+    // Sunlight received per texel: visibility x cosine on the slope.
+    vector<u8> lit(static_cast<size_t>(n) * n, 0);
+    for (u32 row = 0; row < n; ++row) {
+        for (u32 col = 0; col < n; ++col) {
+            const i32 c = static_cast<i32>(col);
+            const i32 r = static_cast<i32>(row);
+            const Vec3 normal = glm::normalize(Vec3 {
+                heightAt(c - 1, r) - heightAt(c + 1, r), 2.0f * texel,
+                heightAt(c, r - 1) - heightAt(c, r + 1) });
+            const size_t at = static_cast<size_t>(row) * n + col;
+            const f32 visible = static_cast<f32>(pixels[at * 4]) / 255.0f;
+            lit[at] = static_cast<u8>(
+                glm::clamp(visible * glm::dot(normal, sun), 0.0f, 1.0f) *
+                255.0f);
+        }
+    }
+    if (stop.load(std::memory_order_relaxed)) {
+        return false;
+    }
+    const BoxMean ground { lit, n };
+
+    // The slope return varies slowly: gathered on every other texel.
+    constexpr u32 half = n / 2;
+    vector<u8> slope(static_cast<size_t>(half) * half, 0);
+    for (u32 row = 0; row < n; ++row) {
+        if (stop.load(std::memory_order_relaxed)) {
+            return false;
+        }
+        for (u32 col = 0; col < n; ++col) {
+            const i32 c = static_cast<i32>(col);
+            const i32 r = static_cast<i32>(row);
+            const size_t at = static_cast<size_t>(row) * n + col;
+            pixels[at * 4 + 2] = static_cast<u8>(
+                glm::clamp(ground.mean(c, r, kGroundRadius), 0.0f, 1.0f) *
+                255.0f);
+            if ((row | col) & 1u) {
+                continue;
+            }
+
+            const f32 h0 = heights[at];
+            f32 gathered = 0.0f;
+            for (u32 a = 0; a < 8; ++a) {
+                const f32 angle = static_cast<f32>(a) * (core::kTau / 8.0f);
+                const f32 dx = std::cos(angle);
+                const f32 dz = std::sin(angle);
+                // sin² of the horizon's elevation so far: what a step
+                // adds above it is the solid angle it newly covers.
+                f32 horizon = 0.0f;
+                for (const i32 step : kSteps) {
+                    const f32 t = static_cast<f32>(step);
+                    const i32 sc = c + static_cast<i32>(std::lround(dx * t));
+                    const i32 sr = r + static_cast<i32>(std::lround(dz * t));
+                    const f32 rise = (heightAt(sc, sr) - h0) / (t * texel);
+                    if (rise <= 0.0f) {
+                        continue;
+                    }
+                    const f32 sin2 = rise * rise / (1.0f + rise * rise);
+                    if (sin2 > horizon) {
+                        gathered += ground.mean(sc, sr, step / 3) *
+                                    (sin2 - horizon);
+                        horizon = sin2;
+                    }
+                }
+            }
+            slope[static_cast<size_t>(row / 2) * half + col / 2] =
+                static_cast<u8>(glm::clamp(gathered / 8.0f, 0.0f, 1.0f) *
+                                255.0f);
+        }
+    }
+    const BoxMean smooth { slope, half };
+    for (u32 row = 0; row < n; ++row) {
+        for (u32 col = 0; col < n; ++col) {
+            pixels[(static_cast<size_t>(row) * n + col) * 4 + 3] =
+                static_cast<u8>(smooth.mean(static_cast<i32>(col / 2),
+                                            static_cast<i32>(row / 2),
+                                            kSmoothRadius) *
+                                255.0f);
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 void TerrainLightMap::create(rhi::Device& device, core::JobSystem& jobSystem) {
@@ -123,8 +277,8 @@ void TerrainLightMap::update(rhi::Device& device, const TerrainParams& params,
         lastSeed = done.seed;
         lastPixels = std::make_shared<const vector<u8>>(std::move(done.pixels));
         LOG_INFO("terrain light map baked: center ({:.0f}, {:.0f}) in "
-                 "{:.0f} ms, sky {}",
-                 center.x, center.y, done.bakeMs,
+                 "{:.0f} ms (sun return {:.0f} ms), sky {}",
+                 center.x, center.y, done.bakeMs, done.sunReturnMs,
                  done.skyReused ? "reused" : "baked");
     });
     if (mailbox.busy()) {
@@ -158,6 +312,7 @@ void TerrainLightMap::update(rhi::Device& device, const TerrainParams& params,
         baked.seed = params.seed;
         baked.skyReused = sky != nullptr;
         baked.pixels.resize(static_cast<size_t>(kSize) * kSize * 4, 255);
+        vector<f32> heights(static_cast<size_t>(kSize) * kSize, 0.0f);
         const f32 texel = kSpan / static_cast<f32>(kSize);
         const f32 originX = want.x - kSpan * 0.5f;
         const f32 originZ = want.y - kSpan * 0.5f;
@@ -174,11 +329,16 @@ void TerrainLightMap::update(rhi::Device& device, const TerrainParams& params,
                           originX + (static_cast<f32>(col) + 0.5f) * texel,
                           originZ + (static_cast<f32>(row) + 0.5f) * texel,
                           sun, sky ? &(*sky)[at + 1] : nullptr, px[0],
-                          px[1]);
-                px[2] = 0;
-                px[3] = 255;
+                          px[1], heights[at / 4]);
             }
         }
+        const auto t1 = std::chrono::steady_clock::now();
+        if (!bakeSunReturn(baked.pixels, heights, sun, texel, stop)) {
+            return;
+        }
+        baked.sunReturnMs = std::chrono::duration<f64, std::milli>(
+                                std::chrono::steady_clock::now() - t1)
+                                .count();
         baked.bakeMs = std::chrono::duration<f64, std::milli>(
                            std::chrono::steady_clock::now() - t0)
                            .count();

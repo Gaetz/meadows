@@ -174,6 +174,19 @@ struct FrameComposerInputs {
     Vec4 cloudLayerInfo { 0.0f, 8000.0f, 0.0f, 440.0f };
     // Metres added to the weather's cloud height this frame.
     f32 cloudHeightOffset { 0.0f };
+    // Directional sky ambient (BASE; off indoors): how far surfaces use
+    // it, how much of the sky's own colour and level it takes, what the
+    // ground returns (render::SkyAmbientParams).
+    f32 skyAmbientAmount { 0.0f };
+    f32 skyAmbientTint { 0.5f };
+    f32 skyAmbientEnergy { 0.5f };
+    Vec3 skyAmbientGround { 0.13f, 0.12f, 0.08f };
+    // The sun bounce reads the terrain light map's baked returns (how
+    // sunlit the surrounding ground is, what the slopes above the
+    // horizon send) instead of the receiver's own sun visibility;
+    // strength of the slope part.
+    bool skyBounceBaked { false };
+    f32 skyBounceSlope { 1.0f };
     Vec4 mistPuffInfo { 0.5f, 0.0f, 0.0f, 0.0f };
     // x = water debug view mode (0 off).
     Vec4 waterDebugInfo { 0.0f, 0.0f, 0.0f, 0.0f };

@@ -2497,6 +2497,12 @@ FrameComposerInputs WorldRenderer::composerInputs(
         .cloudHeightOffset = tuning.skyCloudDailyRise *
                              cloudBaseDailyRise(sky.timeOfDay) *
                              (1.0f - cloudSheet),
+        .skyAmbientAmount = tuning.skyAmbient ? 1.0f : 0.0f,
+        .skyAmbientTint = tuning.skyAmbientTint,
+        .skyAmbientEnergy = tuning.skyAmbientEnergy,
+        .skyAmbientGround = tuning.skyAmbientGround,
+        .skyBounceBaked = tuning.skyBounceBaked,
+        .skyBounceSlope = tuning.skyBounceSlope,
         .mistPuffInfo = { tuning.mistPuffiness, 0.0f, 0.0f, 0.0f },
         .waterDebugInfo = { static_cast<f32>(tuning.waterDebug),
                             water.simConfig().pinRiverHalfWidth,

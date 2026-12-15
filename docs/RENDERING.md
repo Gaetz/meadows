@@ -428,6 +428,81 @@ World-space radiance cascades (Sannikov), rebuilt every frame
   coupled to multi-bounce. Quantization anchors are artistic values,
   never scene measurements.
 
+#### Directional sky ambient (validated by the dev)
+
+The far-field ambient (everything outside the cascades, and the floor
+inside them) was ONE colour for every normal. `render::SkyAmbient`
+(`landscape/SkyAmbient.hpp`, pure, tested headless) replaces it by a
+function of the normal: the sky the dome paints, low clouds included,
+projected on first-order spherical harmonics (4 coefficients per channel)
+plus the ground's return under the lower hemisphere. The composer
+evaluates it once per frame on the CPU (96 directions) into five FrameUbo
+lanes (`uSkyAmbient0/X/Y/Z`, `uSkyBounce`); surface shaders call
+`skyAmbient(n, sunVis)` (common.glsl) where they read `uAmbientColor`.
+
+- **The level stays authored.** With "sky level" 0 an up-facing surface
+  receives exactly the luminance of the classic ambient colour: weather
+  and hour keep their lever. Measured: by day the painted sky would send
+  about 2x the authored ambient (1.3x at 17.3 h, 0.36x at night). The
+  "sky level" slider raises the level toward the sky's own, never below
+  the authored one (nights stay readable).
+- **Sun bounce is gated by the receiver** (`uSkyBounce` x far terrain
+  shadow x cloud shadow): the ground under a cloud or behind a ridge
+  returns no sunlight. The RC inject passes 0 — the cascades carry their
+  own bounce. (The baked sun bounce below replaces this gate.)
+- Panel "Lighting & shadows": "Directional sky ambient (A/B)", "sky
+  colour" (0 = authored hue), "sky level", "ground bounce" (colour).
+  Off = byte-identical. Off indoors (the room ambient is authored).
+- Cost: not measurable on the GPU. Sandbox, clear 14 h, cascades on,
+  3 runs each way (120-frame averages): mainPass 5.32 ms off / 5.32 on
+  (runs spread 5.10-5.47), frame 11.66 / 11.63, rcInject 0.22 / 0.19 —
+  every difference sits inside the run-to-run noise (~0.2 ms). The CPU
+  evaluation (96 directions per frame) was not timed.
+- Known limits: first order only (a bright horizon leaks ~7% onto
+  undersides); the C++ sky gradient mirrors `skyGradient` (sky.glsl) by
+  hand; the cascades still seed their sky from `rcSkyRadiance`, which
+  knows neither the sunward horizon nor the clouds; the high cloud layer
+  is ignored; trees and far terrain have no sky-aperture term.
+- Research behind the choice (Community Shaders' SH ambient +
+  skylighting + screen-space bounce, Ghost of Tsushima's baked sky
+  visibility) and the next step: a half-resolution screen-space bounce
+  as a quality option. The cascades stay as they are for the near field,
+  interiors and local lights.
+
+#### Baked sun bounce (validated by the dev)
+
+`TerrainLightMap` had two free channels; its worker bake now fills them
+with what the terrain returns of the sunlight, gathered on the texel
+grid itself after the sun pass (no extra terrain evaluation):
+
+- **B, ground return**: mean over ~75 m of (sun visibility x cosine of
+  the sun on the slope). Replaces the receiver-only gate of the sky
+  ambient's ground term: a point in shade next to a lit meadow gets its
+  bounce, a slope turned away from the sun over unlit ground does not.
+- **A, slope return**: the same quantity on the terrain rising above the
+  texel's horizon, weighted by the solid angle it takes of an up-facing
+  hemisphere (8 azimuths, 6 steps, ~290 m reach, half resolution). A lit
+  valley wall fills the valley floor and the shaded wall facing it.
+- `terrainLight()` (terrainlight.glsl) returns both next to the sun and
+  sky factors — one fetch, as before. Panel "Lighting & shadows":
+  "Baked sun bounce (A/B)" (off = the receiver gate above),
+  "Sun bounce: slope return" (strength).
+- Measured (sandbox, 16.2 h): a shaded ravine slope facing a lit wall
+  gains ~15-20% luminance, ~40% with the slope strength at 3; rolling
+  shaded hillsides turned away from the sun LOSE ~20% (their ground is
+  not lit, the flat-ground gate assumed it was). Slope return is small
+  by nature: mean 4% of full sun over the sandbox map, 25% at the 99th
+  percentile.
+- Cost: nothing measurable per frame (mainPass 5.13 ms off / 5.13 on, 3
+  runs each); the bake goes from ~1.35 s to ~1.56 s per sun step on its
+  worker (the B/A pass is ~0.21 s).
+- Not done, on purpose: DIRECTIONAL sky visibility. The map had two
+  free channels, and its only occluder is the terrain height field —
+  horizons 200-500 m away bend the sky ambient very little. What a
+  directional term would really buy is occlusion by canopies and
+  buildings, which this map does not know (the cascades do, within
+  their window). Trees and far terrain do not read the map at all.
+
 ### 3.5 Volumetric — fog as lighting
 
 The founding inversion: fog color = ambient in-scatter **+ sun

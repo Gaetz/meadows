@@ -664,7 +664,7 @@ void main() {
     float shadow = stylizedShadow(shadowFactor(vWorldPos, n)) * cloudVis *
                    pomSelfShadow;
     // Long-range terrain sun shadow (x) + sky openness (y).
-    vec2 tl = terrainLightFactors(vWorldPos);
+    vec4 tl = terrainLight(vWorldPos);
     // Burnt ground (firescorch.glsl): the coal bed's colour under the
     // eroded scorch, its ember light added after the lighting below.
     float fireCharred, fireGlow;
@@ -674,7 +674,10 @@ void main() {
     // Per-material AO shapes the AMBIENT only: crevices deepen in the
     // shade, the stylized sun term keeps its flat readability.
     vec3 lit =
-        albedo * (giAmbient(vWorldPos, n, uAmbientColor.rgb * tl.y) *
+        albedo * (giAmbient(vWorldPos, n,
+                            skyAmbient(n, tl.z * cloudVis,
+                                       tl.w * cloudVis) *
+                                tl.y) *
                       aoRough.x +
                   uSunColor.rgb * (diffuse * shadow * tl.x));
     // The wet/snow sheen — the terrain's ONLY specular, gated to wet

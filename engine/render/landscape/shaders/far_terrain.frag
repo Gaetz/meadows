@@ -46,6 +46,6 @@ void main() {
     float cloudVis = cloudShadowFactor(vWorldPos);
     float ndl = max(dot(n, uSunDirection.xyz), 0.0);
     vec3 lit =
-        vColor * (uAmbientColor.rgb + uSunColor.rgb * (ndl * cloudVis));
+        vColor * (skyAmbient(n, uSkyBounce.w * cloudVis, 0.0) + uSunColor.rgb * (ndl * cloudVis));
     fragColor = vec4(applyFog(lit, vWorldPos, cloudVis), 1.0);
 }

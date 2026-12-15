@@ -114,7 +114,7 @@ void main() {
     vec3 nLocal = normalize(vLocalNormal);
     mat3 toWorld = mat3(uModel);
     float cloudVis = cloudShadowFactor(vWorldPos);
-    vec2 tl = terrainLightFactors(vWorldPos);
+    vec4 tl = terrainLight(vWorldPos);
 
     vec3 albedo;
     vec3 n = nGeom;
@@ -274,7 +274,7 @@ void main() {
     // surface's own (the terrain's rule).
     // Indoors (uVegInfo.y = 1) the ambient is hemispheric, as in
     // mesh.frag: floors take the top light, ceilings the floor bounce.
-    vec3 ambient = uAmbientColor.rgb;
+    vec3 ambient = skyAmbient(nGeom, tl.z * cloudVis, tl.w * cloudVis);
     if (uVegInfo.y > 0.5) {
         float up = nGeom.y * 0.5 + 0.5;
         ambient *= mix(vec3(0.50, 0.42, 0.36), vec3(1.35, 1.30, 1.22), up);

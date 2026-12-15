@@ -292,7 +292,7 @@ void main() {
     float cloudVis = cloudShadowFactor(vWorldPos);
     float shadow = stylizedShadow(shadowFactor(vWorldPos, n)) * cloudVis;
     vec3 lit =
-        albedo * (uAmbientColor.rgb + uSunColor.rgb * (diffuse * shadow));
+        albedo * (skyAmbient(n, uSkyBounce.w * cloudVis, 0.0) + uSunColor.rgb * (diffuse * shadow));
     // Stepped rim against the sky — canopies pop off the
     // background (moved here from the removed leaf-card pass).
     lit += albedo * stylizedRim(n, vWorldPos) * uSunColor.rgb * shadow;

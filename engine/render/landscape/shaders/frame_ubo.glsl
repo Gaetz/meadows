@@ -361,6 +361,22 @@ layout(std140, binding = 0) uniform FrameUbo {
     // layer is one flat sheet (0 = cumulus, 1 = sea of clouds), w = the
     // low layer's thickness (m).
     vec4 uCloudLayerInfo;
+    // Directional sky ambient (render::SkyAmbient, skyAmbient() in
+    // common.glsl): rgb = the constant term, w = how far surfaces use it
+    // (0 = the single uAmbientColor everywhere).
+    vec4 uSkyAmbient0;
+    // rgb = the sky ambient's slope along the normal's x, w = 1 when the
+    // sun bounce reads the terrain light map's baked returns.
+    vec4 uSkyAmbientX;
+    // rgb = the sky ambient's slope along the normal's y, w = strength
+    // of the baked slope return.
+    vec4 uSkyAmbientY;
+    // rgb = the sky ambient's slope along the normal's z.
+    vec4 uSkyAmbientZ;
+    // rgb = sunlight returned by fully lit ground onto a surface facing
+    // straight down; the receiver scales it by how sunlit the ground
+    // around is. w = that amount for a flat plain in full sun.
+    vec4 uSkyBounce;
 };
 
 #endif
