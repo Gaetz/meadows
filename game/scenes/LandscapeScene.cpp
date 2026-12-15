@@ -4195,6 +4195,24 @@ void LandscapeScene::createConsole() {
         std::snprintf(out, sizeof(out), "player level = %.0f", level);
         return out;
     });
+    panel.addCommand("weather", [this](const str& args) -> str {
+        // weather <index> [seconds]: crossfades to a weather state (the
+        // dropdown's order), optionally over a given duration.
+        std::istringstream in { args };
+        i32 index = -1;
+        if (!(in >> index) || index < 0 ||
+            index >= static_cast<i32>(weather.states().size())) {
+            return "usage: weather <0-" +
+                   std::to_string(weather.states().size() - 1) +
+                   "> [seconds]";
+        }
+        f32 seconds = 0.0f;
+        if (in >> seconds) {
+            weather.duration() = glm::max(seconds, 0.01f);
+        }
+        weather.beginTransition(index, atmos);
+        return "weather: " + weather.states()[index].editorId;
+    });
     panel.addCommand("settime", [this](const str& args) -> str {
         std::istringstream in { args };
         f32 hour = 0.0f;

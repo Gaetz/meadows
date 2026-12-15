@@ -401,7 +401,13 @@ using FrameVec4x8 = Vec4[8];
       "Weather-map clouds (clouds.glsl, cloud_volume.glsl): x = active (0 =\n" \
       "the FBM clouds), y = weather-map UVs per metre, z = how far the\n" \
       "map's banks push the local coverage, w = the distance (m) over\n" \
-      "which a cloud fades into the sky behind it.")
+      "which a cloud fades into the sky behind it.") \
+    X(Vec4, cloudLayerInfo, (0.0f, 8000.0f, 0.0f, 440.0f), vec4, \
+      uCloudLayerInfo, 0, \
+      "Cloud layers of the weather-map clouds: x = cover of the thin high\n" \
+      "layer the dome paints, y = its altitude (m), z = how far the low\n" \
+      "layer is one flat sheet (0 = cumulus, 1 = sea of clouds), w = the\n" \
+      "low layer's thickness (m).")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

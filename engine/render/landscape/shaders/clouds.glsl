@@ -48,7 +48,8 @@ float cloudDensityAnalytic(vec2 planePos) {
 layout(binding = 16) uniform sampler2D uWeatherMap;
 
 // x = the 2D cloud envelope [0,1] (0 clear sky, 1 a cloud core), y = the
-// cloud type (0 flat and low, 1 towering). The weather's coverage is the
+// cloud type (0 flat and low, 1 towering; for a sheet, the local height of
+// its top — the cells become the swell). The weather's coverage is the
 // threshold; the map's bank channel pushes it up and down across the sky.
 vec2 cloudWeatherCover(vec2 planePos) {
     vec2 uv = (planePos + uWindDirInfo.zw * 18.0) * uCloudWeatherInfo.y;
@@ -59,8 +60,37 @@ vec2 cloudWeatherCover(vec2 planePos) {
                         0.0, 1.0);
     // A full sky is full everywhere: the banks stop opening lanes.
     local = mix(local, 1.0, smoothstep(0.8, 1.0, coverage));
-    return vec2(clamp((weather.r - (1.0 - local) + 0.05) / 0.2, 0.0, 1.0),
-                weather.b);
+    float cover = clamp((weather.r - (1.0 - local) + 0.05) / 0.2, 0.0, 1.0);
+    // A sheet has no gaps (the sea of clouds), whatever the coverage.
+    return vec2(mix(cover, 1.0, uCloudLayerInfo.z),
+                mix(weather.b, weather.r, uCloudLayerInfo.z));
+}
+
+// The thin high layer (cirrus): a 2D sheet far above the low clouds,
+// painted on the dome BEFORE them, so the march composites over it.
+vec3 applyHighClouds(vec3 sky, vec3 dir) {
+    if (uCloudWeatherInfo.x <= 0.5 || uCloudLayerInfo.x <= 0.0 ||
+        dir.y <= 0.02 || uCameraPos.y >= uCloudLayerInfo.y) {
+        return sky;
+    }
+    float t = (uCloudLayerInfo.y - uCameraPos.y) / dir.y;
+    vec2 uv = (uCameraPos.xz + dir.xz * t + uWindDirInfo.zw * 18.0) *
+              (1.0 / 36000.0);
+    float fibres = textureLod(uWeatherMap, uv, 0.0).a * 0.75 +
+                   textureLod(uWeatherMap, uv * 2.3 + 0.31, 0.0).a * 0.25;
+    // The cover is the share of the sky the layer veils: at 1 the
+    // faintest fibre shows.
+    float amount =
+        smoothstep(0.0, 0.5, fibres - (1.0 - uCloudLayerInfo.x) * 0.7) *
+        smoothstep(0.02, 0.16, dir.y);
+    if (amount <= 0.0) {
+        return sky;
+    }
+    // Ice crystals: lit by the whole sky, glowing toward the sun.
+    float sunAlign = max(dot(dir, uSunDirection.xyz), 0.0);
+    vec3 lit = uAmbientColor.rgb * 1.7 + uSunGlowColor.rgb * 0.4 +
+               uSunGlowColor.rgb * (pow(sunAlign, 6.0) * 0.8);
+    return mix(sky, lit, amount * 0.75);
 }
 #endif
 
@@ -200,6 +230,14 @@ float cloudShadowFactor(vec3 worldPos) {
     // field (offset ~ height/sin(elevation)), and grazing-light cloud
     // shadows are washed out anyway.
     float sunFade = smoothstep(0.08, 0.18, uSunDirection.y);
-    return 1.0 - shade * uCloudInfo.w * sunFade;
+    // Weather-map clouds: a point ABOVE the layer is in the sun (a summit
+    // over the sea of clouds), a point inside it partly.
+    float under = 1.0;
+    if (uCloudWeatherInfo.x > 0.5) {
+        under = 1.0 - smoothstep(uCloudInfo.y,
+                                 uCloudInfo.y + uCloudLayerInfo.w,
+                                 worldPos.y);
+    }
+    return 1.0 - shade * uCloudInfo.w * sunFade * under;
 }
 #endif

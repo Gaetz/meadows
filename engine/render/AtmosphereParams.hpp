@@ -29,6 +29,8 @@ struct AtmosphereParams {
     f32 fogCeiling { 0.0035f };
     f32 cloudHeight { 950.0f };
     f32 cloudScale { 0.0011f };
+    f32 highCloudCover { 0.25f };
+    f32 cloudStratus { 0.0f };
     f32 sunIntensity { 1.0f };
     f32 ambientIntensity { 1.0f };
     f32 saturation { 1.0f };

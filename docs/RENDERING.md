@@ -753,9 +753,34 @@ live knob) + temporal EMA.
     geometric step growth on long spans, aerial perspective toward the
     sky behind (`cloudWeatherInfo.w`), ambient by height with a grey
     base. Lane `cloudWeatherInfo` (BASE: the mirror's dome reads the
-    same map). Not done: amortization (quarter-res or a sky panorama);
-    the cloud HEIGHT (base at 950 m meets the high ground of the map —
-    to be rethought, dev note).
+    same map). Not done: amortization (quarter-res or a sky panorama).
+  - **Cloud layers** (lane `cloudLayerInfo`, BASE; validated by the dev).
+    Three additions, all weather-driven:
+    - *Base height*: `WeatherForm.cloudHeight` per state (dry fair
+      weather high, humid and stormy low) plus a daily climb,
+      `skyCloudDailyRise` × `cloudBaseDailyRise(hour)` (WorldRenderer:
+      up from 7 h to 15 h, back down from 18 h to 23 h), added in the
+      composer (`cloudHeightOffset`).
+    - *High layer* (`WeatherForm.highCloudCover`): cirrus painted on the
+      dome by `applyHighClouds` (clouds.glsl) from the weather map's
+      ALPHA channel (fibres along the map's x axis), at
+      `skyCloudHighHeight`; drawn before the low clouds, so the march
+      composites over it. No shadow, no parallax of its own.
+    - *Sheet* (`WeatherForm.cloudStratus`, state "Sea of Clouds"): the
+      low layer loses its gaps (`cloudWeatherCover`) and takes a flat
+      profile of thickness `skyCloudSheetThickness`; `cloudCoverage`
+      stays low in that state because it also drives the overcast gloom
+      of the light. `cloudShadowFactor` now lets a point ABOVE the layer
+      stand in the sun (weather mode only). Swell: the sheet's top
+      follows the weather map's cells (`cloudWeatherCover().y`) and the
+      3D form carves its upper two thirds. Lesson: that relief is
+      INVISIBLE evenly lit — its slopes are flatter than the sun is high,
+      so nothing self-shadows; skyclouds.frag shades the slopes turned
+      away from the sun's azimuth (one density probe) and the troughs. The sheet's base height is
+      map-dependent: 700 m suits the sandbox's valleys.
+    - The low layer's thickness is composed once in C++
+      (`cloudLayerInfo.w`) for the march, the bake and the shadows.
+    - Tool: console `weather <index> [seconds]`.
   - Tool: console `capture <file.png>` (`render::FrameCapture`) writes
     the frame read back from the GPU targets — an approximation of the
     composite (no bloom, mist, fog, auto-exposure).

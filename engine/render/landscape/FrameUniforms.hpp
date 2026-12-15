@@ -120,7 +120,8 @@ static_assert(offsetof(FrameUniforms, buildingLook) == 2272);
 static_assert(offsetof(FrameUniforms, buildingLook2) == 2288);
 static_assert(offsetof(FrameUniforms, waterSimOwnerRect) == 2304);
 static_assert(offsetof(FrameUniforms, cloudWeatherInfo) == 2320);
-static_assert(sizeof(FrameUniforms) == 2336,
+static_assert(offsetof(FrameUniforms, cloudLayerInfo) == 2336);
+static_assert(sizeof(FrameUniforms) == 2352,
               "FrameUniforms changed: regenerate frame_ubo.glsl and rewrite "
               "the offset list above (tests/FrameLanesTest.cpp prints both)");
 

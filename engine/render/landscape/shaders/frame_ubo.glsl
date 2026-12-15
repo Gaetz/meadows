@@ -356,6 +356,11 @@ layout(std140, binding = 0) uniform FrameUbo {
     // map's banks push the local coverage, w = the distance (m) over
     // which a cloud fades into the sky behind it.
     vec4 uCloudWeatherInfo;
+    // Cloud layers of the weather-map clouds: x = cover of the thin high
+    // layer the dome paints, y = its altitude (m), z = how far the low
+    // layer is one flat sheet (0 = cumulus, 1 = sea of clouds), w = the
+    // low layer's thickness (m).
+    vec4 uCloudLayerInfo;
 };
 
 #endif

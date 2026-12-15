@@ -203,10 +203,12 @@ void main() {
     // Effective thickness scales with the WEATHER's coverage: filling
     // skies tower (storm slabs), sparse skies stay shallow cumulus.
     float base = uCloudInfo.y;
-    float thick = uCloudVolInfo.y *
-                  mix(max(1.0 - uCloudVolShapeInfo.x, 0.15),
-                      1.0 + uCloudVolShapeInfo.x,
-                      clamp(uCloudInfo.x, 0.0, 1.0));
+    float thick = uCloudWeatherInfo.x > 0.5
+                      ? uCloudLayerInfo.w
+                      : uCloudVolInfo.y *
+                            mix(max(1.0 - uCloudVolShapeInfo.x, 0.15),
+                                1.0 + uCloudVolShapeInfo.x,
+                                clamp(uCloudInfo.x, 0.0, 1.0));
     float top = base + thick;
     float dirY = abs(dir.y) < 1e-4 ? (dir.y < 0.0 ? -1e-4 : 1e-4) : dir.y;
     float tBase = (base - uCameraPos.y) / dirY;
@@ -371,6 +373,27 @@ void main() {
         // weather-map clouds take a share of it.
         float liningGain =
             uCloudVolLightInfo.w * (weatherClouds ? kWeatherEdgeShare : 1.0);
+        float sheetShade = 1.0;
+        if (weatherClouds && uCloudLayerInfo.z > 0.0) {
+            // A sheet's swell is too gentle to shadow itself (its slopes
+            // are flatter than the sun is high), and an evenly lit white
+            // surface reads flat. Two cues model it:
+            //  - a slope turned away from the sun: a probe 45 m toward
+            //    the sun's azimuth lands inside the cloud there;
+            //  - a trough sees less sky than a crest.
+            vec2 toSun = uSunDirection.xz /
+                         max(length(uSunDirection.xz), 1e-3);
+            vec3 probe = p + vec3(toSun.x * 45.0, 5.0, toSun.y * 45.0);
+            float facing =
+                clamp(cloudDensityWeather(probe, cloudWeatherCover(probe.xz),
+                                          thick, 0.0, 60.0) /
+                          (0.6 * uCloudVolInfo.z),
+                      0.0, 1.0);
+            float trough = 1.0 - smoothstep(0.5, 0.95, h);
+            sheetShade = mix(1.0, (1.0 - 0.45 * facing) * (1.0 - 0.4 * trough),
+                             uCloudLayerInfo.z);
+            body *= sheetShade;
+        }
         vec3 sunTerm =
             uSunColor.rgb *
             ((body * uCloudVolLightInfo.x * mix(1.0, dim, 0.85) +
@@ -396,7 +419,8 @@ void main() {
                 vec3(dot(mix(uAmbientColor.rgb, skySide, 0.5), kLuma)) * 0.42;
             float open = mix(0.25, 1.0, exp(-0.15 * tauSun));
             ambient = mix(below, skyTop, h) *
-                      (uCloudVolLightInfo.z * dim * open);
+                      (uCloudVolLightInfo.z * dim * open *
+                       mix(1.0, sheetShade, 0.6));
         } else {
             ambient = skyGradient(dir) *
                       (uCloudVolLightInfo.z * mix(0.45, 1.1, h) * dim);

@@ -9,5 +9,6 @@ layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec3 dir = normalize(vRay);
-    fragColor = vec4(applyClouds(skyWithSun(dir), dir), 1.0);
+    fragColor =
+        vec4(applyClouds(applyHighClouds(skyWithSun(dir), dir), dir), 1.0);
 }

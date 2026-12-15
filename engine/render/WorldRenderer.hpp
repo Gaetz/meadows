@@ -413,6 +413,9 @@ public:
         bool skyCloudWeather { true };
         f32 skyCloudBanks { 0.6f };     // banks and clear lanes
         f32 skyCloudHaze { 25000.0f };  // fade into the sky (m)
+        f32 skyCloudDailyRise { 400.0f };      // base climb by mid-afternoon (m)
+        f32 skyCloudHighHeight { 8000.0f };    // the dome's high layer (m)
+        f32 skyCloudSheetThickness { 260.0f }; // the low layer as a sheet (m)
         // x thickness (m), y sigma (1/m), z erosion, w thickness<->coverage.
         Vec4 skyCloudShape { 440.0f, 0.065f, 0.31f, 3.4f };
         // x body gain, y body g, z ambient gain, w lining gain.

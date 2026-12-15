@@ -9,6 +9,8 @@
 //       the sky
 //   G = large-scale modulation of the local coverage (banks / clear lanes)
 //   B = cloud type: 0 flat and low, 1 towering
+//   A = the thin high layer the dome paints: fibres along the map's x axis,
+//       gathered in patches
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 fragColor;
 
@@ -40,8 +42,9 @@ float worleyFbm(vec2 uv, float cells) {
            tileableWorley(uv, cells * 4.0) * 0.125;
 }
 
-// Tileable gradient noise: gradients hashed on the wrapped lattice.
-float tileableGradientNoise(vec2 p, float tile) {
+// Tileable gradient noise: gradients hashed on the wrapped lattice. The
+// period may differ per axis (stretched features).
+float tileableGradientNoise(vec2 p, vec2 tile) {
     vec2 i = floor(p);
     vec2 f = fract(p);
     vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
@@ -60,7 +63,7 @@ float perlinFbm(vec2 uv, float freq, int octaves) {
     float total = 0.0;
     float normalization = 0.0;
     for (int i = 0; i < octaves; ++i) {
-        total += tileableGradientNoise(uv * freq, freq) * amplitude;
+        total += tileableGradientNoise(uv * freq, vec2(freq)) * amplitude;
         normalization += amplitude;
         amplitude *= 0.5;
         freq *= 2.0;
@@ -82,5 +85,17 @@ void main() {
 
     float banks = spread(perlinFbm(vUv + vec2(0.71, 0.53), 3.0, 3), 3.0);
     float type = spread(perlinFbm(vUv + vec2(0.19, 0.83), 2.0, 2), 3.0);
-    fragColor = vec4(cover, banks, type, 1.0);
+    // Fibres: a gradient noise six times finer across than along, bent
+    // by a slow warp so they are not ruled lines.
+    vec2 bend = vec2(0.0, perlinFbm(vUv + vec2(0.43, 0.27), 4.0, 2) - 0.5);
+    vec2 q = vUv + bend * 0.06;
+    float fibres = tileableGradientNoise(q * vec2(4.0, 24.0),
+                                         vec2(4.0, 24.0)) * 0.55 +
+                   tileableGradientNoise(q * vec2(8.0, 48.0),
+                                         vec2(8.0, 48.0)) * 0.3 +
+                   tileableGradientNoise(q * vec2(16.0, 96.0),
+                                         vec2(16.0, 96.0)) * 0.15;
+    float patches = spread(perlinFbm(vUv + vec2(0.61, 0.05), 3.0, 3), 3.5);
+    float high = spread(fibres, 2.0) * smoothstep(0.15, 0.6, patches);
+    fragColor = vec4(cover, banks, type, high);
 }

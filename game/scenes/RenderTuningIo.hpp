@@ -319,6 +319,8 @@ inline constexpr WorldLane<render::AtmosphereParams, f32> kFogSunAndClouds[] = {
     { &render::AtmosphereParams::fogCeiling, &Tuning::fogCeiling, "Fog ceiling falloff" },
     { &render::AtmosphereParams::cloudCoverage, &Tuning::cloudCoverage, "Cloud coverage" },
     { &render::AtmosphereParams::cloudShadow, &Tuning::cloudShadowStrength, "Cloud shadow strength" },
+    { &render::AtmosphereParams::highCloudCover, &Tuning::highCloudCover, "High cloud cover (cirrus)" },
+    { &render::AtmosphereParams::cloudStratus, &Tuning::cloudStratus, "Cloud sheet (sea of clouds)" },
 };
 // Weather-driven cloud geometry (no panel slider; not drawn).
 inline constexpr WorldLane<render::AtmosphereParams, f32> kCloudGeometry[] = {
@@ -340,6 +342,9 @@ inline constexpr WorldLane<RenderTuning, f32> kSkyCloudLook[] = {
     { &RenderTuning::skyCloudBaseDark, &Tuning::skyCloudBaseDark, "Cloud storm darkening" },
     { &RenderTuning::skyCloudBanks, &Tuning::skyCloudBanks, "Cloud banks" },
     { &RenderTuning::skyCloudHaze, &Tuning::skyCloudHaze, "Cloud haze distance (m)" },
+    { &RenderTuning::skyCloudDailyRise, &Tuning::skyCloudDailyRise, "Cloud base daily rise (m)" },
+    { &RenderTuning::skyCloudHighHeight, &Tuning::skyCloudHighHeight, "High cloud height (m)" },
+    { &RenderTuning::skyCloudSheetThickness, &Tuning::skyCloudSheetThickness, "Cloud sheet thickness (m)" },
 };
 // Ground mist (density/coverage are weather-owned: hand-drawn).
 inline constexpr WorldLane<RenderTuning, bool> kMist[] = {

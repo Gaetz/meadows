@@ -168,6 +168,12 @@ struct FrameComposerInputs {
     // x = active, y = weather-map UVs per metre at the reference cloud
     // scale, z = bank strength, w = haze distance (m).
     Vec4 cloudWeatherInfo { 0.0f, 0.0f, 0.6f, 25000.0f };
+    // Cloud layers (BASE): x = high-layer cover, y = its altitude (m),
+    // z = sheet amount of the low layer (0 cumulus, 1 one flat sheet),
+    // w = the low layer's thickness (m).
+    Vec4 cloudLayerInfo { 0.0f, 8000.0f, 0.0f, 440.0f };
+    // Metres added to the weather's cloud height this frame.
+    f32 cloudHeightOffset { 0.0f };
     Vec4 mistPuffInfo { 0.5f, 0.0f, 0.0f, 0.0f };
     // x = water debug view mode (0 off).
     Vec4 waterDebugInfo { 0.0f, 0.0f, 0.0f, 0.0f };

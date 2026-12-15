@@ -21,11 +21,10 @@ const float kCloudErodeScale = 1.0 / 1600.0;
 const float kCloudBillowHalfWave = 100.0;
 const float kCloudFloretHalfWave = 27.0;
 
-// Effective slab thickness: filling skies tower, sparse skies stay shallow.
+// The low layer's thickness (m): filling skies tower, sparse skies stay
+// shallow, a sheet has its own (WorldRenderer composes it).
 float cloudSlabThickness() {
-    return uCloudVolInfo.y *
-           mix(max(1.0 - uCloudVolShapeInfo.x, 0.15),
-               1.0 + uCloudVolShapeInfo.x, clamp(uCloudInfo.x, 0.0, 1.0));
+    return uCloudLayerInfo.w;
 }
 
 // The direction the sun optical depth is integrated along. Clamped off the
@@ -53,13 +52,19 @@ float cloudDensityWeather(vec3 p, vec2 cw, float thick, float detailAmt,
     // Height gradient: a flat base, a top set by the cloud type. The
     // envelope NARROWS with height, so the 3D form below decides what
     // rises: a wide base, separate towers above it.
-    float topH = mix(0.4, 1.0, cw.y);
+    float sheet = uCloudLayerInfo.z;
+    // A sheet's top follows the weather map's cells (crests ~1.6 km
+    // apart, troughs at five eighths of the thickness): the swell.
+    float topH = mix(mix(0.4, 1.0, cw.y), mix(0.62, 1.0, cw.y), sheet);
     float rise = h / topH;
     if (rise >= 1.0) {
         return 0.0;
     }
-    float envelope =
-        cw.x * smoothstep(0.0, 0.07, h) * pow(1.0 - rise, 0.6);
+    // A sheet is full in its lower third, then thins out: the 3D form
+    // carves the rest into billows riding the swell.
+    float profile = mix(pow(1.0 - rise, 0.6),
+                        1.0 - smoothstep(0.3, 1.0, rise), sheet);
+    float envelope = cw.x * smoothstep(0.0, 0.07, h) * profile;
     if (envelope <= 0.0) {
         return 0.0;
     }

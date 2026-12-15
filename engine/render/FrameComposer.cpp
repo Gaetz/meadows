@@ -147,6 +147,8 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
                          in.windDrift.x, in.windDrift.y };
     // The weather map follows the weather's pattern scale, as the FBM does.
     base.cloudWeatherInfo = in.cloudWeatherInfo;
+    base.cloudLayerInfo = in.cloudLayerInfo;
+    base.cloudInfo.y += in.cloudHeightOffset;
     base.cloudWeatherInfo.y *=
         in.atmos.cloudScale / render::SkySystem::kWeatherReferenceScale;
     if (base.cloudWeatherInfo.x > 0.5f) {

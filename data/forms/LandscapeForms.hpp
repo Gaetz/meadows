@@ -117,6 +117,11 @@ struct LandscapeTuningForm : Form {
     f32 cloudShadowStrength { 0.95f };
     f32 cloudHeight { 950.0f };   // meters
     f32 cloudScale { 0.0011f };   // pattern frequency (1/m)
+    // Cloud layers of the weather-map clouds: a thin high layer on the
+    // dome (cirrus), and how far the low layer turns from separate
+    // cumulus into one flat sheet (the sea of clouds).
+    f32 highCloudCover { 0.25f };
+    f32 cloudStratus { 0.0f };
     // Interior ambient: the interior-mode base light; moddable per §5.
     Vec3 interiorAmbient { 0.16f, 0.15f, 0.14f };
     // H1 (docs/RENDERING.md): coupling of the interior ambient to the
@@ -252,6 +257,11 @@ struct LandscapeTuningForm : Form {
     bool skyCloudsWeather { true };
     f32 skyCloudBanks { 0.6f };    // how far banks push the local coverage
     f32 skyCloudHaze { 25000.0f }; // fade into the sky behind (m)
+    // The cloud base climbs through the day (the air dries as it warms):
+    // metres added to the weather's cloud height at mid-afternoon.
+    f32 skyCloudDailyRise { 400.0f };
+    f32 skyCloudHighHeight { 8000.0f };    // the high layer's altitude (m)
+    f32 skyCloudSheetThickness { 260.0f }; // the low layer as a sheet (m)
     // Deprecated: the under-cloud sky-ray tail only lit the air BETWEEN
     // the clouds (the ground-to-cloud shafts are the froxels' job);
     // existing records keep resolving, nothing reads it.
@@ -371,6 +381,8 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(cloudShadowStrength, 0.0f, 1.0f, 2)
         REFLECT_FIELD(cloudHeight)
         REFLECT_FIELD(cloudScale)
+        REFLECT_FIELD_RANGE(highCloudCover, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(cloudStratus, 0.0f, 1.0f, 2)
         REFLECT_FIELD(interiorAmbient)
         REFLECT_FIELD_RANGE(interiorDaylightWeight, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(gradeVibrance, 0.0f, 1.0f, 2)
@@ -463,6 +475,9 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD(skyCloudsWeather)
         REFLECT_FIELD_RANGE(skyCloudBanks, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(skyCloudHaze, 5000.0f, 60000.0f, 0)
+        REFLECT_FIELD_RANGE(skyCloudDailyRise, 0.0f, 1500.0f, 0)
+        REFLECT_FIELD_RANGE(skyCloudHighHeight, 3000.0f, 12000.0f, 0)
+        REFLECT_FIELD_RANGE(skyCloudSheetThickness, 60.0f, 600.0f, 0)
         REFLECT_FIELD_FLAGS(skyCloudRays, reflect::Deprecated)
         REFLECT_FIELD(terrainOctaves)
         REFLECT_FIELD(terrainLacunarity)
@@ -1102,6 +1117,8 @@ struct WeatherForm : Form {
     f32 cloudScale { 0.0011f };   // pattern frequency (1/m)
     f32 cloudHeight { 950.0f };   // meters
     f32 cloudShadowStrength { 0.95f };
+    f32 highCloudCover { 0.0f };  // thin high layer (cirrus), 0 = none
+    f32 cloudStratus { 0.0f };    // 0 = cumulus, 1 = one flat sheet
     // Fog / atmosphere.
     f32 fogDensity { 0.0014f };
     f32 fogHeightFalloff { 0.02f };
@@ -1145,6 +1162,8 @@ struct WeatherForm : Form {
         REFLECT_FIELD(cloudScale)
         REFLECT_FIELD(cloudHeight)
         REFLECT_FIELD(cloudShadowStrength)
+        REFLECT_FIELD(highCloudCover)
+        REFLECT_FIELD(cloudStratus)
         REFLECT_FIELD(fogDensity)
         REFLECT_FIELD(fogHeightFalloff)
         REFLECT_FIELD(fogLowBoost)

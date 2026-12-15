@@ -107,6 +107,14 @@ struct FarRingInputs {
     sptr<const HeightField::Snapshot> field;
 };
 
+// How far the cloud base has climbed at `hour` (0-24), in [0,1]: the
+// condensation level rises as the morning air warms and dries, peaks in
+// mid-afternoon and sinks back through the evening.
+f32 cloudBaseDailyRise(f32 hour) {
+    return glm::smoothstep(7.0f, 15.0f, hour) *
+           (1.0f - glm::smoothstep(18.0f, 23.0f, hour));
+}
+
 } // namespace
 
 WorldRenderer::Mounted WorldRenderer::resolveMounted(
@@ -2328,6 +2336,14 @@ FrameComposerInputs WorldRenderer::composerInputs(
     const render::ShadowMapper::Cascades& cascades, f32 shadowStrength,
     bool reflectionsActive) {
     const render::Camera3D& camera = view.camera;
+    // The low cloud layer's thickness: cumulus tower as the sky fills
+    // (the FBM clouds' rule, skyclouds.frag), a sheet has its own.
+    const f32 coverage = glm::clamp(view.atmos.cloudCoverage, 0.0f, 1.0f);
+    const f32 cumulusThickness =
+        tuning.skyCloudShape.x *
+        glm::mix(glm::max(1.0f - tuning.skyCloudShape.w, 0.15f),
+                 1.0f + tuning.skyCloudShape.w, coverage);
+    const f32 cloudSheet = glm::clamp(view.atmos.cloudStratus, 0.0f, 1.0f);
     return {
         .viewProj = viewProj,
         .cameraPosition = camera.position,
@@ -2473,6 +2489,14 @@ FrameComposerInputs WorldRenderer::composerInputs(
                                   : 0.0f,
                               1.0f / render::SkySystem::kWeatherMapSpan,
                               tuning.skyCloudBanks, tuning.skyCloudHaze },
+        .cloudLayerInfo = { view.atmos.highCloudCover,
+                            tuning.skyCloudHighHeight, cloudSheet,
+                            glm::mix(cumulusThickness,
+                                     tuning.skyCloudSheetThickness,
+                                     cloudSheet) },
+        .cloudHeightOffset = tuning.skyCloudDailyRise *
+                             cloudBaseDailyRise(sky.timeOfDay) *
+                             (1.0f - cloudSheet),
         .mistPuffInfo = { tuning.mistPuffiness, 0.0f, 0.0f, 0.0f },
         .waterDebugInfo = { static_cast<f32>(tuning.waterDebug),
                             water.simConfig().pinRiverHalfWidth,
