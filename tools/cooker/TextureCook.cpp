@@ -61,6 +61,10 @@ struct MaterialSources {
     // still match the anchor — since the ORM feeds AO/sheen, a mean
     // difference there paints the lattice cells just like an albedo one.
     bool harmonizeOrm { false };
+    // Height anchoring: the per-pixel deposits and the height blend read
+    // the tile's displacement, so two members of one hex-picked family
+    // whose mean heights differ shift those thresholds cell by cell.
+    bool harmonizeHeight { false };
     // High-pass the albedo and AO/roughness (flattenLowFreq): for smooth
     // bright families whose hex-tap offsets would expose the tile's own
     // large-scale gradients as lattice cells.
@@ -244,6 +248,7 @@ std::optional<vector<MaterialSources>> parseManifest(const fs::path& path) {
             (*table)["harmonizeWith"].value_or<i64>(0);
         mat.flattenLowFreq = (*table)["flattenLowFreq"].value_or(false);
         mat.harmonizeOrm = (*table)["harmonizeOrm"].value_or(false);
+        mat.harmonizeHeight = (*table)["harmonizeHeight"].value_or(false);
         if (mat.name.empty() || mat.albedo.empty()) {
             LOG_ERROR("cook-terrain-materials: every [[material]] needs "
                       "'name' and 'albedo'");
@@ -381,6 +386,7 @@ int cookTerrainMaterials(const char* manifestPath, const char* outDir,
 
     vector<array<f64, 3>> layerMeans;
     vector<array<f64, 2>> layerOrmMeans; // pre-harmonize (AO, roughness)
+    vector<f64> layerHeightMeans;        // pre-harmonize
 
     for (u32 layer = 0; layer < layers; ++layer) {
         const MaterialSources& mat = (*materials)[layer];
@@ -516,6 +522,31 @@ int cookTerrainMaterials(const char* manifestPath, const char* outDir,
                 return 1;
             }
             heightBase = resizeGray16(*height, kSize);
+        }
+        {
+            const auto heightMean = [](const Gray16& img) {
+                f64 sum = 0.0;
+                for (u16 v : img.pixels) {
+                    sum += v;
+                }
+                return sum / static_cast<f64>(
+                                 std::max<size_t>(img.pixels.size(), 1));
+            };
+            const f64 mean = heightMean(heightBase);
+            if (mat.harmonizeHeight && mat.harmonizeWith >= 0 &&
+                static_cast<size_t>(mat.harmonizeWith) <
+                    layerHeightMeans.size()) {
+                const f64 delta =
+                    layerHeightMeans[static_cast<size_t>(mat.harmonizeWith)] -
+                    mean;
+                for (u16& v : heightBase.pixels) {
+                    v = static_cast<u16>(std::clamp(v + delta, 0.0, 65535.0));
+                }
+                LOG_INFO("cook-terrain-materials:   height mean {:.0f} -> "
+                         "{:.0f}  (height harmonized)",
+                         mean, heightMean(heightBase));
+            }
+            layerHeightMeans.push_back(mean);
         }
         const auto heightChain =
             mipChain(heightBase, [](const Gray16& base, u32 size) {

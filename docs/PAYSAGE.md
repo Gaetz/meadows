@@ -212,10 +212,13 @@ fittée sur l'ancien bake fenêtré, jamais refittée).
   actée ; Vulkan-only, GL garde le procédural) par `cooker
   cook-terrain-materials` (manifest `game/data/base/terrain/
   materials.toml`, sources CC0 `assets-src/` gitignorées, recook auto) ;
-  **`kSplatArrayLayers` 25** : familles harmonisées herbe / roche /
+  **`kSplatArrayLayers` 32** : familles harmonisées herbe / roche /
   neige / sable / falaise (procédurale, `cliffW = smoothstep(pente) ×
-  rockExposure`), scree 16, dépôts par pixel (givre, lande subalpine,
-  steppe) ; **hex-tiling** 3 taps (2 au loin) pour tout terme par-pixel ;
+  rockExposure`), scree 16, dépôts par pixel en ÉTAGES (steppe ; turf
+  olive puis pelouse alpine sous la limite des neiges ; givre ; neige),
+  chaque étage étant une petite famille tirée par sommet du treillis et
+  ancrée au cook sur sa première texture (albedo, ORM, hauteur :
+  `harmonizeHeight`) ; **hex-tiling** 3 taps (2 au loin) pour tout terme par-pixel ;
   ORM bindé ; wetness + sheen par pixel ; `TerrainShadeMap` 512² / 3 072 m
   (`regionShadingAt` = la source unique de teinte macro) ; height
   blending, normal mapping, POM, bi-fréquence ; `screeFactor` (bande de
@@ -518,6 +521,13 @@ arbitrage explicite du développeur.
 
 - Tout terme par-pixel passe par les 3 taps hex, sinon le lattice
   transparaît (prouvé 3×).
+- Un tirage par sommet du treillis ne choisit qu'entre textures ANCRÉES
+  sur les mêmes moyennes (albedo, ORM et hauteur) ; entre deux sols de
+  teintes différentes la composition est toujours un dépôt par pixel
+  (bande × champ de plaques × relief de la tuile). Payé trois fois :
+  givre, lande, puis le choix entre les deux landes (2026-12-15 : turf
+  et pelouse alpine, luminances 0,14 et 0,29, tirés à pile ou face par
+  cellule = damier d'hexagones sur toute la bande subalpine).
 - Un bruit de frontière qui échantillonne une couche est calibré pour UN
   set de matériaux → bruit analytique partagé bit-à-bit (`borderWander`).
 - La composition de teinte (fbm) ne se paie jamais sur le chemin chaud du

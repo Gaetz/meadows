@@ -129,17 +129,21 @@ void main() {
                    snowLine + snowOffset + 60.0, h + wander * 26.0);
     float overlayPatch =
         overlayBand > 0.001 ? snowPatch01(vWorldPos.xz) : 0.5;
-    // Subalpine heath band: approaching the snow line the heath grounds
-    // (22/23) DEPOSIT per-pixel over the blended grass — same recipe as
-    // the frost above it, NOT a per-vertex variant flip (an off-color
-    // cell decision paints the hex lattice; measured twice: frost, then
-    // this very heath). A coarser instance of the patch field gnaws the
-    // adoption edge instead of tracing a level contour.
-    float heathBand =
-        smoothstep(snowLine + snowOffset - 260.0,
-                   snowLine + snowOffset - 80.0, h + wander * 26.0);
-    float heathPatch =
-        heathBand > 0.001 ? snowPatch01(vWorldPos.xz * 0.31) : 0.5;
+    // Subalpine heath: approaching the snow line two stages of ground
+    // DEPOSIT per-pixel over the blended grass, under the frost — the
+    // dry olive turf first, the yellow alpine meadow above it. Same
+    // recipe as the frost, NOT a per-vertex flip (an off-color cell
+    // decision paints the hex lattice; measured on the frost, then on
+    // this heath, then on the choice between its two grounds). A coarser
+    // instance of the patch field gnaws each adoption edge instead of
+    // tracing a level contour.
+    float heathLevel = h + wander * 26.0 - (snowLine + snowOffset);
+    float turfBand = smoothstep(-260.0, -140.0, heathLevel);
+    float turfPatch =
+        turfBand > 0.001 ? snowPatch01(vWorldPos.xz * 0.31) : 0.5;
+    float meadowBand = smoothstep(-170.0, -50.0, heathLevel);
+    float meadowPatch =
+        meadowBand > 0.001 ? snowPatch01(vWorldPos.xz * 0.27 + 91.0) : 0.5;
     // Steppe dry-grass band: the blended biome SANDINESS is the per-
     // pixel aridity signal (temperate 0 -> steppe -> arid): the
     // withered-grass ground (24) deposits over the green grass as the
@@ -313,7 +317,8 @@ void main() {
         vec3 layer;
         vec2 layerN;
         bool overlayHere = i == 0 && overlayBand > 0.001;
-        bool heathHere = i == 0 && heathBand > 0.001;
+        bool turfHere = i == 0 && turfBand > 0.001;
+        bool meadowHere = i == 0 && meadowBand > 0.001;
         bool dryHere = i == 0 && dryBand > 0.001;
         if (i <= 3) {
             layer = vec3(0.0);
@@ -323,8 +328,10 @@ void main() {
             vec2 frostN = vec2(0.0);
             vec3 snowA = vec3(0.0);
             vec2 snowN = vec2(0.0);
-            vec3 heathA = vec3(0.0);
-            vec2 heathN = vec2(0.0);
+            vec3 turfA = vec3(0.0);
+            vec2 turfN = vec2(0.0);
+            vec3 meadowA = vec3(0.0);
+            vec2 meadowN = vec2(0.0);
             vec3 dryA = vec3(0.0);
             vec2 dryN = vec2(0.0);
             for (int t = 0; t < 3; ++t) {
@@ -350,30 +357,28 @@ void main() {
                     // Deposit taps ride the SAME hex offsets as the
                     // grass (single-tap = visible 4 m grid, measured),
                     // at detuned scales so nothing aligns.
+                    // Inside a stage the lattice vertex picks one of
+                    // its members (terrain_zones.glsl): same anchored
+                    // means, another pattern.
                     if (dryHere) {
-                        dryA += hexW[t] *
-                                texture(uSplat,
-                                        vec3(tapUv * 0.77, kSteppeGrassLayer)).rgb;
-                        dryN +=
-                            hexW[t] *
-                            (texture(uSplatNormal,
-                                     vec3(tapUv * 0.77, kSteppeGrassLayer)).rg *
-                                 2.0 -
-                             1.0);
+                        vec3 at = vec3(tapUv * 0.77, steppeLayerOf(hexV[t]));
+                        dryA += hexW[t] * texture(uSplat, at).rgb;
+                        dryN += hexW[t] *
+                                (texture(uSplatNormal, at).rg * 2.0 - 1.0);
                     }
-                    // Only the CHOICE between the two heaths is
-                    // per-vertex — they share one chromatic family.
-                    if (heathHere) {
-                        float hl = heathLayerOf(hexV[t]);
-                        heathA += hexW[t] *
-                                  texture(uSplat,
-                                          vec3(tapUv * 0.71, hl)).rgb;
-                        heathN +=
-                            hexW[t] *
-                            (texture(uSplatNormal,
-                                     vec3(tapUv * 0.71, hl)).rg *
-                                 2.0 -
-                             1.0);
+                    if (turfHere) {
+                        vec3 at =
+                            vec3(tapUv * 0.71, heathTurfLayerOf(hexV[t]));
+                        turfA += hexW[t] * texture(uSplat, at).rgb;
+                        turfN += hexW[t] *
+                                 (texture(uSplatNormal, at).rg * 2.0 - 1.0);
+                    }
+                    if (meadowHere) {
+                        vec3 at =
+                            vec3(tapUv * 0.67, heathMeadowLayerOf(hexV[t]));
+                        meadowA += hexW[t] * texture(uSplat, at).rgb;
+                        meadowN += hexW[t] *
+                                   (texture(uSplatNormal, at).rg * 2.0 - 1.0);
                     }
                     if (overlayHere) {
                         frostA += hexW[t] *
@@ -414,24 +419,38 @@ void main() {
                         dryCover);
                 }
             }
-            // The subalpine heath settles under the frost: a feathered
-            // per-pixel coverage shaped by its own coarser patch
-            // instance — the transition-biome ground emerges in gnawed
-            // pools, never in lattice cells.
-            if (heathHere) {
-                float heathRelief = hs[0] - 0.5;
-                float heathCover = smoothstep(
+            // The subalpine heath settles under the frost, turf then
+            // alpine meadow: each a feathered per-pixel coverage shaped
+            // by its own coarser patch instance — the transition
+            // grounds emerge in gnawed pools, never in lattice cells.
+            if (turfHere) {
+                float turfCover = smoothstep(
                     0.08, 0.75,
-                    heathBand * 1.1 - heathPatch * 0.5 -
-                        heathRelief * 0.35);
-                layer = mix(layer, heathA, heathCover);
-                meadowGreen *= 1.0 - heathCover;
-                layerN = mix(layerN, heathN, heathCover);
+                    turfBand * 1.1 - turfPatch * 0.5 - (hs[0] - 0.5) * 0.35);
+                layer = mix(layer, turfA, turfCover);
+                meadowGreen *= 1.0 - turfCover;
+                layerN = mix(layerN, turfN, turfCover);
                 if (wantOrm) {
                     layerOrm = mix(
                         layerOrm,
-                        texture(uSplatOrm, vec3(baseUv, kHeathLayerA)).rg,
-                        heathCover);
+                        texture(uSplatOrm, vec3(baseUv, kHeathTurfLayer)).rg,
+                        turfCover);
+                }
+            }
+            if (meadowHere) {
+                float meadowCover = smoothstep(
+                    0.08, 0.75,
+                    meadowBand * 1.1 - meadowPatch * 0.5 -
+                        (hs[0] - 0.5) * 0.35);
+                layer = mix(layer, meadowA, meadowCover);
+                meadowGreen *= 1.0 - meadowCover;
+                layerN = mix(layerN, meadowN, meadowCover);
+                if (wantOrm) {
+                    layerOrm = mix(
+                        layerOrm,
+                        texture(uSplatOrm,
+                                vec3(baseUv, kHeathMeadowLayer)).rg,
+                        meadowCover);
                 }
             }
             // Two-stage snow DEPOSITION over the blended grass: frost

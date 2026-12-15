@@ -41,25 +41,32 @@ constexpr u32 kScreeLayer = 16;
 // flips to under the frost bias near the snow line — the snow-patch
 // rule then drops its patches onto already-frosted grass.
 constexpr u32 kFrostGrassLayer = 21;
-// Subalpine heath: below the snow line these two transition grounds
-// (weathered alpine meadow / dry turf) DEPOSIT per-pixel over the
-// blended grass, under the frost — same recipe as the frost layer,
-// never a per-vertex variant flip (off-color cell decisions paint the
-// hex lattice; the variant flip is reserved for same-chromatic-family
-// layers, docs/PAYSAGE.md §1.7). Deliberately NOT harmonized with grass:
-// the color shift IS the transition.
-constexpr u32 kHeathLayerA = 22;
-constexpr u32 kHeathLayerB = 23;
+// Subalpine heath: below the snow line two STAGES of transition ground
+// DEPOSIT per-pixel over the blended grass, under the frost — the dry
+// olive turf first, the weathered alpine meadow above it. Same recipe
+// as the frost layer, never a per-vertex flip BETWEEN stages (off-color
+// cell decisions paint the hex lattice, docs/PAYSAGE.md §1.7).
+// Deliberately NOT harmonized with grass: the color shift IS the
+// transition. Inside a stage the hex vertices pick among its members
+// (kHeathTurfMember, kHeathMeadowMemberFirst..), cooked anchored on the
+// stage's first texture in albedo, ORM and height.
+constexpr u32 kHeathMeadowLayer = 22;
+constexpr u32 kHeathTurfLayer = 23;
 // Steppe dry grass: deposits per-pixel over the green grass as the
 // blended biome sandiness rises (temperate -> steppe -> arid) — the
-// arid interior's ground state. Same deposition rules as the heath.
+// arid interior's ground state. Same deposition rules as the heath; its
+// members (kSteppeMemberFirst..) are picked per hex vertex.
 constexpr u32 kSteppeGrassLayer = 24;
 // The trodden path's grounds (shaders/pathmap.glsl): packed earth for
 // the bare strip and a stony trail ground for its border, deposited per
 // pixel from the path map — never a weight of the splat rule.
 constexpr u32 kPathDirtLayer = 25;
 constexpr u32 kPathStonesLayer = 26;
-constexpr u32 kSplatArrayLayers = 27;
+// The deposit stages' extra members (anchored on 23, 22, 24).
+constexpr u32 kHeathTurfMember = 27;
+constexpr u32 kHeathMeadowMemberFirst = 28; // 28..29
+constexpr u32 kSteppeMemberFirst = 30;      // 30..31
+constexpr u32 kSplatArrayLayers = 32;
 constexpr u32 grassVariantLayer(u32 variant) {
     return variant == 0 ? SplatLayer_Grass : SplatLayer_Count + variant - 1;
 }
@@ -86,8 +93,10 @@ constexpr SplatLayer splatFamilyOf(u32 layer) {
     if (layer < SplatLayer_Count) {
         return static_cast<SplatLayer>(layer);
     }
-    if (layer <= 7 || layer == kFrostGrassLayer || layer == kHeathLayerA ||
-        layer == kHeathLayerB || layer == kSteppeGrassLayer) {
+    if (layer <= 7 || layer == kFrostGrassLayer ||
+        layer == kHeathMeadowLayer || layer == kHeathTurfLayer ||
+        layer == kSteppeGrassLayer ||
+        (layer >= kHeathTurfMember && layer < kSplatArrayLayers)) {
         return SplatLayer_Grass;
     }
     if (layer <= 10 || layer == 19) {

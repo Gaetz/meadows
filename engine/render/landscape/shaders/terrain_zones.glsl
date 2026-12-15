@@ -110,12 +110,28 @@ float hexFamilyLayer(int family, ivec2 v, float bias) {
     return g == 0 ? kLayerSand : float(kSandVariantFirst - 1 + g);
 }
 
-// Which of the two heath grounds a lattice vertex deposits (22/23):
-// the per-vertex CHOICE is fine — the two heaths sit in one chromatic
-// family — while the heath COVERAGE itself is per-pixel (terrain.frag).
-float heathLayerOf(ivec2 v) {
-    uint h = zoneHash(uint(v.x) * 0x9e3779b9u ^ uint(v.y) * 0x85ebca6bu);
-    return ((h >> 16) & 1u) == 0u ? kHeathLayerA : kHeathLayerB;
+// Which member of a deposit STAGE a lattice vertex fetches. The members
+// of one stage are cooked anchored on its first texture (albedo, ORM,
+// height), so this per-vertex pick is as invisible as a family variant;
+// the stages themselves differ in colour and are only ever composited
+// per pixel (terrain.frag) — a per-vertex choice BETWEEN two of them
+// paints the lattice.
+uint stageHash(ivec2 v, uint salt) {
+    return zoneHash(uint(v.x) * (0x9e3779b9u + salt) ^
+                    uint(v.y) * (0x85ebca6bu + salt * 331u)) >> 12;
+}
+float heathTurfLayerOf(ivec2 v) {
+    return (stageHash(v, 11u) & 1u) == 0u ? kHeathTurfLayer
+                                          : kHeathTurfMember;
+}
+float heathMeadowLayerOf(ivec2 v) {
+    uint g = stageHash(v, 23u) % 3u;
+    return g == 0u ? kHeathMeadowLayer
+                   : kHeathMeadowMemberFirst + float(g - 1u);
+}
+float steppeLayerOf(ivec2 v) {
+    uint g = stageHash(v, 37u) % 3u;
+    return g == 0u ? kSteppeGrassLayer : kSteppeMemberFirst + float(g - 1u);
 }
 
 vec2 hexOffsetOf(ivec2 v) {

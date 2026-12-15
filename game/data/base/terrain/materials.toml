@@ -298,3 +298,63 @@ normal = "../../../../assets-src/terrain/rocky_trail/rocky_trail_NormalGL.png"
 ao = "../../../../assets-src/terrain/rocky_trail/rocky_trail_AmbientOcclusion.png"
 roughness = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Roughness.png"
 height = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Displacement.png"
+
+# Members of the deposit stages (layers 27-31): each stage — dry turf,
+# alpine meadow, steppe — is a small family picked per hex vertex
+# (terrain_zones.glsl), so its members are anchored on the stage's first
+# texture in albedo, ORM and HEIGHT (`harmonizeHeight`: the deposit
+# thresholds read the tile's relief). CC0, ambientCG and Poly Haven.
+
+[[material]]
+name = "heath-turf-b"           # layer 27 — turf sec, second motif
+albedo = "../../../../assets-src/terrain/Grass003/Grass003_1K-PNG_Color.png"
+normal = "../../../../assets-src/terrain/Grass003/Grass003_1K-PNG_NormalGL.png"
+ao = "../../../../assets-src/terrain/Grass003/Grass003_1K-PNG_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/Grass003/Grass003_1K-PNG_Roughness.png"
+height = "../../../../assets-src/terrain/Grass003/Grass003_1K-PNG_Displacement.png"
+harmonize = true
+harmonizeHeight = true
+harmonizeWith = 23
+
+[[material]]
+name = "heath-meadow-b"         # layer 28 — pelouse clairsemée sur terre
+albedo = "../../../../assets-src/terrain/Ground003/Ground003_1K-PNG_Color.png"
+normal = "../../../../assets-src/terrain/Ground003/Ground003_1K-PNG_NormalGL.png"
+roughness = "../../../../assets-src/terrain/Ground003/Ground003_1K-PNG_Roughness.png"
+height = "../../../../assets-src/terrain/Ground003/Ground003_1K-PNG_Displacement.png"
+harmonize = true
+harmonizeHeight = true
+harmonizeWith = 22
+
+[[material]]
+name = "heath-meadow-c"         # layer 29 — herbe sèche et brindilles
+albedo = "../../../../assets-src/terrain/forrest_ground_01/forrest_ground_01_Color.png"
+normal = "../../../../assets-src/terrain/forrest_ground_01/forrest_ground_01_NormalGL.png"
+ao = "../../../../assets-src/terrain/forrest_ground_01/forrest_ground_01_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/forrest_ground_01/forrest_ground_01_Roughness.png"
+height = "../../../../assets-src/terrain/forrest_ground_01/forrest_ground_01_Displacement.png"
+harmonize = true
+harmonizeHeight = true
+harmonizeWith = 22
+
+[[material]]
+name = "steppe-grass-b"         # layer 30 — herbe rase sèche
+albedo = "../../../../assets-src/terrain/leafy_grass/leafy_grass_Color.png"
+normal = "../../../../assets-src/terrain/leafy_grass/leafy_grass_NormalGL.png"
+ao = "../../../../assets-src/terrain/leafy_grass/leafy_grass_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/leafy_grass/leafy_grass_Roughness.png"
+height = "../../../../assets-src/terrain/leafy_grass/leafy_grass_Displacement.png"
+harmonize = true
+harmonizeHeight = true
+harmonizeWith = 24
+
+[[material]]
+name = "steppe-grass-c"         # layer 31 — terre pâle à herbe rare
+albedo = "../../../../assets-src/terrain/Ground013/Ground013_1K-PNG_Color.png"
+normal = "../../../../assets-src/terrain/Ground013/Ground013_1K-PNG_NormalGL.png"
+ao = "../../../../assets-src/terrain/Ground013/Ground013_1K-PNG_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/Ground013/Ground013_1K-PNG_Roughness.png"
+height = "../../../../assets-src/terrain/Ground013/Ground013_1K-PNG_Displacement.png"
+harmonize = true
+harmonizeHeight = true
+harmonizeWith = 24
