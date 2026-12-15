@@ -26,6 +26,7 @@ layout(binding = 4) uniform sampler2D uTerrainShade0;
 #include "clouds.glsl"
 #include "stylized.glsl"
 #include "locallights.glsl"
+#include "terrainlight.glsl"
 
 // Per-species bark material, pushed per variant draw (the TreeCreator
 // "Bark material" knobs — ColonizedTreeParams::bark*).
@@ -291,8 +292,14 @@ void main() {
     float diffuse = stylizedDiffuse(ndl, wrap);
     float cloudVis = cloudShadowFactor(vWorldPos);
     float shadow = stylizedShadow(shadowFactor(vWorldPos, n)) * cloudVis;
+    // The terrain light map, as the ground the tree stands on reads it:
+    // a mountain's long shadow falls on the canopy too, a valley floor's
+    // trees get its narrower sky and the light its slopes send back.
+    vec4 tl = terrainLight(vWorldPos);
+    shadow *= tl.x;
     vec3 lit =
-        albedo * (skyAmbient(n, uSkyBounce.w * cloudVis, 0.0) + uSunColor.rgb * (diffuse * shadow));
+        albedo * (skyAmbient(n, tl.z * cloudVis, tl.w * cloudVis) * tl.y +
+                  uSunColor.rgb * (diffuse * shadow));
     // Stepped rim against the sky — canopies pop off the
     // background (moved here from the removed leaf-card pass).
     lit += albedo * stylizedRim(n, vWorldPos) * uSunColor.rgb * shadow;

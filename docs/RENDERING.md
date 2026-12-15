@@ -503,6 +503,13 @@ grid itself after the sun pass (no extra terrain evaluation):
   buildings, which this map does not know (the cascades do, within
   their window). Trees and far terrain do not read the map at all.
 
+#### Trees and rocks read the terrain light map (validated by the dev)
+
+`tree.frag` (near trees, rocks) reads `terrainLight()` like the ground
+under it: the relief's long shadow, the valley's narrower sky, the baked
+returns. Measured at 17.3 h on a wooded hill in a mountain's shadow:
+-9% over the trees, which no longer stay sunlit on a dark slope.
+
 #### The cascades read the same sky
 
 With the directional sky ambient on, the far-field seed of the top
