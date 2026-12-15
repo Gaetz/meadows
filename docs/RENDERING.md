@@ -510,6 +510,11 @@ under it: the relief's long shadow, the valley's narrower sky, the baked
 returns. Measured at 17.3 h on a wooded hill in a mountain's shadow:
 -9% over the trees, which no longer stay sunlit on a dark slope.
 
+The far ring reads it too (`far_terrain.frag`, `far_tree.frag`), neutral
+past the map's 1536 m: with the default distances only the tree
+impostors between ~770 m and the map's edge are concerned (the near
+terrain reaches ~1900 m), no measurable change on three views.
+
 #### The cascades read the same sky
 
 With the directional sky ambient on, the far-field seed of the top

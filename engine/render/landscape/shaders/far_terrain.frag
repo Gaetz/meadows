@@ -2,6 +2,7 @@
 #include "common.glsl"
 #include "sky.glsl"
 #include "clouds.glsl"
+#include "terrainlight.glsl"
 
 // Distant landscape silhouettes (FarTerrain): flat vertex-color shading
 // — sun N·L × cloud shadows + ambient — then the analytic fog does the
@@ -45,7 +46,12 @@ void main() {
     vec3 n = normalize(vNormal);
     float cloudVis = cloudShadowFactor(vWorldPos);
     float ndl = max(dot(n, uSunDirection.xyz), 0.0);
+    // The terrain light map where it reaches (neutral past it): the
+    // far ring meets the near terrain with the same relief shadow, sky
+    // openness and baked returns.
+    vec4 tl = terrainLight(vWorldPos);
     vec3 lit =
-        vColor * (skyAmbient(n, uSkyBounce.w * cloudVis, 0.0) + uSunColor.rgb * (ndl * cloudVis));
+        vColor * (skyAmbient(n, tl.z * cloudVis, tl.w * cloudVis) * tl.y +
+                  uSunColor.rgb * (ndl * cloudVis * tl.x));
     fragColor = vec4(applyFog(lit, vWorldPos, cloudVis), 1.0);
 }

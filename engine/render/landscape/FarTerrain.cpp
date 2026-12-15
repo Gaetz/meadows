@@ -33,9 +33,11 @@ void FarTerrain::create(rhi::Device& device, ShaderLibrary& shaders,
     // Two rings share the shaders; load() is idempotent on a live program.
     shaders.load(kFarTerrainShader,
                  { render::kFrameUbo, render::kFarResidencyUbo },
-                 { { "uCloudMap", 2 } });
+                 { { "uCloudMap", 2 }, { "uTerrainLight", 7 } });
     shaders.load(kFarTreeShader, { render::kFrameUbo },
-                 { { "uCloudMap", 2 }, { "uTreeAtlas", kTreeAtlasUnit } });
+                 { { "uCloudMap", 2 },
+                   { "uTreeAtlas", kTreeAtlasUnit },
+                   { "uTerrainLight", 7 } });
     // The grid topology never changes — one static index buffer.
     const u32 gridN = config.gridN;
     vector<u32> indices;
