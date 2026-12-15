@@ -35,11 +35,26 @@ float rcIntervalEnd(int cascade, float interval0) {
 
 // The sky seen along `dir` — the far-field seed merged into the TOP
 // cascade (β still open at the end of the last interval = sky light).
-// Cheap gradient from the frame's sky colors; ground hemisphere fades
-// dark (the terrain light map already carries ground bounce macro).
+// With the directional sky ambient on, it is THAT sky (clouds, sun side,
+// its level): the ambient lanes hold the cosine-convolved order-1 fit
+// A(n) = c0 + c1.n (common.glsl skyAmbient), and the radiance whose
+// cosine-weighted mean gives A back is c0 + 1.5 c1.dir — so an open
+// probe lights a surface like the ambient does outside the grid.
+// Otherwise a cheap gradient from the frame's sky colors. Either way the
+// ground hemisphere fades dark (the terrain light map already carries
+// the ground bounce macro).
 vec3 rcSkyRadiance(vec3 dir) {
     float up = clamp(dir.y, -1.0, 1.0);
     vec3 sky = mix(uHorizonColor.rgb, uZenithColor.rgb,
                    clamp(up, 0.0, 1.0));
-    return sky * clamp(0.15 + 0.85 * up, 0.0, 1.0);
+    vec3 gradient = sky * clamp(0.15 + 0.85 * up, 0.0, 1.0);
+    if (uSkyAmbient0.w <= 0.0) {
+        return gradient;
+    }
+    vec3 fitted = max(uSkyAmbient0.rgb +
+                          1.5 * (uSkyAmbientX.rgb * dir.x +
+                                 uSkyAmbientY.rgb * dir.y +
+                                 uSkyAmbientZ.rgb * dir.z),
+                      vec3(0.0));
+    return mix(gradient, fitted, uSkyAmbient0.w);
 }
