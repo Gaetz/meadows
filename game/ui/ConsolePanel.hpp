@@ -40,6 +40,8 @@ public:
 
     // Runs one line as if typed: echoed, dispatched, its answer logged.
     void execute(const str& line);
+    // The last line printed (a command's answer right after execute()).
+    str lastOutput() const { return lines.empty() ? str {} : lines.back(); }
 
 private:
     void print(const str& line) { lines.push_back(line); }

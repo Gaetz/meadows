@@ -11,6 +11,7 @@ layout(binding = 6) uniform sampler2D uContact;  // white = lit
 layout(binding = 7) uniform sampler2D uSkyClouds; // volumetric clouds
 layout(binding = 8) uniform sampler2D uSceneDepth; // bilateral weights
 layout(binding = 9) uniform sampler2D uSsao;     // white = open
+layout(binding = 10) uniform sampler2D uScreenGi; // debug viewer only
 
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 fragColor;
@@ -55,7 +56,14 @@ vec3 acesFilm(vec3 x) {
 
 void main() {
     // Debug buffer viewer (uTime.w): 1 = bloom, 2 = god rays,
-    // 3 = volumetric, 4 = mist, 5 = sky clouds.
+    // 3 = volumetric, 4 = mist, 5 = sky clouds, 6 = screen-space
+    // occlusion, 7 = screen-space bounce.
+    if (uTime.w > 5.5) {
+        vec4 gi = texture(uScreenGi, vUv);
+        vec3 shown = uTime.w < 6.5 ? vec3(gi.a) : gi.rgb * 4.0;
+        fragColor = vec4(pow(shown, vec3(1.0 / 2.2)), 1.0);
+        return;
+    }
     if (uTime.w > 0.5) {
         vec3 debugColor = uTime.w < 1.5   ? texture(uBloom, vUv).rgb * 2.0
                           : uTime.w < 2.5 ? texture(uGodRays, vUv).rgb * 2.0

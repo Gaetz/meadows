@@ -173,6 +173,13 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
                               1.0f / kSpan, 0.0f };
     }
     render::FrameUniforms resolved = base;
+    resolved.screenGiViewProj = in.screenGiViewProj;
+    resolved.screenGiInfo = { in.screenGiHistory ? 1.0f : 0.0f,
+                              in.screenGiOcclusion, in.screenGiBounce,
+                              in.screenGiRadius };
+    resolved.screenGiInfo2 = { static_cast<f32>(in.screenGiSlices),
+                               static_cast<f32>(in.screenGiSteps),
+                               in.screenGiDistance, 0.0f };
     if (in.interiorMode) {
         // Interior mode: no sun, no sky glow, dim constant ambient, no
         // fog, no god rays/volumetric — local lights carry the room.

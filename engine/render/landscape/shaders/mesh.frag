@@ -5,6 +5,7 @@
 #include "locallights.glsl"
 #include "terrainlight.glsl"
 #include "gi.glsl"
+#include "screengi.glsl"
 
 // Textured stylized mesh: flat albedo texture x material tint x
 // vertex color, lit by the shared BotW ramp, faded by the shared fog.
@@ -57,7 +58,9 @@ void main() {
                               uStylizedSpecInfo.y) *
                  uStylizedSpecInfo.x * diffuse * uAmbientColor.w;
     // The ONE GI technique branch (gi.glsl) — Classic stays intact.
-    vec3 lit = albedo * (giAmbient(vWorldPos, n, ambient * tl.y) +
+    vec3 lit = albedo * (screenGiAmbient(
+                             vWorldPos,
+                             giAmbient(vWorldPos, n, ambient * tl.y)) +
                          uSunColor.rgb * ((diffuse + spec) * tl.x) +
                          localLights(vWorldPos, n)) +
                albedo * uMeshInfo.x;

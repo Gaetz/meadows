@@ -423,7 +423,18 @@ using FrameVec4x8 = Vec4[8];
     X(Vec4, skyBounce, (), vec4, uSkyBounce, 0, \
       "rgb = sunlight returned by fully lit ground onto a surface facing\n" \
       "straight down; the receiver scales it by how sunlit the ground\n" \
-      "around is. w = that amount for a flat plain in full sun.")
+      "around is. w = that amount for a flat plain in full sun.") \
+    X(Mat4, screenGiViewProj, (), mat4, uScreenGiViewProj, 0, \
+      "World -> clip of the PREVIOUS frame's view: where a surface point\n" \
+      "sat in last frame's screen-space buffers (screengi.glsl).") \
+    X(Vec4, screenGiInfo, (), vec4, uScreenGiInfo, 0, \
+      "Screen-space occlusion + bounce (screengi.frag / screengi.glsl):\n" \
+      "x = 1 when surfaces read last frame's result, y = occlusion\n" \
+      "strength, z = bounce strength, w = gather radius (m).") \
+    X(Vec4, screenGiInfo2, (2.0f, 6.0f, 120.0f, 0.0f), vec4, \
+      uScreenGiInfo2, 0, \
+      "x = screen directions walked per pixel, y = steps per half\n" \
+      "direction, z = the distance (m) where the effect has faded out.")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

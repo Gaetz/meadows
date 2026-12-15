@@ -30,6 +30,7 @@ constexpr const char* kFroxelIntegrateShader = "froxel_integrate";
 constexpr const char* kFroxelApplyShader = "froxel_apply";
 constexpr const char* kContactShader = "contactshadow";
 constexpr const char* kSsaoShader = "ssao";
+constexpr const char* kScreenGiShader = "screengi";
 constexpr const char* kMistShader = "mist"; // ground mist raymarch
 constexpr const char* kSkyCloudsShader = "skyclouds"; // volumetric clouds
 constexpr const char* kCopyShader = "postcopy"; // 1:1 history blit
@@ -229,6 +230,9 @@ void PostFx::create(rhi::Device& device, ShaderLibrary& shaders) {
                  kFullscreenVert);
     shaders.load(kSsaoShader, { render::kFrameUbo },
                  { { "uSceneDepth", 0 } }, kFullscreenVert);
+    shaders.load(kScreenGiShader, { render::kFrameUbo },
+                 { { "uSceneDepth", 0 }, { "uSceneColor", 2 } },
+                 kFullscreenVert);
     mist.temporal.create(device);
     shaders.load(kMistShader,
                  { render::kFrameUbo, { "MistTemporalUbo", 3 } },
@@ -305,6 +309,7 @@ void PostFx::refreshPipelines(rhi::Device& device, ShaderLibrary& shaders) {
     }
     fullscreen(contactPipeline, kContactShader, rhi::BlendMode::Opaque);
     fullscreen(ssaoPipeline, kSsaoShader, rhi::BlendMode::Opaque);
+    fullscreen(screenGiPipeline, kScreenGiShader, rhi::BlendMode::Opaque);
     fullscreen(mistPipeline, kMistShader, rhi::BlendMode::Opaque);
     fullscreen(skyCloudPipeline, kSkyCloudsShader, rhi::BlendMode::Opaque);
     fullscreen(copyPipeline, kCopyShader, rhi::BlendMode::Opaque);
@@ -323,6 +328,7 @@ void PostFx::destroyTargets(rhi::Device& device) {
     luminance.reset();
     contact.reset();
     ssao.reset();
+    screenGi.reset();
     mist.resetTargets();
     skyCloud.resetTargets();
     skyCloudBlur.reset();
@@ -439,6 +445,21 @@ void PostFx::resize(rhi::Device& device, u32 width, u32 height,
     ssao.blur.create(device, halfWidth, halfHeight, rhi::TextureFormat::R16F,
                      ssao.raw.tex, linearSampler);
 
+    // Screen-space occlusion + bounce — the same half-res pattern, four
+    // channels; depth NEAREST (positions), colour linear.
+    screenGi.raw.create(device, halfWidth, halfHeight,
+                        rhi::TextureFormat::RGBA16F);
+    screenGi.group = { device, device.createBindGroup(
+        { .entries = { { .binding = 0,
+                         .texture = sceneDepthCopy,
+                         .sampler = nearestSampler.get() },
+                       { .binding = 2,
+                         .texture = sceneColorCopy,
+                         .sampler = linearSampler } } }) };
+    screenGi.blur.create(device, halfWidth, halfHeight,
+                         rhi::TextureFormat::RGBA16F, screenGi.raw.tex,
+                         linearSampler);
+
     // Auto-exposure — fixed 64² log-luminance pyramid + the two
     // 1×1 adaptation targets (ping-pong; adapt.frag snaps when the prev
     // side reads 0, so fresh targets need no seeding).
@@ -508,6 +529,34 @@ void PostFx::renderSsao(rhi::CommandBuffer& cmd,
     cmd.endRenderPass();
 
     ssao.blur.record(cmd, blurPipeline);
+}
+
+void PostFx::renderScreenGi(rhi::CommandBuffer& cmd,
+                            rhi::BindGroupHandle frameBindGroup) {
+    if (!screenGi.raw.ready()) {
+        return;
+    }
+    cmd.beginRenderPass({ .framebuffer = screenGi.raw.fb,
+                          .loadOp = rhi::LoadOp::DontCare,
+                          .depthLoadOp = rhi::LoadOp::DontCare });
+    cmd.setPipeline(screenGiPipeline);
+    cmd.setBindGroup(0, frameBindGroup);
+    cmd.setBindGroup(1, screenGi.group);
+    cmd.draw(3);
+    cmd.endRenderPass();
+
+    screenGi.blur.record(cmd, blurPipeline);
+}
+
+void PostFx::clearScreenGi(rhi::CommandBuffer& cmd) {
+    if (!screenGi.blur.target.ready()) {
+        return;
+    }
+    cmd.beginRenderPass({ .framebuffer = screenGi.blur.target.fb,
+                          .loadOp = rhi::LoadOp::Clear,
+                          .clearColor = { 0.0f, 0.0f, 0.0f, 1.0f },
+                          .depthLoadOp = rhi::LoadOp::DontCare });
+    cmd.endRenderPass();
 }
 
 void PostFx::clearSsao(rhi::CommandBuffer& cmd) {

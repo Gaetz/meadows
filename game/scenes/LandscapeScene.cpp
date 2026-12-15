@@ -1379,6 +1379,9 @@ void LandscapeScene::runBootConsole(f32 dt) {
             in >> bootConsoleWait;
         } else {
             sceneConsole.execute(line);
+            // Scripted sessions have no console window to read.
+            LOG_INFO("boot console: {} -> {}", line,
+                     sceneConsole.lastOutput());
         }
     }
 }
@@ -3919,6 +3922,33 @@ void LandscapeScene::createConsole() {
             renderer.tuning.skyBounceSlope = glm::clamp(slope, 0.0f, 3.0f);
         }
         return on == 1 ? "sun bounce: baked" : "sun bounce: flat ground";
+    });
+    panel.addCommand("screengi", [this](const str& args) -> str {
+        // screengi <0|1> [directions] [steps]: the panel's "Screen-space
+        // bounce (A/B)" and its two cost knobs.
+        std::istringstream in { args };
+        i32 on = -1;
+        if (!(in >> on) || (on != 0 && on != 1)) {
+            return "usage: screengi <0|1> [directions 1-4] [steps 2-12]";
+        }
+        renderer.tuning.screenGi = on == 1;
+        if (i32 slices = 0; in >> slices) {
+            renderer.tuning.screenGiSlices = glm::clamp(slices, 1, 4);
+        }
+        if (i32 steps = 0; in >> steps) {
+            renderer.tuning.screenGiSteps = glm::clamp(steps, 2, 12);
+        }
+        return on == 1 ? "screen bounce: on" : "screen bounce: off";
+    });
+    panel.addCommand("debugbuffer", [this](const str& args) -> str {
+        // debugbuffer <n>: the Post-processing panel's "Debug buffer".
+        std::istringstream in { args };
+        i32 index = 0;
+        if (!(in >> index) || index < 0 || index > 7) {
+            return "usage: debugbuffer <0-7>";
+        }
+        renderer.tuning.debugBuffer = index;
+        return "debug buffer " + std::to_string(index);
     });
     panel.addCommand("gi", [this](const str& args) -> str {
         // gi <0|1>: classic ambient / radiance cascades (the panel's

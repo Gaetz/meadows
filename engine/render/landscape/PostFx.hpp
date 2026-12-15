@@ -138,6 +138,16 @@ public:
                     rhi::BindGroupHandle frameBindGroup);
     void clearSsao(rhi::CommandBuffer& cmd);
     rhi::TextureHandle ssaoTexture() const { return ssao.blur.target.tex; }
+    // Half-res screen-space occlusion + bounce (screengi.frag): rgb =
+    // bounced light, a = open share of the hemisphere. The surface
+    // shaders read the BLURRED target one frame later;
+    // clearScreenGi() = toggle off (neutral: no bounce, fully open).
+    void renderScreenGi(rhi::CommandBuffer& cmd,
+                        rhi::BindGroupHandle frameBindGroup);
+    void clearScreenGi(rhi::CommandBuffer& cmd);
+    rhi::TextureHandle screenGiTexture() const {
+        return screenGi.blur.target.tex;
+    }
     // The ping-pong side renderAutoExposure wrote LAST (the tonemap reads
     // it); the scene keeps one blit group per side.
     u32 exposureSide() const { return adaptSide; }
@@ -311,6 +321,8 @@ private:
     FilteredPass contact;
     FilteredPass ssao;
     WatchedPipeline ssaoPipeline;
+    FilteredPass screenGi;
+    WatchedPipeline screenGiPipeline;
 
     // Auto-exposure targets (window-size independent).
     RenderTarget luminance;

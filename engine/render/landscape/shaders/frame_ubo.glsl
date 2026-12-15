@@ -377,6 +377,16 @@ layout(std140, binding = 0) uniform FrameUbo {
     // straight down; the receiver scales it by how sunlit the ground
     // around is. w = that amount for a flat plain in full sun.
     vec4 uSkyBounce;
+    // World -> clip of the PREVIOUS frame's view: where a surface point
+    // sat in last frame's screen-space buffers (screengi.glsl).
+    mat4 uScreenGiViewProj;
+    // Screen-space occlusion + bounce (screengi.frag / screengi.glsl):
+    // x = 1 when surfaces read last frame's result, y = occlusion
+    // strength, z = bounce strength, w = gather radius (m).
+    vec4 uScreenGiInfo;
+    // x = screen directions walked per pixel, y = steps per half
+    // direction, z = the distance (m) where the effect has faded out.
+    vec4 uScreenGiInfo2;
 };
 
 #endif

@@ -63,4 +63,8 @@ void SceneConsole::execute(const str& line) {
     }
 }
 
+str SceneConsole::lastOutput() const {
+    return console_ ? console_->lastOutput() : str {};
+}
+
 } // namespace game

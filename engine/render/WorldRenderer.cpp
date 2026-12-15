@@ -492,10 +492,7 @@ void WorldRenderer::create(rhi::Device& device, core::JobSystem& jobs,
             { .entries = { { .binding = 1,
                              .buffer = keyShadowUbos[slot] } } }) };
     }
-    keyShadowReceiverGroup = { device, device.createBindGroup(
-        { .entries = { { .binding = 6,
-                         .texture = keyShadowTex,
-                         .sampler = keyShadowSampler } } }) };
+    rebuildReceiverGroup(device);
 
     shaders->load("skinned",
                   { render::kFrameUbo, { "ModelUbo", 1 },
@@ -513,7 +510,8 @@ void WorldRenderer::create(rhi::Device& device, core::JobSystem& jobs,
                         { "uContact", 6 },    // contact shadows
                         { "uSkyClouds", 7 },  // volumetric clouds
                         { "uSceneDepth", 8 },   // bilateral weights
-                        { "uSsao", 9 } });
+                        { "uSsao", 9 },
+                        { "uScreenGi", 10 } }); // debug viewer only
     }
     if (mounted.sceneCopy) {
         // The depth copy's sampler — Hi-Z, water and postFx read it, so
@@ -586,6 +584,19 @@ void WorldRenderer::destroy(rhi::Device& device) {
     frameUbo.reset();
     sculptDirtyChunks.clear();
     sculptScatterChunks.clear();
+}
+
+void WorldRenderer::rebuildReceiverGroup(rhi::Device& device) {
+    rhi::BindGroupDesc desc { .entries = { { .binding = 6,
+                                             .texture = keyShadowTex,
+                                             .sampler = keyShadowSampler } } };
+    if (postFx.screenGiTexture().id != 0) {
+        desc.entries.push_back({ .binding = 14,
+                                 .texture = postFx.screenGiTexture(),
+                                 .sampler = blitSampler });
+    }
+    keyShadowReceiverGroup = { device, device.createBindGroup(desc) };
+    screenGiValid = false; // fresh targets hold nothing yet
 }
 
 void WorldRenderer::ensureOffscreenTarget(rhi::Device& device, u32 width,
@@ -670,6 +681,7 @@ void WorldRenderer::ensureOffscreenTarget(rhi::Device& device, u32 width,
     if (mounted.postFx) {
         postFx.resize(device, width, height, offscreenColor, sceneColorCopy,
                       sceneDepthCopy);
+        rebuildReceiverGroup(device);
     }
 
     // After postFx.resize: the water shader reprojects the sky-cloud
@@ -734,6 +746,9 @@ void WorldRenderer::ensureOffscreenTarget(rhi::Device& device, u32 width,
                               .sampler = blitSampler },
                             { .binding = 9,
                               .texture = postFx.ssaoTexture(),
+                              .sampler = blitSampler },
+                            { .binding = 10,
+                              .texture = postFx.screenGiTexture(),
                               .sampler = blitSampler } }
                       : vector<rhi::BindGroupEntry> {
                             { .binding = 0,
@@ -1385,6 +1400,22 @@ void WorldRenderer::recordPostFx(engine::FrameContext& frame, const RenderView& 
                 postFx.renderSsao(frame.cmd, frameBindGroup);
             } else {
                 postFx.clearSsao(frame.cmd);
+            }
+        }
+        // Screen-space occlusion + bounce, for NEXT frame's surfaces
+        // (they find it through this frame's view-projection).
+        {
+            render::GpuProbe::Scope gpu { gpuProbe, frame.device,
+                                          "screenGi" };
+            if (tuning.screenGi) {
+                postFx.renderScreenGi(frame.cmd, frameBindGroup);
+                screenGiViewProj = frameData.viewProj;
+                screenGiValid = true;
+            } else {
+                if (screenGiValid) {
+                    postFx.clearScreenGi(frame.cmd);
+                }
+                screenGiValid = false;
             }
         }
         // Ground mist (the texture is the toggle — neutral = off;
@@ -2503,6 +2534,14 @@ FrameComposerInputs WorldRenderer::composerInputs(
         .skyAmbientGround = tuning.skyAmbientGround,
         .skyBounceBaked = tuning.skyBounceBaked,
         .skyBounceSlope = tuning.skyBounceSlope,
+        .screenGiHistory = tuning.screenGi && screenGiValid,
+        .screenGiViewProj = screenGiViewProj,
+        .screenGiOcclusion = tuning.screenGiOcclusion,
+        .screenGiBounce = tuning.screenGiBounce,
+        .screenGiRadius = tuning.screenGiRadius,
+        .screenGiDistance = tuning.screenGiDistance,
+        .screenGiSlices = glm::clamp(tuning.screenGiSlices, 1, 4),
+        .screenGiSteps = glm::clamp(tuning.screenGiSteps, 2, 12),
         .mistPuffInfo = { tuning.mistPuffiness, 0.0f, 0.0f, 0.0f },
         .waterDebugInfo = { static_cast<f32>(tuning.waterDebug),
                             water.simConfig().pinRiverHalfWidth,

@@ -503,6 +503,47 @@ grid itself after the sun pass (no extra terrain evaluation):
   buildings, which this map does not know (the cascades do, within
   their window). Trees and far terrain do not read the map at all.
 
+#### Screen-space occlusion + bounce (validated by the dev, on by default)
+
+A quality option, the third layer after the sky ambient and the baked
+returns: what stands ON SCREEN (walls, eaves, props, canopies) hides the
+ambient and sends one bounce of its lit colour.
+
+- **Pass** `screengi.frag` (PostFx, half-res RGBA16F + the shared 3x3
+  blur, next to SSAO): per pixel, a few screen directions are walked
+  outward over the depth snapshot; a sample rising above the horizon
+  found so far hides that much more of the cosine-weighted hemisphere
+  and contributes the scene colour there. rgb = bounce (ambient units),
+  a = open share. Normal from the depth snapshot, each axis taking the
+  neighbour of closest depth (plain derivatives drew black outlines at
+  every silhouette).
+- **Applied in the forward shaders, one frame late**: forward has no
+  albedo buffer, so a composite over the finished image could only
+  multiply everything, sun included. `screenGiAmbient()` (screengi.glsl;
+  terrain, building, mesh, skinned) reprojects the surface point through
+  `uScreenGiViewProj` (the view the buffer was rendered with) and
+  returns `ambient * open + bounce`; the albedo multiplies it as usual.
+  The texture rides the main pass's slot-5 group (unit 14) — all twelve
+  group slots are taken.
+- Grass does not RECEIVE (the meadow stays one flat mass) but hides and
+  lights what stands in it — excluding it as an occluder removed almost
+  every wall foot of a village.
+- Panel "Lighting & shadows": "Screen-space bounce (A/B)", occlusion,
+  light, radius, max distance, directions, steps. "Post-processing" >
+  "Debug buffer" shows the raw occlusion and bounce. Console:
+  `screengi <0|1> [directions] [steps]`, `debugbuffer <n>`.
+- Measured (village, 960x540; overcast for the look, clear 14 h for the
+  cost): a wall under its eave loses ~10%, beside a door 7-11%, open
+  wall and path 0-2%. Cost: the pass 0.17 ms at 2 directions x 6 steps,
+  0.52 ms at 4 x 12; mainPass +0.18 ms (inside its run-to-run spread);
+  frame 12.23 -> 12.56 ms. The pass scales with the pixel count.
+- Known limits: no disocclusion test on the one-frame-late read (a
+  moving silhouette can drag its value one frame); half-res without a
+  depth-aware upsample (values bleed one texel across edges); uniform
+  thickness (a thin post occludes like a wall); only what is on screen;
+  stacks with the tonemap SSAO at contact scale; not applied to trees
+  or grass.
+
 ### 3.5 Volumetric — fog as lighting
 
 The founding inversion: fog color = ambient in-scatter **+ sun

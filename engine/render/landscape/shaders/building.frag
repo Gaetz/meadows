@@ -22,6 +22,7 @@ layout(binding = 9) uniform sampler2DArray uMaterialOrm;
 #include "locallights.glsl"
 #include "terrainlight.glsl"
 #include "gi.glsl"
+#include "screengi.glsl"
 #include "building_layers.glsl"
 
 layout(std140, binding = 1) uniform ModelUbo {
@@ -280,7 +281,10 @@ void main() {
         ambient *= mix(vec3(0.50, 0.42, 0.36), vec3(1.35, 1.30, 1.22), up);
     }
     vec3 lit = albedo *
-               (giAmbient(vWorldPos, nGeom, ambient * tl.y) * ao +
+               (screenGiAmbient(vWorldPos,
+                                giAmbient(vWorldPos, nGeom,
+                                          ambient * tl.y)) *
+                    ao +
                 uSunColor.rgb * ((diffuse + spec) * shadow * tl.x) +
                 localLights(vWorldPos, n));
     // Alpha packs the relief for the screen-space displacement when

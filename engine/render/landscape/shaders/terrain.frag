@@ -27,6 +27,7 @@ layout(binding = 9) uniform sampler2DArray uSplatOrm;
 #include "locallights.glsl"
 #include "terrainlight.glsl"
 #include "gi.glsl"
+#include "screengi.glsl"
 #include "terrain_weights.glsl"
 #include "terrain_blend.glsl"
 #include "terrain_zones.glsl"
@@ -674,10 +675,12 @@ void main() {
     // Per-material AO shapes the AMBIENT only: crevices deepen in the
     // shade, the stylized sun term keeps its flat readability.
     vec3 lit =
-        albedo * (giAmbient(vWorldPos, n,
-                            skyAmbient(n, tl.z * cloudVis,
-                                       tl.w * cloudVis) *
-                                tl.y) *
+        albedo * (screenGiAmbient(
+                      vWorldPos,
+                      giAmbient(vWorldPos, n,
+                                skyAmbient(n, tl.z * cloudVis,
+                                           tl.w * cloudVis) *
+                                    tl.y)) *
                       aoRough.x +
                   uSunColor.rgb * (diffuse * shadow * tl.x));
     // The wet/snow sheen — the terrain's ONLY specular, gated to wet

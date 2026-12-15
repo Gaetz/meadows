@@ -42,6 +42,8 @@ public:
     bool visible() const { return visible_; }
     // Runs one console line as if typed (no-op before create()).
     void execute(const str& line);
+    // The answer of the last executed line.
+    str lastOutput() const;
 
     // The scene-shared Lua VM (null before create()/after reset()) — the
     // trigger volumes run their TriggerForm.script snippets through it.

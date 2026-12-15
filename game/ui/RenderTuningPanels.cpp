@@ -663,6 +663,12 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
         // shaded one).
         drawLanes<kSkyBounce>(r.tuning);
         drawLanes<kSkyBounceLook>(r.tuning);
+        // A/B, a quality option: half-res occlusion and one bounce of
+        // light from what is on screen, applied to the ambient. Its
+        // cost follows directions x steps (F6: "screenGi").
+        drawLanes<kScreenGi>(r.tuning);
+        drawLanes<kScreenGiLook>(r.tuning);
+        drawLanes<kScreenGiCost>(r.tuning);
         ImGui::Checkbox("Shadows", &r.tuning.shadows);
         ImGui::SameLine();
         ImGui::Checkbox("Cascade debug tint", &r.tuning.cascadeDebug);
@@ -881,7 +887,8 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
             drawLanes<kGrade>(r.tuning);
         }
         ImGui::Combo("Debug buffer", &r.tuning.debugBuffer,
-                     "Off\0Bloom\0God rays\0Volumetric\0Mist\0");
+                     "Off\0Bloom\0God rays\0Volumetric\0Mist\0Sky clouds\0"
+                     "Screen occlusion\0Screen bounce\0");
     }
 }
 

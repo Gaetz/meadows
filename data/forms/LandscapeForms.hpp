@@ -177,6 +177,16 @@ struct LandscapeTuningForm : Form {
     // strength of what the slopes above the horizon send.
     bool skyBounceBaked { true };
     f32 skyBounceSlope { 1.0f };
+    // Screen-space occlusion + one bounce on the ambient (screengi.frag,
+    // half-res): strengths, gather radius, fade distance, and the two
+    // sample counts its cost follows.
+    bool screenGi { true };
+    f32 screenGiOcclusion { 1.0f };
+    f32 screenGiBounce { 1.0f };
+    f32 screenGiRadius { 3.0f };
+    f32 screenGiDistance { 120.0f };
+    i32 screenGiSlices { 2 };
+    i32 screenGiSteps { 6 };
     // V4/H4 froxel fog: the A/B against the 2D march, and the interiors'
     // uniform dust density (window projectors carve their slabs in it).
     bool froxelFog { true };
@@ -423,6 +433,13 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD(skyAmbientGround)
         REFLECT_FIELD(skyBounceBaked)
         REFLECT_FIELD_RANGE(skyBounceSlope, 0.0f, 3.0f, 2)
+        REFLECT_FIELD(screenGi)
+        REFLECT_FIELD_RANGE(screenGiOcclusion, 0.0f, 2.0f, 2)
+        REFLECT_FIELD_RANGE(screenGiBounce, 0.0f, 4.0f, 2)
+        REFLECT_FIELD_RANGE(screenGiRadius, 0.5f, 12.0f, 1)
+        REFLECT_FIELD_RANGE(screenGiDistance, 20.0f, 400.0f, 0)
+        REFLECT_FIELD_RANGE(screenGiSlices, 1.0f, 4.0f)
+        REFLECT_FIELD_RANGE(screenGiSteps, 2.0f, 12.0f)
         REFLECT_FIELD(froxelFog)
         REFLECT_FIELD_RANGE(froxelTemporalBlend, 0.02f, 1.0f, 2)
         REFLECT_FIELD_RANGE(froxelDustNoise, 0.0f, 1.0f, 2)

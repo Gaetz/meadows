@@ -187,6 +187,17 @@ struct FrameComposerInputs {
     // strength of the slope part.
     bool skyBounceBaked { false };
     f32 skyBounceSlope { 1.0f };
+    // Screen-space occlusion + bounce (RESOLVED only: the mirror pass
+    // has no history of its own). `screenGiHistory` = last frame's
+    // result exists and was rendered through `screenGiViewProj`.
+    bool screenGiHistory { false };
+    Mat4 screenGiViewProj { 1.0f };
+    f32 screenGiOcclusion { 1.0f };
+    f32 screenGiBounce { 1.0f };
+    f32 screenGiRadius { 3.0f };   // gather radius (m)
+    f32 screenGiDistance { 120.0f }; // faded out past this (m)
+    i32 screenGiSlices { 2 };
+    i32 screenGiSteps { 6 };
     Vec4 mistPuffInfo { 0.5f, 0.0f, 0.0f, 0.0f };
     // x = water debug view mode (0 off).
     Vec4 waterDebugInfo { 0.0f, 0.0f, 0.0f, 0.0f };

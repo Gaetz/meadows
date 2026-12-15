@@ -392,6 +392,16 @@ public:
         // the receiver's own sun visibility over a flat ground.
         bool skyBounceBaked { true };
         f32 skyBounceSlope { 1.0f }; // strength of the slopes' return
+        // Screen-space occlusion + one bounce on the ambient
+        // (screengi.frag), half-res, read back one frame later. A
+        // quality option: its cost is the knobs below.
+        bool screenGi { true };
+        f32 screenGiOcclusion { 1.0f };
+        f32 screenGiBounce { 1.0f };
+        f32 screenGiRadius { 3.0f };     // gather radius (m)
+        f32 screenGiDistance { 120.0f }; // faded out past this (m)
+        i32 screenGiSlices { 2 };        // screen directions per pixel
+        i32 screenGiSteps { 6 };         // steps per half direction
         bool terrainLight { true }; // worker-baked terrain sun/sky map
         bool farTerrain { true };   // distant silhouettes (§3.6)
         bool farHorizon { true };   // the 57.6 km horizon ring (§6.0c)
@@ -841,7 +851,14 @@ private:
     rhi::UniqueSampler keyShadowSampler;
     array<rhi::UniqueBuffer, kKeyShadowSlots> keyShadowUbos;
     array<rhi::UniqueBindGroup, kKeyShadowSlots> keyShadowCasterGroups;
+    // Slot 5 of the main pass: the key-shadow atlas (unit 6) and, once
+    // the post targets exist, last frame's screen-space GI (unit 14).
     rhi::UniqueBindGroup keyShadowReceiverGroup;
+    void rebuildReceiverGroup(rhi::Device& device);
+    // The view the screen-space GI was last rendered through, and
+    // whether that result is usable by this frame's surfaces.
+    Mat4 screenGiViewProj { 1.0f };
+    bool screenGiValid { false };
 
     rhi::UniqueTexture offscreenColor;
     rhi::UniqueTexture offscreenDepth;

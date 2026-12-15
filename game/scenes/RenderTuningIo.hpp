@@ -294,6 +294,19 @@ inline constexpr WorldLane<RenderTuning, bool> kSkyBounce[] = {
 inline constexpr WorldLane<RenderTuning, f32> kSkyBounceLook[] = {
     { &RenderTuning::skyBounceSlope, &Tuning::skyBounceSlope, "Sun bounce: slope return" },
 };
+inline constexpr WorldLane<RenderTuning, bool> kScreenGi[] = {
+    { &RenderTuning::screenGi, &Tuning::screenGi, "Screen-space bounce (A/B)" },
+};
+inline constexpr WorldLane<RenderTuning, f32> kScreenGiLook[] = {
+    { &RenderTuning::screenGiOcclusion, &Tuning::screenGiOcclusion, "Screen bounce: occlusion" },
+    { &RenderTuning::screenGiBounce, &Tuning::screenGiBounce, "Screen bounce: light" },
+    { &RenderTuning::screenGiRadius, &Tuning::screenGiRadius, "Screen bounce: radius (m)" },
+    { &RenderTuning::screenGiDistance, &Tuning::screenGiDistance, "Screen bounce: max distance (m)" },
+};
+inline constexpr WorldLane<RenderTuning, i32> kScreenGiCost[] = {
+    { &RenderTuning::screenGiSlices, &Tuning::screenGiSlices, "Screen bounce: directions" },
+    { &RenderTuning::screenGiSteps, &Tuning::screenGiSteps, "Screen bounce: steps" },
+};
 inline constexpr WorldLane<RenderTuning, f32> kInteriorDaylight[] = {
     { &RenderTuning::interiorDaylightWeight, &Tuning::interiorDaylightWeight, "Interior daylight coupling" },
 };

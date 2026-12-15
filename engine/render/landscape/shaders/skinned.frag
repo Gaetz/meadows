@@ -5,6 +5,7 @@
 #include "locallights.glsl"
 #include "terrainlight.glsl"
 #include "gi.glsl"
+#include "screengi.glsl"
 
 // Shading twin of mesh.frag (albedo texture x tint x vertex color, shared
 // BotW ramp, shared fog) — KEEP IN SYNC with mesh.frag; only the vertex
@@ -49,7 +50,9 @@ void main() {
                               uStylizedSpecInfo.y) *
                  uStylizedSpecInfo.x * diffuse * uAmbientColor.w;
     // The GI technique branch — KEEP IN SYNC with mesh.frag.
-    vec3 lit = albedo * (giAmbient(vWorldPos, n, ambient * tl.y) +
+    vec3 lit = albedo * (screenGiAmbient(
+                             vWorldPos,
+                             giAmbient(vWorldPos, n, ambient * tl.y)) +
                          uSunColor.rgb * ((diffuse + spec) * tl.x) +
                          localLights(vWorldPos, n)) +
                albedo * uMeshInfo.x;
