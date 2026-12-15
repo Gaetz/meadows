@@ -20,31 +20,6 @@ layout(location = 0) out vec4 fragColor;
 
 const vec4 kOpen = vec4(0.0, 0.0, 0.0, 1.0);
 
-// The neighbour of `position` one texel along `step`, on the side whose
-// depth is closest: at a silhouette the far side belongs to another
-// surface and would tilt the normal. Returns the edge vector, oriented
-// along +step.
-vec3 nearEdge(vec3 position, float depth, vec2 step) {
-    float ahead = textureLod(uSceneDepth, vUv + step, 0.0).r;
-    float behind = textureLod(uSceneDepth, vUv - step, 0.0).r;
-    return abs(ahead - depth) <= abs(behind - depth)
-               ? worldFromDepth(vUv + step, ahead) - position
-               : position - worldFromDepth(vUv - step, behind);
-}
-
-// Geometric normal from the depth snapshot, facing the camera; zero
-// when the neighbourhood is degenerate.
-vec3 surfaceNormal(vec3 position, float depth) {
-    vec2 texel = 1.0 / vec2(textureSize(uSceneDepth, 0));
-    vec3 n = cross(nearEdge(position, depth, vec2(texel.x, 0.0)),
-                   nearEdge(position, depth, vec2(0.0, texel.y)));
-    float len2 = dot(n, n);
-    if (!(len2 > 1.0e-16)) {
-        return vec3(0.0);
-    }
-    n *= inversesqrt(len2);
-    return dot(n, uCameraPos.xyz - position) < 0.0 ? -n : n;
-}
 
 void main() {
     float depth = texture(uSceneDepth, vUv).r;
@@ -63,7 +38,9 @@ void main() {
         fragColor = kOpen;
         return;
     }
-    vec3 nrm = surfaceNormal(position, depth);
+    vec3 nrm = depthSurfaceNormal(
+        uSceneDepth, vUv, 1.0 / vec2(textureSize(uSceneDepth, 0)), position,
+        depth);
     if (dot(nrm, nrm) < 0.5) {
         fragColor = kOpen;
         return;

@@ -628,6 +628,13 @@ private:
                           const render::Frustum& viewFrustum);
     // Everything the frame UBO is composed from (FrameComposer.hpp):
     // the view, the tuning knobs and the subsystems' per-frame lanes.
+    // The pass-level bind groups of a pass that draws the world's
+    // surfaces, as (slot, group), unbuilt ones left out. Main = the
+    // camera's view; Mirror = the planar reflection, which has neither
+    // the screen-space receivers (slot 5) nor the GI volume (slot 6).
+    enum class PassGroups { Main, Mirror };
+    vector<std::pair<u32, rhi::BindGroupHandle>>
+    passGroups(PassGroups which) const;
     render::FrameComposerInputs composerInputs(
         engine::FrameContext& frame, const render::RenderSnapshot& snapshot,
         const RenderView& view, const Mat4& viewProj,

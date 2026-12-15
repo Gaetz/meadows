@@ -49,25 +49,7 @@ layout(location = 4) out vec3 vNormal1;
 layout(location = 5) out vec3 vNormal2;
 layout(location = 6) out vec3 vWorldPos;
 
-// Lattice hash on a 256-cell torus: the inputs are world metres scaled
-// and the wind clock, both climbing into the thousands, where a float
-// fract of (p * 435) keeps a few bits and the field steps ("snaps")
-// instead of flowing. Wrapped, every cell hashes at full precision and
-// the noise tiles every 256 cells.
-float hash21(vec2 p) {
-    p = mod(p, 256.0);
-    p = fract(p * vec2(0.1031, 0.1030));
-    p += dot(p, p.yx + 33.33);
-    return fract((p.x + p.y) * p.x);
-}
-float vnoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 s = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash21(i), hash21(i + vec2(1, 0)), s.x),
-               mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), s.x),
-               s.y);
-}
+#include "noise2d.glsl"
 mat3 rotAxis(vec3 axis, float angle) {
     float s = sin(angle), c = cos(angle);
     float oc = 1.0 - c;

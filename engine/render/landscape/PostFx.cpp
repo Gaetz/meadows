@@ -500,100 +500,85 @@ void PostFx::resize(rhi::Device& device, u32 width, u32 height,
 
 // --- Passes ----------------------------------------------------------------------------
 
+namespace {
+
+// A FilteredPass's two steps: the half-res pass itself, then the 3x3
+// blur that filters its jitter (consumers tap the blurred target).
+// `extra` = an optional group at slot 2.
+template <typename Pass, typename Pipeline, typename Blur>
+void recordFiltered(rhi::CommandBuffer& cmd, Pass& pass,
+                    const Pipeline& pipeline, const Blur& blurPipeline,
+                    rhi::BindGroupHandle frameBindGroup,
+                    rhi::BindGroupHandle extra = {}) {
+    if (!pass.raw.ready()) {
+        return;
+    }
+    cmd.beginRenderPass({ .framebuffer = pass.raw.fb,
+                          .loadOp = rhi::LoadOp::DontCare,
+                          .depthLoadOp = rhi::LoadOp::DontCare });
+    cmd.setPipeline(pipeline);
+    cmd.setBindGroup(0, frameBindGroup);
+    if (extra.id != 0) {
+        cmd.setBindGroup(2, extra);
+    }
+    cmd.setBindGroup(1, pass.group);
+    cmd.draw(3);
+    cmd.endRenderPass();
+    pass.blur.record(cmd, blurPipeline);
+}
+
+// Toggle-off path of a screen pass: there is no flag, the texture itself
+// is the switch — its neutral value is cleared into the target the
+// consumers tap.
+template <typename Target>
+void clearNeutral(rhi::CommandBuffer& cmd, const Target& target,
+                  const rhi::Color& neutral) {
+    if (!target.ready()) {
+        return;
+    }
+    cmd.beginRenderPass({ .framebuffer = target.fb,
+                          .loadOp = rhi::LoadOp::Clear,
+                          .clearColor = neutral,
+                          .depthLoadOp = rhi::LoadOp::DontCare });
+    cmd.endRenderPass();
+}
+
+constexpr rhi::Color kNeutralLit { 1.0f, 1.0f, 1.0f, 1.0f };   // white = lit/open
+constexpr rhi::Color kNeutralMedia { 0.0f, 0.0f, 0.0f, 1.0f }; // no light, clear
+
+} // namespace
+
 void PostFx::renderContactShadows(rhi::CommandBuffer& cmd,
                                   rhi::BindGroupHandle frameBindGroup,
                                   rhi::BindGroupHandle shadowBindGroup) {
-    if (!contact.raw.ready()) {
-        return;
-    }
-    cmd.beginRenderPass({ .framebuffer = contact.raw.fb,
-                          .loadOp = rhi::LoadOp::DontCare,
-                          .depthLoadOp = rhi::LoadOp::DontCare });
-    cmd.setPipeline(contactPipeline);
-    cmd.setBindGroup(0, frameBindGroup);
-    if (shadowBindGroup.id != 0) {
-        // The pass reads the CSM so contact and sun
-        // shadows COMBINE AS A MAX instead of multiplying (no double
-        // darkening at shadowed feet) — see contactshadow.frag.
-        cmd.setBindGroup(2, shadowBindGroup);
-    }
-    cmd.setBindGroup(1, contact.group);
-    cmd.draw(3);
-    cmd.endRenderPass();
-
-    // Speckle fix: filter the marching jitter (the tonemap taps the
-    // blurred target).
-    contact.blur.record(cmd, blurPipeline);
+    // The pass reads the CSM so contact and sun shadows COMBINE AS A MAX
+    // instead of multiplying (no double darkening at shadowed feet) —
+    // see contactshadow.frag.
+    recordFiltered(cmd, contact, contactPipeline, blurPipeline,
+                   frameBindGroup, shadowBindGroup);
 }
 
 void PostFx::renderSsao(rhi::CommandBuffer& cmd,
                         rhi::BindGroupHandle frameBindGroup) {
-    if (!ssao.raw.ready()) {
-        return;
-    }
-    cmd.beginRenderPass({ .framebuffer = ssao.raw.fb,
-                          .loadOp = rhi::LoadOp::DontCare,
-                          .depthLoadOp = rhi::LoadOp::DontCare });
-    cmd.setPipeline(ssaoPipeline);
-    cmd.setBindGroup(0, frameBindGroup);
-    cmd.setBindGroup(1, ssao.group);
-    cmd.draw(3);
-    cmd.endRenderPass();
-
-    ssao.blur.record(cmd, blurPipeline);
+    recordFiltered(cmd, ssao, ssaoPipeline, blurPipeline, frameBindGroup);
 }
 
 void PostFx::renderScreenGi(rhi::CommandBuffer& cmd,
                             rhi::BindGroupHandle frameBindGroup) {
-    if (!screenGi.raw.ready()) {
-        return;
-    }
-    cmd.beginRenderPass({ .framebuffer = screenGi.raw.fb,
-                          .loadOp = rhi::LoadOp::DontCare,
-                          .depthLoadOp = rhi::LoadOp::DontCare });
-    cmd.setPipeline(screenGiPipeline);
-    cmd.setBindGroup(0, frameBindGroup);
-    cmd.setBindGroup(1, screenGi.group);
-    cmd.draw(3);
-    cmd.endRenderPass();
-
-    screenGi.blur.record(cmd, blurPipeline);
+    recordFiltered(cmd, screenGi, screenGiPipeline, blurPipeline,
+                   frameBindGroup);
 }
 
 void PostFx::clearScreenGi(rhi::CommandBuffer& cmd) {
-    if (!screenGi.blur.target.ready()) {
-        return;
-    }
-    cmd.beginRenderPass({ .framebuffer = screenGi.blur.target.fb,
-                          .loadOp = rhi::LoadOp::Clear,
-                          .clearColor = { 0.0f, 0.0f, 0.0f, 1.0f },
-                          .depthLoadOp = rhi::LoadOp::DontCare });
-    cmd.endRenderPass();
+    clearNeutral(cmd, screenGi.blur.target, kNeutralMedia); // no bounce, open
 }
 
 void PostFx::clearSsao(rhi::CommandBuffer& cmd) {
-    if (!ssao.blur.target.ready()) {
-        return;
-    }
-    cmd.beginRenderPass({ .framebuffer = ssao.blur.target.fb,
-                          .loadOp = rhi::LoadOp::Clear,
-                          .clearColor = { 1.0f, 1.0f, 1.0f, 1.0f },
-                          .depthLoadOp = rhi::LoadOp::DontCare });
-    cmd.endRenderPass();
+    clearNeutral(cmd, ssao.blur.target, kNeutralLit);
 }
 
 void PostFx::clearContactShadows(rhi::CommandBuffer& cmd) {
-    if (!contact.blur.target.ready()) {
-        return;
-    }
-    // Toggle-off path: neutral white (there is no free FrameUbo slot for
-    // a flag — the texture itself is the switch). The tonemap taps the
-    // BLURRED target, so that is the one to neutralize.
-    cmd.beginRenderPass({ .framebuffer = contact.blur.target.fb,
-                          .loadOp = rhi::LoadOp::Clear,
-                          .clearColor = { 1.0f, 1.0f, 1.0f, 1.0f },
-                          .depthLoadOp = rhi::LoadOp::DontCare });
-    cmd.endRenderPass();
+    clearNeutral(cmd, contact.blur.target, kNeutralLit);
 }
 
 void PostFx::renderMedia(rhi::Device& device, rhi::CommandBuffer& cmd,
@@ -654,13 +639,7 @@ void PostFx::clearMist(rhi::CommandBuffer& cmd) {
     if (!mist.out.ready()) {
         return;
     }
-    // Toggle-off path: neutral (no inscatter, full transmittance) — the
-    // texture itself is the switch, like the contact shadows.
-    cmd.beginRenderPass({ .framebuffer = mist.out.fb,
-                          .loadOp = rhi::LoadOp::Clear,
-                          .clearColor = { 0.0f, 0.0f, 0.0f, 1.0f },
-                          .depthLoadOp = rhi::LoadOp::DontCare });
-    cmd.endRenderPass();
+    clearNeutral(cmd, mist.out, kNeutralMedia);
     mist.temporal.valid = false; // stale mist must not bleed back in
 }
 
@@ -686,18 +665,10 @@ void PostFx::clearSkyClouds(rhi::CommandBuffer& cmd) {
     if (!skyCloud.out.ready()) {
         return;
     }
-    // The tonemap taps the BLURRED target — that is the one to
-    // neutralize (the sharp one too, for the next history).
-    cmd.beginRenderPass({ .framebuffer = skyCloud.out.fb,
-                          .loadOp = rhi::LoadOp::Clear,
-                          .clearColor = { 0.0f, 0.0f, 0.0f, 1.0f },
-                          .depthLoadOp = rhi::LoadOp::DontCare });
-    cmd.endRenderPass();
-    cmd.beginRenderPass({ .framebuffer = skyCloudBlur.target.fb,
-                          .loadOp = rhi::LoadOp::Clear,
-                          .clearColor = { 0.0f, 0.0f, 0.0f, 1.0f },
-                          .depthLoadOp = rhi::LoadOp::DontCare });
-    cmd.endRenderPass();
+    // The tonemap taps the BLURRED target; the sharp one is the next
+    // history.
+    clearNeutral(cmd, skyCloud.out, kNeutralMedia);
+    clearNeutral(cmd, skyCloudBlur.target, kNeutralMedia);
     skyCloud.temporal.valid = false;
 }
 

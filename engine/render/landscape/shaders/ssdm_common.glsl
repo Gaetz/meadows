@@ -32,28 +32,13 @@ vec2 ssdmDeltaClamped(vec2 uv, vec2 texel, float hMin, float hMax,
         return vec2(0.0);
     }
     vec3 w = worldFromDepth(uv, d);
-    // One-sided neighbor differences toward the depth-closest side —
-    // a two-sided difference crosses the silhouette on thin props and
-    // the normal blows up exactly where the scatter should extrude.
-    float dxp = texture(uSceneDepth, uv + vec2(texel.x, 0.0)).r;
-    float dxm = texture(uSceneDepth, uv - vec2(texel.x, 0.0)).r;
-    float dyp = texture(uSceneDepth, uv + vec2(0.0, texel.y)).r;
-    float dym = texture(uSceneDepth, uv - vec2(0.0, texel.y)).r;
-    vec3 dwx =
-        abs(dxp - d) <= abs(dxm - d)
-            ? worldFromDepth(uv + vec2(texel.x, 0.0), dxp) - w
-            : w - worldFromDepth(uv - vec2(texel.x, 0.0), dxm);
-    vec3 dwy =
-        abs(dyp - d) <= abs(dym - d)
-            ? worldFromDepth(uv + vec2(0.0, texel.y), dyp) - w
-            : w - worldFromDepth(uv - vec2(0.0, texel.y), dym);
-    vec3 n = cross(dwx, dwy);
-    float len = length(n);
-    if (len < 1e-12) {
+    // Closest-side normal: a two-sided difference crosses the
+    // silhouette on thin props and the normal blows up exactly where
+    // the scatter should extrude.
+    vec3 n = depthSurfaceNormal(uSceneDepth, uv, texel, w, d);
+    if (n == vec3(0.0)) {
         return vec2(0.0);
     }
-    n /= len;
-    n *= sign(dot(n, uCameraPos.xyz - w));
     vec4 clip = uViewProj * vec4(w + n * (h * uSsaoInfo.z), 1.0);
     if (clip.w <= 0.0) {
         return vec2(0.0);

@@ -9,6 +9,35 @@ vec3 worldFromDepth(vec2 uv, float depth) {
     return world.xyz / world.w;
 }
 
+// The neighbour of `position` (at `uv`, depth `depth`) one texel along
+// `step`, on the side whose depth is closest: at a silhouette the far
+// side belongs to another surface and would tilt the normal. Returns
+// the edge vector, oriented along +step.
+vec3 depthNearEdge(sampler2D depthTex, vec2 uv, vec3 position, float depth,
+                   vec2 step) {
+    float ahead = textureLod(depthTex, uv + step, 0.0).r;
+    float behind = textureLod(depthTex, uv - step, 0.0).r;
+    return abs(ahead - depth) <= abs(behind - depth)
+               ? worldFromDepth(uv + step, ahead) - position
+               : position - worldFromDepth(uv - step, behind);
+}
+
+// Geometric normal from a depth buffer, facing the camera; zero when
+// the neighbourhood is degenerate.
+vec3 depthSurfaceNormal(sampler2D depthTex, vec2 uv, vec2 texel,
+                        vec3 position, float depth) {
+    vec3 n = cross(depthNearEdge(depthTex, uv, position, depth,
+                                 vec2(texel.x, 0.0)),
+                   depthNearEdge(depthTex, uv, position, depth,
+                                 vec2(0.0, texel.y)));
+    float len2 = dot(n, n);
+    if (!(len2 > 1.0e-16)) {
+        return vec3(0.0);
+    }
+    n *= inversesqrt(len2);
+    return dot(n, uCameraPos.xyz - position) < 0.0 ? -n : n;
+}
+
 // Interleaved Gradient Noise (Jimenez): structured screen-space dither
 // that filters out smoothly — white noise reads as ink blotches.
 float ignJitter(vec2 pixel) {

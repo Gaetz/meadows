@@ -14,9 +14,10 @@ layout(binding = 1) uniform sampler2D uSceneDepth;
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 fragColor;
 
+#include "depth_footprint.glsl"
+
 float marchedDepth(vec2 uv) {
-    vec4 covered = textureGather(uSceneDepth, uv, 0);
-    return min(min(covered.x, covered.y), min(covered.z, covered.w));
+    return farthestDepth2x2(uSceneDepth, uv);
 }
 
 void main() {

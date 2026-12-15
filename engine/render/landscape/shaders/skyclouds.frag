@@ -26,6 +26,7 @@
 #include "temporal_resolve.glsl"
 #include "view_util.glsl"
 #include "cloud_slab.glsl"
+#include "depth_footprint.glsl"
 
 layout(binding = 0) uniform sampler2D uSceneDepth;
 layout(binding = 10) uniform sampler2D uCloudsHistory;
@@ -193,9 +194,7 @@ void main() {
     // sky, or a leaf one pixel wide would punch a cloudless square into
     // the sky around it. The display side (postblur_depth, the tonemap's
     // cloudUpsample) matches pixels against this same depth.
-    vec4 covered = textureGather(uSceneDepth, vUv, 0);
-    float depthS =
-        min(min(covered.x, covered.y), min(covered.z, covered.w));
+    float depthS = farthestDepth2x2(uSceneDepth, vUv);
     vec3 end = worldFromDepth(vUv, depthS);
     vec3 ray = end - uCameraPos.xyz;
     float rayLen = length(ray);
@@ -254,16 +253,9 @@ void main() {
     // reprojected history as is. A pixel with no usable history (off
     // screen last frame, or behind geometry) is marched whatever its
     // turn.
-    int every = int(uCloudSheetInfo.w + 0.5);
-    if (every > 1 && uTemporalInfo.x < 1.0) {
-        ivec2 px = ivec2(gl_FragCoord.xy);
-        int frame = int(uTemporalInfo.y);
-        bool mine = every >= 4
-                        ? ((px.x & 1) + ((px.y & 1) << 1)) ==
-                              // 0, 3, 1, 2: opposite corners in turn
-                              ((frame & 1) * 3 ^ ((frame >> 1) & 1))
-                        : ((px.x + px.y + frame) & 1) == 0;
-        if (!mine) {
+    if (uTemporalInfo.x < 1.0) {
+        if (!cloudAmortizedTurn(ivec2(gl_FragCoord.xy),
+                                int(uTemporalInfo.y))) {
             vec3 anchorKept =
                 uCameraPos.xyz +
                 dir * min(t0 + max(span, 0.0) * 0.3, 12000.0);

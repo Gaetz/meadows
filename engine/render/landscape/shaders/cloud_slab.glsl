@@ -21,3 +21,17 @@ vec2 cloudViewSlab(vec3 dir) {
     float tTop = (top - uCameraPos.y) / dirY;
     return vec2(max(min(tBase, tTop), 0.0), max(tBase, tTop));
 }
+
+// Amortized cloud work (uCloudSheetInfo.w = N): whether pixel `px` is
+// computed on frame `frame` — every pixel at N = 1, a checkerboard at 2,
+// one of each 2x2 block at 4 (corners 0, 3, 1, 2: opposite ones in
+// turn). The others keep last frame's value.
+bool cloudAmortizedTurn(ivec2 px, int frame) {
+    int every = int(uCloudSheetInfo.w + 0.5);
+    if (every <= 1) {
+        return true;
+    }
+    return every >= 4 ? ((px.x & 1) + ((px.y & 1) << 1)) ==
+                            ((frame & 1) * 3 ^ ((frame >> 1) & 1))
+                      : ((px.x + px.y + frame) & 1) == 0;
+}

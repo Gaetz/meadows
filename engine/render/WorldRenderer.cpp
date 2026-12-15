@@ -1558,31 +1558,8 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
               .clearColor = { 0.015f, 0.014f, 0.013f, 1.0f },
               .depthLoadOp = rhi::LoadOp::Clear,
               .clearDepth = 0.0f }); // reversed-Z far
-        if (sky.cloudMapBindGroup().id != 0) {
-            frame.cmd.setBindGroup(3, sky.cloudMapBindGroup());
-        }
-        if (terrainLightMap.bindGroup().id != 0) {
-            frame.cmd.setBindGroup(4, terrainLightMap.bindGroup());
-        }
-        if (keyShadowReceiverGroup.id() != 0) {
-            frame.cmd.setBindGroup(5, keyShadowReceiverGroup);
-        }
-        if (radianceCascades.applyGroup().id != 0) {
-            // The merged GI cascade 0 for gi.glsl (unit 11).
-            frame.cmd.setBindGroup(6, radianceCascades.applyGroup());
-        }
-        if (terrainShadeMap.bindGroup().id != 0) {
-            frame.cmd.setBindGroup(7, terrainShadeMap.bindGroup());
-        }
-        if (fireScorch.bindGroup().id != 0) {
-            frame.cmd.setBindGroup(8, fireScorch.bindGroup());
-        }
-        if (terrainPathMap.bindGroup().id != 0) {
-            // The trodden paths for pathmap.glsl (unit 13).
-            frame.cmd.setBindGroup(10, terrainPathMap.bindGroup());
-        }
-        if (noiseVolume.ready() && noiseVolume.fireBindGroup().id != 0) {
-            frame.cmd.setBindGroup(9, noiseVolume.fireBindGroup());
+        for (const auto& [slot, group] : passGroups(PassGroups::Main)) {
+            frame.cmd.setBindGroup(slot, group);
         }
         // Occlusion applies to the main view only: the set is built for
         // the real camera, not the mirrored one (the grass ring is too
@@ -1760,24 +1737,8 @@ void WorldRenderer::recordReflection(engine::FrameContext& frame, const RenderVi
               .clearDepth = 0.0f, // reversed-Z far
               .depthStoreOp = rhi::StoreOp::DontCare });
         frame.cmd.setFrontFace(rhi::FrontFace::Clockwise);
-        if (sky.cloudMapBindGroup().id != 0) {
-            frame.cmd.setBindGroup(3, sky.cloudMapBindGroup());
-        }
-        if (terrainLightMap.bindGroup().id != 0) {
-            frame.cmd.setBindGroup(4, terrainLightMap.bindGroup());
-        }
-        if (terrainShadeMap.bindGroup().id != 0) {
-            frame.cmd.setBindGroup(7, terrainShadeMap.bindGroup());
-        }
-        if (fireScorch.bindGroup().id != 0) {
-            frame.cmd.setBindGroup(8, fireScorch.bindGroup());
-        }
-        if (terrainPathMap.bindGroup().id != 0) {
-            // The trodden paths for pathmap.glsl (unit 13).
-            frame.cmd.setBindGroup(10, terrainPathMap.bindGroup());
-        }
-        if (noiseVolume.ready() && noiseVolume.fireBindGroup().id != 0) {
-            frame.cmd.setBindGroup(9, noiseVolume.fireBindGroup());
+        for (const auto& [slot, group] : passGroups(PassGroups::Mirror)) {
+            frame.cmd.setBindGroup(slot, group);
         }
         if (mounted.terrain) {
             terrain.draw(frame.cmd, reflectionBindGroup,
@@ -2362,19 +2323,9 @@ void WorldRenderer::render(engine::FrameContext& frame,
         !vegetation.showcaseActive()) {
         const u64 generation = vegetation.treeMeshGeneration();
         if (treeImpostors.stale(generation)) {
-            vector<std::pair<u32, rhi::BindGroupHandle>> groups;
-            groups.emplace_back(3, sky.cloudMapBindGroup());
-            groups.emplace_back(4, terrainLightMap.bindGroup());
-            groups.emplace_back(5, keyShadowReceiverGroup.get());
-            groups.emplace_back(6, radianceCascades.applyGroup());
-            groups.emplace_back(7, terrainShadeMap.bindGroup());
-            groups.emplace_back(8, fireScorch.bindGroup());
-            groups.emplace_back(10, terrainPathMap.bindGroup());
-            if (noiseVolume.ready()) {
-                groups.emplace_back(9, noiseVolume.fireBindGroup());
-            }
             treeImpostors.bake(frame.cmd, frame.device, vegetation, uniforms,
-                               shadows.receiverBindGroup(), groups,
+                               shadows.receiverBindGroup(),
+                               passGroups(PassGroups::Main),
                                generation);
         }
     }
@@ -2402,6 +2353,31 @@ void WorldRenderer::render(engine::FrameContext& frame,
     }
 
     recordComposite(frame, view, useOffscreen);
+}
+
+vector<std::pair<u32, rhi::BindGroupHandle>>
+WorldRenderer::passGroups(PassGroups which) const {
+    vector<std::pair<u32, rhi::BindGroupHandle>> groups;
+    const auto add = [&](u32 slot, rhi::BindGroupHandle group) {
+        if (group.id != 0) {
+            groups.emplace_back(slot, group);
+        }
+    };
+    add(3, sky.cloudMapBindGroup());
+    add(4, terrainLightMap.bindGroup());
+    if (which == PassGroups::Main) {
+        add(5, keyShadowReceiverGroup.get());
+        // The merged GI cascade 0 for gi.glsl (unit 11).
+        add(6, radianceCascades.applyGroup());
+    }
+    add(7, terrainShadeMap.bindGroup());
+    add(8, fireScorch.bindGroup());
+    if (noiseVolume.ready()) {
+        add(9, noiseVolume.fireBindGroup());
+    }
+    // The trodden paths for pathmap.glsl (unit 13).
+    add(10, terrainPathMap.bindGroup());
+    return groups;
 }
 
 FrameComposerInputs WorldRenderer::composerInputs(

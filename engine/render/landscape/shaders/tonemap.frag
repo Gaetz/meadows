@@ -2,6 +2,7 @@
 #include "common.glsl"
 #include "view_util.glsl"
 #include "cloud_slab.glsl"
+#include "depth_footprint.glsl"
 
 layout(binding = 0) uniform sampler2D uSceneColor;
 layout(binding = 1) uniform sampler2D uBloom;
@@ -67,9 +68,7 @@ vec4 cloudUpsample(vec2 uv, vec2 texel, float centerDepth) {
     for (int i = 0; i < 4; ++i) {
         vec2 at = (floor((uv + texel * kBilateralOffsets[i]) / texel) + 0.5) *
                   texel;
-        vec4 covered = textureGather(uSceneDepth, at, 0);
-        float marched =
-            min(min(covered.x, covered.y), min(covered.z, covered.w));
+        float marched = farthestDepth2x2(uSceneDepth, at);
         float apart = abs(marched - centerDepth);
         float w = 1.0 / (0.05 + apart * 400.0 +
                          8.0 * apart / max(max(marched, centerDepth), 1.0e-12));
