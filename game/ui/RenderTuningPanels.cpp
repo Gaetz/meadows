@@ -718,6 +718,11 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
         // Fog ceiling falloff: how fast the fog layer thins with altitude
         // (high = clear sky above the fog band, low = grey dome).
         drawLanes<kFogSunAndClouds>(atmos);
+        // Weather-owned (WeatherForm::cloudHeight): the base of the low
+        // layer — of the sheet too. Live until the next weather change;
+        // the lasting value is the weather record's.
+        ImGui::SliderFloat("Cloud height (m)", &atmos.cloudHeight, 200.0f,
+                           3000.0f, "%.0f");
         ImGui::SeparatorText("Sky clouds (volumetric)");
         // A/B vs the 2D dome layer; coverage/height/scale above drive
         // BOTH implementations (and the ground shadows).
