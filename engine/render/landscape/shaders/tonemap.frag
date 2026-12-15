@@ -1,5 +1,7 @@
 #version 460 core
 #include "common.glsl"
+#include "view_util.glsl"
+#include "cloud_slab.glsl"
 
 layout(binding = 0) uniform sampler2D uSceneColor;
 layout(binding = 1) uniform sampler2D uBloom;
@@ -51,13 +53,17 @@ vec4 bilateral4(sampler2D tex, vec2 uv, vec2 texel, vec4 w) {
 // The sky clouds' own upsample. Their half-res texels were marched with
 // the FARTHEST depth of the pixels they cover (skyclouds.frag), so each
 // tap is matched against that depth, texel by texel (no bilinear mix of
-// a sky texel and a geometry one). A pixel no tap matches — a leaf or a
-// ridge in front of the sky — gets no cloud at all rather than its
-// neighbours'.
+// a sky texel and a geometry one). A pixel no tap matches is NEARER
+// than what its texels were marched to: in front of the slab (a leaf, a
+// ridge against the sky) it gets no cloud at all rather than its
+// neighbours'; past the slab's entry (a far tree behind a cumulus) the
+// cloud is in front of it and it takes the taps' as they are.
 vec4 cloudUpsample(vec2 uv, vec2 texel, float centerDepth) {
     vec4 sum = vec4(0.0);
     float total = 0.0;
     float best = 0.0;
+    vec4 plain = vec4(0.0);
+    float plainCount = 0.0;
     for (int i = 0; i < 4; ++i) {
         vec2 at = (floor((uv + texel * kBilateralOffsets[i]) / texel) + 0.5) *
                   texel;
@@ -67,12 +73,35 @@ vec4 cloudUpsample(vec2 uv, vec2 texel, float centerDepth) {
         float apart = abs(marched - centerDepth);
         float w = 1.0 / (0.05 + apart * 400.0 +
                          8.0 * apart / max(max(marched, centerDepth), 1.0e-12));
-        sum += textureLod(uSkyClouds, at, 0.0) * w;
+        vec4 tap = textureLod(uSkyClouds, at, 0.0);
+        sum += tap * w;
         total += w;
         best = max(best, w);
+        // Taps marched at least as far as this pixel, hidden ones out
+        // (alpha above 1: skyclouds.frag's kHidden).
+        float usable = marched <= centerDepth && tap.a <= 1.0 + 1.0 / 1024.0
+                           ? 1.0
+                           : 0.0;
+        plain += tap * usable;
+        plainCount += usable;
     }
-    return mix(vec4(0.0, 0.0, 0.0, 1.0), sum / total,
-               smoothstep(1.0, 6.0, best)); // a perfect match weighs 20
+    const vec4 kNone = vec4(0.0, 0.0, 0.0, 1.0);
+    float matched = smoothstep(1.0, 6.0, best); // a perfect match weighs 20
+    vec4 result = mix(kNone, sum / total, matched);
+    if (matched < 1.0 && plainCount > 0.0 && centerDepth > 1e-8) {
+        vec3 toPixel = worldFromDepth(uv, centerDepth) - uCameraPos.xyz;
+        float dist = length(toPixel);
+        vec2 slab = cloudViewSlab(toPixel / max(dist, 1e-4));
+        // The share of the slab in front of the pixel; most of a
+        // cloud's opacity builds within its first kilometre or two.
+        float inFront =
+            slab.y > slab.x
+                ? smoothstep(slab.x,
+                             slab.x + min(slab.y - slab.x, 2000.0), dist)
+                : 0.0;
+        result = mix(result, plain / plainCount, inFront * (1.0 - matched));
+    }
+    return result;
 }
 
 // ACES-fitted filmic curve (Krzysztof Narkowicz).

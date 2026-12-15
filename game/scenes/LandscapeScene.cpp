@@ -3940,6 +3940,31 @@ void LandscapeScene::createConsole() {
         }
         return on == 1 ? "screen bounce: on" : "screen bounce: off";
     });
+    panel.addCommand("cloudmarch", [this](const str& args) -> str {
+        // cloudmarch <1|2|4>: the sky clouds march one pixel in N per
+        // frame (the Fog & clouds panel's knob).
+        if (args != "1" && args != "2" && args != "4") {
+            return "usage: cloudmarch <1|2|4>";
+        }
+        renderer.tuning.skyCloudAmortize = std::stoi(args);
+        return "cloud march: 1 pixel in " + args;
+    });
+    panel.addCommand("cloudsea", [this](const str& args) -> str {
+        // cloudsea <swell> [slope] [trough]: the sea of clouds' modelling.
+        std::istringstream in { args };
+        f32 swell = 0.0f;
+        if (!(in >> swell)) {
+            return "usage: cloudsea <swell 0-0.8> [slope 0-1] [trough 0-1]";
+        }
+        renderer.tuning.skyCloudSheetSwell = glm::clamp(swell, 0.0f, 0.8f);
+        if (f32 v = 0.0f; in >> v) {
+            renderer.tuning.skyCloudSheetSlope = glm::clamp(v, 0.0f, 1.0f);
+            if (in >> v) {
+                renderer.tuning.skyCloudSheetTrough = glm::clamp(v, 0.0f, 1.0f);
+            }
+        }
+        return "cloud sea set";
+    });
     panel.addCommand("farrelief", [this](const str& args) -> str {
         // farrelief <0|1>: the panel's "Far relief shadows (A/B)".
         if (args != "0" && args != "1") {

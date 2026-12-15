@@ -595,6 +595,20 @@ void WorldRenderer::rebuildReceiverGroup(rhi::Device& device) {
                                  .texture = postFx.screenGiTexture(),
                                  .sampler = blitSampler });
     }
+    if (postFx.screenGiTexture().id != 0) {
+        // The same texture where unit 14 is taken (tree.frag).
+        desc.entries.push_back({ .binding = 3,
+                                 .texture = postFx.screenGiTexture(),
+                                 .sampler = blitSampler });
+    }
+    // The inner far ring's horizons for the near terrain (unit 15).
+    const render::FarTerrain& inner = farRings[kInnerRing];
+    if (inner.horizonTexture().id != 0) {
+        desc.entries.push_back({ .binding = 15,
+                                 .texture = inner.horizonTexture(),
+                                 .sampler = inner.horizonSamplerHandle() });
+    }
+    receiverHorizonStamp = inner.horizonStamp();
     keyShadowReceiverGroup = { device, device.createBindGroup(desc) };
     screenGiValid = false; // fresh targets hold nothing yet
 }
@@ -1985,6 +1999,12 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
                                           in.layerAlbedos, in.field);
                 }
             }
+            if (farRings[kInnerRing].horizonStamp() != receiverHorizonStamp) {
+                // A new bake landed: the near terrain reads its horizons.
+                const bool history = screenGiValid;
+                rebuildReceiverGroup(frame.device);
+                screenGiValid = history; // the screen targets did not change
+            }
         }
         // Height-horizon occlusion: rebuilt on a worker
         // whenever the camera strays; stays valid (conservative) meanwhile.
@@ -2222,6 +2242,7 @@ void WorldRenderer::render(engine::FrameContext& frame,
     FrameComposerInputs inputs =
         composerInputs(frame, snapshot, view, viewProj, skyState, cascades,
                        shadowStrength, reflectionsActive);
+    inputs.frameIndex = static_cast<f32>(frameCounter++ & 1023u);
     inputs.clusteredLights = clustered;
     for (size_t slot = 0; slot < keyShadowPicks.size(); ++slot) {
         inputs.keyShadowAtlasViewProj[slot] = keyShadowPicks[slot].viewProj;
@@ -2535,6 +2556,18 @@ FrameComposerInputs WorldRenderer::composerInputs(
                             glm::mix(cumulusThickness,
                                      tuning.skyCloudSheetThickness,
                                      cloudSheet) },
+        .cloudSheetInfo = { tuning.skyCloudSheetSwell,
+                            tuning.skyCloudSheetSlope,
+                            tuning.skyCloudSheetTrough,
+                            static_cast<f32>(
+                                tuning.skyCloudAmortize >= 4
+                                    ? 4
+                                    : tuning.skyCloudAmortize >= 2 ? 2 : 1) },
+        .farHorizonInfo =
+            tuning.farReliefLight && tuning.farTerrain &&
+                    farRings[kInnerRing].horizonStamp() == receiverHorizonStamp
+                ? farRings[kInnerRing].horizonInfoBaked()
+                : Vec4 { 0.0f },
         .cloudHeightOffset = tuning.skyCloudDailyRise *
                              cloudBaseDailyRise(sky.timeOfDay) *
                              (1.0f - cloudSheet),

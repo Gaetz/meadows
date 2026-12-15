@@ -211,7 +211,8 @@ void TerrainSystem::create(rhi::Device& device, ShaderLibrary& shaders,
                    { "uTerrainShade0", 4 },
                    { "uTerrainShade1", 5 },
                    { "uSplatNormal", 8 },
-                   { "uFireScorch", 10 } });
+                   { "uFireScorch", 10 },
+                   { "uFarHorizon", 15 } });
     shaders.load(kTerrainCasterShader, { render::kShadowUbo });
     refreshPipeline(device, shaders);
 }

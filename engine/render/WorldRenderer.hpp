@@ -440,6 +440,13 @@ public:
         f32 skyCloudDailyRise { 400.0f };      // base climb by mid-afternoon (m)
         f32 skyCloudHighHeight { 8000.0f };    // the dome's high layer (m)
         f32 skyCloudSheetThickness { 260.0f }; // the low layer as a sheet (m)
+        // The sea of clouds' modelling (FrameUniforms::cloudSheetInfo).
+        f32 skyCloudSheetSwell { 0.38f };  // troughs, share of the thickness
+        f32 skyCloudSheetSlope { 0.45f };  // shading of slopes off the sun
+        f32 skyCloudSheetTrough { 0.4f };  // shading of the troughs
+        // The sky clouds march one pixel in N per frame (1, 2 or 4); the
+        // others keep their reprojected history. 1 = the A/B reference.
+        i32 skyCloudAmortize { 4 };
         // x thickness (m), y sigma (1/m), z erosion, w thickness<->coverage.
         Vec4 skyCloudShape { 440.0f, 0.065f, 0.31f, 3.4f };
         // x body gain, y body g, z ambient gain, w lining gain.
@@ -862,6 +869,9 @@ private:
     // whether that result is usable by this frame's surfaces.
     Mat4 screenGiViewProj { 1.0f };
     bool screenGiValid { false };
+    // The inner far ring's horizon bake the receiver group holds.
+    u32 receiverHorizonStamp { 0 };
+    u32 frameCounter { 0 }; // FrameUniforms::time.y
     // Where the cloud map baked last frame sits (weather-map clouds
     // only; w = 0 when there is none).
     Vec4 cloudMapPrevious { 0.0f };

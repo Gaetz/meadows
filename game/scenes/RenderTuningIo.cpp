@@ -75,7 +75,7 @@ void RenderTuningIo::applyTuning(
                         kSkyAmbientGround, kSkyBounce, kSkyBounceLook,
                         kScreenGi, kScreenGiLook, kScreenGiCost,
                         kInteriorDaylight, kInteriorDust,
-                        kFogTail, kSkyClouds, kSkyCloudLook, kMist,
+                        kFogTail, kSkyClouds, kSkyCloudLook, kSkyCloudCost, kMist,
                         kMistCover, kMistSun, kMistNoise, kMistDetail,
                         kExposure, kAutoExposure, kGrade);
     reflect::applyLanes(r.chunkOcclusion(), tuning, kOcclusion);
@@ -213,7 +213,7 @@ void RenderTuningIo::captureTuning(const render::WorldRenderer& r,
                         kSkyAmbientGround, kSkyBounce, kSkyBounceLook,
                         kScreenGi, kScreenGiLook, kScreenGiCost,
                         kInteriorDaylight, kInteriorDust,
-                          kFogTail, kSkyClouds, kSkyCloudLook, kMist,
+                          kFogTail, kSkyClouds, kSkyCloudLook, kSkyCloudCost, kMist,
                           kMistCover, kMistSun, kMistNoise, kMistDetail,
                           kExposure, kAutoExposure, kGrade);
     reflect::captureLanes(r.chunkOcclusion(), out, kOcclusion);

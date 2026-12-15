@@ -7,7 +7,7 @@
 #include "far_horizon.glsl"
 
 MEADOWS_PUSH_CONSTANTS(FarHorizonPush) {
-    vec4 uFarHorizonInfo; // far_horizon.glsl
+    vec4 uRingHorizonInfo; // far_horizon.glsl
 };
 
 // Distant landscape silhouettes (FarTerrain): flat vertex-color shading
@@ -57,7 +57,7 @@ void main() {
     // openness and baked returns.
     vec4 tl = terrainLight(vWorldPos);
     // Past the map, the ring's own baked horizons carry the relief.
-    vec2 relief = farReliefLight(vWorldPos, uFarHorizonInfo);
+    vec2 relief = farReliefLight(vWorldPos, uRingHorizonInfo);
     tl.xy = min(tl.xy, relief);
     vec3 lit =
         vColor * (skyAmbient(n, tl.z * cloudVis, tl.w * cloudVis) * tl.y +

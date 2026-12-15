@@ -529,6 +529,12 @@ sky openness for the ambient. Read by `far_terrain.frag` and
 Toggle "Far relief shadows (A/B)" (Terrain panel), console
 `farrelief <0|1>`. No per-frame pass: two texture reads per far pixel.
 
+The near terrain reaches ~1900 m, past the light map's 1536 m: there
+`terrain.frag` reads the inner ring's horizons (lane `farHorizonInfo`,
+unit 15 of the receiver group, rebuilt when a bake lands), faded in over
+the map's rim (validated by the dev). At 17.4 h the share of
+pixels darkened by the toggle goes from 6.3% to 9.3%.
+
 #### The cascades read the same sky
 
 With the directional sky ambient on, the far-field seed of the top
@@ -569,17 +575,20 @@ ambient and sends one bounce of its lit colour.
   light, radius, max distance, directions, steps. "Post-processing" >
   "Debug buffer" shows the raw occlusion and bounce. Console:
   `screengi <0|1> [directions] [steps]`, `debugbuffer <n>`.
-- Measured (village, 960x540; overcast for the look, clear 14 h for the
+- Measured (village, 1920x1080, RTX 4070 SUPER; overcast for the look, clear 14 h for the
   cost): a wall under its eave loses ~10%, beside a door 7-11%, open
   wall and path 0-2%. Cost: the pass 0.17 ms at 2 directions x 6 steps,
   0.52 ms at 4 x 12; mainPass +0.18 ms (inside its run-to-run spread);
-  frame 12.23 -> 12.56 ms. The pass scales with the pixel count.
+  frame 12.23 -> 12.56 ms. The pass scales with the pixel count; later
+  runs on the hill view read it at 0.09 ms.
 - Known limits: no disocclusion test on the one-frame-late read (a
   moving silhouette can drag its value one frame); half-res without a
   depth-aware upsample (values bleed one texel across edges); uniform
   thickness (a thin post occludes like a wall); only what is on screen;
-  stacks with the tonemap SSAO at contact scale; not applied to trees
-  or grass.
+  stacks with the tonemap SSAO at contact scale; not applied to grass.
+  Trees and rocks read it at unit 3 (`tree.frag`: unit 14 is the bark's
+  normal map); no measurable change on a
+  distant tree line.
 - SSAO on top of it, measured (village wall, overcast): with the
   screen pass on, cutting SSAO changes the wall under its eave by 0%,
   beside the door by +3%; cutting both, +11.5%. SSAO is nearly redundant
@@ -1002,6 +1011,25 @@ live knob) + temporal EMA.
   resolve. The bake now averages its optical depth against the previous
   map (two maps swapped per frame, lane `cloudMapHistory`, 90% kept).
   Not measured in numbers; judged on screen.
+- **Amortized clouds (validated by the dev).** One pixel in N
+  (1, 2, 4; `skyCloudAmortize`, "Cloud march: 1 pixel in N", console
+  `cloudmarch`) is marched per frame in `skyclouds.frag`, the others
+  keep their reprojected history; `cloud_bake.frag` integrates one texel
+  in N the same way (exact copy: the map moves by whole texels). The
+  turn comes from the frame counter (`uTime.y`), not from the clock: a
+  clock skips turns below 60 fps. Measured at N = 4, 1920x1080, RTX 4070
+  SUPER: bake 0.51 -> 0.18 ms, march 0.21 -> 0.15 ms. The ground shadow
+  follows its cloud N times more slowly (same share of history kept).
+- **Sea of clouds sliders (validated by the dev).** Lane
+  `cloudSheetInfo`: swell depth (troughs, share of the thickness), slope
+  shading, trough shading — "Cloud sea: ..." in Fog & clouds, console
+  `cloudsea <swell> [slope] [trough]`; defaults = the former constants.
+- **Far trees behind a cumulus (validated by the dev).** A pixel no
+  half-res tap matches is nearer than what its texels were marched to:
+  `cloudUpsample` gives it no cloud only when it stands in front of the
+  slab's entry along its ray (`cloud_slab.glsl`, shared with the march);
+  past the entry it takes the taps' cloud. Not covered: the grazing
+  band, where the 2D dome draws on sky pixels only.
 - **Trail of a tree across the clouds when the camera slides
   sideways.** The sky a tree uncovers had no cloud history, and the
   resolve blended that "nothing" in. A texel behind geometry now writes

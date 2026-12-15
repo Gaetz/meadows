@@ -25,6 +25,7 @@
 #include "cloud_volume.glsl"
 #include "temporal_resolve.glsl"
 #include "view_util.glsl"
+#include "cloud_slab.glsl"
 
 layout(binding = 0) uniform sampler2D uSceneDepth;
 layout(binding = 10) uniform sampler2D uCloudsHistory;
@@ -216,18 +217,11 @@ void main() {
     // Effective thickness scales with the WEATHER's coverage: filling
     // skies tower (storm slabs), sparse skies stay shallow cumulus.
     float base = uCloudInfo.y;
-    float thick = uCloudWeatherInfo.x > 0.5
-                      ? uCloudLayerInfo.w
-                      : uCloudVolInfo.y *
-                            mix(max(1.0 - uCloudVolShapeInfo.x, 0.15),
-                                1.0 + uCloudVolShapeInfo.x,
-                                clamp(uCloudInfo.x, 0.0, 1.0));
+    float thick = cloudViewThickness();
     float top = base + thick;
-    float dirY = abs(dir.y) < 1e-4 ? (dir.y < 0.0 ? -1e-4 : 1e-4) : dir.y;
-    float tBase = (base - uCameraPos.y) / dirY;
-    float tTop = (top - uCameraPos.y) / dirY;
-    float t0 = max(min(tBase, tTop), 0.0);
-    float t1 = max(tBase, tTop);
+    vec2 slab = cloudViewSlab(dir);
+    float t0 = slab.x;
+    float t1 = slab.y;
     // Toward the grazing band the 2D dome takes over (the classical
     // far-cloud flattening: a grazing slab subtends no vertical angle —
     // one 2D sample says it all, and the dome IS that sample, on the
@@ -253,6 +247,36 @@ void main() {
         // that fade with the EMA on every camera turn).
         fragColor = kHidden;
         return;
+    }
+
+    // Amortized march: one pixel in N is marched per frame (N = 2: a
+    // checkerboard, 4: one of each 2x2 block); the others carry their
+    // reprojected history as is. A pixel with no usable history (off
+    // screen last frame, or behind geometry) is marched whatever its
+    // turn.
+    int every = int(uCloudSheetInfo.w + 0.5);
+    if (every > 1 && uTemporalInfo.x < 1.0) {
+        ivec2 px = ivec2(gl_FragCoord.xy);
+        int frame = int(uTemporalInfo.y);
+        bool mine = every >= 4
+                        ? ((px.x & 1) + ((px.y & 1) << 1)) ==
+                              // 0, 3, 1, 2: opposite corners in turn
+                              ((frame & 1) * 3 ^ ((frame >> 1) & 1))
+                        : ((px.x + px.y + frame) & 1) == 0;
+        if (!mine) {
+            vec3 anchorKept =
+                uCameraPos.xyz +
+                dir * min(t0 + max(span, 0.0) * 0.3, 12000.0);
+            vec2 keptUv = temporalReprojectUv(anchorKept, uPrevViewProj);
+            if (keptUv.x >= 0.0) {
+                vec4 beforeKept = textureGather(uCloudsHistory, keptUv, 3);
+                if (max(max(beforeKept.x, beforeKept.y),
+                        max(beforeKept.z, beforeKept.w)) <= kHiddenTest) {
+                    fragColor = texture(uCloudsHistory, keptUv);
+                    return;
+                }
+            }
+        }
     }
 
     float jitter = ignJitterRolled(gl_FragCoord.xy, uTemporalInfo.y);
@@ -403,7 +427,9 @@ void main() {
                           (0.6 * uCloudVolInfo.z),
                       0.0, 1.0);
             float trough = 1.0 - smoothstep(0.5, 0.95, h);
-            sheetShade = mix(1.0, (1.0 - 0.45 * facing) * (1.0 - 0.4 * trough),
+            sheetShade = mix(1.0,
+                             (1.0 - uCloudSheetInfo.y * facing) *
+                                 (1.0 - uCloudSheetInfo.z * trough),
                              uCloudLayerInfo.z);
             body *= sheetShade;
         }

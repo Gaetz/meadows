@@ -33,6 +33,8 @@ layout(binding = 9) uniform sampler2DArray uSplatOrm;
 #include "terrain_zones.glsl"
 #include "firescorch.glsl"
 #include "pathmap.glsl"
+layout(binding = 15) uniform sampler2DArray uFarHorizon; // 8 = splat normals
+#include "far_horizon_apply.glsl"
 
 layout(location = 0) in vec3 vNormal;
 layout(location = 1) in vec3 vColor;
@@ -666,6 +668,19 @@ void main() {
                    pomSelfShadow;
     // Long-range terrain sun shadow (x) + sky openness (y).
     vec4 tl = terrainLight(vWorldPos);
+    // Past the light map's span the near terrain goes on: the inner far
+    // ring's baked horizons carry the relief shadow there (faded in over
+    // the map's rim; inside, the finer map alone decides).
+    {
+        vec2 mapUv = (vWorldPos.xz - uTerrainLightInfo.xy) *
+                     uTerrainLightInfo.z;
+        float past = smoothstep(0.44, 0.5, max(abs(mapUv.x), abs(mapUv.y)));
+        if (past > 0.0) {
+            tl.xy = min(tl.xy, mix(vec2(1.0),
+                                   farReliefLight(vWorldPos, uFarHorizonInfo),
+                                   past));
+        }
+    }
     // Burnt ground (firescorch.glsl): the coal bed's colour under the
     // eroded scorch, its ember light added after the lighting below.
     float fireCharred, fireGlow;

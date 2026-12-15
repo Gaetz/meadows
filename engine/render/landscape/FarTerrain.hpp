@@ -97,8 +97,14 @@ public:
     // The ring's relief light (far_horizon.glsl): the terrain's horizon
     // in kHorizonAzimuths directions per vertex, baked with the mesh —
     // sun-independent, so the mountains' long shadows follow the hours
-    // without a rebake. Two RGBA8 textures (units 8 and 9), bound by
-    // draw() at set 2 of both pipelines.
+    // without a rebake. One two-layer RGBA8 texture (unit 8), bound by
+    // draw() at set 2 of both pipelines; the near terrain reads the inner
+    // ring's past its own light map (horizonTexture/Info, the stamp moves
+    // with every bake).
+    rhi::TextureHandle horizonTexture() const { return horizonTex; }
+    rhi::SamplerHandle horizonSamplerHandle() const { return horizonSampler; }
+    Vec4 horizonInfoBaked() const { return horizonInfo; }
+    u32 horizonStamp() const { return horizonGen; }
     static constexpr u32 kHorizonAzimuths = 8;
     static constexpr f32 kHorizonTanMax = 2.0f;
     // `horizons`: kHorizonAzimuths bytes per vertex of the n x n grid of
@@ -148,7 +154,8 @@ private:
     Config config;
     core::BakeMailbox<Baked> mailbox;
     rhi::UniqueBuffer vertexBuffer;
-    rhi::UniqueTexture horizonTextures[2];
+    rhi::UniqueTexture horizonTex;
+    u32 horizonGen { 0 };
     rhi::UniqueSampler horizonSampler;
     rhi::UniqueBindGroup horizonGroup;
     Vec4 horizonInfo { 0.0f }; // of the bake being drawn

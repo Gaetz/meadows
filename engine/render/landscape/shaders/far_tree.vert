@@ -21,7 +21,7 @@ layout(location = 1) in vec4 aParams;   // x crown seed, y variant + tint jitter
 MEADOWS_PUSH_CONSTANTS(ImpostorPush) {
     vec4 uImpostorInfo;       // x atlas on, y azimuths, z rings, w ring step (rad)
     vec4 uImpostorVariant[5]; // x fit/height, y crown start/height
-    vec4 uFarHorizonInfo;     // far_horizon.glsl
+    vec4 uRingHorizonInfo;     // far_horizon.glsl
 };
 
 layout(location = 0) out vec3 vWorldPos;

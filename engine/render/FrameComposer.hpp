@@ -26,6 +26,7 @@ struct FrameComposerInputs {
     u32 height { 1 };
     f32 dt { 0.0f };
     f32 timeSeconds { 0.0f };
+    f32 frameIndex { 0.0f }; // FrameUniforms::time.y
 
     // Sky + shadows, evaluated by the caller (SkySystem state, cascade math,
     // GPU-availability gates).
@@ -172,6 +173,9 @@ struct FrameComposerInputs {
     // z = sheet amount of the low layer (0 cumulus, 1 one flat sheet),
     // w = the low layer's thickness (m).
     Vec4 cloudLayerInfo { 0.0f, 8000.0f, 0.0f, 440.0f };
+    // FrameUniforms::cloudSheetInfo and ::farHorizonInfo, as is.
+    Vec4 cloudSheetInfo { 0.38f, 0.45f, 0.4f, 1.0f };
+    Vec4 farHorizonInfo { 0.0f };
     // Metres added to the weather's cloud height this frame.
     f32 cloudHeightOffset { 0.0f };
     // Directional sky ambient (BASE; off indoors): how far surfaces use

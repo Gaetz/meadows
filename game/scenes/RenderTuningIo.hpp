@@ -376,6 +376,12 @@ inline constexpr WorldLane<RenderTuning, f32> kSkyCloudLook[] = {
     { &RenderTuning::skyCloudDailyRise, &Tuning::skyCloudDailyRise, "Cloud base daily rise (m)" },
     { &RenderTuning::skyCloudHighHeight, &Tuning::skyCloudHighHeight, "High cloud height (m)" },
     { &RenderTuning::skyCloudSheetThickness, &Tuning::skyCloudSheetThickness, "Cloud sheet thickness (m)" },
+    { &RenderTuning::skyCloudSheetSwell, &Tuning::skyCloudSheetSwell, "Cloud sea: swell depth" },
+    { &RenderTuning::skyCloudSheetSlope, &Tuning::skyCloudSheetSlope, "Cloud sea: slope shading" },
+    { &RenderTuning::skyCloudSheetTrough, &Tuning::skyCloudSheetTrough, "Cloud sea: trough shading" },
+};
+inline constexpr WorldLane<RenderTuning, i32> kSkyCloudCost[] = {
+    { &RenderTuning::skyCloudAmortize, &Tuning::skyCloudAmortize, "Cloud march: 1 pixel in N (1, 2, 4)" },
 };
 // Ground mist (density/coverage are weather-owned: hand-drawn).
 inline constexpr WorldLane<RenderTuning, bool> kMist[] = {

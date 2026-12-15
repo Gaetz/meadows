@@ -39,7 +39,7 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
         .viewProj = in.viewProj,
         .invViewProj = glm::inverse(in.viewProj),
         .cameraPos = { in.cameraPosition, 1.0f },
-        .time = { in.timeSeconds, 0.0f, in.atmos.volumetric,
+        .time = { in.timeSeconds, in.frameIndex, in.atmos.volumetric,
                   static_cast<f32>(in.debugBuffer) },
         .sunDirection = { in.sky.sunDirection, 0.0f },
         .sunColor = { in.sky.sunColor, in.sky.sunDiscIntensity },
@@ -149,6 +149,8 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
     // The weather map follows the weather's pattern scale, as the FBM does.
     base.cloudWeatherInfo = in.cloudWeatherInfo;
     base.cloudLayerInfo = in.cloudLayerInfo;
+    base.cloudSheetInfo = in.cloudSheetInfo;
+    base.farHorizonInfo = in.farHorizonInfo;
     if (in.skyAmbientAmount > 0.0f) {
         const SkyAmbient ambient = evaluateSkyAmbient(
             in.sky, { .cloudCoverage = in.atmos.cloudCoverage,

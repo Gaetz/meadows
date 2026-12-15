@@ -27,6 +27,8 @@ layout(binding = 4) uniform sampler2D uTerrainShade0;
 #include "stylized.glsl"
 #include "locallights.glsl"
 #include "terrainlight.glsl"
+layout(binding = 3) uniform sampler2D uScreenGi; // 14 = the bark's normals
+#include "screengi_apply.glsl"
 
 // Per-species bark material, pushed per variant draw (the TreeCreator
 // "Bark material" knobs — ColonizedTreeParams::bark*).
@@ -298,7 +300,10 @@ void main() {
     vec4 tl = terrainLight(vWorldPos);
     shadow *= tl.x;
     vec3 lit =
-        albedo * (skyAmbient(n, tl.z * cloudVis, tl.w * cloudVis) * tl.y +
+        albedo * (screenGiAmbient(vWorldPos,
+                                  skyAmbient(n, tl.z * cloudVis,
+                                             tl.w * cloudVis) *
+                                      tl.y) +
                   uSunColor.rgb * (diffuse * shadow));
     // Stepped rim against the sky — canopies pop off the
     // background (moved here from the removed leaf-card pass).

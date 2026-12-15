@@ -31,6 +31,27 @@ void main() {
         fragColor = vec4(cloudDensityAnalytic(planePos), 0.0, 0.0, 1.0);
         return;
     }
+    vec2 historyUv =
+        (planePos - uCloudMapHistory.xy) * uCloudMapHistory.z + 0.5;
+    bool history = uCloudMapHistory.w > 0.0 &&
+                   all(greaterThan(historyUv, vec2(0.0))) &&
+                   all(lessThan(historyUv, vec2(1.0)));
+    // Amortized like the view march (uCloudSheetInfo.w): one texel in N
+    // is integrated per frame, the others keep the previous map's value
+    // (the map moves by whole texels, so the copy is exact).
+    int every = int(uCloudSheetInfo.w + 0.5);
+    if (every > 1 && history) {
+        ivec2 px = ivec2(gl_FragCoord.xy);
+        int turn = int(uTime.y);
+        bool mine = every >= 4
+                        ? ((px.x & 1) + ((px.y & 1) << 1)) ==
+                              ((turn & 1) * 3 ^ ((turn >> 1) & 1))
+                        : ((px.x + px.y + turn) & 1) == 0;
+        if (!mine) {
+            fragColor = texture(uCloudHistory, historyUv);
+            return;
+        }
+    }
     float thick = cloudSlabThickness();
     vec3 lightDir = cloudLightDir();
     vec3 origin = vec3(planePos.x, uCloudInfo.y, planePos.y);
@@ -79,11 +100,9 @@ void main() {
         }
         tau += density * stepLen;
     }
-    vec2 historyUv =
-        (planePos - uCloudMapHistory.xy) * uCloudMapHistory.z + 0.5;
-    if (uCloudMapHistory.w > 0.0 &&
-        all(greaterThan(historyUv, vec2(0.0))) &&
-        all(lessThan(historyUv, vec2(1.0)))) {
+    if (history) {
+        // Same share kept when amortized: the edge of a shadow stays as
+        // steady, it only follows its cloud N times more slowly.
         tau = mix(tau, texture(uCloudHistory, historyUv).r,
                   uCloudMapHistory.w);
     }

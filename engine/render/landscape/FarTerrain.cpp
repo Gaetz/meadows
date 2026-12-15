@@ -35,14 +35,12 @@ void FarTerrain::create(rhi::Device& device, ShaderLibrary& shaders,
                  { render::kFrameUbo, render::kFarResidencyUbo },
                  { { "uCloudMap", 2 },
                    { "uTerrainLight", 7 },
-                   { "uFarHorizonA", 8 },
-                   { "uFarHorizonB", 9 } });
+                   { "uFarHorizon", 8 } });
     shaders.load(kFarTreeShader, { render::kFrameUbo },
                  { { "uCloudMap", 2 },
                    { "uTreeAtlas", kTreeAtlasUnit },
                    { "uTerrainLight", 7 },
-                   { "uFarHorizonA", 8 },
-                   { "uFarHorizonB", 9 } });
+                   { "uFarHorizon", 8 } });
     // The grid topology never changes — one static index buffer.
     const u32 gridN = config.gridN;
     vector<u32> indices;
@@ -121,34 +119,31 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
               .size = done.vertices.size() * sizeof(MeshVertex) },
             done.vertices.data()) };
         if (!done.horizons.empty()) {
-            // Two RGBA8 textures out of the 8 azimuths per vertex.
+            // One texture, two layers of 4 azimuths, layer-major.
             const size_t texels =
                 static_cast<size_t>(done.vertsN) * done.vertsN;
             if (horizonSampler.id() == 0) {
                 horizonSampler = { device, device.createSampler({}) };
             }
-            for (u32 half = 0; half < 2; ++half) {
-                vector<u8> pixels(texels * 4);
-                for (size_t i = 0; i < texels; ++i) {
-                    for (u32 c = 0; c < 4; ++c) {
-                        pixels[i * 4 + c] =
-                            done.horizons[i * kHorizonAzimuths + half * 4 + c];
-                    }
+            vector<u8> pixels(texels * kHorizonAzimuths);
+            for (size_t i = 0; i < texels; ++i) {
+                for (u32 k = 0; k < kHorizonAzimuths; ++k) {
+                    pixels[((k / 4) * texels + i) * 4 + (k % 4)] =
+                        done.horizons[i * kHorizonAzimuths + k];
                 }
-                horizonTextures[half] = { device, device.createTexture(
-                    { .width = done.vertsN,
-                      .height = done.vertsN,
-                      .format = rhi::TextureFormat::RGBA8,
-                      .filter = rhi::FilterMode::Linear },
-                    pixels.data()) };
             }
+            horizonTex = { device, device.createTexture(
+                { .width = done.vertsN,
+                  .height = done.vertsN,
+                  .arrayLayers = 2,
+                  .format = rhi::TextureFormat::RGBA8,
+                  .filter = rhi::FilterMode::Linear },
+                pixels.data()) };
             horizonGroup = { device, device.createBindGroup(
                 { .entries = { { .binding = 8,
-                                 .texture = horizonTextures[0],
-                                 .sampler = horizonSampler },
-                               { .binding = 9,
-                                 .texture = horizonTextures[1],
+                                 .texture = horizonTex,
                                  .sampler = horizonSampler } } }) };
+            ++horizonGen;
             horizonInfo = { done.origin.x, done.origin.y, 1.0f / done.cell,
                             1.0f / static_cast<f32>(done.vertsN) };
         }

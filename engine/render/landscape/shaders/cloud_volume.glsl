@@ -54,8 +54,10 @@ float cloudDensityWeather(vec3 p, vec2 cw, float thick, float detailAmt,
     // rises: a wide base, separate towers above it.
     float sheet = uCloudLayerInfo.z;
     // A sheet's top follows the weather map's cells (crests ~1.6 km
-    // apart, troughs at five eighths of the thickness): the swell.
-    float topH = mix(mix(0.4, 1.0, cw.y), mix(0.62, 1.0, cw.y), sheet);
+    // apart, troughs uCloudSheetInfo.x of the thickness lower): the
+    // swell.
+    float topH = mix(mix(0.4, 1.0, cw.y),
+                     mix(1.0 - uCloudSheetInfo.x, 1.0, cw.y), sheet);
     float rise = h / topH;
     if (rise >= 1.0) {
         return 0.0;

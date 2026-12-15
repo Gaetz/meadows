@@ -80,6 +80,7 @@ void VegetationSystem::create(rhi::Device& device, ShaderLibrary& shaders,
                    { "uPropNormal", 12 },
                    { "uTerrainShade0", 4 },
                    { "uTerrainLight", 7 },
+                   { "uScreenGi", 3 },
                    { "uBark", 13 },
                    { "uBarkNrm", 14 },
                    { "uFireScorch", 10 } });

@@ -287,6 +287,14 @@ struct LandscapeTuningForm : Form {
     f32 skyCloudDailyRise { 400.0f };
     f32 skyCloudHighHeight { 8000.0f };    // the high layer's altitude (m)
     f32 skyCloudSheetThickness { 260.0f }; // the low layer as a sheet (m)
+    // The sea of clouds' modelling: how deep the troughs sink (share of
+    // the thickness), the shading of slopes turned from the sun and of
+    // the troughs.
+    f32 skyCloudSheetSwell { 0.38f };
+    f32 skyCloudSheetSlope { 0.45f };
+    f32 skyCloudSheetTrough { 0.4f };
+    // The sky clouds march one pixel in N per frame (1, 2 or 4).
+    i32 skyCloudAmortize { 4 };
     // Deprecated: the under-cloud sky-ray tail only lit the air BETWEEN
     // the clouds (the ground-to-cloud shafts are the froxels' job);
     // existing records keep resolving, nothing reads it.
@@ -517,6 +525,10 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(skyCloudDailyRise, 0.0f, 1500.0f, 0)
         REFLECT_FIELD_RANGE(skyCloudHighHeight, 3000.0f, 12000.0f, 0)
         REFLECT_FIELD_RANGE(skyCloudSheetThickness, 60.0f, 600.0f, 0)
+        REFLECT_FIELD_RANGE(skyCloudSheetSwell, 0.0f, 0.8f, 2)
+        REFLECT_FIELD_RANGE(skyCloudSheetSlope, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(skyCloudSheetTrough, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(skyCloudAmortize, 1.0f, 4.0f)
         REFLECT_FIELD_FLAGS(skyCloudRays, reflect::Deprecated)
         REFLECT_FIELD(terrainOctaves)
         REFLECT_FIELD(terrainLacunarity)

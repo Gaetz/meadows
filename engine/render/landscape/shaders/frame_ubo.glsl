@@ -47,7 +47,7 @@ layout(std140, binding = 0) uniform FrameUbo {
     mat4 uInvViewProj;
     // xyz = camera world position, w = 1.
     vec4 uCameraPos;
-    // x = seconds since scene start, y = free,
+    // x = seconds since scene start, y = frame counter (wraps at 1024),
     // z = volumetric shaft intensity (0 indoors unless the froxel fog
     // runs), w = debug buffer view index (tonemap.frag).
     vec4 uTime;
@@ -390,6 +390,15 @@ layout(std140, binding = 0) uniform FrameUbo {
     // The previous frame's cloud map, for the bake's temporal average:
     // xy = its centre, z = its scale, w = the share of it kept (0 = none).
     vec4 uCloudMapHistory;
+    // The inner far ring's relief light (far_horizon.glsl) for the near
+    // terrain past its own light map: xy = the grid's origin vertex (m),
+    // z = 1 / cell (0 = off), w = 1 / vertices per side.
+    vec4 uFarHorizonInfo;
+    // The sea of clouds' modelling: x = swell depth (share of the
+    // thickness the troughs sink), y = shading of the slopes turned from
+    // the sun, z = shading of the troughs; w = the sky clouds are
+    // marched on one pixel in w per frame (1 = every pixel).
+    vec4 uCloudSheetInfo;
 };
 
 #endif

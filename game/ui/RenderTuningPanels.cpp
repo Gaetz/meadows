@@ -758,6 +758,7 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
         // falls with coverage, bases hardest; sun terms stay — dark
         // slabs rimmed with fire).
         drawLanes<kSkyCloudLook>(r.tuning);
+        drawLanes<kSkyCloudCost>(r.tuning);
         rangedSlider<&Tuning::skyCloudAmbientGain>("Cloud ambient gain",
                                                    r.tuning.skyCloudLight.z);
         ImGui::SeparatorText("Ground mist");

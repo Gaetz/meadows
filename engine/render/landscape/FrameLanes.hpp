@@ -65,7 +65,7 @@ using FrameVec4x8 = Vec4[8];
     X(Vec4, cameraPos, (), vec4, uCameraPos, 0, \
       "xyz = camera world position, w = 1.") \
     X(Vec4, time, (), vec4, uTime, 0, \
-      "x = seconds since scene start, y = free,\n" \
+      "x = seconds since scene start, y = frame counter (wraps at 1024),\n" \
       "z = volumetric shaft intensity (0 indoors unless the froxel fog\n" \
       "runs), w = debug buffer view index (tonemap.frag).") \
     X(Vec4, sunDirection, (), vec4, uSunDirection, 0, \
@@ -438,7 +438,16 @@ using FrameVec4x8 = Vec4[8];
     X(Vec4, cloudMapHistory, (0.0f, 0.0f, 0.0f, 0.0f), vec4, \
       uCloudMapHistory, 0, \
       "The previous frame's cloud map, for the bake's temporal average:\n" \
-      "xy = its centre, z = its scale, w = the share of it kept (0 = none).")
+      "xy = its centre, z = its scale, w = the share of it kept (0 = none).") \
+    X(Vec4, farHorizonInfo, (0.0f, 0.0f, 0.0f, 0.0f), vec4, uFarHorizonInfo, 0, \
+      "The inner far ring's relief light (far_horizon.glsl) for the near\n" \
+      "terrain past its own light map: xy = the grid's origin vertex (m),\n" \
+      "z = 1 / cell (0 = off), w = 1 / vertices per side.") \
+    X(Vec4, cloudSheetInfo, (0.38f, 0.45f, 0.4f, 1.0f), vec4, uCloudSheetInfo, 0, \
+      "The sea of clouds' modelling: x = swell depth (share of the\n" \
+      "thickness the troughs sink), y = shading of the slopes turned from\n" \
+      "the sun, z = shading of the troughs; w = the sky clouds are\n" \
+      "marched on one pixel in w per frame (1 = every pixel).")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration
