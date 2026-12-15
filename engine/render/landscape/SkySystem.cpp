@@ -163,16 +163,18 @@ void SkySystem::create(rhi::Device& device, ShaderLibrary& shaders) {
                  { { "uCloudMap", 2 }, { "uWeatherMap", 16 } });
 
     if (device.caps().offscreenTargets && device.caps().hdrFormats) {
-        cloudMap = { device, device.createTexture(
-            { .width = kCloudMapSize,
-              .height = kCloudMapSize,
-              .format = rhi::TextureFormat::RGBA16F,
-              .filter = rhi::FilterMode::Linear,
-              .usage = rhi::TextureUsage_Sampled |
-                       rhi::TextureUsage_RenderAttachment },
-            nullptr) };
-        cloudMapFb = { device, device.createFramebuffer(
-            { .colorAttachments = { { .texture = cloudMap } } }) };
+        for (u32 i = 0; i < 2; ++i) {
+            cloudMap[i] = { device, device.createTexture(
+                { .width = kCloudMapSize,
+                  .height = kCloudMapSize,
+                  .format = rhi::TextureFormat::RGBA16F,
+                  .filter = rhi::FilterMode::Linear,
+                  .usage = rhi::TextureUsage_Sampled |
+                           rhi::TextureUsage_RenderAttachment },
+                nullptr) };
+            cloudMapFb[i] = { device, device.createFramebuffer(
+                { .colorAttachments = { { .texture = cloudMap[i] } } }) };
+        }
         cloudMapSampler = { device, device.createSampler({}) }; // linear clamp
         weatherMap = { device, device.createTexture(
             { .width = kWeatherMapSize,
@@ -188,19 +190,26 @@ void SkySystem::create(rhi::Device& device, ShaderLibrary& shaders) {
         weatherMapSampler = { device, device.createSampler(
             { .addressU = rhi::AddressMode::Repeat,
               .addressV = rhi::AddressMode::Repeat }) };
-        cloudMapGroup = { device, device.createBindGroup(
-            { .entries = { { .binding = 2,
-                             .texture = cloudMap,
-                             .sampler = cloudMapSampler },
-                           { .binding = 16,
-                             .texture = weatherMap,
-                             .sampler = weatherMapSampler } } }) };
-        weatherBakeGroup = { device, device.createBindGroup(
-            { .entries = { { .binding = 16,
-                             .texture = weatherMap,
-                             .sampler = weatherMapSampler } } }) };
+        for (u32 i = 0; i < 2; ++i) {
+            cloudMapGroup[i] = { device, device.createBindGroup(
+                { .entries = { { .binding = 2,
+                                 .texture = cloudMap[i],
+                                 .sampler = cloudMapSampler },
+                               { .binding = 16,
+                                 .texture = weatherMap,
+                                 .sampler = weatherMapSampler } } }) };
+            weatherBakeGroup[i] = { device, device.createBindGroup(
+                { .entries = { { .binding = 2,
+                                 .texture = cloudMap[1 - i],
+                                 .sampler = cloudMapSampler },
+                               { .binding = 16,
+                                 .texture = weatherMap,
+                                 .sampler = weatherMapSampler } } }) };
+        }
         shaders.load(kCloudBakeShader, { render::kFrameUbo },
-                     { { "uNoiseVolume", 9 }, { "uWeatherMap", 16 } },
+                     { { "uCloudHistory", 2 },
+                       { "uNoiseVolume", 9 },
+                       { "uWeatherMap", 16 } },
                      "fullscreen");
         shaders.load(kWeatherShader, {}, {}, "fullscreen");
     }
@@ -221,7 +230,7 @@ void SkySystem::refreshPipeline(rhi::Device& device, ShaderLibrary& shaders) {
             { .shader = shaders.get(kSkyShader),
               .depth = render::kDepthBackdrop });
     });
-    if (cloudMapFb.id() != 0) {
+    if (cloudMapFb[0].id() != 0) {
         bakePipeline.ensure(device, shaders, [&] {
             return device.createPipeline(
                 { .shader = shaders.get(kCloudBakeShader) });
@@ -236,7 +245,7 @@ void SkySystem::refreshPipeline(rhi::Device& device, ShaderLibrary& shaders) {
 void SkySystem::bakeCloudMap(rhi::CommandBuffer& cmd,
                              rhi::BindGroupHandle frameBindGroup,
                              rhi::BindGroupHandle noiseVolumeGroup) {
-    if (cloudMapFb.id() == 0 || bakePipeline.id() == 0) {
+    if (cloudMapFb[0].id() == 0 || bakePipeline.id() == 0) {
         return;
     }
     if (!weatherBaked && weatherPipeline.id() != 0) {
@@ -248,13 +257,15 @@ void SkySystem::bakeCloudMap(rhi::CommandBuffer& cmd,
         cmd.endRenderPass();
         weatherBaked = true;
     }
-    cmd.beginRenderPass({ .framebuffer = cloudMapFb,
+    cloudMapCurrent = 1 - cloudMapCurrent;
+    cmd.beginRenderPass({ .framebuffer = cloudMapFb[cloudMapCurrent],
                           .loadOp = rhi::LoadOp::DontCare,
                           .depthLoadOp = rhi::LoadOp::DontCare });
     cmd.setPipeline(bakePipeline);
     cmd.setBindGroup(0, frameBindGroup);
-    // The weather map alone: the cloud map is this pass's target.
-    cmd.setBindGroup(3, weatherBakeGroup);
+    // The weather map and the PREVIOUS cloud map: the current one is
+    // this pass's target.
+    cmd.setBindGroup(3, weatherBakeGroup[cloudMapCurrent]);
     if (noiseVolumeGroup.id != 0) {
         cmd.setBindGroup(4, noiseVolumeGroup);
     }

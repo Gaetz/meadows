@@ -341,6 +341,7 @@ private:
     WatchedPipeline skyCloudPipeline;
     WatchedPipeline copyPipeline; // history blit (postcopy)
     WatchedPipeline blurPipeline; // contact jitter filter (postblur)
+    WatchedPipeline depthBlurPipeline; // sky clouds (postblur_depth)
     WatchedPipeline luminancePipeline;
     WatchedPipeline adaptPipeline;
 };

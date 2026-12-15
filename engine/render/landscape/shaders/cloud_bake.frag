@@ -20,6 +20,9 @@
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 fragColor;
 
+// The previous frame's map (uCloudMapHistory places it).
+layout(binding = 2) uniform sampler2D uCloudHistory;
+
 const int kSteps = 24;
 
 void main() {
@@ -35,8 +38,11 @@ void main() {
     // The samples sit at a per-texel, per-frame offset (interleaved
     // gradient noise). At fixed heights, a cloud surface crossing a sample
     // plane changes the sum by a whole step at once, and the lighting
-    // draws the surface's contour lines; dithered, the readers' temporal
-    // resolve averages the offsets into the true integral.
+    // draws the surface's contour lines; dithered, the offsets average
+    // into the true integral over the frames: in the view march's
+    // temporal resolve, and for the optical depth right here, against
+    // the previous map (the ground shadow has no resolve of its own, and
+    // a cloud's thin edge would flicker on the ground).
     float frame = mod(floor(uTime.x * 60.0), 64.0);
     vec2 cell = gl_FragCoord.xy + 5.588238 * frame;
     float offset =
@@ -72,6 +78,14 @@ void main() {
             front = inside / float(kSteps);
         }
         tau += density * stepLen;
+    }
+    vec2 historyUv =
+        (planePos - uCloudMapHistory.xy) * uCloudMapHistory.z + 0.5;
+    if (uCloudMapHistory.w > 0.0 &&
+        all(greaterThan(historyUv, vec2(0.0))) &&
+        all(lessThan(historyUv, vec2(1.0)))) {
+        tau = mix(tau, texture(uCloudHistory, historyUv).r,
+                  uCloudMapHistory.w);
     }
     fragColor = vec4(tau, front, 0.0, 1.0);
 }

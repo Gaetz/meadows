@@ -859,6 +859,9 @@ private:
     // whether that result is usable by this frame's surfaces.
     Mat4 screenGiViewProj { 1.0f };
     bool screenGiValid { false };
+    // Where the cloud map baked last frame sits (weather-map clouds
+    // only; w = 0 when there is none).
+    Vec4 cloudMapPrevious { 0.0f };
 
     rhi::UniqueTexture offscreenColor;
     rhi::UniqueTexture offscreenDepth;

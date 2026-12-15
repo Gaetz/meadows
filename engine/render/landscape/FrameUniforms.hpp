@@ -129,7 +129,8 @@ static_assert(offsetof(FrameUniforms, skyBounce) == 2416);
 static_assert(offsetof(FrameUniforms, screenGiViewProj) == 2432);
 static_assert(offsetof(FrameUniforms, screenGiInfo) == 2496);
 static_assert(offsetof(FrameUniforms, screenGiInfo2) == 2512);
-static_assert(sizeof(FrameUniforms) == 2528,
+static_assert(offsetof(FrameUniforms, cloudMapHistory) == 2528);
+static_assert(sizeof(FrameUniforms) == 2544,
               "FrameUniforms changed: regenerate frame_ubo.glsl and rewrite "
               "the offset list above (tests/FrameLanesTest.cpp prints both)");
 

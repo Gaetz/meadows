@@ -434,7 +434,11 @@ using FrameVec4x8 = Vec4[8];
     X(Vec4, screenGiInfo2, (2.0f, 6.0f, 120.0f, 0.0f), vec4, \
       uScreenGiInfo2, 0, \
       "x = screen directions walked per pixel, y = steps per half\n" \
-      "direction, z = the distance (m) where the effect has faded out.")
+      "direction, z = the distance (m) where the effect has faded out.") \
+    X(Vec4, cloudMapHistory, (0.0f, 0.0f, 0.0f, 0.0f), vec4, \
+      uCloudMapHistory, 0, \
+      "The previous frame's cloud map, for the bake's temporal average:\n" \
+      "xy = its centre, z = its scale, w = the share of it kept (0 = none).")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

@@ -943,6 +943,29 @@ live knob) + temporal EMA.
   sun visibility beyond CSM reach, G = sky aperture multiplying ambient
   (valley grounding). **Vertex AO** baked at mesh decode (disk cache).
 
+#### Cloud display and shadow fixes (validated by the dev)
+
+- **Bright squares/outlines around foliage and far summits in front of
+  clouds.** The half-res cloud texel under a leaf was neutral, so the
+  sky pixels sharing it lost their cloud. Now a texel is marched with the
+  FARTHEST depth of the pixels it covers (`skyclouds.frag`), the display
+  blur only mixes texels of matching depth (`postblur_depth.frag`), and
+  the tonemap matches each pixel against the depth its texel was marched
+  with (`cloudUpsample`): a pixel no texel matches gets no cloud. Depth
+  matches are RELATIVE — under reversed-Z a far summit sits within 1e-4
+  of the sky and no absolute tolerance separates them (the shared
+  `bilateralWeights` gained the same term, mist included).
+- **Cloud shadow edges flickering on the ground.** The sun bake dithers
+  its sample heights per frame; only the view march had a temporal
+  resolve. The bake now averages its optical depth against the previous
+  map (two maps swapped per frame, lane `cloudMapHistory`, 90% kept).
+  Not measured in numbers; judged on screen.
+- **Trail of a tree across the clouds when the camera slides
+  sideways.** The sky a tree uncovers had no cloud history, and the
+  resolve blended that "nothing" in. A texel behind geometry now writes
+  a transmittance a hair above 1 (`kHidden`, `skyclouds.frag`); the
+  resolve reads the mark back and takes the fresh march alone there.
+
 ## 4. Performance
 
 ### 4.1 Tooling

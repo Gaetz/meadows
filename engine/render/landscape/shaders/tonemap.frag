@@ -31,7 +31,11 @@ vec4 bilateralWeights(vec2 uv, vec2 texel, float centerDepth) {
     vec4 w;
     for (int i = 0; i < 4; ++i) {
         float d = texture(uSceneDepth, uv + texel * kBilateralOffsets[i]).r;
-        w[i] = 1.0 / (0.05 + abs(d - centerDepth) * 400.0);
+        // The relative term separates what the raw one cannot: under
+        // reversed-Z a far summit sits within 1e-4 of the sky.
+        float apart = abs(d - centerDepth);
+        w[i] = 1.0 / (0.05 + apart * 400.0 +
+                      8.0 * apart / max(max(d, centerDepth), 1.0e-12));
     }
     return w;
 }
@@ -42,6 +46,33 @@ vec4 bilateral4(sampler2D tex, vec2 uv, vec2 texel, vec4 w) {
         sum += texture(tex, uv + texel * kBilateralOffsets[i]) * w[i];
     }
     return sum / (w.x + w.y + w.z + w.w);
+}
+
+// The sky clouds' own upsample. Their half-res texels were marched with
+// the FARTHEST depth of the pixels they cover (skyclouds.frag), so each
+// tap is matched against that depth, texel by texel (no bilinear mix of
+// a sky texel and a geometry one). A pixel no tap matches — a leaf or a
+// ridge in front of the sky — gets no cloud at all rather than its
+// neighbours'.
+vec4 cloudUpsample(vec2 uv, vec2 texel, float centerDepth) {
+    vec4 sum = vec4(0.0);
+    float total = 0.0;
+    float best = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        vec2 at = (floor((uv + texel * kBilateralOffsets[i]) / texel) + 0.5) *
+                  texel;
+        vec4 covered = textureGather(uSceneDepth, at, 0);
+        float marched =
+            min(min(covered.x, covered.y), min(covered.z, covered.w));
+        float apart = abs(marched - centerDepth);
+        float w = 1.0 / (0.05 + apart * 400.0 +
+                         8.0 * apart / max(max(marched, centerDepth), 1.0e-12));
+        sum += textureLod(uSkyClouds, at, 0.0) * w;
+        total += w;
+        best = max(best, w);
+    }
+    return mix(vec4(0.0, 0.0, 0.0, 1.0), sum / total,
+               smoothstep(1.0, 6.0, best)); // a perfect match weighs 20
 }
 
 // ACES-fitted filmic curve (Krzysztof Narkowicz).
@@ -99,7 +130,7 @@ void main() {
     float centerDepth = texture(uSceneDepth, vUv).r;
     vec4 w = bilateralWeights(vUv, volTexel, centerDepth);
     // Sky clouds FIRST — the farthest medium; mist and fog veil them.
-    vec4 clouds = bilateral4(uSkyClouds, vUv, volTexel, w);
+    vec4 clouds = cloudUpsample(vUv, volTexel, centerDepth);
     hdr = hdr * clouds.a + clouds.rgb;
     // Ground mist BEFORE the fog term: the mist hugs the terrain at the
     // far end of the ray, the fog fills the air in front of it — fog

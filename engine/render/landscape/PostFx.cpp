@@ -35,6 +35,7 @@ constexpr const char* kMistShader = "mist"; // ground mist raymarch
 constexpr const char* kSkyCloudsShader = "skyclouds"; // volumetric clouds
 constexpr const char* kCopyShader = "postcopy"; // 1:1 history blit
 constexpr const char* kBlurShader = "postblur"; // contact jitter filter
+constexpr const char* kDepthBlurShader = "postblur_depth";
 constexpr const char* kLuminanceShader = "luminance"; // auto-exposure
 constexpr const char* kAdaptShader = "adapt";
 constexpr u32 kLuminanceSize = 64; // 7 mips -> the 1x1 log-average
@@ -255,6 +256,8 @@ void PostFx::create(rhi::Device& device, ShaderLibrary& shaders) {
                  kFullscreenVert);
     shaders.load(kCopyShader, {}, { { "uSource", 0 } }, kFullscreenVert);
     shaders.load(kBlurShader, {}, { { "uSource", 0 } }, kFullscreenVert);
+    shaders.load(kDepthBlurShader, {},
+                 { { "uSource", 0 }, { "uSceneDepth", 1 } }, kFullscreenVert);
     shaders.load(kLuminanceShader, {}, { { "uSceneColor", 0 } },
                  kFullscreenVert);
     shaders.load(kAdaptShader, { render::kFrameUbo },
@@ -314,6 +317,7 @@ void PostFx::refreshPipelines(rhi::Device& device, ShaderLibrary& shaders) {
     fullscreen(skyCloudPipeline, kSkyCloudsShader, rhi::BlendMode::Opaque);
     fullscreen(copyPipeline, kCopyShader, rhi::BlendMode::Opaque);
     fullscreen(blurPipeline, kBlurShader, rhi::BlendMode::Opaque);
+    fullscreen(depthBlurPipeline, kDepthBlurShader, rhi::BlendMode::Opaque);
     fullscreen(luminancePipeline, kLuminanceShader, rhi::BlendMode::Opaque);
     fullscreen(adaptPipeline, kAdaptShader, rhi::BlendMode::Opaque);
 }
@@ -406,6 +410,14 @@ void PostFx::resize(rhi::Device& device, u32 width, u32 height,
     skyCloudBlur.create(device, halfWidth, halfHeight,
                         rhi::TextureFormat::RGBA16F, skyCloud.out.tex,
                         linearSampler);
+    // The depth-aware blur (postblur_depth) also reads the scene depth.
+    skyCloudBlur.source = { device, device.createBindGroup(
+        { .entries = { { .binding = 0,
+                         .texture = skyCloud.out.tex,
+                         .sampler = linearSampler },
+                       { .binding = 1,
+                         .texture = sceneDepthCopy,
+                         .sampler = nearestSampler.get() } } }) };
     godRayGroup = { device, device.createBindGroup(
         { .entries = { { .binding = 0,
                          .texture = sceneColorCopy,
@@ -667,7 +679,7 @@ void PostFx::renderSkyClouds(rhi::Device& device, rhi::CommandBuffer& cmd,
     // Display-only 3x3 blur (the froxel lesson: the tonemap taps the
     // blurred target, the EMA history above stays sharp) — soaks up the
     // residual marching variance the LOD can't.
-    skyCloudBlur.record(cmd, blurPipeline);
+    skyCloudBlur.record(cmd, depthBlurPipeline);
 }
 
 void PostFx::clearSkyClouds(rhi::CommandBuffer& cmd) {

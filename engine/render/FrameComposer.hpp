@@ -192,6 +192,9 @@ struct FrameComposerInputs {
     // result exists and was rendered through `screenGiViewProj`.
     bool screenGiHistory { false };
     Mat4 screenGiViewProj { 1.0f };
+    // The cloud map baked last frame (FrameUniforms::cloudMapHistory);
+    // zero when there is none.
+    Vec4 cloudMapHistory { 0.0f };
     f32 screenGiOcclusion { 1.0f };
     f32 screenGiBounce { 1.0f };
     f32 screenGiRadius { 3.0f };   // gather radius (m)

@@ -69,7 +69,9 @@ public:
                       rhi::BindGroupHandle noiseVolumeGroup);
     // The cloud field (unit 2) and the weather map (unit 16) for every
     // consumer; bind once per render pass.
-    rhi::BindGroupHandle cloudMapBindGroup() const { return cloudMapGroup; }
+    rhi::BindGroupHandle cloudMapBindGroup() const {
+        return cloudMapGroup[cloudMapCurrent];
+    }
     bool weatherMapReady() const { return weatherBaked; }
 
     // Draw last in the opaque pass (background pixels only).
@@ -102,16 +104,21 @@ public:
 private:
     WatchedPipeline pipeline;
 
-    rhi::UniqueTexture cloudMap;
-    rhi::UniqueFramebuffer cloudMapFb;
+    // Two maps, swapped every bake: the bake reads the previous one as
+    // its history (cloud_bake.frag averages its dithered samples over
+    // the frames).
+    rhi::UniqueTexture cloudMap[2];
+    rhi::UniqueFramebuffer cloudMapFb[2];
     rhi::UniqueSampler cloudMapSampler;
-    rhi::UniqueBindGroup cloudMapGroup; // cloudMap + weatherMap
+    rhi::UniqueBindGroup cloudMapGroup[2]; // cloudMap + weatherMap
+    u32 cloudMapCurrent { 0 }; // the one last baked
     WatchedPipeline bakePipeline;
 
     rhi::UniqueTexture weatherMap;
     rhi::UniqueFramebuffer weatherMapFb;
     rhi::UniqueSampler weatherMapSampler; // repeat: the map tiles
-    rhi::UniqueBindGroup weatherBakeGroup; // weatherMap alone, for the bake
+    // For the bake of map i: the weather map + the OTHER cloud map.
+    rhi::UniqueBindGroup weatherBakeGroup[2];
     WatchedPipeline weatherPipeline;
     bool weatherBaked { false };
 };

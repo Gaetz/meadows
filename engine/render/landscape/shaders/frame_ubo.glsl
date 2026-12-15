@@ -387,6 +387,9 @@ layout(std140, binding = 0) uniform FrameUbo {
     // x = screen directions walked per pixel, y = steps per half
     // direction, z = the distance (m) where the effect has faded out.
     vec4 uScreenGiInfo2;
+    // The previous frame's cloud map, for the bake's temporal average:
+    // xy = its centre, z = its scale, w = the share of it kept (0 = none).
+    vec4 uCloudMapHistory;
 };
 
 #endif

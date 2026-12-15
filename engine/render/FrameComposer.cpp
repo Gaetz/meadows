@@ -171,6 +171,7 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
         base.cloudMapInfo = { std::floor(in.cameraPosition.x / kCell) * kCell,
                               std::floor(in.cameraPosition.z / kCell) * kCell,
                               1.0f / kSpan, 0.0f };
+        base.cloudMapHistory = in.cloudMapHistory;
     }
     render::FrameUniforms resolved = base;
     resolved.screenGiViewProj = in.screenGiViewProj;

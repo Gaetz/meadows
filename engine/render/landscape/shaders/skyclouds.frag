@@ -176,12 +176,25 @@ float cloudSunDepth(vec3 p, float h, float density, float thick,
     return near + mix(far, fallback, edge);
 }
 
+// What a texel behind geometry writes: neutral for the display, with a
+// transmittance a hair above 1 (two half-float steps) that no marched
+// texel can reach — the mark the temporal resolve reads back.
+const vec4 kHidden = vec4(0.0, 0.0, 0.0, 1.0 + 2.0 / 1024.0);
+const float kHiddenTest = 1.0 + 1.0 / 1024.0;
+
 void main() {
     if (uCloudVolInfo.x <= 0.5) {
         fragColor = vec4(0.0, 0.0, 0.0, 1.0); // neutral: feature off
         return;
     }
-    float depthS = texture(uSceneDepth, vUv).r;
+    // The FARTHEST of the full-res pixels this half-res texel covers
+    // (reversed-Z: the smallest): a texel holding any sky is marched as
+    // sky, or a leaf one pixel wide would punch a cloudless square into
+    // the sky around it. The display side (postblur_depth, the tonemap's
+    // cloudUpsample) matches pixels against this same depth.
+    vec4 covered = textureGather(uSceneDepth, vUv, 0);
+    float depthS =
+        min(min(covered.x, covered.y), min(covered.z, covered.w));
     vec3 end = worldFromDepth(vUv, depthS);
     vec3 ray = end - uCameraPos.xyz;
     float rayLen = length(ray);
@@ -238,7 +251,7 @@ void main() {
         // surface, so resolving here blends the previous sky's cloud
         // history onto freshly disoccluded trunks/props (white smears
         // that fade with the EMA on every camera turn).
-        fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+        fragColor = kHidden;
         return;
     }
 
@@ -470,7 +483,14 @@ void main() {
             uCameraPos.xyz +
             dir * min(t0 + max(span, 0.0) * 0.3, 12000.0);
         vec2 prevUv = temporalReprojectUv(anchor, uPrevViewProj);
-        if (prevUv.x >= 0.0) {
+        // A texel that was behind geometry last frame holds no cloud
+        // history: resolving against it draws the trail of every tree
+        // the camera slides past, in cloudless sky fading back to cloud.
+        vec4 before = textureGather(uCloudsHistory, prevUv, 3);
+        bool uncovered =
+            max(max(before.x, before.y), max(before.z, before.w)) >
+            kHiddenTest;
+        if (prevUv.x >= 0.0 && !uncovered) {
             current = temporalResolve(current,
                                       texture(uCloudsHistory, prevUv),
                                       alpha, 3.0);

@@ -2272,6 +2272,16 @@ void WorldRenderer::render(engine::FrameContext& frame,
     if (mounted.sky && !view.interiorMode) {
         render::GpuProbe::Scope gpu { gpuProbe, frame.device, "cloudBake" };
         sky.bakeCloudMap(frame.cmd, frameBindGroup, noiseVolume.bindGroup());
+        // hand-tuned share of the history kept by the next bake
+        constexpr f32 kCloudMapKeep = 0.9f;
+        cloudMapPrevious = frameData.cloudWeatherInfo.x > 0.5f
+                               ? Vec4 { frameData.cloudMapInfo.x,
+                                        frameData.cloudMapInfo.y,
+                                        frameData.cloudMapInfo.z,
+                                        kCloudMapKeep }
+                               : Vec4 { 0.0f };
+    } else {
+        cloudMapPrevious = Vec4 { 0.0f };
     }
 
     recordKeyShadowTiles(frame, snapshot, view, keyShadowPicks);
@@ -2536,6 +2546,7 @@ FrameComposerInputs WorldRenderer::composerInputs(
         .skyBounceSlope = tuning.skyBounceSlope,
         .screenGiHistory = tuning.screenGi && screenGiValid,
         .screenGiViewProj = screenGiViewProj,
+        .cloudMapHistory = cloudMapPrevious,
         .screenGiOcclusion = tuning.screenGiOcclusion,
         .screenGiBounce = tuning.screenGiBounce,
         .screenGiRadius = tuning.screenGiRadius,
