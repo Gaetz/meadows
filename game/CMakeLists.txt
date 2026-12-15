@@ -135,8 +135,9 @@ target_precompile_headers(true-adventurer PRIVATE
 # left the build dir stale — the 2026-07-12 lesson). `_if_different`
 # (CMake 3.26) only rewrites what changed.
 # Terrain material auto-cook: when the CC0 source maps are present
-# (assets-src/ is gitignored — absent on a fresh clone, where the
-# committed .mtex simply ship as-is), re-run the cooker whenever the
+# (the maps the manifest names are tracked under assets-src/terrain;
+# without them the committed .mtex simply ship as-is), re-run the cooker
+# whenever the
 # manifest or any source PNG is newer than the cooked arrays. Runs
 # BEFORE game-data so the fresh .mtex are what gets copied.
 set(TERRAIN_MATERIALS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/data/base/textures/terrain)

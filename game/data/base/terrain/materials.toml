@@ -5,8 +5,9 @@
 #
 # Material order IS the splat layer order (render::SplatLayer):
 # grass / rock / snow / sand / cliff. Sources are CC0 from ambientCG
-# (1K PNG, NormalGL = OpenGL +Y — no flip), living outside the repo in
-# assets-src/ (gitignored); only the cooked .mtex arrays ship.
+# and Poly Haven (1K PNG, NormalGL = OpenGL +Y — no flip). The maps this
+# manifest names are tracked under assets-src/ (force-added: the folder
+# is gitignored for the rest of the downloads), next to the cooked .mtex.
 # Layout/format contract: docs/AUDIT/TERRAIN-TEXTURING.md §3-4.
 
 [[material]]

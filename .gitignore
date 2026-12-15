@@ -58,6 +58,8 @@ smoke-err.log
 imgui.ini
 vulkan-pipeline-cache.bin
 
-# Texture source maps (CC0 downloads, 1K-8K) — only the cooked .mtex under
-# game/data/ ship; see game/data/base/terrain/materials.toml
+# Texture source maps (CC0 downloads, 1K-8K). The maps a manifest names
+# are tracked (force-added: `git add -f`), so any machine can re-cook —
+# terrain: game/data/base/terrain/materials.toml. The rest of the
+# downloads (previews, unused maps, other formats) stays local.
 assets-src/
