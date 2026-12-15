@@ -197,12 +197,15 @@ void SsdmChain::record(rhi::Device& device, rhi::CommandBuffer& cmd,
                        rhi::FramebufferHandle sceneFb,
                        rhi::BindGroupHandle frameBindGroup) {
     ensurePipelines(device, shaders);
+    // `load` = the target keeps its content (the scene: only the
+    // pixels the pass writes change).
     const auto fullscreen = [&](rhi::FramebufferHandle fb,
                                 rhi::PipelineHandle pipeline,
-                                rhi::BindGroupHandle group) {
+                                rhi::BindGroupHandle group,
+                                rhi::LoadOp load = rhi::LoadOp::DontCare) {
         cmd.beginRenderPass({ .framebuffer = fb,
-                              .loadOp = rhi::LoadOp::DontCare,
-                              .depthLoadOp = rhi::LoadOp::DontCare });
+                              .loadOp = load,
+                              .depthLoadOp = load });
         cmd.setPipeline(pipeline);
         cmd.setBindGroup(0, frameBindGroup);
         cmd.setBindGroup(1, group);
@@ -220,31 +223,13 @@ void SsdmChain::record(rhi::Device& device, rhi::CommandBuffer& cmd,
         // Half mode: resolve at chain res into the intermediate
         // (alpha = "this pixel moved"), then the edge-aware upsample
         // rewrites ONLY those pixels at full res.
-        cmd.beginRenderPass({ .framebuffer = halfFb.get(),
-                              .loadOp = rhi::LoadOp::DontCare,
-                              .depthLoadOp = rhi::LoadOp::DontCare });
-        cmd.setPipeline(resolveHalfPipeline);
-        cmd.setBindGroup(0, frameBindGroup);
-        cmd.setBindGroup(1, resolveGroup);
-        cmd.draw(3);
-        cmd.endRenderPass();
-        cmd.beginRenderPass({ .framebuffer = sceneFb,
-                              .loadOp = rhi::LoadOp::Load,
-                              .depthLoadOp = rhi::LoadOp::Load });
-        cmd.setPipeline(upsamplePipeline);
-        cmd.setBindGroup(0, frameBindGroup);
-        cmd.setBindGroup(1, upsampleGroup.get());
-        cmd.draw(3);
-        cmd.endRenderPass();
+        fullscreen(halfFb.get(), resolveHalfPipeline.get(),
+                   resolveGroup.get());
+        fullscreen(sceneFb, upsamplePipeline.get(), upsampleGroup.get(),
+                   rhi::LoadOp::Load);
     } else {
-        cmd.beginRenderPass({ .framebuffer = sceneFb,
-                              .loadOp = rhi::LoadOp::Load,
-                              .depthLoadOp = rhi::LoadOp::Load });
-        cmd.setPipeline(resolvePipeline);
-        cmd.setBindGroup(0, frameBindGroup);
-        cmd.setBindGroup(1, resolveGroup);
-        cmd.draw(3);
-        cmd.endRenderPass();
+        fullscreen(sceneFb, resolvePipeline.get(), resolveGroup.get(),
+                   rhi::LoadOp::Load);
     }
 }
 
