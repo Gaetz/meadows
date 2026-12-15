@@ -301,9 +301,7 @@ void main() {
     shadow *= tl.x;
     vec3 lit =
         albedo * (screenGiAmbient(vWorldPos,
-                                  skyAmbient(n, tl.z * cloudVis,
-                                             tl.w * cloudVis) *
-                                      tl.y) +
+                                  surfaceSkyAmbient(n, tl, cloudVis)) +
                   uSunColor.rgb * (diffuse * shadow));
     // Stepped rim against the sky — canopies pop off the
     // background (moved here from the removed leaf-card pass).

@@ -52,15 +52,11 @@ void main() {
     vec3 n = normalize(vNormal);
     float cloudVis = cloudShadowFactor(vWorldPos);
     float ndl = max(dot(n, uSunDirection.xyz), 0.0);
-    // The terrain light map where it reaches (neutral past it): the
-    // far ring meets the near terrain with the same relief shadow, sky
-    // openness and baked returns.
-    vec4 tl = terrainLight(vWorldPos);
-    // Past the map, the ring's own baked horizons carry the relief.
-    vec2 relief = farReliefLight(vWorldPos, uRingHorizonInfo);
-    tl.xy = min(tl.xy, relief);
+    // The far ring meets the near terrain with the same relief shadow,
+    // sky openness and baked returns.
+    vec4 tl = farRingLight(vWorldPos, uRingHorizonInfo);
     vec3 lit =
-        vColor * (skyAmbient(n, tl.z * cloudVis, tl.w * cloudVis) * tl.y +
+        vColor * (surfaceSkyAmbient(n, tl, cloudVis) +
                   uSunColor.rgb * (ndl * cloudVis * tl.x));
     fragColor = vec4(applyFog(lit, vWorldPos, cloudVis), 1.0);
 }

@@ -23,6 +23,7 @@ layout(binding = 9) uniform sampler2DArray uMaterialOrm;
 #include "terrainlight.glsl"
 #include "gi.glsl"
 #include "screengi.glsl"
+#include "surface_light.glsl"
 #include "building_layers.glsl"
 
 layout(std140, binding = 1) uniform ModelUbo {
@@ -258,32 +259,19 @@ void main() {
     }
 
     // Rain wets everything outside.
-    albedo *= mix(1.0, 0.75,
-                  clamp(uStormInfo.y, 0.0, 1.0) * (1.0 - uVegInfo.y));
+    albedo *= rainWetness();
     float ndl = dot(n, uSunDirection.xyz);
     float diffuse = stylizedDiffuse(ndl, max(ndl, 0.0));
     float shadow = stylizedShadow(shadowFactor(vWorldPos, nGeom)) * cloudVis *
                    reliefShadow;
-    vec3 viewDir = normalize(uCameraPos.xyz - vWorldPos);
-    vec3 halfDir = normalize(uSunDirection.xyz + viewDir);
-    float spec = stylizedSpec(pow(max(dot(n, halfDir), 0.0),
-                                  uStylizedSpecInfo.z),
-                              uStylizedSpecInfo.y) *
-                 uStylizedSpecInfo.x * diffuse * uAmbientColor.w *
-                 (1.0 - roughness);
+    float spec = stylizedSpecBand(n, vWorldPos, diffuse) * (1.0 - roughness);
     // The mapped normal drives the direct terms; the GI keeps the
     // surface's own (the terrain's rule).
-    // Indoors (uVegInfo.y = 1) the ambient is hemispheric, as in
-    // mesh.frag: floors take the top light, ceilings the floor bounce.
-    vec3 ambient = skyAmbient(nGeom, tl.z * cloudVis, tl.w * cloudVis);
-    if (uVegInfo.y > 0.5) {
-        float up = nGeom.y * 0.5 + 0.5;
-        ambient *= mix(vec3(0.50, 0.42, 0.36), vec3(1.35, 1.30, 1.22), up);
-    }
+    vec3 ambient =
+        interiorAmbient(surfaceSkyAmbient(nGeom, tl, cloudVis), nGeom);
     vec3 lit = albedo *
                (screenGiAmbient(vWorldPos,
-                                giAmbient(vWorldPos, nGeom,
-                                          ambient * tl.y)) *
+                                giAmbient(vWorldPos, nGeom, ambient)) *
                     ao +
                 uSunColor.rgb * ((diffuse + spec) * shadow * tl.x) +
                 localLights(vWorldPos, n));

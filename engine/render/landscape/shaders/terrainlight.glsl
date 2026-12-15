@@ -36,3 +36,12 @@ vec4 terrainLight(vec3 worldPos) {
 vec2 terrainLightFactors(vec3 worldPos) {
     return terrainLight(worldPos).xy;
 }
+
+// The sky's ambient on a surface of normal `n` under the terrain light
+// `tl` (terrainLight()): the ground and slope returns (z, w) dim with
+// the cloud shadow like the sun that feeds them, the sky openness (y)
+// scales the whole. `cloudVis` = cloudShadowFactor(), 1 where the
+// surface does not receive cloud shadows.
+vec3 surfaceSkyAmbient(vec3 n, vec4 tl, float cloudVis) {
+    return skyAmbient(n, tl.z * cloudVis, tl.w * cloudVis) * tl.y;
+}

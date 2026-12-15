@@ -1,0 +1,46 @@
+// The fragment stage of mesh.frag and skinned.frag (only their vertex
+// stages differ): flat albedo texture x material tint x vertex color,
+// lit by the shared stylized ramp, faded by the shared fog. No CSM or
+// cloud shadow receive in this path (binding 1 is the ModelUbo here; the
+// shadow map keeps unit 1 in the full path).
+#include "common.glsl"
+#include "sky.glsl"
+#include "stylized.glsl"
+#include "locallights.glsl"
+#include "terrainlight.glsl"
+#include "gi.glsl"
+#include "screengi.glsl"
+#include "surface_light.glsl"
+
+layout(binding = 0) uniform sampler2D uAlbedo;
+
+layout(std140, binding = 1) uniform ModelUbo {
+    mat4 uModel;
+    vec4 uTint;
+    vec4 uMeshInfo; // x = emissive
+};
+
+layout(location = 0) in vec3 vNormal;
+layout(location = 1) in vec3 vWorldPos;
+layout(location = 2) in vec2 vUv;
+layout(location = 3) in vec3 vColor;
+layout(location = 0) out vec4 fragColor;
+
+void main() {
+    vec3 albedo =
+        texture(uAlbedo, vUv).rgb * uTint.rgb * vColor * rainWetness();
+    vec3 n = normalize(vNormal);
+    float ndl = dot(n, uSunDirection.xyz);
+    float diffuse = stylizedDiffuse(ndl, max(ndl, 0.0));
+    // Long-range terrain sun shadow (x) + sky openness (y).
+    vec4 tl = terrainLight(vWorldPos);
+    vec3 ambient = interiorAmbient(surfaceSkyAmbient(n, tl, 1.0), n);
+    float spec = stylizedSpecBand(n, vWorldPos, diffuse);
+    // The ONE GI technique branch (gi.glsl) — Classic stays intact.
+    vec3 lit = albedo * (screenGiAmbient(vWorldPos,
+                                         giAmbient(vWorldPos, n, ambient)) +
+                         uSunColor.rgb * ((diffuse + spec) * tl.x) +
+                         localLights(vWorldPos, n)) +
+               albedo * uMeshInfo.x;
+    fragColor = vec4(applyFog(lit, vWorldPos), 1.0);
+}

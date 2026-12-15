@@ -693,9 +693,7 @@ void main() {
         albedo * (screenGiAmbient(
                       vWorldPos,
                       giAmbient(vWorldPos, n,
-                                skyAmbient(n, tl.z * cloudVis,
-                                           tl.w * cloudVis) *
-                                    tl.y)) *
+                                surfaceSkyAmbient(n, tl, cloudVis))) *
                       aoRough.x +
                   uSunColor.rgb * (diffuse * shadow * tl.x));
     // The wet/snow sheen — the terrain's ONLY specular, gated to wet

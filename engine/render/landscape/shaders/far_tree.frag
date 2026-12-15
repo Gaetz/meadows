@@ -92,11 +92,9 @@ void main() {
         vec3 nl = normalize(vec3(vUv.x * 2.0, (vUv.y - mid) * 1.5, 0.8));
         vec3 n = normalize(right * nl.x + up * nl.y + fwd * nl.z);
         float ndl = clamp(dot(n, uSunDirection.xyz) * 0.8 + 0.2, 0.0, 1.0);
-        // As tree.frag: the terrain light map where it reaches.
-        vec4 tl = terrainLight(vWorldPos);
-        tl.xy = min(tl.xy, farReliefLight(vWorldPos, uRingHorizonInfo));
+        vec4 tl = farRingLight(vWorldPos, uRingHorizonInfo);
         vec3 lit =
-            albedo * (skyAmbient(n, tl.z * cloudVis, tl.w * cloudVis) * tl.y +
+            albedo * (surfaceSkyAmbient(n, tl, cloudVis) +
                       uSunColor.rgb * (ndl * cloudVis * tl.x));
         fragColor = vec4(applyFog(lit, vWorldPos, cloudVis), 1.0);
         return;
@@ -144,11 +142,8 @@ void main() {
     // Flat lighting: no normal on a silhouette — ambient + a slice of
     // sun that follows the cloud shadows so the far woods flicker with
     // the passing clouds like everything else.
-    vec4 tl = terrainLight(vWorldPos);
-    tl.xy = min(tl.xy, farReliefLight(vWorldPos, uRingHorizonInfo));
-    vec3 lit = tint * (skyAmbient(vec3(0.0, 1.0, 0.0), tl.z * cloudVis,
-                                  tl.w * cloudVis) *
-                           tl.y +
+    vec4 tl = farRingLight(vWorldPos, uRingHorizonInfo);
+    vec3 lit = tint * (surfaceSkyAmbient(vec3(0.0, 1.0, 0.0), tl, cloudVis) +
                        uSunColor.rgb * (0.55 * cloudVis * tl.x));
     fragColor = vec4(applyFog(lit, vWorldPos, cloudVis), 1.0);
 }
