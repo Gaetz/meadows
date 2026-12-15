@@ -503,6 +503,17 @@ grid itself after the sun pass (no extra terrain evaluation):
   buildings, which this map does not know (the cascades do, within
   their window). Trees and far terrain do not read the map at all.
 
+#### The cascades read the same sky
+
+With the directional sky ambient on, the far-field seed of the top
+cascade (`rcSkyRadiance`, rc_common.glsl) is the ambient's sky instead
+of the horizon/zenith gradient: the radiance c0 + 1.5 c1.dir whose
+cosine-weighted mean is the ambient's A(n), so an open probe lights a
+surface like the ambient does outside the grid. Measured: the control
+probe turns slightly warmer (up: red +19%, blue -10%); the image does
+not change (zone means within 1/255 at 8 h, 14 h, sunset, overcast).
+Kept for consistency between the two techniques.
+
 #### Screen-space occlusion + bounce (validated by the dev, on by default)
 
 A quality option, the third layer after the sky ambient and the baked
@@ -543,6 +554,11 @@ ambient and sends one bounce of its lit colour.
   thickness (a thin post occludes like a wall); only what is on screen;
   stacks with the tonemap SSAO at contact scale; not applied to trees
   or grass.
+- SSAO on top of it, measured (village wall, overcast): with the
+  screen pass on, cutting SSAO changes the wall under its eave by 0%,
+  beside the door by +3%; cutting both, +11.5%. SSAO is nearly redundant
+  on buildings and costs ~0.07 ms; left on, the dev's call. Console:
+  `ssao <0|1>`.
 
 ### 3.5 Volumetric — fog as lighting
 

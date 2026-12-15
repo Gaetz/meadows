@@ -3940,6 +3940,14 @@ void LandscapeScene::createConsole() {
         }
         return on == 1 ? "screen bounce: on" : "screen bounce: off";
     });
+    panel.addCommand("ssao", [this](const str& args) -> str {
+        // ssao <0|1>: the Post-processing panel's SSAO toggle.
+        if (args != "0" && args != "1") {
+            return "usage: ssao <0|1>";
+        }
+        renderer.tuning.ssao = args == "1";
+        return args == "1" ? "ssao on" : "ssao off";
+    });
     panel.addCommand("debugbuffer", [this](const str& args) -> str {
         // debugbuffer <n>: the Post-processing panel's "Debug buffer".
         std::istringstream in { args };
