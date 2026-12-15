@@ -30,7 +30,7 @@ INC_RE = re.compile(r'^\s*#\s*include\s*[<"]([^">]+)[">]', re.M)
 RANK = {
     'engine/core': 0, 'engine/platform': 0, 'engine/reflect': 1, 'engine/ecs': 2,
     'engine/rhi': 2, 'engine/assets': 2, 'engine/terrain': 2, 'engine/nav': 2,
-    'engine/dungeon': 2,
+    'engine/dungeon': 2, 'engine/building': 2,
     'engine/anim': 3, 'engine/physics': 3, 'engine/audio': 3, 'engine/fx': 3,
     'engine/render': 4, 'engine/ui': 4, 'engine/(root)': 5,
     'data': 2, 'gameplay': 5, 'world': 6, 'script': 7, 'quest': 7,
