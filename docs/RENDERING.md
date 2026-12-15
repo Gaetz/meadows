@@ -515,6 +515,20 @@ past the map's 1536 m: with the default distances only the tree
 impostors between ~770 m and the map's edge are concerned (the near
 terrain reaches ~1900 m), no measurable change on three views.
 
+#### Far relief light (validated by the dev)
+
+Past the terrain light map nothing carried a relief shadow. Each far
+ring now bakes, with its mesh, the terrain's horizon in 8 azimuths per
+vertex (`FarTerrain::bakeHorizons`, steps of 1 to 64 cells: ~4.5 km on
+the 18 km ring, ~14 km on the horizon ring) into two RGBA8 textures.
+`far_horizon.glsl` interpolates the horizon toward the sun's azimuth
+and compares it to the sun's elevation: sun-independent, so the long
+shadows follow the hours without a rebake; the 8 horizons also give a
+sky openness for the ambient. Read by `far_terrain.frag` and
+`far_tree.frag` (min with the terrain light map where both exist).
+Toggle "Far relief shadows (A/B)" (Terrain panel), console
+`farrelief <0|1>`. No per-frame pass: two texture reads per far pixel.
+
 #### The cascades read the same sky
 
 With the directional sky ambient on, the far-field seed of the top

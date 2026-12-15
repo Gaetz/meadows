@@ -4,6 +4,7 @@
 #include "sky.glsl"
 #include "clouds.glsl"
 #include "terrainlight.glsl"
+#include "far_horizon.glsl"
 #include "view_util.glsl"
 #include "prop_encoding.glsl"
 
@@ -19,6 +20,7 @@ layout(binding = 6) uniform sampler2D uTreeAtlas;
 MEADOWS_PUSH_CONSTANTS(ImpostorPush) {
     vec4 uImpostorInfo;       // x atlas on, y azimuths, z rings, w ring step (rad)
     vec4 uImpostorVariant[5]; // x fit/height, y crown start/height
+    vec4 uFarHorizonInfo;     // far_horizon.glsl
 };
 
 layout(location = 0) in vec3 vWorldPos;
@@ -92,6 +94,7 @@ void main() {
         float ndl = clamp(dot(n, uSunDirection.xyz) * 0.8 + 0.2, 0.0, 1.0);
         // As tree.frag: the terrain light map where it reaches.
         vec4 tl = terrainLight(vWorldPos);
+        tl.xy = min(tl.xy, farReliefLight(vWorldPos, uFarHorizonInfo));
         vec3 lit =
             albedo * (skyAmbient(n, tl.z * cloudVis, tl.w * cloudVis) * tl.y +
                       uSunColor.rgb * (ndl * cloudVis * tl.x));
@@ -142,6 +145,7 @@ void main() {
     // sun that follows the cloud shadows so the far woods flicker with
     // the passing clouds like everything else.
     vec4 tl = terrainLight(vWorldPos);
+    tl.xy = min(tl.xy, farReliefLight(vWorldPos, uFarHorizonInfo));
     vec3 lit = tint * (skyAmbient(vec3(0.0, 1.0, 0.0), tl.z * cloudVis,
                                   tl.w * cloudVis) *
                            tl.y +

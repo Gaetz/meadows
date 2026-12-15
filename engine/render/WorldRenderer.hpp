@@ -404,6 +404,9 @@ public:
         i32 screenGiSteps { 6 };         // steps per half direction
         bool terrainLight { true }; // worker-baked terrain sun/sky map
         bool farTerrain { true };   // distant silhouettes (§3.6)
+        // A/B: the far rings' baked horizons (far_horizon.glsl) — the
+        // relief's long shadows and sky openness past the light map.
+        bool farReliefLight { true };
         bool farHorizon { true };   // the 57.6 km horizon ring (§6.0c)
         // Master switch of the shared height pyramid (E3): off = the
         // pyramid stops filling and every converted consumer falls

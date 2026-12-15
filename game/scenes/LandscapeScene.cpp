@@ -3940,6 +3940,14 @@ void LandscapeScene::createConsole() {
         }
         return on == 1 ? "screen bounce: on" : "screen bounce: off";
     });
+    panel.addCommand("farrelief", [this](const str& args) -> str {
+        // farrelief <0|1>: the panel's "Far relief shadows (A/B)".
+        if (args != "0" && args != "1") {
+            return "usage: farrelief <0|1>";
+        }
+        renderer.tuning.farReliefLight = args == "1";
+        return args == "1" ? "far relief shadows on" : "far relief shadows off";
+    });
     panel.addCommand("ssao", [this](const str& args) -> str {
         // ssao <0|1>: the Post-processing panel's SSAO toggle.
         if (args != "0" && args != "1") {

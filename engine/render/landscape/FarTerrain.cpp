@@ -33,11 +33,16 @@ void FarTerrain::create(rhi::Device& device, ShaderLibrary& shaders,
     // Two rings share the shaders; load() is idempotent on a live program.
     shaders.load(kFarTerrainShader,
                  { render::kFrameUbo, render::kFarResidencyUbo },
-                 { { "uCloudMap", 2 }, { "uTerrainLight", 7 } });
+                 { { "uCloudMap", 2 },
+                   { "uTerrainLight", 7 },
+                   { "uFarHorizonA", 8 },
+                   { "uFarHorizonB", 9 } });
     shaders.load(kFarTreeShader, { render::kFrameUbo },
                  { { "uCloudMap", 2 },
                    { "uTreeAtlas", kTreeAtlasUnit },
-                   { "uTerrainLight", 7 } });
+                   { "uTerrainLight", 7 },
+                   { "uFarHorizonA", 8 },
+                   { "uFarHorizonB", 9 } });
     // The grid topology never changes — one static index buffer.
     const u32 gridN = config.gridN;
     vector<u32> indices;
@@ -79,7 +84,8 @@ void FarTerrain::refreshPipeline(rhi::Device& device,
             { .shader = shaders.get(kFarTerrainShader),
               .vertexBuffers = { meshVertexLayout() },
               .depth = render::kDepthOpaque,
-              .cull = rhi::CullMode::Back });
+              .cull = rhi::CullMode::Back,
+              .pushConstantSize = sizeof(Vec4) }); // uFarHorizonInfo
     });
     // Impostor quads: corners from the vertex index, one instance
     // stream (the vegetation Instance layout) — no cull, a cylindrical
@@ -114,6 +120,38 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
             { .usage = rhi::BufferUsage::Vertex,
               .size = done.vertices.size() * sizeof(MeshVertex) },
             done.vertices.data()) };
+        if (!done.horizons.empty()) {
+            // Two RGBA8 textures out of the 8 azimuths per vertex.
+            const size_t texels =
+                static_cast<size_t>(done.vertsN) * done.vertsN;
+            if (horizonSampler.id() == 0) {
+                horizonSampler = { device, device.createSampler({}) };
+            }
+            for (u32 half = 0; half < 2; ++half) {
+                vector<u8> pixels(texels * 4);
+                for (size_t i = 0; i < texels; ++i) {
+                    for (u32 c = 0; c < 4; ++c) {
+                        pixels[i * 4 + c] =
+                            done.horizons[i * kHorizonAzimuths + half * 4 + c];
+                    }
+                }
+                horizonTextures[half] = { device, device.createTexture(
+                    { .width = done.vertsN,
+                      .height = done.vertsN,
+                      .format = rhi::TextureFormat::RGBA8,
+                      .filter = rhi::FilterMode::Linear },
+                    pixels.data()) };
+            }
+            horizonGroup = { device, device.createBindGroup(
+                { .entries = { { .binding = 8,
+                                 .texture = horizonTextures[0],
+                                 .sampler = horizonSampler },
+                               { .binding = 9,
+                                 .texture = horizonTextures[1],
+                                 .sampler = horizonSampler } } }) };
+            horizonInfo = { done.origin.x, done.origin.y, 1.0f / done.cell,
+                            1.0f / static_cast<f32>(done.vertsN) };
+        }
         treeCount = static_cast<u32>(done.trees.size());
         treeBuffer = treeCount != 0
                          ? rhi::UniqueBuffer { device,
@@ -316,6 +354,20 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
                                  color };
             }
         }
+        {
+            vector<f32> trueHeights(heights.size());
+            for (u32 row = 0; row < kVertsN; ++row) {
+                for (u32 col = 0; col < kVertsN; ++col) {
+                    trueHeights[static_cast<size_t>(row) * kVertsN + col] =
+                        halfAt(static_cast<i32>(row) * 2,
+                               static_cast<i32>(col) * 2);
+                }
+            }
+            baked.horizons = bakeHorizons(trueHeights, kVertsN, cell);
+            baked.origin = { originX, originZ };
+            baked.cell = cell;
+            baked.vertsN = kVertsN;
+        }
         vertexMs = msSince(tVertices);
         // Tree impostors: the real scatter's mask and gates, ~3.5x the
         // real spacing (silhouettes, not a forest sim), over the ring
@@ -461,12 +513,19 @@ void FarTerrain::draw(rhi::CommandBuffer& cmd,
                       rhi::BindGroupHandle cloudMapGroup,
                       rhi::BindGroupHandle residencyGroup,
                       rhi::BindGroupHandle treeAtlasGroup,
-                      const ImpostorPush& impostors) {
+                      const ImpostorPush& impostors, bool reliefLight) {
     if (!mailbox.ready() || pipeline.id() == 0) {
         return;
     }
+    const Vec4 horizon = reliefLight && horizonGroup.id() != 0
+                             ? horizonInfo
+                             : Vec4 { 0.0f };
     cmd.setPipeline(pipeline);
+    cmd.setPushConstants(&horizon, sizeof(horizon));
     cmd.setBindGroup(0, frameBindGroup);
+    if (horizonGroup.id() != 0) {
+        cmd.setBindGroup(2, horizonGroup);
+    }
     if (residencyGroup.id != 0) {
         cmd.setBindGroup(1, residencyGroup);
     }
@@ -478,8 +537,13 @@ void FarTerrain::draw(rhi::CommandBuffer& cmd,
     cmd.drawIndexed(indexCount);
     if (treeCount != 0 && treePipeline.id() != 0) {
         cmd.setPipeline(treePipeline);
-        cmd.setPushConstants(&impostors, sizeof(impostors));
+        ImpostorPush push = impostors;
+        push.horizon = horizon;
+        cmd.setPushConstants(&push, sizeof(push));
         cmd.setBindGroup(0, frameBindGroup);
+        if (horizonGroup.id() != 0) {
+            cmd.setBindGroup(2, horizonGroup);
+        }
         if (treeAtlasGroup.id != 0) {
             cmd.setBindGroup(1, treeAtlasGroup);
         }
@@ -489,6 +553,47 @@ void FarTerrain::draw(rhi::CommandBuffer& cmd,
         cmd.setVertexBuffer(0, treeBuffer, 0);
         cmd.draw(6, treeCount);
     }
+}
+
+vector<u8> FarTerrain::bakeHorizons(const vector<f32>& heights, u32 n,
+                                    f32 cell) {
+    // Unit (x, z) steps of the 8 azimuths, k * 45 degrees.
+    constexpr f32 kDiag = 0.70710678f;
+    constexpr f32 kDirs[kHorizonAzimuths][2] = {
+        { 1.0f, 0.0f },  { kDiag, kDiag },   { 0.0f, 1.0f },  { -kDiag, kDiag },
+        { -1.0f, 0.0f }, { -kDiag, -kDiag }, { 0.0f, -1.0f }, { kDiag, -kDiag }
+    };
+    // Cells walked along each azimuth: dense near (the slope's own
+    // shadow), geometric far (a summit kilometres away).
+    constexpr i32 kSteps[] = { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64 };
+    const i32 side = static_cast<i32>(n);
+    vector<u8> out(heights.size() * kHorizonAzimuths);
+    for (i32 row = 0; row < side; ++row) {
+        for (i32 col = 0; col < side; ++col) {
+            const size_t at = static_cast<size_t>(row) * n + col;
+            const f32 here = heights[at];
+            for (u32 k = 0; k < kHorizonAzimuths; ++k) {
+                f32 rise = 0.0f;
+                for (const i32 step : kSteps) {
+                    const i32 c = col + static_cast<i32>(std::lround(
+                                            kDirs[k][0] * static_cast<f32>(step)));
+                    const i32 r = row + static_cast<i32>(std::lround(
+                                            kDirs[k][1] * static_cast<f32>(step)));
+                    if (c < 0 || r < 0 || c >= side || r >= side) {
+                        break;
+                    }
+                    const f32 there =
+                        heights[static_cast<size_t>(r) * n + c];
+                    rise = glm::max(rise, (there - here) /
+                                              (static_cast<f32>(step) * cell));
+                }
+                out[at * kHorizonAzimuths + k] = static_cast<u8>(
+                    std::sqrt(glm::min(rise / kHorizonTanMax, 1.0f)) * 255.0f +
+                    0.5f);
+            }
+        }
+    }
+    return out;
 }
 
 } // namespace render

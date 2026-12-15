@@ -32,6 +32,8 @@ struct LandscapeTuningForm : Form {
     i32 terrainViewRadius { 30 };
     // Distant silhouettes past the ring (FarTerrain, ~12 km coarse mesh).
     bool farTerrain { true };
+    // The far rings' baked horizons: relief shadows past the light map.
+    bool farReliefLight { true };
     bool farHorizon { true }; // the 57.6 km horizon ring
     // Camera drift (m) before the horizon-occlusion table rebakes.
     f32 occlusionRebuildDistance { 24.0f };
@@ -363,6 +365,7 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(seaLevel, 0.0f, 60.0f, 0)
         REFLECT_FIELD(terrainViewRadius)
         REFLECT_FIELD(farTerrain)
+        REFLECT_FIELD(farReliefLight)
         REFLECT_FIELD(farHorizon)
         REFLECT_FIELD_RANGE(occlusionRebuildDistance, 8.0f, 64.0f, 0)
         REFLECT_FIELD(sharedHeightField)

@@ -208,6 +208,7 @@ inline constexpr RcLane<bool> kRcIntervalExtension[] = {
 // --- Terrain panel ---
 inline constexpr WorldLane<RenderTuning, bool> kTerrainFar[] = {
     { &RenderTuning::farTerrain, &Tuning::farTerrain, "Far terrain (silhouettes)" },
+    { &RenderTuning::farReliefLight, &Tuning::farReliefLight, "Far relief shadows (A/B)" },
     { &RenderTuning::farHorizon, &Tuning::farHorizon, "Far horizon ring (24 km)" },
     { &RenderTuning::sharedHeightField, &Tuning::sharedHeightField, "Shared height field" },
 };

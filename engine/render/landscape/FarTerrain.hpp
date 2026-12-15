@@ -92,7 +92,20 @@ public:
     struct ImpostorPush {
         Vec4 info {};
         array<Vec4, VegetationSystem::kTreeVariants> variants {};
+        Vec4 horizon {}; // far_horizon.glsl's info; draw() fills it
     };
+    // The ring's relief light (far_horizon.glsl): the terrain's horizon
+    // in kHorizonAzimuths directions per vertex, baked with the mesh —
+    // sun-independent, so the mountains' long shadows follow the hours
+    // without a rebake. Two RGBA8 textures (units 8 and 9), bound by
+    // draw() at set 2 of both pipelines.
+    static constexpr u32 kHorizonAzimuths = 8;
+    static constexpr f32 kHorizonTanMax = 2.0f;
+    // `horizons`: kHorizonAzimuths bytes per vertex of the n x n grid of
+    // true heights (row-major, z then x), sqrt(tan(elevation) /
+    // kHorizonTanMax) over 255.
+    static vector<u8> bakeHorizons(const vector<f32>& heights, u32 n,
+                                   f32 cell);
     static constexpr u32 kTreeAtlasUnit = 6; // uTreeAtlas (far_tree.frag)
     // Draw in the main opaque pass, BEFORE the near terrain (depth does
     // the layering). `cloudMapGroup` at its own slot (the Vulkan rule).
@@ -104,7 +117,7 @@ public:
               rhi::BindGroupHandle cloudMapGroup,
               rhi::BindGroupHandle residencyGroup,
               rhi::BindGroupHandle treeAtlasGroup,
-              const ImpostorPush& impostors);
+              const ImpostorPush& impostors, bool reliefLight = true);
 
     bool ready() const { return mailbox.ready(); }
     // The horizon-closure distance this mesh supports (conservative:
@@ -122,6 +135,10 @@ private:
     struct Baked {
         vector<MeshVertex> vertices;
         vector<TreeInstance> trees;
+        vector<u8> horizons; // bakeHorizons
+        Vec2 origin { 0.0f }; // the grid's first vertex (m)
+        f32 cell { 0.0f };
+        u32 vertsN { 0 };
         u32 seed { 0 };
         f32 seaLevel { 0.0f };
         u64 contentStamp { 0 };
@@ -131,6 +148,10 @@ private:
     Config config;
     core::BakeMailbox<Baked> mailbox;
     rhi::UniqueBuffer vertexBuffer;
+    rhi::UniqueTexture horizonTextures[2];
+    rhi::UniqueSampler horizonSampler;
+    rhi::UniqueBindGroup horizonGroup;
+    Vec4 horizonInfo { 0.0f }; // of the bake being drawn
     rhi::UniqueBuffer indexBuffer;
     rhi::UniqueBuffer treeBuffer;
     WatchedPipeline pipeline;

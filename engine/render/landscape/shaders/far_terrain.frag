@@ -3,6 +3,12 @@
 #include "sky.glsl"
 #include "clouds.glsl"
 #include "terrainlight.glsl"
+#include "compat.glsl"
+#include "far_horizon.glsl"
+
+MEADOWS_PUSH_CONSTANTS(FarHorizonPush) {
+    vec4 uFarHorizonInfo; // far_horizon.glsl
+};
 
 // Distant landscape silhouettes (FarTerrain): flat vertex-color shading
 // — sun N·L × cloud shadows + ambient — then the analytic fog does the
@@ -50,6 +56,9 @@ void main() {
     // far ring meets the near terrain with the same relief shadow, sky
     // openness and baked returns.
     vec4 tl = terrainLight(vWorldPos);
+    // Past the map, the ring's own baked horizons carry the relief.
+    vec2 relief = farReliefLight(vWorldPos, uFarHorizonInfo);
+    tl.xy = min(tl.xy, relief);
     vec3 lit =
         vColor * (skyAmbient(n, tl.z * cloudVis, tl.w * cloudVis) * tl.y +
                   uSunColor.rgb * (ndl * cloudVis * tl.x));

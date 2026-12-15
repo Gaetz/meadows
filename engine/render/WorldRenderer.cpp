@@ -1588,7 +1588,7 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
                                             sky.cloudMapBindGroup(),
                                             farResidencyGroup,
                                             treeImpostors.bindGroup(),
-                                            farImpostorPush);
+                                            farImpostorPush, tuning.farReliefLight);
                     }
                 }
             }
@@ -1764,7 +1764,7 @@ void WorldRenderer::recordReflection(engine::FrameContext& frame, const RenderVi
                                           sky.cloudMapBindGroup(),
                                           farResidencyGroup,
                                           treeImpostors.bindGroup(),
-                                          farImpostorPush);
+                                          farImpostorPush, tuning.farReliefLight);
             }
         }
         // Trees only: rocks and bushes are invisible in a wobbly half-res
