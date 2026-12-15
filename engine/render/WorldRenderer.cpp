@@ -1509,6 +1509,19 @@ void WorldRenderer::recordCopyHizWater(engine::FrameContext& frame,
                          occlusionCandidates.size(),
                          GpuOcclusion::kMaxCandidates);
             }
+            // Nearest first: the dispatch keeps this order inside each
+            // group, so next frame's indirect draws run front to back and
+            // the depth test rejects what a nearer chunk already covers.
+            const auto distance2 = [&](const GpuOcclusion::Candidate& c) {
+                const Vec3 d = (c.lo + c.hi) * 0.5f - camera.position;
+                return glm::dot(d, d);
+            };
+            std::stable_sort(occlusionCandidates.begin(),
+                             occlusionCandidates.end(),
+                             [&](const GpuOcclusion::Candidate& a,
+                                 const GpuOcclusion::Candidate& b) {
+                                 return distance2(a) < distance2(b);
+                             });
             occlusionCommandsFresh =
                 gpuOcclusion.run(frame.cmd, frame.device, sceneDepthCopy,
                                  viewProj, occlusionCandidates);
@@ -1592,20 +1605,6 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
                 frame.device.caps().midPassTimestamps ? &gpuProbe : nullptr;
             rhi::Device* subDevice =
                 subProbe != nullptr ? &frame.device : nullptr;
-            if (mounted.terrain && tuning.farTerrain) {
-                // Far silhouettes FIRST, the horizon ring first of all:
-                // everything nearer overdraws them by depth; they
-                // extend the world past the ring.
-                for (u32 ring = kFarRingCount; ring-- > 0;) {
-                    if (farRingEnabled(ring)) {
-                        farRings[ring].draw(frame.cmd, frameBindGroup,
-                                            sky.cloudMapBindGroup(),
-                                            farResidencyGroup,
-                                            treeImpostors.bindGroup(),
-                                            farImpostorPush, tuning.farReliefLight);
-                    }
-                }
-            }
             // GPU-driven path (docs/RENDERING.md §6.0): consume the
             // indirect commands the cull dispatch wrote LAST frame — the
             // verdict never crossed the CPU. Falls back to the per-chunk
@@ -1660,6 +1659,20 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
         drawSceneMeshes(frame, snapshot, view,
                         &viewFrustum); // RenderSnapshot.meshes
         drawSkinned(frame, snapshot);        // the Forms-driven skinned NPCs
+        if (!view.interiorMode && mounted.terrain && tuning.farTerrain) {
+            // Far silhouettes AFTER every nearer opaque, the inner ring
+            // first: what the near world hides is never shaded. They
+            // extend the world past the ring.
+            for (u32 ring = 0; ring < kFarRingCount; ++ring) {
+                if (farRingEnabled(ring)) {
+                    farRings[ring].draw(frame.cmd, frameBindGroup,
+                                        sky.cloudMapBindGroup(),
+                                        farResidencyGroup,
+                                        treeImpostors.bindGroup(),
+                                        farImpostorPush, tuning.farReliefLight);
+                }
+            }
+        }
         if (mounted.sky && !view.interiorMode) {
             sky.draw(frame.cmd, frameBindGroup); // background only
         }

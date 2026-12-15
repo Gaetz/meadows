@@ -1245,6 +1245,29 @@ the `GpuOcclusion … clip` warning must never appear.
     quit). vksmoke went from a segfault halfway through to 40 PASS and
     a clean validation run.
 
+### 4.x Screen relief walk and draw order (measured)
+
+1920x1080, RTX 4070 SUPER, clear 14 h, frame / mainPass / ssdm in ms
+(two runs each, ~0.1 ms apart):
+
+| View | Before | Relief walk | + draw order |
+|---|---|---|---|
+| Hills | 11.24 / 5.25 / 3.42 | 9.01 / 5.17 / 1.40 | 8.59 / 4.79 / 1.27 |
+| Village | 12.16 / 6.00 / 3.60 | 9.84 / 5.95 / 1.30 | 9.14 / 5.49 / 1.09 |
+| High, far | 10.36 / 4.67 / 3.27 | 7.33 / 4.91 / 0.26 | 7.07 / 4.58 / 0.26 |
+
+- **Relief walk (SSDM).** The bounds quadtree holds the MOVED pixels
+  only (flow alpha; under 0.3 px a displacement is dropped) and an
+  unmoved pixel is its own first candidate: no walk where no relief
+  reaches. The full-res `bounds0` pass is gone (the tree starts at 2x2,
+  `ssdm_bounds1.frag`). Bounds are padded by the half-float rounding of
+  a pixel coordinate.
+- **Draw order.** The far rings draw after every nearer opaque (inner
+  ring first) instead of first; the cull candidates are sorted nearest
+  first, an order the dispatch keeps inside each group, so the indirect
+  terrain and tree draws run front to back. The CPU fallback path
+  (`TerrainSystem::draw`) is still unsorted.
+
 ## 6. Roadmap (consolidated next steps)
 
 ### 6.0a Chantier REVERSED-Z (in progress)
