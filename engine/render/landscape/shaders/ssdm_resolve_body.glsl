@@ -1,6 +1,8 @@
 // SSDM scatter, pass 3/3 — the RESOLVE (Lobel 2008): every destination
 // pixel walks the bounds quadtree top-down, visiting only the nodes
-// whose displaced bbox can cover it, and keeps the NEAREST candidate
+// whose displaced bbox can cover it (the tree holds the MOVED pixels
+// only; an unmoved pixel is its own first candidate), and keeps the
+// NEAREST candidate
 // (largest reversed-Z displaced depth) — crests genuinely EXTRUDE over
 // their neighbors, sky included, and occlude instead of stretching.
 // Pixels nobody lands on (dis-occluded pits) fall back to the v1
@@ -17,9 +19,8 @@ vec4 boundsAt(int level, ivec2 t) {
     case 4: return texelFetch(uBounds4, t, 0);
     case 3: return texelFetch(uBounds3, t, 0);
     case 2: return texelFetch(uBounds2, t, 0);
-    case 1: return texelFetch(uBounds1, t, 0);
     }
-    return texelFetch(uBounds0, t, 0);
+    return texelFetch(uBounds1, t, 0);
 }
 
 void main() {
@@ -30,6 +31,13 @@ void main() {
 
     float bestDepth = -1.0;
     ivec2 bestLeaf = ivec2(-1);
+    {
+        vec4 own = texelFetch(uFlow, pPix, 0);
+        if (own.a < 0.5) {
+            bestDepth = own.b;
+            bestLeaf = pPix;
+        }
+    }
     // Seed: the level-4 (16 px) tiles whose footprint can reach p
     // (displacement is bounded to kSsdmMaxPx).
     const int kReach = int(kSsdmMaxPx) + 1;
@@ -51,20 +59,23 @@ void main() {
         if (node.x >= levelSize.x || node.y >= levelSize.y) {
             continue;
         }
-        vec4 b = boundsAt(level, node.xy);
-        if (pC.x < b.x || pC.y < b.y || pC.x > b.z || pC.y > b.w) {
-            continue; // no child can land here
-        }
         if (level == 0) {
             vec4 flow = texelFetch(uFlow, node.xy, 0);
             vec2 landed = vec2(node.xy) + 0.5 + flow.rg * fRes;
-            if (max(abs(landed.x - pC.x), abs(landed.y - pC.y)) <=
-                    0.8 &&
+            if (flow.a > 0.5 &&
+                max(abs(landed.x - pC.x), abs(landed.y - pC.y)) <=
+                    kSsdmLandPx &&
                 flow.b > bestDepth) {
                 bestDepth = flow.b;
                 bestLeaf = node.xy;
             }
-        } else if (sp <= 59) {
+            continue;
+        }
+        vec4 b = boundsAt(level, node.xy);
+        if (pC.x < b.x || pC.y < b.y || pC.x > b.z || pC.y > b.w) {
+            continue; // no child can land here
+        }
+        if (sp <= 59) {
             ivec2 c = node.xy * 2;
             int child = level - 1;
             stack[sp++] = ivec3(c, child);

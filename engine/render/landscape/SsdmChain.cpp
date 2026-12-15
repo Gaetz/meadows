@@ -13,7 +13,7 @@ namespace render {
 namespace {
 constexpr const char* kFullscreenVert = "fullscreen";
 constexpr const char* kFlowShader = "ssdm_flow";
-constexpr const char* kBounds0Shader = "ssdm_bounds0";
+constexpr const char* kBounds1Shader = "ssdm_bounds1";
 constexpr const char* kBoundsDownShader = "ssdm_bounds_down";
 constexpr const char* kResolveShader = "ssdm_resolve";
 constexpr const char* kResolveHalfShader = "ssdm_resolve_half";
@@ -25,7 +25,7 @@ void SsdmChain::create(rhi::Device& device, ShaderLibrary& shaders) {
     shaders.load(kFlowShader, { render::kFrameUbo },
                  { { "uSceneColor", 0 }, { "uSceneDepth", 1 } },
                  kFullscreenVert);
-    shaders.load(kBounds0Shader, { render::kFrameUbo }, { { "uFlow", 0 } },
+    shaders.load(kBounds1Shader, { render::kFrameUbo }, { { "uFlow", 0 } },
                  kFullscreenVert);
     shaders.load(kBoundsDownShader, { render::kFrameUbo },
                  { { "uPrev", 0 } }, kFullscreenVert);
@@ -33,7 +33,6 @@ void SsdmChain::create(rhi::Device& device, ShaderLibrary& shaders) {
                  { { "uSceneColor", 0 },
                    { "uSceneDepth", 1 },
                    { "uFlow", 2 },
-                   { "uBounds0", 3 },
                    { "uBounds1", 4 },
                    { "uBounds2", 5 },
                    { "uBounds3", 6 },
@@ -45,7 +44,6 @@ void SsdmChain::create(rhi::Device& device, ShaderLibrary& shaders) {
                  { { "uSceneColor", 0 },
                    { "uSceneDepth", 1 },
                    { "uFlow", 2 },
-                   { "uBounds0", 3 },
                    { "uBounds1", 4 },
                    { "uBounds2", 5 },
                    { "uBounds3", 6 },
@@ -58,7 +56,7 @@ void SsdmChain::destroy(rhi::Device& device) {
     // device is alive (the Unique lifetime contract).
     destroyTargets(device);
     flowPipeline.reset();
-    bounds0Pipeline.reset();
+    bounds1Pipeline.reset();
     downPipeline.reset();
     resolvePipeline.reset();
     resolveHalfPipeline.reset();
@@ -95,6 +93,12 @@ void SsdmChain::resize(rhi::Device& device, i32 mode, u32 width, u32 height,
     u32 levelW = chainW;
     u32 levelH = chainH;
     for (u32 i = 0; i < kLevels; ++i) {
+        if (i == 0) {
+            // Level 0 is the flow itself: the tree starts at 2x2.
+            levelW = std::max(levelW / 2, 1u);
+            levelH = std::max(levelH / 2, 1u);
+            continue;
+        }
         boundsTex[i] = { device, device.createTexture(
             { .width = levelW,
               .height = levelH,
@@ -107,7 +111,7 @@ void SsdmChain::resize(rhi::Device& device, i32 mode, u32 width, u32 height,
             { .colorAttachments = { { .texture = boundsTex[i].get() } } }) };
         boundsGroup[i] = { device, device.createBindGroup(
             { .entries = { { .binding = 0,
-                             .texture = i == 0 ? flowTex.get()
+                             .texture = i == 1 ? flowTex.get()
                                                : boundsTex[i - 1].get(),
                              .sampler = sampler } } }) };
         levelW = std::max(levelW / 2, 1u);
@@ -122,9 +126,6 @@ void SsdmChain::resize(rhi::Device& device, i32 mode, u32 width, u32 height,
                          .sampler = sampler },
                        { .binding = 2,
                          .texture = flowTex.get(),
-                         .sampler = sampler },
-                       { .binding = 3,
-                         .texture = boundsTex[0].get(),
                          .sampler = sampler },
                        { .binding = 4,
                          .texture = boundsTex[1].get(),
@@ -184,7 +185,7 @@ void SsdmChain::ensurePipelines(rhi::Device& device,
         });
     };
     pipe(flowPipeline, kFlowShader);
-    pipe(bounds0Pipeline, kBounds0Shader);
+    pipe(bounds1Pipeline, kBounds1Shader);
     pipe(downPipeline, kBoundsDownShader);
     pipe(resolvePipeline, kResolveShader);
     pipe(resolveHalfPipeline, kResolveHalfShader);
@@ -209,9 +210,9 @@ void SsdmChain::record(rhi::Device& device, rhi::CommandBuffer& cmd,
         cmd.endRenderPass();
     };
     fullscreen(flowFb.get(), flowPipeline.get(), flowGroup.get());
-    fullscreen(boundsFb[0].get(), bounds0Pipeline.get(),
-               boundsGroup[0].get());
-    for (u32 i = 1; i < kLevels; ++i) {
+    fullscreen(boundsFb[1].get(), bounds1Pipeline.get(),
+               boundsGroup[1].get());
+    for (u32 i = 2; i < kLevels; ++i) {
         fullscreen(boundsFb[i].get(), downPipeline.get(),
                    boundsGroup[i].get());
     }

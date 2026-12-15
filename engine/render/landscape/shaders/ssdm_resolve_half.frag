@@ -6,7 +6,6 @@
 layout(binding = 0) uniform sampler2D uSceneColor;
 layout(binding = 1) uniform sampler2D uSceneDepth;
 layout(binding = 2) uniform sampler2D uFlow;
-layout(binding = 3) uniform sampler2D uBounds0;
 layout(binding = 4) uniform sampler2D uBounds1;
 layout(binding = 5) uniform sampler2D uBounds2;
 layout(binding = 6) uniform sampler2D uBounds3;

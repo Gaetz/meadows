@@ -20,5 +20,13 @@ void main() {
     vec2 texel = 1.0 / vec2(textureSize(uSceneDepth, 0));
     float dispDepth;
     vec2 delta = ssdmDelta(vUv, texel, dispDepth);
-    fragColor = vec4(delta, dispDepth, 0.0);
+    // A displacement under kSsdmStillPx chain pixels lands on its own
+    // pixel: it is dropped, and alpha flags the pixels that do move —
+    // only those enter the bounds quadtree, so the resolve walks nothing
+    // where no relief reaches (sky, grass, the far ground).
+    vec2 chainRes = gl_FragCoord.xy / vUv;
+    bool moved = dot(delta * chainRes, delta * chainRes) >
+                 kSsdmStillPx * kSsdmStillPx;
+    fragColor = moved ? vec4(delta, dispDepth, 1.0)
+                      : vec4(0.0, 0.0, texture(uSceneDepth, vUv).r, 0.0);
 }

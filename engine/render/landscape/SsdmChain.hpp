@@ -61,7 +61,7 @@ private:
     void ensurePipelines(rhi::Device& device, const ShaderLibrary& shaders);
 
     WatchedPipeline flowPipeline;
-    WatchedPipeline bounds0Pipeline;
+    WatchedPipeline bounds1Pipeline;
     WatchedPipeline downPipeline;
     WatchedPipeline resolvePipeline;
     rhi::UniqueTexture flowTex;
