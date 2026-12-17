@@ -1,11 +1,15 @@
 #include "engine/rhi/backends/vulkan/VulkanInternal.hpp"
 
 #include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 #include <shaderc/shaderc.h>
 #include <spirv_reflect.h>
 
+#include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 
 namespace rhi {
@@ -157,6 +161,93 @@ str remapBindings(const str& source, vector<ShaderResource>& resources) {
     return out;
 }
 
+// The compiled stages kept on disk, beside the pipeline cache: a stage's
+// SPIR-V is a function of its expanded source, its kind and the compiler,
+// and compiling the corpus is most of a launch's shader time. One file
+// per stage, named by the hash of what it was compiled from; the header
+// holds a second hash and the length, checked before the words are
+// trusted. A shader edit changes the key, so hot reload needs no
+// invalidation; a stale file is only ever unused.
+constexpr const char* kSpirvCacheDir = "vulkan-spirv-cache";
+constexpr u32 kSpirvCacheMagic = 0x31565053; // file layout version
+
+struct SpirvCacheHeader {
+    u32 magic { kSpirvCacheMagic };
+    u32 words { 0 };
+    u64 sourceBytes { 0 };
+    u64 check { 0 };
+};
+
+// Everything the output depends on besides the source text.
+u64 compilerSignature() {
+    static const u64 signature = [] {
+        unsigned int version = 0;
+        unsigned int revision = 0;
+        shaderc_get_spv_version(&version, &revision);
+        return (static_cast<u64>(version) << 32) | revision;
+    }();
+    return signature;
+}
+
+std::filesystem::path spirvCachePath(const str& source,
+                                     shaderc_shader_kind kind) {
+    const u64 key = core::fnv1a64(source) ^
+                    (compilerSignature() * 0x9e3779b97f4a7c15ull) ^
+                    (static_cast<u64>(kind) << 56);
+    char name[32];
+    std::snprintf(name, sizeof(name), "%016llx.spv",
+                  static_cast<unsigned long long>(key));
+    return std::filesystem::path { kSpirvCacheDir } / name;
+}
+
+// A second, independent digest of the source: the file is used only when
+// it matches, so two sources sharing a file name cannot swap programs.
+u64 sourceCheck(const str& source) {
+    u64 hash = 0x6a09e667f3bcc908ull;
+    for (const char c : source) {
+        hash = (hash ^ static_cast<u8>(c)) * 0x100000001b3ull;
+        hash ^= hash >> 29;
+    }
+    return hash;
+}
+
+bool readCachedSpv(const std::filesystem::path& path, const str& source,
+                   vector<u32>& out) {
+    std::ifstream in(path, std::ios::binary);
+    SpirvCacheHeader header;
+    if (!in.read(reinterpret_cast<char*>(&header), sizeof(header)) ||
+        header.magic != kSpirvCacheMagic || header.words == 0 ||
+        header.sourceBytes != source.size() ||
+        header.check != sourceCheck(source)) {
+        return false;
+    }
+    out.resize(header.words);
+    return static_cast<bool>(in.read(reinterpret_cast<char*>(out.data()),
+                                     std::streamsize(header.words) * 4));
+}
+
+void writeCachedSpv(const std::filesystem::path& path, const str& source,
+                    const vector<u32>& spv) {
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    // Written aside then renamed: a second instance never reads half a file.
+    std::filesystem::path partial = path;
+    partial += ".part";
+    {
+        std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+        const SpirvCacheHeader header { .words = static_cast<u32>(spv.size()),
+                                        .sourceBytes = source.size(),
+                                        .check = sourceCheck(source) };
+        out.write(reinterpret_cast<const char*>(&header), sizeof(header));
+        out.write(reinterpret_cast<const char*>(spv.data()),
+                  std::streamsize(spv.size()) * 4);
+        if (!out) {
+            return;
+        }
+    }
+    std::filesystem::rename(partial, path, ec);
+}
+
 // Compiles one GLSL stage to SPIR-V. The sources are the SAME GLSL 460 the GL
 // backend consumes (ShaderLibrary has already expanded the #includes): the
 // corpus carries explicit layout(location=)/layout(binding=) everywhere, and
@@ -164,6 +255,12 @@ str remapBindings(const str& source, vector<ShaderResource>& resources) {
 // compat.glsl, keyed on the VULKAN macro that shaderc/glslang predefines.
 bool compileToSpv(const str& source, shaderc_shader_kind kind,
                   const str& debugName, vector<u32>& out) {
+    // Before the compiler exists: a launch that finds every stage on disk
+    // never brings glslang up.
+    const std::filesystem::path cached = spirvCachePath(source, kind);
+    if (readCachedSpv(cached, source, out)) {
+        return true;
+    }
     // One compiler + options for the whole process (shaderc compilation
     // is thread-safe on a shared compiler): initializing per STAGE paid
     // a full glslang bring-up on every stage of every shader, at boot
@@ -189,6 +286,7 @@ bool compileToSpv(const str& source, shaderc_shader_kind kind,
             reinterpret_cast<const u32*>(shaderc_result_get_bytes(result));
         const size_t words = shaderc_result_get_length(result) / sizeof(u32);
         out.assign(bytes, bytes + words);
+        writeCachedSpv(cached, source, out);
     } else {
         LOG_ERROR("Vulkan shader '{}' failed to compile:\n{}", debugName,
                   shaderc_result_get_error_message(result));

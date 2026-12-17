@@ -514,7 +514,15 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
     // RendererAssets, shared with TreeCreationScene).
     render::RendererConfig config;
     applyCookedTerrainPaths(config, forms, assetDb);
+    // One line per slow step (docs/CPU-PERF.md).
+    core::TimePoint stepStart = core::clockNow();
+    const auto step = [&](const char* name) {
+        LOG_INFO("Load: resources {} {:.1f} ms", name,
+                 core::secondsSince(stepStart) * 1000.0);
+        stepStart = core::clockNow();
+    };
     renderer.create(device, engine->getJobSystem(), config, terrainParams);
+    step("renderer");
     // Scanned props: the forest debris always, the rocks only for the
     // A/B against the generated ones.
     loadPropScans(device, false);
@@ -674,6 +682,7 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
         }
     }
 
+    step("prop scans and plants");
     // Tree bark: shared data→renderer wiring (RendererAssets — the
     // TreeCreationScene loads the same sets, so the builder shows the
     // trunks the forest will show).
@@ -682,7 +691,9 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
 
     // The RmlUi game UI (screens from UiScreenForm records,
     // documents through the plugins' ui/ roots).
+    step("bark and stone");
     createGameUi(device);
+    step("game ui");
 }
 
 void LandscapeScene::setupGameplay() {

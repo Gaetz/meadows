@@ -755,3 +755,31 @@ pure, appelée de plusieurs fils.
 | `scene rebuild` | 7 070 ms | 4 147 ms |
 
 `cooker bake-map` et `landscape-report` passent par la même fonction.
+
+### Les étages de shader compilés, gardés sur disque
+
+Une ligne `Load: renderer <système>` par système de rendu lent et
+`Load: resources <étape>` découpent désormais `render resources`. Le
+relevé : 2,28 s dans `renderer.create`, étalés sur dix systèmes, presque
+tout en compilation GLSL -> SPIR-V (shaderc) refaite à chaque lancement
+— le cache de pipelines persistant n'épargne que l'étape d'après.
+
+`compileToSpv` garde chaque étage compilé dans `vulkan-spirv-cache/`, à
+côté de `vulkan-pipeline-cache.bin` : un fichier par étage, nommé par le
+hash de la source expansée, du type d'étage et de la version SPIR-V du
+compilateur ; l'en-tête porte un second hash et la longueur, vérifiés
+avant usage. Une retouche de shader change la clé (le rechargement à
+chaud n'a rien à invalider) ; un lancement qui trouve tout sur disque
+n'initialise jamais glslang. 93 fichiers, 1,1 Mo. Supprimer le dossier
+suffit à tout recompiler (à faire après un changement de SDK Vulkan si
+un doute naît : la clé ne voit que la version SPIR-V).
+
+| | avant | premier lancement | suivants |
+|---|---|---|---|
+| `resources renderer` | 2 284 ms | 2 982 ms | 422 ms |
+| `render resources` | 2 994 ms | 3 750 ms | 1 097 ms |
+| `scene rebuild` | 4 103 ms | 5 286 ms | 2 184 ms |
+
+Restes de `render resources` : scans de props et plantes 0,48 s (glTF +
+images 1k décodés sur le fil principal), végétation 0,22 s, écorces et
+pierre 0,17 s.

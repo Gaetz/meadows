@@ -1,5 +1,6 @@
 #include "engine/render/WorldRenderer.hpp"
 
+#include "engine/core/Clock.hpp"
 #include "engine/core/Assert.hpp"
 
 #include <cmath>
@@ -524,7 +525,13 @@ void WorldRenderer::create(rhi::Device& device, core::JobSystem& jobs,
     // The mounted subsystems, in the table's dependency order.
     for (const SystemEntry& system : kSystems) {
         if (system.create && mounted.*(system.mounted)) {
+            const core::TimePoint start = core::clockNow();
             system.create(*this, device, jobs);
+            // Where a slow load goes (docs/CPU-PERF.md).
+            const f64 ms = core::secondsSince(start) * 1000.0;
+            if (ms >= 20.0) {
+                LOG_INFO("Load: renderer {} {:.1f} ms", system.name, ms);
+            }
         }
     }
 }

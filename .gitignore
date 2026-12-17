@@ -57,6 +57,7 @@ smoke-err.log
 # Dev-UI layout state (machine-local)
 imgui.ini
 vulkan-pipeline-cache.bin
+vulkan-spirv-cache/
 
 # Texture source maps (CC0 downloads, 1K-8K). The maps a manifest names
 # are tracked (force-added: `git add -f`), so any machine can re-cook —
