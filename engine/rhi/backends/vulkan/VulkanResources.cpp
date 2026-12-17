@@ -354,16 +354,18 @@ struct ImageUploadPlan {
     u64 texelCount { 0 }; // base-mip texels across layers (conversion loop)
     vector<VkBufferImageCopy> regions;
     // RHI contract (matches what the GL driver does with GL_FLOAT uploads):
-    // R16F initial data is packed f32 per texel, converted on the way into
-    // the staging. A raw memcpy would reinterpret f32 halves as f16 — the
-    // bug that fed the GI terrain tile (and the water pool map) garbage
-    // heights.
+    // R16F and RGBA16F initial data is packed f32 per component, converted
+    // on the way into the staging. A raw memcpy would reinterpret f32
+    // halves as f16 — the bug that fed the GI terrain tile, the water pool
+    // map and the water simulation map garbage.
     bool convertF32ToF16 { false };
+    u64 componentCount { 0 }; // f32 values to convert
     // May ride the upload queue's ring + command buffer (zero submits, zero
     // waits). Runtime-mip textures may NOT: their generateMipmaps blits
     // submit immediately, while the upload CB lands at endFrame — the ring
     // would generate the chain from garbage (the magenta ferns/rocks).
-    // R16F may not either: its conversion needs a dedicated staging.
+    // The half-float formats may not either: their conversion needs a
+    // dedicated staging.
     bool ringEligible { false };
     // Created with pixelsIncludeMips: the offline chain is authoritative.
     bool offlineMips { false };
@@ -414,7 +416,10 @@ ImageUploadPlan planImageUpload(const TextureDesc& desc,
     baseRegion.imageSubresource.layerCount = tex.arrayLayers;
     baseRegion.imageExtent = tex.extent;
     plan.regions.push_back(baseRegion);
-    plan.convertF32ToF16 = desc.format == TextureFormat::R16F;
+    plan.convertF32ToF16 = desc.format == TextureFormat::R16F ||
+                           desc.format == TextureFormat::RGBA16F;
+    plan.componentCount =
+        plan.texelCount * (desc.format == TextureFormat::RGBA16F ? 4u : 1u);
     plan.ringEligible = !plan.convertF32ToF16 && tex.mipLevels == 1;
     return plan;
 }
@@ -443,7 +448,7 @@ bool uploadImageImmediate(VulkanDevice::Impl& d, const VulkanTexture& tex,
     if (plan.convertF32ToF16) {
         const f32* src = static_cast<const f32*>(pixels);
         u16* dst = static_cast<u16*>(mapped);
-        for (u64 i = 0; i < plan.texelCount; ++i) {
+        for (u64 i = 0; i < plan.componentCount; ++i) {
             dst[i] = glm::packHalf1x16(src[i]);
         }
     } else {

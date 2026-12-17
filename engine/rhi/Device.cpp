@@ -31,9 +31,10 @@ bool validateTextureDesc(const TextureDesc& desc, bool hasPixels,
         return false;
     }
     if (desc.pixelsIncludeMips &&
-        (!hasPixels || desc.format == TextureFormat::R16F)) {
-        // R16F keeps its f32-to-half conversion contract, which a raw
-        // mip-chain copy cannot honor.
+        (!hasPixels || desc.format == TextureFormat::R16F ||
+         desc.format == TextureFormat::RGBA16F)) {
+        // The half-float formats keep their f32-to-half conversion
+        // contract, which a raw mip-chain copy cannot honor.
         LOG_ERROR("createTexture: invalid pixelsIncludeMips request");
         return false;
     }

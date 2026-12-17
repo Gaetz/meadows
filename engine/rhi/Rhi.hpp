@@ -176,7 +176,7 @@ inline constexpr FormatTraits kFormatTraits[] = {
     // format                  upload gpu   bc     depth  srgb   upld   stor   cooked code
     { TextureFormat::RGBA8,     4,     4,   false, false, false, true,  true,  false, 1 },
     { TextureFormat::SRGBA8,    4,     4,   false, false, true,  true,  false, false, 2 },
-    { TextureFormat::RGBA16F,   8,     8,   false, false, false, true,  true,  false, 0 },
+    { TextureFormat::RGBA16F,   16,    8,   false, false, false, true,  true,  false, 0 },
     { TextureFormat::R16F,      4,     2,   false, false, false, true,  true,  false, 0 },
     { TextureFormat::R32F,      4,     4,   false, false, false, true,  true,  false, 0 },
     { TextureFormat::Depth32F,  4,     4,   false, true,  false, false, false, false, 0 },
@@ -206,7 +206,8 @@ static_assert(detail::formatRowsInEnumOrder(),
               "kFormatTraits rows must follow the TextureFormat order");
 
 // Bytes of one 4x4 block for compressed formats, of one texel otherwise —
-// in the INITIAL-DATA contract (R16F uploads f32 texels). With
+// in the INITIAL-DATA contract (R16F and RGBA16F upload f32 components,
+// converted to halves on the way in). With
 // mipLevelBytes/textureDataBytes below, the authority for upload-size
 // arithmetic shared by backends, loaders, the cooker and tests.
 constexpr u32 formatBlockBytes(TextureFormat f) {

@@ -1275,6 +1275,17 @@ and `freeze` holds the render clocks, for such comparisons.
 | High | 0.25 -> 0.17 | 4.27 -> 3.48 |
 | Village | 1.04 -> 0.16 | 8.34 -> 5.17 |
 
+**Found on the way — the water simulation map was garbage under
+Vulkan.** `WaterRenderer::uploadSimTextures` hands `createTexture` f32
+RGBA for an `RGBA16F` texture, as the GL backend expects (`GL_FLOAT`);
+the Vulkan backend copied the bytes raw, so the surface shader read f32
+halves as half floats (depth and current of the live window). Same
+defect as the one already fixed for `R16F`; the contract is now one for
+both half-float formats (f32 components in, converted on upload;
+`kFormatTraits` says 16 upload bytes for `RGBA16F`). Its own commit: the
+water of the live window changes slightly under Vulkan (depth tint,
+foam flag), to be judged by eye.
+
 ## 5. Durable lessons (cross-chantier)
 
 1. **Measure first.** Remedies without measurements are hypotheses —
