@@ -1237,6 +1237,15 @@ presence is 0 and every one of its pixels was discarded
 against 2.44 in the baseline: the pass varies from run to run at that
 spot, to be looked into.)
 
+**Brick 2 — the ground draws after the vegetation and the grass.**
+Its fragments under a tree, a rock or a blade of grass are now rejected
+by the depth test before they are shaded (`terrain.frag` neither
+discards nor writes depth). `mainTerrain` 0.94 -> 0.28 ms at the spawn,
+1.25 -> 0.75 in the hills; the vegetation gives part of it back (the
+ground no longer hides the props behind a rise: `mainVeg` 1.32 -> 1.80
+and 1.53 -> 1.64). Net main pass: 2.56 -> 2.36, 3.13 -> 2.72,
+1.91 -> 1.76, 3.04 -> 3.08 (spawn, hills, high, village). Same image.
+
 ## 5. Durable lessons (cross-chantier)
 
 1. **Measure first.** Remedies without measurements are hypotheses —

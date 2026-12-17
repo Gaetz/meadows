@@ -1588,21 +1588,6 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
                 tuning.gpuIndirect && tuning.gpuOcclusion &&
                 frame.device.caps().multiDrawIndirect &&
                 occlusionCommandsFresh && gpuOcclusion.commandsValid();
-            if (mounted.terrain) {
-                render::GpuProbe::Scope sub { subProbe, subDevice,
-                                              "mainTerrain" };
-                if (indirectDraw) {
-                    terrain.drawIndirect(frame.cmd, frameBindGroup,
-                                         shadows.receiverBindGroup(),
-                                         gpuOcclusion.commandBuffer(),
-                                         gpuOcclusion.groupFirst().data(),
-                                         gpuOcclusion.groupCount().data());
-                } else {
-                    terrain.draw(frame.cmd, frameBindGroup,
-                                 shadows.receiverBindGroup(), &viewFrustum,
-                                 occludedSet);
-                }
-            }
             if (mounted.vegetation) {
                 render::GpuProbe::Scope sub { subProbe, subDevice,
                                               "mainVeg" };
@@ -1629,6 +1614,25 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
                 grass.draw(frame.cmd, frameBindGroup,
                            shadows.receiverBindGroup(), camera.position,
                            &viewFrustum);
+            }
+            // The ground LAST among the streamed opaques: its fragment
+            // shader is the costliest of the frame, and the depth test
+            // then rejects every pixel a tree, a cliff or a blade of
+            // grass already covers.
+            if (mounted.terrain) {
+                render::GpuProbe::Scope sub { subProbe, subDevice,
+                                              "mainTerrain" };
+                if (indirectDraw) {
+                    terrain.drawIndirect(frame.cmd, frameBindGroup,
+                                         shadows.receiverBindGroup(),
+                                         gpuOcclusion.commandBuffer(),
+                                         gpuOcclusion.groupFirst().data(),
+                                         gpuOcclusion.groupCount().data());
+                } else {
+                    terrain.draw(frame.cmd, frameBindGroup,
+                                 shadows.receiverBindGroup(), &viewFrustum,
+                                 occludedSet);
+                }
             }
         }
         {
