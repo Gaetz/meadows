@@ -554,6 +554,11 @@ public:
 
     // Chunks the last culled draw() recorded (for the debug panel).
     u32 drawnLastFrame() const { return lastDrawn; }
+    // The ring's triangle load by (variant, level), no frustum or
+    // occlusion culling: what the resident chunks in reach would cost
+    // if every one drew, largest first.
+    // A diagnostic for the `vegload` console command.
+    str describeLoad(const Vec3& cameraPos) const;
     // CPU-side geometry counters, summed across every pass this frame
     // (mid-pass GPU timestamps are meaningless on Metal).
     u32 indicesThisFrame() const { return frameIndices; }
@@ -649,6 +654,10 @@ private:
         u32 poolOffset { kNoOffset };
         array<u32, kVariantCount> counts {};
         array<u32, kVariantCount> firstInstance {};
+        // The farthest fade end among the chunk's instances of each
+        // variant (m): past it every one of them has dissolved
+        // (propPresence), so the chunk submits nothing for the variant.
+        array<f32, kVariantCount> reach {};
         u32 total { 0 };
         // Prop-base height range, for the frustum AABB.
         f32 minY { 0.0f };
@@ -752,6 +761,7 @@ private:
         const Chunk* chunk { nullptr };
         i32 cheb { 0 };
         bool nearChunk { false };
+        f32 distance { 0.0f }; // camera to the chunk's square, XZ (m)
     };
     vector<DrawChunkRef> drawScratch;
     u32 frameIndices { 0 };       // reset in update(), summed by draw*()

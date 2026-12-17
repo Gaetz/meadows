@@ -229,6 +229,12 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
         for (u32 v = 0; v < kVariantCount; ++v) {
             chunk.firstInstance[v] = static_cast<u32>(packed.size());
             chunk.counts[v] = static_cast<u32>(built.payload[v].size());
+            chunk.reach[v] = 0.0f;
+            for (const Instance& instance : built.payload[v]) {
+                // |w|: the textured flag rides the sign (PropEncoding).
+                chunk.reach[v] =
+                    glm::max(chunk.reach[v], std::abs(instance.params.w));
+            }
             packed.insert(packed.end(), built.payload[v].begin(),
                           built.payload[v].end());
             // The compact CPU copy for the GI injection boxes (and the

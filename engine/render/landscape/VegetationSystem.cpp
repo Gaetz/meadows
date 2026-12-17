@@ -172,6 +172,27 @@ static bool chunkNear(i32 cx, i32 cz, const Vec3& cameraPos) {
                                    VegetationSystem::kNearDetailDistance;
 }
 
+// Horizontal distance from the camera to a chunk's square (0 inside).
+static f32 chunkDistance(i32 cx, i32 cz, const Vec3& cameraPos) {
+    const f32 size = TerrainSystem::kChunkSize;
+    const f32 x0 = static_cast<f32>(cx) * size;
+    const f32 z0 = static_cast<f32>(cz) * size;
+    const f32 dx = glm::max(
+        glm::max(x0 - cameraPos.x, cameraPos.x - (x0 + size)), 0.0f);
+    const f32 dz = glm::max(
+        glm::max(z0 - cameraPos.z, cameraPos.z - (z0 + size)), 0.0f);
+    return std::sqrt(dx * dx + dz * dz);
+}
+
+// A chunk submits a variant only while one of its instances can still
+// show: every prop is gone at its fade end (propPresence), measured
+// from its own base, which lies inside the chunk's square give or take
+// the scatter jitter the pad covers.
+static bool withinReach(f32 chunkDistance, f32 reach) {
+    constexpr f32 kJitterPad = 8.0f;
+    return chunkDistance < reach + kJitterPad;
+}
+
 u32 VegetationSystem::canopyLevel(const VariantMesh& mesh, u32 variant,
                                   i32 cheb, bool nearChunk,
                                   bool forceLowDetail) const {
@@ -294,7 +315,8 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
         const i32 cheb =
             std::max(std::abs(cx - camCx), std::abs(cz - camCz));
         drawScratch.push_back(
-            { &chunk, cheb, cheb <= 1 && chunkNear(cx, cz, cameraPos) });
+            { &chunk, cheb, cheb <= 1 && chunkNear(cx, cz, cameraPos),
+              chunkDistance(cx, cz, cameraPos) });
     }
     if (culling) {
         lastDrawn = static_cast<u32>(drawScratch.size());
@@ -377,6 +399,7 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
             for (const DrawChunkRef& ref : drawScratch) {
                 const Chunk& chunk = *ref.chunk;
                 if (chunk.counts[v] == 0 ||
+                    !withinReach(ref.distance, chunk.reach[v]) ||
                     canopyLevel(mesh, v, ref.cheb, ref.nearChunk,
                                 forceLowDetail) != level) {
                     continue;
@@ -434,8 +457,10 @@ void VegetationSystem::collectDrawCandidates(
         const Vec3 hi { x0 + TerrainSystem::kChunkSize + kPropPadXz,
                         chunk.maxY + kPropPadY,
                         z0 + TerrainSystem::kChunkSize + kPropPadXz };
+        const f32 distance = chunkDistance(cx, cz, cameraPos);
         for (u32 v = 0; v < kVariantCount; ++v) {
-            if (chunk.counts[v] == 0) {
+            if (chunk.counts[v] == 0 ||
+                !withinReach(distance, chunk.reach[v])) {
                 continue;
             }
             // THE level pick (canopyLevel) — shared with draw() so the
@@ -455,6 +480,78 @@ void VegetationSystem::collectDrawCandidates(
                             chunk.poolOffset + chunk.firstInstance[v] });
         }
     }
+}
+
+str VegetationSystem::describeLoad(const Vec3& cameraPos) const {
+    struct Cell {
+        u64 triangles { 0 };
+        u32 instances { 0 };
+        u32 meshTriangles { 0 };
+        u32 variant { 0 };
+        u32 level { 0 };
+    };
+    vector<Cell> cells(kVariantCount * 4);
+    const i32 camCx = core::chunkCoordOf(cameraPos.x, TerrainSystem::kChunkSize);
+    const i32 camCz = core::chunkCoordOf(cameraPos.z, TerrainSystem::kChunkSize);
+    u32 residentChunks = 0;
+    for (const auto& [key, chunk] : streamer.chunks) {
+        if (!chunk.resident || chunk.total == 0) {
+            continue;
+        }
+        ++residentChunks;
+        const i32 cx = core::chunkKeyCx(key);
+        const i32 cz = core::chunkKeyCz(key);
+        const i32 cheb =
+            std::max(std::abs(cx - camCx), std::abs(cz - camCz));
+        const bool nearChunk = cheb <= 1 && chunkNear(cx, cz, cameraPos);
+        const f32 distance = chunkDistance(cx, cz, cameraPos);
+        for (u32 v = 0; v < kVariantCount; ++v) {
+            if (chunk.counts[v] == 0 ||
+                !withinReach(distance, chunk.reach[v])) {
+                continue;
+            }
+            const VariantMesh& mesh = variantMeshes[v];
+            const u32 level = canopyLevel(mesh, v, cheb, nearChunk, false);
+            const u32 meshTriangles = levelMesh(mesh, level).indexCount / 3;
+            Cell& cell = cells[v * 4 + level];
+            cell.variant = v;
+            cell.level = level;
+            cell.meshTriangles = meshTriangles;
+            cell.instances += chunk.counts[v];
+            cell.triangles += u64(meshTriangles) * chunk.counts[v];
+        }
+    }
+    u64 total = 0;
+    u64 byLevel[4] {};
+    for (const Cell& cell : cells) {
+        total += cell.triangles;
+        byLevel[cell.level] += cell.triangles;
+    }
+    std::sort(cells.begin(), cells.end(), [](const Cell& a, const Cell& b) {
+        return a.triangles != b.triangles ? a.triangles > b.triangles
+                                          : a.variant * 4 + a.level <
+                                                b.variant * 4 + b.level;
+    });
+    char line[160];
+    std::snprintf(line, sizeof(line),
+                  "%u chunks, %.2f Mtri in the ring (hero %.2f, low %.2f, "
+                  "ultra %.2f, near %.2f); cliffs %.2f Mtri, far cliffs "
+                  "%.2f;",
+                  residentChunks, total / 1.0e6, byLevel[0] / 1.0e6,
+                  byLevel[1] / 1.0e6, byLevel[2] / 1.0e6, byLevel[3] / 1.0e6,
+                  cliffTriangles / 1.0e6, farCliffTriangles / 1.0e6);
+    str out = line;
+    for (size_t i = 0; i < cells.size() && i < 14; ++i) {
+        const Cell& cell = cells[i];
+        if (cell.triangles == 0) {
+            break;
+        }
+        std::snprintf(line, sizeof(line), " v%u/L%u %.2fM (%u x %u)",
+                      cell.variant, cell.level, cell.triangles / 1.0e6,
+                      cell.instances, cell.meshTriangles);
+        out += line;
+    }
+    return out;
 }
 
 void VegetationSystem::drawIndirect(rhi::CommandBuffer& cmd,
@@ -552,6 +649,10 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
             if (std::max(std::abs(cx - camCx), std::abs(cz - camCz)) >
                 maxChunkDistance) {
                 continue; // beyond the last shadow cascade
+            }
+            if (!withinReach(chunkDistance(cx, cz, cameraPos),
+                             chunk.reach[v])) {
+                continue; // every instance has dissolved: no caster left
             }
             if (frustum != nullptr) {
                 // Same AABB convention as draw() (kPropPad*: canopy

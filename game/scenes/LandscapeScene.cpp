@@ -4134,6 +4134,11 @@ void LandscapeScene::createConsole() {
         }
         return out;
     });
+    // `vegload`: the vegetation ring's triangles by variant and level.
+    panel.addCommand("vegload", [this](const str&) -> str {
+        return renderer.vegetationSystem().describeLoad(
+            flyCamera.camera.position);
+    });
     // `cliffcheck`: the first call turns the cliffs' audit on (they are
     // rebuilt); later calls list the stone found over paths, rivers and
     // lakes around the camera, the largest first.

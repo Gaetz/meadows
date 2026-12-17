@@ -1214,6 +1214,29 @@ What the baseline says:
 - The boot duplicates measured in October (each chunk meshed and
   scattered twice) are gone: 3721 meshes, 841 scatters, 49 grass chunks.
 
+**Brick 1 — a variant is submitted only within its reach.** The
+`vegload` console command (ring triangles by variant and level) showed
+34.5 million triangles resident, 16 of them the "mass" plants whose
+instances dissolve at 35 m, drawn over the whole 900 m ring; plants
+(60 m), pebbles (90 m) and debris (300 m) likewise. Each chunk now keeps,
+per variant, the farthest fade end of its instances (`Chunk::reach`),
+and neither the cull candidates, the CPU draw nor the shadow casters
+submit a variant whose chunk lies farther than that from the camera.
+The image is unchanged by construction: past its fade end a prop's
+presence is 0 and every one of its pixels was discarded
+(`propPresence`, `tree.frag`).
+
+| Spot | frame | mainPass | mainVeg | shadows | cull list (CPU) |
+|---|---|---|---|---|---|
+| Spawn | 8.73 -> 8.70 | 3.94 -> 2.56 | 2.68 -> 1.32 | 0.98 -> 0.72 | 1.33 -> 0.78 |
+| Hills | 6.70 -> 5.20 | 4.24 -> 3.13 | 2.49 -> 1.53 | 0.87 -> 0.72 | 1.31 -> 0.77 |
+| High | 4.27 -> 4.05 | 2.35 -> 1.91 | 1.28 -> 0.61 | 0.43 -> 0.37 | 1.30 -> 0.78 |
+| Village | 8.34 -> 5.82 | 5.09 -> 3.04 | 2.83 -> 0.97 | 0.92 -> 0.60 | 1.41 -> 0.79 |
+
+(The spawn frame did not move because `ssdm` read 4.19 ms in that run
+against 2.44 in the baseline: the pass varies from run to run at that
+spot, to be looked into.)
+
 ## 5. Durable lessons (cross-chantier)
 
 1. **Measure first.** Remedies without measurements are hypotheses —
