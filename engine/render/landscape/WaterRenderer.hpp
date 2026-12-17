@@ -175,6 +175,8 @@ private:
     rhi::UniqueSampler poolMapSampler;
     // Sim window depth / current XZ / spare (binding 8 of the map group).
     rhi::UniqueTexture simMapB;
+    // The sim map as uploaded (depth, velocity), reused tick after tick.
+    vector<f32> simMapScratch;
 
     rhi::UniqueBuffer materialsUbo;
     // Declared after everything it binds: members destroy in reverse

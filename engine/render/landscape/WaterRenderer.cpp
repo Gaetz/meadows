@@ -379,12 +379,19 @@ void WaterRenderer::uploadSimTextures(rhi::Device& device,
     // backends defer deletion). An updateTexture RHI fast path is a
     // known later optimization.
     const u32 n = snap.spec.n;
-    vector<f32> extras(static_cast<size_t>(n) * n * 4);
-    for (size_t i = 0; i < snap.depth.size(); ++i) {
-        extras[i * 4 + 0] = snap.depth[i];
-        extras[i * 4 + 1] = snap.velX[i];
-        extras[i * 4 + 2] = snap.velZ[i];
-        extras[i * 4 + 3] = 0.0f;
+    // Kept between ticks: the window is rewritten whole, an allocation
+    // and a clear per tick would cost more than the fill.
+    vector<f32>& extras = simMapScratch;
+    extras.resize(static_cast<size_t>(n) * n * 4);
+    const f32* depth = snap.depth.data();
+    const f32* velX = snap.velX.data();
+    const f32* velZ = snap.velZ.data();
+    f32* out = extras.data();
+    for (size_t i = 0, count = snap.depth.size(); i < count; ++i, out += 4) {
+        out[0] = depth[i];
+        out[1] = velX[i];
+        out[2] = velZ[i];
+        out[3] = 0.0f;
     }
     simMapB = { device, device.createTexture(
         { .width = n,

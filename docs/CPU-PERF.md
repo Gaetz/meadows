@@ -851,3 +851,22 @@ mouvement 0,07 s. Deux pistes fermées :
 Le levier restant est le nombre d'états ouverts (heuristique plus serrée,
 recherche bidirectionnelle) : il change l'ordre des égalités, donc les
 tracés — à ouvrir avec un bump de version et un cache livré, pas ici.
+
+### L'envoi de la carte de simulation d'eau
+
+`water` est le premier poste du fil principal hors tracés (0,4 à 0,7 ms
+par image selon le spot). Relevé dans `uploadSimTextures`, par envoi (un
+toutes les deux images environ) : assemblage de la carte 0,26 ms, texture
+0,38 ms, groupe 0,002 ms, maillage 0,08 ms.
+
+- L'assemblage allouait et remettait à zéro 1 Mo à chaque envoi : le
+  tampon est gardé d'un envoi à l'autre (`simMapScratch`), 0,26 → 0,12 ms.
+- La conversion f32 → demi-flottant n'est pas le coût de la texture : une
+  conversion directe, vérifiée égale à `glm::packHalf1x16` sur les 2³²
+  flottants, n'a rien changé (0,38 → 0,42 ms). Retirée. Le coût est la
+  création de l'image et de son staging à chaque envoi.
+
+Le pas suivant est un `updateTexture` au RHI (réécrire l'image au lieu de
+la recréer). Il touche l'ordre lecture/écriture entre deux images en vol
+côté Vulkan, pour 0,2 ms au mieux sur une image verrouillée à la
+synchro verticale : non engagé.
