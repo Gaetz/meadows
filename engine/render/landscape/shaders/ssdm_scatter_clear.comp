@@ -1,0 +1,13 @@
+#version 460 core
+
+// SSDM scatter (ssdm_scatter_body.glsl): nothing has landed yet.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 2) uniform sampler2D uFlow;
+layout(std430, binding = 3) buffer SsdmDepthKeys { uint depthKeys[]; };
+layout(std430, binding = 4) buffer SsdmWinners { uint winners[]; };
+#include "ssdm_constants.glsl"
+#include "ssdm_scatter.glsl"
+
+#define SSDM_SCATTER_CLEAR
+#include "ssdm_scatter_body.glsl"

@@ -13,11 +13,17 @@ class Device;
 
 namespace render {
 
-// Screen-space displacement mapping (ssdm_*.frag — Lobel 2008): the
+class GpuProbe;
+
+// Screen-space displacement mapping (ssdm_* shaders — Lobel 2008): the
 // alpha-packed relief of the scene is scattered in screen space —
-// flow (per-pixel displacement + displaced depth) -> bounds quadtree
-// (kLevels halving levels) -> resolve (nearest-wins, gather fallback)
-// back into the scene target. Crests extrude over their neighbors (sky
+// flow (per-pixel displacement + displaced depth) -> scatter (each
+// moved pixel claims the pixels it lands on, nearest wins) -> resolve
+// (the claimed source, gather fallback) back into the scene target.
+// The scatter is three compute dispatches; a device without compute
+// shaders finds the same sources by walking a bounds quadtree
+// (kLevels halving levels) in the resolve, at a far higher cost where
+// the relief is dense. Crests extrude over their neighbors (sky
 // included); holes fall back to the gather (pits keep digging).
 // Reads the pre-resolve scene snapshot (color + depth copies) and
 // writes the scene color target in place. Targets track the scene
@@ -48,6 +54,11 @@ public:
     void destroyTargets(rhi::Device& device);
     bool ready() const { return flowFb.id() != 0; }
 
+    // Development check: resolve by the quadtree walk on a device that
+    // has the scatter compute (the two must agree). No-op without it.
+    void forceWalk(bool walk) { scatter = scatterAvailable && !walk; }
+    bool walking() const { return !scatter; }
+
     // Records the chain into `sceneFb` (loaded, never cleared). The
     // caller refreshes the color copy bound at resize() first (the
     // pre-water one was consumed). Pipelines are ensured here, lazily:
@@ -55,7 +66,8 @@ public:
     void record(rhi::Device& device, rhi::CommandBuffer& cmd,
                 const ShaderLibrary& shaders, i32 mode,
                 rhi::FramebufferHandle sceneFb,
-                rhi::BindGroupHandle frameBindGroup);
+                rhi::BindGroupHandle frameBindGroup,
+                GpuProbe* probe = nullptr);
 
 private:
     void ensurePipelines(rhi::Device& device, const ShaderLibrary& shaders);
@@ -71,6 +83,20 @@ private:
     array<rhi::UniqueFramebuffer, kLevels> boundsFb;
     array<rhi::UniqueBindGroup, kLevels> boundsGroup;
     rhi::UniqueBindGroup resolveGroup;
+    // The scatter path (caps.computeShaders): two words per chain pixel.
+    bool scatterAvailable { false };
+    bool scatter { false };
+    WatchedPipeline clearPipeline;
+    WatchedPipeline depthPipeline;
+    WatchedPipeline pickPipeline;
+    WatchedPipeline resolveScatterPipeline;
+    WatchedPipeline resolveScatterHalfPipeline;
+    rhi::UniqueBuffer depthKeys;
+    rhi::UniqueBuffer winners;
+    rhi::UniqueBindGroup scatterGroup;
+    rhi::UniqueBindGroup resolveScatterGroup;
+    u32 chainWidth { 0 };
+    u32 chainHeight { 0 };
     // Half mode: the resolve lands in this chain-res intermediate
     // (alpha = moved flag), then the upsample rewrites the touched
     // full-res pixels only.

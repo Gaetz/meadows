@@ -1424,7 +1424,7 @@ void LandscapeScene::runBootConsole(f32 dt) {
 void LandscapeScene::update(f32 dt) {
     frameProbe.beginFrame(); // ends in render() — one probe per frame
     core::FrameProbe::Scope updateProbe { frameProbe, "update" };
-    timeSeconds += dt;
+    timeSeconds += renderClockFrozen ? 0.0f : dt;
     if (!bootConsoleLines.empty()) {
         runBootConsole(dt);
     }
@@ -1967,7 +1967,9 @@ void LandscapeScene::extractViewmodel() {
 void LandscapeScene::updateAtmosphere(f32 dt) {
     // Wind phase integrates the CURRENT strength: speed changes bend the
     // drift/sway smoothly instead of teleporting the pattern.
-    windTime += dt * glm::max(atmos.windStrength, 0.05f);
+    windTime += renderClockFrozen
+                    ? 0.0f
+                    : dt * glm::max(atmos.windStrength, 0.05f);
     windDrift += render::terrain::windDirectionFromDegrees(atmos.windDirectionDeg) *
                  (dt * glm::max(atmos.windStrength, 0.05f));
     // Weather crossfade (owned by WeatherController): slides `atmos` from the
@@ -4133,6 +4135,21 @@ void LandscapeScene::createConsole() {
             }
         }
         return out;
+    });
+    // `freeze [off]`: hold the render clocks (shader time, wind phase)
+    // so two captures of one view differ only by what was changed.
+    panel.addCommand("freeze", [this](const str& args) -> str {
+        renderClockFrozen = args.find("off") == str::npos;
+        return renderClockFrozen ? "render clocks frozen"
+                                 : "render clocks running";
+    });
+    // `ssdmwalk [on|off]`: resolve the screen relief by the quadtree
+    // walk instead of the scatter compute — the two must give one image.
+    panel.addCommand("ssdmwalk", [this](const str& args) -> str {
+        render::SsdmChain& chain = renderer.ssdmChain();
+        chain.forceWalk(args.find("off") == str::npos);
+        return chain.walking() ? "screen relief: quadtree walk"
+                               : "screen relief: scatter compute";
     });
     // `vegload`: the vegetation ring's triangles by variant and level.
     panel.addCommand("vegload", [this](const str&) -> str {

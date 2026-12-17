@@ -194,6 +194,9 @@ private:
     // rainIntensity live here too.
     render::AtmosphereParams atmos;
     f32 windTime { 0.0f }; // accumulated wind phase (dt x strength)
+    // `freeze` console command: the render clocks (shader time, wind
+    // phase) hold still, so two captures of one view can be compared.
+    bool renderClockFrozen { false };
     // The drift the clouds, the sky volume and the mist ride: the wind's
     // direction integrated with the same weight — a turning wind curves
     // their path instead of teleporting the pattern (direction x clock did).

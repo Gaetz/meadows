@@ -1392,7 +1392,7 @@ void WorldRenderer::recordPostFx(engine::FrameContext& frame, const RenderView& 
                                           "ssdm" };
             frame.cmd.copyTexture(offscreenColor, sceneColorCopy);
             ssdm.record(frame.device, frame.cmd, *shaders, tuning.ssdmMode,
-                        offscreenFb, frameBindGroup);
+                        offscreenFb, frameBindGroup, &gpuProbe);
         }
         // Contact shadows (the texture is the toggle — white = off).
         {

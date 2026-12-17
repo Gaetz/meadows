@@ -1,10 +1,12 @@
-// SSDM scatter, pass 3/3 — the RESOLVE (Lobel 2008): every destination
-// pixel walks the bounds quadtree top-down, visiting only the nodes
-// whose displaced bbox can cover it (the tree holds the MOVED pixels
-// only; an unmoved pixel is its own first candidate), and keeps the
-// NEAREST candidate
-// (largest reversed-Z displaced depth) — crests genuinely EXTRUDE over
-// their neighbors, sky included, and occlude instead of stretching.
+// SSDM scatter, the RESOLVE (Lobel 2008): every destination pixel
+// takes the NEAREST source that lands on it (largest reversed-Z
+// displaced depth; an unmoved pixel is its own first candidate) —
+// crests genuinely EXTRUDE over their neighbors, sky included, and
+// occlude instead of stretching. Two ways to find that source, one
+// result: SSDM_SCATTER reads the verdict the scatter compute wrote
+// (ssdm_scatter_body.glsl); without it (no compute shaders) the pixel
+// walks the bounds quadtree top-down, visiting only the nodes whose
+// displaced bbox can cover it, up to 160 nodes.
 // Pixels nobody lands on (dis-occluded pits) fall back to the v1
 // gather warp — pits keep digging, and the two directions of relief
 // finally coexist.
@@ -14,6 +16,7 @@
 // half-res (SSDM_HALF: into the intermediate, alpha = "moved" flag for
 // the edge-aware upsample).
 
+#ifndef SSDM_SCATTER
 vec4 boundsAt(int level, ivec2 t) {
     switch (level) {
     case 4: return texelFetch(uBounds4, t, 0);
@@ -23,14 +26,31 @@ vec4 boundsAt(int level, ivec2 t) {
     return texelFetch(uBounds1, t, 0);
 }
 
+#endif
+
 void main() {
     ivec2 pPix = ivec2(gl_FragCoord.xy);
     vec2 pC = vec2(pPix) + 0.5;
     ivec2 res = textureSize(uFlow, 0); // chain pixels
     vec2 fRes = vec2(res);
 
-    float bestDepth = -1.0;
     ivec2 bestLeaf = ivec2(-1);
+#ifdef SSDM_SCATTER
+    {
+        int index = pPix.y * res.x + pPix.x;
+        uint claim = winners[index];
+        if (claim != 0u) {
+            bestLeaf = ssdmSourceOf(claim - 1u);
+        }
+        // An unmoved pixel keeps itself unless a source lands nearer.
+        vec4 own = texelFetch(uFlow, pPix, 0);
+        if (own.a < 0.5 &&
+            (claim == 0u || ssdmDepthKey(own.b) >= depthKeys[index])) {
+            bestLeaf = pPix;
+        }
+    }
+#else
+    float bestDepth = -1.0;
     {
         vec4 own = texelFetch(uFlow, pPix, 0);
         if (own.a < 0.5) {
@@ -84,6 +104,7 @@ void main() {
             stack[sp++] = ivec3(c + ivec2(1, 1), child);
         }
     }
+#endif
     if (bestLeaf.x >= 0) {
         // The leaf is a CHAIN pixel; the scene color is sampled at its
         // normalized position (identical texels at full res).

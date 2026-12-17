@@ -1246,6 +1246,35 @@ ground no longer hides the props behind a rise: `mainVeg` 1.32 -> 1.80
 and 1.53 -> 1.64). Net main pass: 2.56 -> 2.36, 3.13 -> 2.72,
 1.91 -> 1.76, 3.04 -> 3.08 (spawn, hills, high, village). Same image.
 
+**Brick 3 — the screen relief scatters instead of searching.** The
+SSDM resolve was 98 % of its chain (3.81 of 3.89 ms at the spawn, a
+trunk filling a fifth of the screen): each destination pixel walked the
+bounds quadtree, up to 160 nodes where the relief is dense. The same
+verdict is now written by the SOURCES: three compute dispatches, one
+thread per chain pixel (`ssdm_scatter_*.comp`) — clear, raise the
+nearest displaced depth of every pixel a moved source lands on
+(`atomicMax` over a word per pixel), then claim the pixel for the
+source that holds that depth. The resolve reads the claim
+(`SSDM_SCATTER` in `ssdm_resolve_body.glsl`); the gather fallback of the
+holes, the half mode and the upsample are untouched. Among equal
+depths the claim key orders the sources as the walk met them (last
+16 px tile first, then last child at each level). A device without
+compute shaders keeps the quadtree walk.
+
+Checked with a build whose resolve ran both and coloured every pixel
+where they picked different sources: none in the village and the hills;
+0.04 to 0.09 % of the forest views, all but a dozen being a nearer
+source the walk had missed (its bounds prune drops a few), the dozen
+being equal depths picked in another order. `ssdmwalk` forces the walk
+and `freeze` holds the render clocks, for such comparisons.
+
+| Spot | ssdm | frame (baseline -> now) |
+|---|---|---|
+| Spawn | 3.89 -> 0.20 | 8.73 -> 4.96 |
+| Hills | 0.30 -> 0.16 | 6.70 -> 5.38 |
+| High | 0.25 -> 0.17 | 4.27 -> 3.48 |
+| Village | 1.04 -> 0.16 | 8.34 -> 5.17 |
+
 ## 5. Durable lessons (cross-chantier)
 
 1. **Measure first.** Remedies without measurements are hypotheses —

@@ -335,6 +335,7 @@ public:
     // PostFx carries its own knobs (froxel fog, temporal blends).
     render::PostFx& postFxSystem() { return postFx; }
     const render::PostFx& postFxSystem() const { return postFx; }
+    render::SsdmChain& ssdmChain() { return ssdm; }
     // CPU horizon culling: the rebake drift knob + the occluded count.
     render::ChunkOcclusion& chunkOcclusion() { return occlusion; }
     const render::ChunkOcclusion& chunkOcclusion() const {
