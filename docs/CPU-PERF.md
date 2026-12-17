@@ -783,3 +783,31 @@ un doute naît : la clé ne voit que la version SPIR-V).
 Restes de `render resources` : scans de props et plantes 0,48 s (glTF +
 images 1k décodés sur le fil principal), végétation 0,22 s, écorces et
 pierre 0,17 s.
+
+### Thread principal : le tri des candidats et les lanceurs d'ombre
+
+Deux parcours refaits à chaque image, sortie inchangée :
+
+- **Le tri « plus proche d'abord » des candidats du culling GPU**
+  (`recordSceneCopyAndOcclusion`) était un `stable_sort` dont chaque
+  comparaison recalculait deux distances. Les distances sont calculées
+  une fois, puis triées par base sur leurs bits (un flottant positif
+  s'ordonne comme ses bits) : linéaire et stable, donc le même ordre.
+- **`VegetationSystem::drawDepth`** reparcourait toute la table des
+  chunks pour chacune des variantes qui portent une ombre, test de
+  frustum compris. Les chunks que la passe voit sont jugés une fois
+  (`casterScratch`), les variantes parcourent cette liste : mêmes
+  tracés, dans le même ordre.
+
+| portée (ms, moyenne aux quatre spots) | avant | après |
+|---|---|---|
+| `copyHizWater` | 0,77 | 0,38 |
+| `shadows` | 0,75 | 0,48 |
+| `render` | 3,38 | 2,73 |
+
+Essayé et retiré : donner aux candidats de la végétation un ordre
+d'avant en arrière par chunk — le tri ci-dessus le faisait déjà, et la
+végétation n'est pas limitée par ses pixels cachés (`mainVeg` garde
+1,38 ms sur 2,2 quand `tree.frag` rejette tout : les deux tiers sont de
+la géométrie, soit les rayons de LOD `highDetailRadius` /
+`lowDetailRadius`).

@@ -633,6 +633,36 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
         frameIndices += mesh.indexCount * showcaseCount;
         return;
     }
+    // The chunks this pass can see, judged once: the variants below walk
+    // this list instead of the whole chunk map each.
+    vector<DrawChunkRef>& casters = casterScratch;
+    casters.clear();
+    for (const auto& [key, chunk] : streamer.chunks) {
+        if (!chunk.resident || chunk.total == 0) {
+            continue;
+        }
+        const i32 cx = core::chunkKeyCx(key);
+        const i32 cz = core::chunkKeyCz(key);
+        if (std::max(std::abs(cx - camCx), std::abs(cz - camCz)) >
+            maxChunkDistance) {
+            continue; // beyond the last shadow cascade
+        }
+        if (frustum != nullptr) {
+            // Same AABB convention as draw() (kPropPad*: canopy
+            // overhang in XZ, tallest scaled tree in Y).
+            const f32 x0 = static_cast<f32>(cx) * TerrainSystem::kChunkSize;
+            const f32 z0 = static_cast<f32>(cz) * TerrainSystem::kChunkSize;
+            if (!frustum->intersectsAabb(
+                    { x0 - kPropPadXz, chunk.minY - 1.0f, z0 - kPropPadXz },
+                    { x0 + TerrainSystem::kChunkSize + kPropPadXz,
+                      chunk.maxY + kPropPadY,
+                      z0 + TerrainSystem::kChunkSize + kPropPadXz })) {
+                continue; // outside this cascade's ortho volume
+            }
+        }
+        casters.push_back({ .chunk = &chunk,
+                            .distance = chunkDistance(cx, cz, cameraPos) });
+    }
     for (u32 v = 0; v < kVariantCount; ++v) {
         if (!traitsOf(v).castsShadow) {
             continue; // cutout accents and clutter: their fill-rate stays
@@ -640,35 +670,13 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
                       // pebble-scale guard for explicit instances)
         }
         bool meshBound = false;
-        for (const auto& [key, chunk] : streamer.chunks) {
-            if (!chunk.resident || chunk.counts[v] == 0) {
+        for (const DrawChunkRef& ref : casters) {
+            const Chunk& chunk = *ref.chunk;
+            if (chunk.counts[v] == 0) {
                 continue;
             }
-            const i32 cx = core::chunkKeyCx(key);
-            const i32 cz = core::chunkKeyCz(key);
-            if (std::max(std::abs(cx - camCx), std::abs(cz - camCz)) >
-                maxChunkDistance) {
-                continue; // beyond the last shadow cascade
-            }
-            if (!withinReach(chunkDistance(cx, cz, cameraPos),
-                             chunk.reach[v])) {
+            if (!withinReach(ref.distance, chunk.reach[v])) {
                 continue; // every instance has dissolved: no caster left
-            }
-            if (frustum != nullptr) {
-                // Same AABB convention as draw() (kPropPad*: canopy
-                // overhang in XZ, tallest scaled tree in Y).
-                const f32 x0 =
-                    static_cast<f32>(cx) * TerrainSystem::kChunkSize;
-                const f32 z0 =
-                    static_cast<f32>(cz) * TerrainSystem::kChunkSize;
-                if (!frustum->intersectsAabb(
-                        { x0 - kPropPadXz, chunk.minY - 1.0f,
-                          z0 - kPropPadXz },
-                        { x0 + TerrainSystem::kChunkSize + kPropPadXz,
-                          chunk.maxY + kPropPadY,
-                          z0 + TerrainSystem::kChunkSize + kPropPadXz })) {
-                    continue; // outside this cascade's ortho volume
-                }
             }
             // Casters use the cheapest twin the cascade tolerates: the
             // 80-face lobe throws the same soft shadow as a 320-face one;

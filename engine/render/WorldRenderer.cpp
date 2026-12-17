@@ -1519,16 +1519,41 @@ void WorldRenderer::recordCopyHizWater(engine::FrameContext& frame,
             // Nearest first: the dispatch keeps this order inside each
             // group, so next frame's indirect draws run front to back and
             // the depth test rejects what a nearer chunk already covers.
-            const auto distance2 = [&](const GpuOcclusion::Candidate& c) {
+            // A radix sort over the bits of each squared distance (a
+            // non-negative float orders as its bits): linear, and stable,
+            // so ties keep the collection order.
+            const size_t candidateCount = occlusionCandidates.size();
+            occlusionOrder.resize(candidateCount);
+            occlusionOrderScratch.resize(candidateCount);
+            for (u32 i = 0; i < candidateCount; ++i) {
+                const GpuOcclusion::Candidate& c = occlusionCandidates[i];
                 const Vec3 d = (c.lo + c.hi) * 0.5f - camera.position;
-                return glm::dot(d, d);
-            };
-            std::stable_sort(occlusionCandidates.begin(),
-                             occlusionCandidates.end(),
-                             [&](const GpuOcclusion::Candidate& a,
-                                 const GpuOcclusion::Candidate& b) {
-                                 return distance2(a) < distance2(b);
-                             });
+                occlusionOrder[i] = { glm::floatBitsToUint(glm::dot(d, d)),
+                                      i };
+            }
+            constexpr u32 kRadixBits = 11;
+            constexpr u32 kRadixBuckets = 1u << kRadixBits;
+            for (u32 shift = 0; shift < 32; shift += kRadixBits) {
+                array<u32, kRadixBuckets + 1> first {};
+                for (const auto& [key, index] : occlusionOrder) {
+                    ++first[((key >> shift) & (kRadixBuckets - 1)) + 1];
+                }
+                for (u32 bucket = 0; bucket < kRadixBuckets; ++bucket) {
+                    first[bucket + 1] += first[bucket];
+                }
+                for (const auto& entry : occlusionOrder) {
+                    occlusionOrderScratch[first[(entry.first >> shift) &
+                                                (kRadixBuckets - 1)]++] =
+                        entry;
+                }
+                occlusionOrder.swap(occlusionOrderScratch);
+            }
+            occlusionSorted.resize(candidateCount);
+            for (size_t i = 0; i < candidateCount; ++i) {
+                occlusionSorted[i] =
+                    occlusionCandidates[occlusionOrder[i].second];
+            }
+            occlusionCandidates.swap(occlusionSorted);
             occlusionCommandsFresh =
                 gpuOcclusion.run(frame.cmd, frame.device, sceneDepthCopy,
                                  viewProj, occlusionCandidates);

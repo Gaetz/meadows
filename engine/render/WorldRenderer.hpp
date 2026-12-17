@@ -713,6 +713,10 @@ private:
     std::unordered_set<u64> combinedOccluded; // CPU horizon (legacy path)
     vector<render::TerrainSystem::ChunkAabb> occlusionAabbs;
     vector<render::GpuOcclusion::Candidate> occlusionCandidates;
+    // The nearest-first sort of the candidates (scratch, reused).
+    vector<std::pair<u32, u32>> occlusionOrder; // distance bits, index
+    vector<std::pair<u32, u32>> occlusionOrderScratch;
+    vector<render::GpuOcclusion::Candidate> occlusionSorted;
     // Set by the cull's run() each frame, consumed by the NEXT frame's
     // main pass: the indirect commands are at most one frame stale
     // (returning from an interior invalidates them).

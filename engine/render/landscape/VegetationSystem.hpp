@@ -764,6 +764,7 @@ private:
         f32 distance { 0.0f }; // camera to the chunk's square, XZ (m)
     };
     vector<DrawChunkRef> drawScratch;
+    vector<DrawChunkRef> casterScratch; // drawDepth()'s, per pass
     u32 frameIndices { 0 };       // reset in update(), summed by draw*()
     u32 frameHighInstances { 0 };  // 320-face canopies drawn this frame
     u32 frameLowInstances { 0 };   // low-twin instances drawn this frame
