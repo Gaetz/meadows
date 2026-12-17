@@ -43,7 +43,8 @@ struct LotBox {
 };
 
 // The footprint of one building of a kind: the caller draws it from its
-// type and the seed.
+// type and the seed. A pure function, called from several threads (the
+// villages are laid out side by side).
 using LotBoxFn = std::function<LotBox(u32 kind, u32 seed)>;
 
 // What became of a village: lived in, or left — and for how long.

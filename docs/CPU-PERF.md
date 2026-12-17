@@ -719,3 +719,39 @@ changerait le sol (bump). Restes, dans l'ordre : l'inondation refaite
 entière à chaque passe de percée (0,34 s × 10 à 16 passes par ligne et
 par carte), les 12 tranches de l'anneau (4 à 5 s), le plus long A* des
 chemins (2,5 s).
+
+## Chantier PERF (2026-12-17) — CPU
+
+Protocole et relevés GPU : `docs/RENDERING.md` §4.5. Release, Vulkan,
+1080p, `MEADOWS_BOOT=sandbox`.
+
+Relevé de départ :
+
+- **Thread principal** (ligne « cpu frame », commande `cpuperf`) : période
+  16,7 ms (vsync), `update` 0,2 à 0,3 ms, `render` 3,7 à 4,4 ms
+  (copyHizWater 1,3, ombres 0,8, eau 0,3 à 0,6). Le thread principal
+  tient en 4 ms : un fil de rendu séparé ne rapporterait rien ici.
+- **Workers sur la fenêtre de boot** : 21,2 s (waterSim 1 616 × 4 ms,
+  cliffMasonry 289 × 18 ms, terrainLightMap 2 × 1,7 s, vegScatter
+  841 × 4 ms, grassScatter 49 × 18 ms, farTerrain 2 × 410 ms).
+- **Boot** : `scene rebuild` 7,07 s, dont `sandbox apply map world` 3,2 s
+  et `render resources` 3,3 s.
+
+### La pose des villages, un village par fil
+
+`sandbox apply map world` passait 3,0 s dans `planVillageBuildings` : la
+pose mesure l'emprise de chaque bâtiment tiré en le construisant entier
+(`lotExtentOf`), l'un après l'autre. Un village ne lit que ses propres
+tirages et son propre sol (`VillageLayout::taken` est à lui) : chaque
+village est posé dans son plan, sur son fil (`core::parallelRows`, un
+village par prise), et les plans sont réunis dans l'ordre des villages.
+Même plan qu'en séquentiel, vérifié champ par champ sur la carte (0, 0)
+(131 bâtiments, 91 rues). Le contrat de `LotBoxFn` le dit : fonction
+pure, appelée de plusieurs fils.
+
+| | avant | après |
+|---|---|---|
+| `sandbox apply map world` | 3 096 ms | 649 ms |
+| `scene rebuild` | 7 070 ms | 4 147 ms |
+
+`cooker bake-map` et `landscape-report` passent par la même fonction.

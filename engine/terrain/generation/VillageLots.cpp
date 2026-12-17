@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <optional>
 
 #include <glm/glm.hpp>
 
 #include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
+#include "engine/core/ParallelRows.hpp"
 #include "engine/core/Math.hpp"
 
 namespace render::terraingen {
@@ -708,15 +710,18 @@ VillagePlan placeBuildings(const vector<Village>& villages,
                            const vector<MapPath>& paths,
                            const vector<LotKind>& kinds, const LotBoxFn& boxOf,
                            f32 pathHalfWidth) {
-    VillagePlan plan;
     const vector<VillageState> states = villageStates(villages);
-    for (u32 index = 0; index < villages.size(); ++index) {
+    // A village is laid out from its own draws and its own ground: each
+    // on its own, then gathered in village order. `boxOf` is called from
+    // several threads.
+    vector<VillagePlan> perVillage(villages.size());
+    core::parallelRows(static_cast<u32>(villages.size()), [&](u32 index) {
         const Village& v = villages[index];
+        VillagePlan& plan = perVillage[index];
         const std::optional<VillageKinds> made = drawVillageKinds(kinds, v.hash ^ kSaltLot);
         if (!made) {
-            continue;
+            return;
         }
-        const size_t firstRun = plan.streets.size();
         VillageLayout layout(v, index, states[index], *made, boxOf, pathHalfWidth, plan);
         layout.mainStreet();
         layout.laneLines();
@@ -731,12 +736,17 @@ VillagePlan placeBuildings(const vector<Village>& villages,
         const u32 cap = static_cast<u32>(std::lround(
             v.hamlet ? glm::mix(2.0f, 5.0f, roll01(layout.h, 5))
                      : glm::mix(10.0f, 20.0f, roll01(layout.h, 5)) * scale));
-        const size_t first = plan.lots.size();
-        layout.rows(cap, first);
+        layout.rows(cap, 0);
         if (v.hamlet) {
-            layout.ring(cap, first);
+            layout.ring(cap, 0);
         }
-        layout.streetRuns(firstRun);
+        layout.streetRuns(0);
+    }, 1);
+    VillagePlan plan;
+    for (VillagePlan& part : perVillage) {
+        plan.lots.insert(plan.lots.end(), part.lots.begin(), part.lots.end());
+        plan.streets.insert(plan.streets.end(), std::make_move_iterator(part.streets.begin()),
+                            std::make_move_iterator(part.streets.end()));
     }
     return plan;
 }
