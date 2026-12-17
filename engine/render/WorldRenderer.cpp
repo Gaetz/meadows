@@ -1571,17 +1571,14 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
         }
         const std::unordered_set<u64>* occludedSet =
             combinedOccluded.empty() ? nullptr : &combinedOccluded;
+        // Sub-probes only where they MEASURE: a tiled GPU executes the
+        // whole pass as one unit and mid-pass timestamps collapse
+        // (~0.01 ms) — the midPassTimestamps cap gates them, and the
+        // geometry counters (perf panel) carry the dissection there.
+        render::GpuProbe* subProbe =
+            frame.device.caps().midPassTimestamps ? &gpuProbe : nullptr;
+        rhi::Device* subDevice = subProbe != nullptr ? &frame.device : nullptr;
         if (!view.interiorMode) {
-            // Sub-probes only where they MEASURE: inside a pass, Metal
-            // executes the whole encoder as one tiled unit and mid-pass
-            // timestamps collapse (~0.01 ms) — the midPassTimestamps cap
-            // gates them.
-            // The geometry counters (perf panel) carry the dissection on
-            // Vulkan instead.
-            render::GpuProbe* subProbe =
-                frame.device.caps().midPassTimestamps ? &gpuProbe : nullptr;
-            rhi::Device* subDevice =
-                subProbe != nullptr ? &frame.device : nullptr;
             // GPU-driven path (docs/RENDERING.md §6.0): consume the
             // indirect commands the cull dispatch wrote LAST frame — the
             // verdict never crossed the CPU. Falls back to the per-chunk
@@ -1634,10 +1631,14 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
                            &viewFrustum);
             }
         }
-        drawSceneMeshes(frame, snapshot, view,
-                        &viewFrustum); // RenderSnapshot.meshes
-        drawSkinned(frame, snapshot);        // the Forms-driven skinned NPCs
+        {
+            render::GpuProbe::Scope sub { subProbe, subDevice, "mainMeshes" };
+            drawSceneMeshes(frame, snapshot, view,
+                            &viewFrustum); // RenderSnapshot.meshes
+            drawSkinned(frame, snapshot); // the Forms-driven skinned NPCs
+        }
         if (!view.interiorMode && mounted.terrain && tuning.farTerrain) {
+            render::GpuProbe::Scope sub { subProbe, subDevice, "mainFar" };
             // Far silhouettes AFTER every nearer opaque, the inner ring
             // first: what the near world hides is never shaded. They
             // extend the world past the ring.
@@ -2182,7 +2183,7 @@ void WorldRenderer::render(engine::FrameContext& frame,
     // Resolve last frames' timestamps (never blocking) and
     // open this frame's slot — the scopes below feed the budget table.
     gpuProbe.beginFrame(frame.device);
-    logBudgetOnce();
+    logBudgetOnce(view.probe);
     pumpPipelinesAndRequests(frame);
     pumpStreaming(frame, view);
 
@@ -2649,7 +2650,7 @@ FrameComposerInputs WorldRenderer::composerInputs(
     };
 }
 
-void WorldRenderer::logBudgetOnce() {
+void WorldRenderer::logBudgetOnce(const core::FrameProbe* cpuProbe) {
     // One-shot GPU budget line for headless/scripted sessions (the F6
     // table without eyes on the HUD): logged once past driver warmup,
     // with the rolling window full.
@@ -2664,6 +2665,19 @@ void WorldRenderer::logBudgetOnce() {
         }
         LOG_INFO("gpu budget (avg/max ms, 120f): frame {:.2f}/{:.2f}{}",
                  gpuProbe.frameAverageMs(), gpuProbe.frameMaxMs(), line);
+    }
+    // The main thread's side of the same window: the frame period, then
+    // every scope the scene and the renderer opened.
+    if (perfFrames == 2000 && cpuProbe && !cpuProbe->rows().empty()) {
+        str line;
+        char cell[64];
+        for (const core::FrameProbe::Row& row : cpuProbe->rows()) {
+            std::snprintf(cell, sizeof(cell), " | %s %.2f/%.2f", row.name,
+                          row.averageMs, row.maxMs);
+            line += cell;
+        }
+        LOG_INFO("cpu frame (avg/max ms, {}f):{}",
+                 core::FrameProbe::kWindowFrames, line.substr(2));
     }
     // Worker-job telemetry: fold landed costs every frame; mirror the
     // one-shot budget line for headless/scripted sessions.

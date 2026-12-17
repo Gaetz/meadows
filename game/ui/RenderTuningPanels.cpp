@@ -191,6 +191,31 @@ void RenderTuningPanels::drawPerfPanel(render::WorldRenderer& r,
         ImGui::TextDisabled("(warming up — first frames resolving)");
     }
 
+    // The main thread, scope by scope (FrameProbe window). Scopes nest:
+    // "frame" is the whole period, "update"/"render"/"devUi" its three
+    // parts, the rest sits inside them.
+    if (cpuProbe && !cpuProbe->rows().empty()) {
+        ImGui::SeparatorText("Main thread (last 120 frames)");
+        if (ImGui::BeginTable("cpuperf", 3,
+                              ImGuiTableFlags_SizingStretchProp |
+                                  ImGuiTableFlags_RowBg)) {
+            ImGui::TableSetupColumn("scope");
+            ImGui::TableSetupColumn("avg (ms)");
+            ImGui::TableSetupColumn("max");
+            ImGui::TableHeadersRow();
+            for (const core::FrameProbe::Row& row : cpuProbe->rows()) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(row.name);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.2f", row.averageMs);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.2f", row.maxMs);
+            }
+            ImGui::EndTable();
+        }
+    }
+
     // Worker-job costs (JobProbe): what the bakes burn off-frame. Total
     // accumulates since the last reset — the chantier-économie baseline
     // number (docs/CPU-PERF.md).

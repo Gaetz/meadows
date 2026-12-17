@@ -1423,6 +1423,7 @@ void LandscapeScene::runBootConsole(f32 dt) {
 
 void LandscapeScene::update(f32 dt) {
     frameProbe.beginFrame(); // ends in render() — one probe per frame
+    core::FrameProbe::Scope updateProbe { frameProbe, "update" };
     timeSeconds += dt;
     if (!bootConsoleLines.empty()) {
         runBootConsole(dt);
@@ -4118,6 +4119,21 @@ void LandscapeScene::createConsole() {
                            vegetation.indicesThisFrame() / 3);
         return out;
     });
+    // `cpuperf`: the main thread's scopes over the probe's last window
+    // (the frame period first; scopes nest, so they do not sum to it).
+    panel.addCommand("cpuperf", [this](const str&) -> str {
+        if (frameProbe.rows().empty()) {
+            return "cpu window not full yet";
+        }
+        str out = "CPU ms avg/max:";
+        for (const core::FrameProbe::Row& row : frameProbe.rows()) {
+            if (row.maxMs >= 0.05) {
+                out += std::format(" {} {:.2f}/{:.2f}", row.name,
+                                   row.averageMs, row.maxMs);
+            }
+        }
+        return out;
+    });
     // `cliffcheck`: the first call turns the cliffs' audit on (they are
     // rebuilt); later calls list the stone found over paths, rivers and
     // lakes around the camera, the largest first.
@@ -5227,6 +5243,7 @@ StreamingContext LandscapeScene::makeStreamingContext() {
 // the per-frame VIEW — what the sim decided this frame — and hands over the
 // snapshot. No render state, no GPU handle, no pass lives here anymore.
 void LandscapeScene::render(engine::FrameContext& frame) {
+    core::FrameProbe::Scope renderProbe { frameProbe, "render" };
     const phys::CharacterBody* playerBody = playerController.body();
     // The active worldspace's buried threshold rides the view.
     f32 buriedBelowY = -1.0e9f;
@@ -5281,6 +5298,7 @@ void LandscapeScene::render(engine::FrameContext& frame) {
 }
 
 void LandscapeScene::drawUi() {
+    core::FrameProbe::Scope uiProbe { frameProbe, "devUi" };
     // The travel fade stays an ImGui overlay (a plain black quad, not a
     // moddable screen). Prompt + talk line moved to the RmlUi HUD
     // ; the ImGui fallback below only serves when the game

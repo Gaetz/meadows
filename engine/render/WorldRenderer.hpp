@@ -631,7 +631,7 @@ private:
     // per-frame decisions (cascade fit, key-light picks, the uniform
     // composition) that the passes consume — the pure ones live in
     // landscape/FrameDecisions.hpp.
-    void logBudgetOnce();
+    void logBudgetOnce(const core::FrameProbe* cpuProbe);
     void pumpPipelinesAndRequests(engine::FrameContext& frame);
     void pumpStreaming(engine::FrameContext& frame, const RenderView& view);
     // The sun hysteresis + the CSM round-robin: which cascades

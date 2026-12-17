@@ -1173,6 +1173,47 @@ M1 Air protocol at radius 30 and 45: F6 four-spot numbers + GPU memory
 (pools + instance pool + Hi-Z buffers ≈ +75 MB vs the r15 build), and
 the `GpuOcclusion … clip` warning must never appear.
 
+### 4.5 Chantier PERF (2026-12-17) — baseline and journal
+
+Target: the PC (RTX 4070 SUPER, 1920x1080, Vulkan, Release). Protocol:
+`MEADOWS_BOOT=sandbox` + `MEADOWS_BOOT_CONSOLE`, four spots on map
+(0, 0) seed 1337 — *spawn* (as booted), *hills*
+(`look 4424 3984 60 5400 4800`), *high* (`look 4424 3984 400 7000 6500`),
+*village* (`village 0`) — each read with `gpuperf reset; wait 4;
+gpuperf; cpuperf`. Tools added for it: the `cpu frame` log line next to
+`gpu budget`, the `cpuperf` console command, the "Main thread" table of
+the perf panel (`core::FrameProbe` keeps a 120-frame window per scope),
+and the main-pass sub-timers on a discrete Vulkan GPU
+(`midPassTimestamps`): `mainVeg`, `mainGrass`, `mainTerrain`,
+`mainMeshes`, `mainFar`.
+
+Baseline, GPU ms (avg over the window):
+
+| Spot | frame | mainPass | mainVeg | mainTerrain | mainGrass | ssdm | shadows | veg Mtri |
+|---|---|---|---|---|---|---|---|---|
+| Spawn | 8.73 | 3.94 | 2.68 | 0.94 | 0.26 | 2.44 | 0.98 | 4.9 |
+| Hills | 6.70 | 4.24 | 2.49 | 1.24 | 0.27 | 0.30 | 0.87 | 7.5 |
+| High | 4.27 | 2.35 | 1.28 | 0.92 | — | 0.25 | 0.43 | 4.5 |
+| Village | 8.34 | 5.09 | 2.83 | 1.26 | 0.93 | 1.04 | 0.92 | 4.2 |
+
+Main thread, ms: frame period 16.7 (vertical sync holds the frame at
+60 Hz), `update` 0.2-0.3, `render` 3.7-4.4, of which `copyHizWater`
+1.3 (the cull candidate list), `shadows` 0.8, `water` 0.3-0.6. Worker
+bakes over the boot window: 21.2 s — waterSim 1616 x 4 ms, cliffMasonry
+289 x 18 ms, terrainLightMap 2 x 1.7 s, vegScatter 841 x 4 ms. Boot:
+scene rebuild 7.07 s (map world 3.2 s, render resources 3.3 s), veil
+gone 1.1 s later.
+
+What the baseline says:
+
+- **The vegetation is the frame**, not the ground: 2.5-2.8 ms of a
+  4-5 ms main pass, 4 to 7.5 million triangles submitted (all passes).
+  The ground shader, taken for the costliest, is 0.9-1.3 ms.
+- **The main thread is not the limit** (4 ms of a 16.7 ms period): a
+  render thread would buy nothing here.
+- The boot duplicates measured in October (each chunk meshed and
+  scattered twice) are gone: 3721 meshes, 841 scatters, 49 grass chunks.
+
 ## 5. Durable lessons (cross-chantier)
 
 1. **Measure first.** Remedies without measurements are hypotheses —

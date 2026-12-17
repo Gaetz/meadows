@@ -919,6 +919,13 @@ uptr<VulkanDevice> VulkanDevice::create(platform::Window& window) {
                     .copyTexture = true,
                     .computeShaders = true,
                     .timerQueries = timestampsUsable,
+                    // A discrete GPU rasterizes in submission order, so
+                    // a timestamp inside a pass measures; a tiled one
+                    // (Apple reports integrated) runs the pass as a unit.
+                    .midPassTimestamps =
+                        timestampsUsable &&
+                        props.deviceType ==
+                            VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU,
                     .volumeTextures = true,
                     .asyncCompute = d.asyncComputeAvailable,
                     .multiDrawIndirect = d.multiDrawIndirect,
