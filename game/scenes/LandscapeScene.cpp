@@ -70,6 +70,7 @@
 #include "engine/Engine.hpp"
 #include "engine/FrameContext.hpp"
 #include "engine/core/Clock.hpp"
+#include "engine/core/ParallelRows.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp"
 #include "engine/platform/Input.hpp"
@@ -394,6 +395,19 @@ void LandscapeScene::loadPropScans(rhi::Device& device, bool rocks) {
         { "e6ed977e-44d4-48d6-ae11-97fd1024b363",
           render::VegetationSystem::kFirstPebble + 3, 60, 1.2f, true },
     };
+    // The files are resolved here, then read, decoded and decimated side
+    // by side (no GPU call, nothing shared), and handed to the renderer
+    // in the table's order.
+    struct Prepared {
+        const ScanOverride* scan { nullptr };
+        std::filesystem::path path;
+        std::optional<render::MeshData> mesh;
+        render::MeshData low;
+        render::MeshData ultra;
+        std::optional<assets::Image> image;
+        std::optional<assets::Image> normal;
+    };
+    vector<Prepared> prepared;
     for (const ScanOverride& scan : kScans) {
         if (scan.rock != rocks) {
             continue;
@@ -403,9 +417,16 @@ void LandscapeScene::loadPropScans(rhi::Device& device, bool rocks) {
         if (!path) {
             continue;
         }
-        auto mesh = assets::loadGltfMesh(*path);
+        prepared.push_back({ .scan = &scan, .path = *path });
+    }
+    core::parallelRows(static_cast<u32>(prepared.size()), [&](u32 index) {
+        Prepared& item = prepared[index];
+        const ScanOverride& scan = *item.scan;
+        const std::filesystem::path& path = item.path;
+        auto& mesh = item.mesh;
+        mesh = assets::loadGltfMesh(path);
         if (!mesh) {
-            continue;
+            return;
         }
         assets::simplifyMesh(*mesh, scan.targetTris);
         assets::normalizeMesh(*mesh, scan.size);
@@ -420,39 +441,44 @@ void LandscapeScene::loadPropScans(rhi::Device& device, bool rocks) {
         // Decimated twins: far draws and shadow casters use these —
         // without them a 700+ tri scan casts full-detail into every
         // cascade (pebbles share the rock slots by the hundreds).
-        render::MeshData low = *mesh;
-        assets::simplifyMesh(low, 150);
-        render::MeshData ultra = *mesh;
-        assets::simplifyMesh(ultra, 40);
-        renderer.overrideVegetationMesh(device, scan.variant,
-                                        std::move(*mesh),
-                                        std::move(low),
-                                        std::move(ultra));
-        const auto texPath = path->parent_path() / "textures" /
-                             (path->stem().string() + "_diff_1k.jpg");
-        const auto norPath =
-            path->parent_path() / "textures" /
-            (path->stem().string() + "_nor_gl_1k.jpg");
-        const auto dispPath =
-            path->parent_path() / "textures" /
-            (path->stem().string() + "_disp_1k.jpg");
-        if (auto image = assets::loadImageFile(texPath)) {
-            auto normal = assets::loadImageFile(norPath);
+        item.low = *mesh;
+        assets::simplifyMesh(item.low, 150);
+        item.ultra = *mesh;
+        assets::simplifyMesh(item.ultra, 40);
+        const auto texPath = path.parent_path() / "textures" /
+                             (path.stem().string() + "_diff_1k.jpg");
+        const auto norPath = path.parent_path() / "textures" /
+                             (path.stem().string() + "_nor_gl_1k.jpg");
+        const auto dispPath = path.parent_path() / "textures" /
+                              (path.stem().string() + "_disp_1k.jpg");
+        item.image = assets::loadImageFile(texPath);
+        if (item.image) {
+            item.normal = assets::loadImageFile(norPath);
             // Displacement into the normal's alpha (mean-centered,
             // see packDispIntoNormalAlpha) — the SSDM relief of the
             // prop; scans without a disp map keep alpha 255 (the
             // shader's "no height" guard).
-            if (normal && std::filesystem::exists(dispPath)) {
-                if (const auto disp =
-                        assets::loadImageFile(dispPath)) {
-                    game::packDispIntoNormalAlpha(*normal, *disp);
+            if (item.normal && std::filesystem::exists(dispPath)) {
+                if (const auto disp = assets::loadImageFile(dispPath)) {
+                    game::packDispIntoNormalAlpha(*item.normal, *disp);
                 }
             }
+        }
+    }, 1);
+    for (Prepared& item : prepared) {
+        if (!item.mesh) {
+            continue;
+        }
+        renderer.overrideVegetationMesh(device, item.scan->variant,
+                                        std::move(*item.mesh),
+                                        std::move(item.low),
+                                        std::move(item.ultra));
+        if (item.image) {
+            auto& normal = item.normal;
             renderer.overrideVegetationAlbedo(
-                device, scan.variant, image->width, image->height,
-                std::move(image->pixels),
-                normal ? normal->width : 0u,
-                normal ? normal->height : 0u,
+                device, item.scan->variant, item.image->width,
+                item.image->height, std::move(item.image->pixels),
+                normal ? normal->width : 0u, normal ? normal->height : 0u,
                 normal ? std::move(normal->pixels) : vector<u8> {});
         }
     }
@@ -560,20 +586,39 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
               render::VegetationSystem::kFirstPlant + 3, 2500, true,
               1.8f }, // ground shrub (0.22 m authored)
         };
+        // Resolved here, read and decimated side by side, handed to the
+        // renderer in the table's order (see loadPropScans).
+        struct Prepared {
+            const PlantOverride* plant { nullptr };
+            std::filesystem::path path;
+            std::optional<render::MeshData> mesh;
+            render::MeshData low;
+            render::MeshData ultra;
+            render::MeshData mass;
+            std::optional<assets::Image> image;
+            std::optional<assets::Image> normal;
+        };
+        vector<Prepared> prepared;
         for (const PlantOverride& plant : kPlants) {
             const auto guid = core::Guid::fromString(plant.guid);
             const auto path = guid ? assetDb.resolve(*guid) : std::nullopt;
             if (!path) {
                 continue;
             }
+            prepared.push_back({ .plant = &plant, .path = *path });
+        }
+        core::parallelRows(static_cast<u32>(prepared.size()), [&](u32 index) {
+            Prepared& item = prepared[index];
+            const PlantOverride& plant = *item.plant;
+            const std::filesystem::path& path = item.path;
             // These library files lay several plant variations out in a
             // ROW (5+ m wide) — flattening then normalizing the whole
             // lineup shrank each plant to centimeters. Load per node,
             // keep the most detailed plant, and PRESERVE its authored
             // real-world size (groundMesh centers without rescaling).
-            auto parts = assets::loadGltfMeshParts(*path);
+            auto parts = assets::loadGltfMeshParts(path);
             if (parts.empty()) {
-                continue;
+                return;
             }
             size_t best = 0;
             for (size_t p = 1; p < parts.size(); ++p) {
@@ -582,8 +627,8 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
                     best = p;
                 }
             }
-            auto mesh =
-                std::make_optional(std::move(parts[best]));
+            auto& mesh = item.mesh;
+            mesh = std::make_optional(std::move(parts[best]));
             assets::simplifyMesh(*mesh, plant.targetTris);
             assets::groundMesh(*mesh);
             for (render::MeshVertex& v : mesh->vertices) {
@@ -620,41 +665,34 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
             // Twins from the single-sided base: low/ultra feed the
             // distance levels (heroes draw full detail in the camera
             // chunk only), the ~200-tri clone feeds the MASS tier slot.
-            render::MeshData low = *mesh;
-            assets::simplifyMesh(low, 600);
-            render::MeshData ultra = *mesh;
-            assets::simplifyMesh(ultra, 150);
-            render::MeshData mass = *mesh;
-            assets::simplifyMesh(mass, 220);
+            item.low = *mesh;
+            assets::simplifyMesh(item.low, 600);
+            item.ultra = *mesh;
+            assets::simplifyMesh(item.ultra, 150);
+            item.mass = *mesh;
+            assets::simplifyMesh(item.mass, 220);
             if (plant.doubleSided) {
                 doubleSide(*mesh);
-                doubleSide(low);
-                doubleSide(ultra);
-                doubleSide(mass);
+                doubleSide(item.low);
+                doubleSide(item.ultra);
+                doubleSide(item.mass);
             }
-            const u32 massVariant =
-                render::VegetationSystem::kFirstMass +
-                (plant.variant - render::VegetationSystem::kFirstPlant);
-            renderer.overrideVegetationMesh(device, plant.variant,
-                                            std::move(*mesh),
-                                            std::move(low),
-                                            std::move(ultra));
-            renderer.overrideVegetationMesh(device, massVariant,
-                                            std::move(mass));
             // Diffuse PNG + normal map next to the gltf — bound to the
             // hero AND its mass clone. Poly Haven ships the CUTOUT alpha
             // as a SEPARATE map (the diffuse png may be plain RGB —
             // fern/shrub cards rendered as opaque sheets without it):
             // merge it into the diffuse alpha channel at load.
-            const auto texPath = path->parent_path() / "textures" /
-                                 (path->stem().string() + "_diff_1k.png");
+            const auto texPath = path.parent_path() / "textures" /
+                                 (path.stem().string() + "_diff_1k.png");
             const auto norPath =
-                path->parent_path() / "textures" /
-                (path->stem().string() + "_nor_gl_1k.jpg");
+                path.parent_path() / "textures" /
+                (path.stem().string() + "_nor_gl_1k.jpg");
             const auto alphaPath =
-                path->parent_path() / "textures" /
-                (path->stem().string() + "_alpha_1k.png");
-            if (auto image = assets::loadImageFile(texPath)) {
+                path.parent_path() / "textures" /
+                (path.stem().string() + "_alpha_1k.png");
+            item.image = assets::loadImageFile(texPath);
+            if (item.image) {
+                auto& image = item.image;
                 if (const auto alpha = assets::loadImageFile(alphaPath);
                     alpha && alpha->width == image->width &&
                     alpha->height == image->height) {
@@ -666,7 +704,26 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
                             alpha->pixels[p * 4 + 0];
                     }
                 }
-                auto normal = assets::loadImageFile(norPath);
+                item.normal = assets::loadImageFile(norPath);
+            }
+        }, 1);
+        for (Prepared& item : prepared) {
+            if (!item.mesh) {
+                continue;
+            }
+            const PlantOverride& plant = *item.plant;
+            const u32 massVariant =
+                render::VegetationSystem::kFirstMass +
+                (plant.variant - render::VegetationSystem::kFirstPlant);
+            renderer.overrideVegetationMesh(device, plant.variant,
+                                            std::move(*item.mesh),
+                                            std::move(item.low),
+                                            std::move(item.ultra));
+            renderer.overrideVegetationMesh(device, massVariant,
+                                            std::move(item.mass));
+            if (item.image) {
+                auto& image = item.image;
+                auto& normal = item.normal;
                 const u32 nw = normal ? normal->width : 0u;
                 const u32 nh = normal ? normal->height : 0u;
                 renderer.overrideVegetationAlbedo(

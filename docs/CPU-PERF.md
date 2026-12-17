@@ -811,3 +811,43 @@ végétation n'est pas limitée par ses pixels cachés (`mainVeg` garde
 1,38 ms sur 2,2 quand `tree.frag` rejette tout : les deux tiers sont de
 la géométrie, soit les rayons de LOD `highDetailRadius` /
 `lowDetailRadius`).
+
+### Les scans et les plantes, décodés côte à côte
+
+`loadPropScans` et les quatre plantes texturées lisaient, décodaient et
+décimaient leurs fichiers l'un après l'autre sur le fil principal (gltf,
+trois ou quatre images 1k, trois décimations par objet). Les chemins sont
+résolus d'abord, chaque objet est préparé sur son fil
+(`core::parallelRows`, rien de partagé, aucun appel GPU), puis remis au
+rendu dans l'ordre de la table : mêmes maillages, mêmes textures, même
+ordre de création.
+
+| étape | avant | après |
+|---|---|---|
+| `resources prop scans and plants` | 482 ms | 251 ms |
+| `scene rebuild` (second lancement) | 2,18 s | 1,96 s |
+
+Ce qui reste du poste est la remise au rendu (tampons, textures, mips).
+Mesuré au passage : les soumissions bloquantes du backend Vulkan
+(`immediateSubmit`) ne pèsent que ~30 ms sur tout le chargement des
+ressources — les regrouper ne vaut pas le risque.
+
+### Cuisson de carte : le routage des chemins, mesuré et laissé
+
+Référence de la carte (0, 0) en dossier isolé : 31,1 s, dont 11,4 s pour
+les chemins (villages 6,0 s, hameaux 5,4 s). Relevé dans `routeCells` :
+la recherche A* fait 90 % du temps (9,2 s pour 32 recherches, 26 millions
+d'états ouverts), le reflux de l'heuristique 1,1 s, les codes de
+mouvement 0,07 s. Deux pistes fermées :
+
+- **Chercher les liaisons en parallèle** : chaque liaison lit les chemins
+  déjà posés (`Laid`, prix du chemin partagé, écart aux tracés) — la
+  sortie en dépend, l'ordre est la donnée. Fermée tant que la cuisson
+  doit rester identique.
+- **Regrouper `best` / `held` / `parent` en un seul enregistrement par
+  état** (une ligne de cache au lieu de trois) : essayé, sortie
+  identique, aucun gain (village 6,00 s, hameaux 5,56 s). Retiré.
+
+Le levier restant est le nombre d'états ouverts (heuristique plus serrée,
+recherche bidirectionnelle) : il change l'ordre des égalités, donc les
+tracés — à ouvrir avec un bump de version et un cache livré, pas ici.
