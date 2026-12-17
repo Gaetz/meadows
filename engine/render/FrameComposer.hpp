@@ -177,6 +177,8 @@ struct FrameComposerInputs {
     Vec4 cloudSheetInfo { 0.38f, 0.45f, 0.4f, 1.0f };
     // FrameUniforms::heathInfo, as is.
     Vec4 heathInfo { 260.0f, 140.0f, 170.0f, 50.0f };
+    // FrameUniforms::steepInfo, as is.
+    Vec4 steepInfo { 1.0f, 0.28f, 0.45f, 0.0f };
     Vec4 farHorizonInfo { 0.0f };
     // Metres added to the weather's cloud height this frame.
     f32 cloudHeightOffset { 0.0f };

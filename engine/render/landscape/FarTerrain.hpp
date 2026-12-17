@@ -79,6 +79,16 @@ public:
     // grid samples it (L1 where it covers, L2 beyond) instead of the
     // pointwise function; the tree impostors read the half-grid either
     // way. Null = exact path.
+    // What the cliffs' blocks add to the steep ground, in the mean: the
+    // far vertices of ground at least `slopeMin` steep (1 - normal.y)
+    // rise by `height` where the far mesh is the only geometry.
+    // 0 = none. A change rebakes.
+    struct CliffRaise {
+        f32 height { 0.0f };
+        f32 slopeMin { 0.357f };
+        bool operator==(const CliffRaise&) const = default;
+    };
+    CliffRaise cliffRaise {};
     void update(rhi::Device& device, const TerrainParams& params,
                 const Vec3& focus,
                 const VegetationSystem::TreeSilhouette& trees,
@@ -169,6 +179,7 @@ private:
     u32 bakedSeed { 0 };
     u64 bakedContentStamp { 0 };
     f32 bakedTreeHeight { 0.0f };
+    CliffRaise bakedCliffRaise {};
     f32 bakedSeaLevel { 0.0f };
     // Content-stamp coalescing: a publish burst bumps the stamp once
     // per tile — this 18 km bake waits for a second of stamp quiet and

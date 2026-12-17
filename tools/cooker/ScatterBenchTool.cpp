@@ -113,6 +113,9 @@ int scatterBench(char** argv, int argc) {
     tp.treeLineFactor = tuning.treeLineFactor;
     tp.treeScaleMin = tuning.treeScaleMin;
     tp.treeScaleMax = tuning.treeScaleMax;
+    tp.outcropDensity = tuning.outcrops ? tuning.outcropDensity : 0.0f;
+    tp.outcropScaleMin = tuning.outcropScaleMin;
+    tp.outcropScaleMax = tuning.outcropScaleMax;
 
     constexpr f32 kChunk = render::TerrainSystem::kChunkSize;
     const i32 ccx = static_cast<i32>(std::floor(atX / kChunk));

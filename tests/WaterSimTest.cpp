@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 
+#include "engine/terrain/GroundRelief.hpp"
 #include "engine/terrain/WaterSim.hpp"
 
 // Seconds-to-minutes cases (bakes, sims): the "slow" suite, skipped by
@@ -1177,3 +1178,64 @@ TEST_CASE("water sim: a draining source releases the pin on its disc, an inflow 
 }
 
 TEST_SUITE_END();
+
+TEST_CASE("water sim: rock standing on the ground dams the water") {
+    using render::terrain::GroundRelief;
+    // A slope falling along +x, a spring up on it, and a wall of rock
+    // 4 m thick right across it, read through a GroundRelief the way
+    // the live window reads the masoned cliffs.
+    const auto slope = [](f32 x, f32) { return 10.0f - 0.1f * x; };
+    GroundRelief relief;
+    relief.chunkSize = 64.0f;
+    relief.cells = 64;
+    vector<f32> tops(64 * 64, GroundRelief::kNone);
+    for (u32 j = 0; j < 64; ++j) {
+        for (u32 i = 40; i < 44; ++i) {
+            tops[j * 64 + i] = 20.0f;
+        }
+    }
+    relief.chunks.emplace(core::chunkKey(0, 0),
+                          std::make_shared<const vector<f32>>(tops));
+    CHECK(relief.topAt(41.5f, 10.0f) == 20.0f);
+    CHECK(relief.topAt(10.0f, 10.0f) == GroundRelief::kNone);
+    CHECK(relief.topAt(100.0f, 10.0f) == GroundRelief::kNone);
+
+    render::terraingen::GridSpec spec;
+    spec.texelSize = 2.0f;
+    spec.n = 32;
+    render::terrain::WaterSimParams params;
+    params.rainRate = 0.0f;
+    params.evaporationRate = 0.0f;
+    params.seaLevel = -100.0f;
+    const vector<render::terraingen::WaterSource> spring {
+        { 20.0f, 32.0f, 0.5f }
+    };
+    const auto below = [&](const render::terrain::WaterSimState& state) {
+        f32 sum = 0.0f;
+        for (u32 row = 0; row < spec.n; ++row) {
+            for (u32 col = 0; col < spec.n; ++col) {
+                if (spec.x(col) > 46.0f) {
+                    sum += state.depth[row * spec.n + col];
+                }
+            }
+        }
+        return sum;
+    };
+    render::terrain::WaterSimState open;
+    render::terrain::initWindow(open, spec, slope, params.seaLevel);
+    render::terrain::stepWindow(open, params, spring, 900);
+    render::terrain::WaterSimState dammed;
+    render::terrain::initWindow(
+        dammed, spec,
+        [&](f32 x, f32 z) { return glm::max(slope(x, z), relief.topAt(x, z)); },
+        params.seaLevel);
+    render::terrain::stepWindow(dammed, params, spring, 900);
+    // The wall's cells are rock; the water that ran past on the open
+    // slope stays behind it.
+    CHECK(dammed.terrain[16 * spec.n + 21] == 20.0f);
+    CHECK(below(open) > 0.05f);
+    CHECK(below(dammed) < 0.02f * below(open));
+    MESSAGE("water past the wall's line: open " << below(open)
+                                                << " m, dammed "
+                                                << below(dammed) << " m");
+}

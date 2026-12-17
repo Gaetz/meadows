@@ -451,7 +451,11 @@ using FrameVec4x8 = Vec4[8];
     X(Vec4, heathInfo, (260.0f, 140.0f, 170.0f, 50.0f), vec4, uHeathInfo, 0, \
       "Subalpine heath stages, metres below the snow line: x = the dry\n" \
       "turf starts, y = it is settled, z = the alpine meadow starts,\n" \
-      "w = it is settled (x > y, z > w).")
+      "w = it is settled (x > y, z > w).") \
+    X(Vec4, steepInfo, (1.0f, 0.28f, 0.45f, 0.0f), vec4, uSteepInfo, 0, \
+      "Steep ground read from the side (terrain.frag): x = strength\n" \
+      "(0 = off), y = the slope (1 - normal.y) it starts at, z = the\n" \
+      "slope it is whole at, w unused.")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

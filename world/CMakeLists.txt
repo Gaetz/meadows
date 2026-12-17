@@ -9,6 +9,7 @@ add_library(meadows-world STATIC
     building/BuildingRecords.cpp
     building/BuildingTypes.cpp
     building/VillagePlan.cpp
+    rock/RockTypes.cpp
     dungeon/DungeonRecords.cpp
     scene/AnimBridge.cpp
     scene/Components.cpp

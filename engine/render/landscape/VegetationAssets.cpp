@@ -11,6 +11,7 @@
 #include "engine/core/Jobs.hpp"
 #include "engine/render/MeshVertexLayout.hpp"
 #include "engine/render/ShaderLibrary.hpp"
+#include "engine/render/landscape/PropEncoding.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/assets/VertexAoCache.hpp"
 #include "engine/platform/Paths.hpp"
@@ -124,6 +125,12 @@ void VegetationSystem::createVariantMeshes(rhi::Device& device,
         assets::applyContentKeyedVertexAo(mesh, aoCacheDir, strength);
         return mesh;
     };
+    const auto stone = [](const rock::RockParams& params, u32 detail) {
+        MeshData mesh = rock::bakeRock(params, detail);
+        flagTriplanar(mesh);
+        return mesh;
+    };
+    boulderBoundsTable = {};
     for (u32 i = 0; i < kVariantCount; ++i) {
         if (const auto it = meshOverrides.find(i);
             it != meshOverrides.end()) {
@@ -184,10 +191,47 @@ void VegetationSystem::createVariantMeshes(rhi::Device& device,
                                   baked(generateBush(seed), 0.55f));
             }
             break;
+        case PropFamily::Rock:
+        case PropFamily::Outcrop: {
+            // Boulders and cliff masses: the three levels of one
+            // generated rock.
+            const RockSpecies species = rockSpeciesFor(i);
+            const rock::RockParams params =
+                rock::paramsFor(species.type, seed);
+            MeshData near = stone(params, 2);
+            if (familyOf(i) == PropFamily::Rock) {
+                boulderBoundsTable[i - kFirstRock] = rock::boundsOf(near);
+            }
+            uploadVariantMesh(device, i, baked(std::move(near), 0.5f));
+            uploadLowDetailMesh(device, i, baked(stone(params, 1), 0.5f));
+            uploadUltraDetailMesh(device, i,
+                                  baked(stone(params, 0), 0.5f));
+            rockSlots[i] = { true, glm::radians(params.dipDeg),
+                             glm::min(species.stoneSet, kStoneSets - 1),
+                             species.textureScale };
+            break;
+        }
+        case PropFamily::Pebble: {
+            // Centimetre clutter: one level, a couple of dozen triangles.
+            const RockSpecies species = rockSpeciesFor(i);
+            const rock::RockParams params =
+                rock::paramsFor(species.type, seed);
+            uploadVariantMesh(device, i, baked(stone(params, 2), 0.5f));
+            rockSlots[i] = { true, glm::radians(params.dipDeg),
+                             glm::min(species.stoneSet, kStoneSets - 1),
+                             species.textureScale };
+            break;
+        }
         default:
-            // Rocks — and the scanned families' PLACEHOLDER until the
-            // scene's prop overrides land (meshOverrides above wins).
-            uploadVariantMesh(device, i, baked(generateRock(seed), 0.5f));
+            // The scanned families' PLACEHOLDER until the scene's prop
+            // overrides land (meshOverrides above wins).
+            uploadVariantMesh(
+                device, i,
+                baked(stone(rock::paramsFor(
+                                rock::baseType(rock::RockShape::Boulder),
+                                seed),
+                            0),
+                      0.5f));
             break;
         }
     }
@@ -233,11 +277,9 @@ VegetationSystem::TreeSilhouette VegetationSystem::treeSilhouette(
     return out;
 }
 
-namespace {
-
-// One GPU mesh level = (vertex buffer, index buffer, count) — the five
-// upload entry points differ only in WHICH VariantMesh triple they fill.
-void uploadMeshBuffers(rhi::Device& device, const MeshData& mesh,
+// One GPU mesh level = (vertex buffer, index buffer, count) — the
+// upload entry points differ only in WHICH triple they fill.
+void VegetationSystem::uploadMeshBuffers(rhi::Device& device, const MeshData& mesh,
                        rhi::UniqueBuffer& vertexBuffer,
                        rhi::UniqueBuffer& indexBuffer, u32& indexCount) {
     indexCount = static_cast<u32>(mesh.indices.size());
@@ -250,8 +292,6 @@ void uploadMeshBuffers(rhi::Device& device, const MeshData& mesh,
           .size = mesh.indices.size() * sizeof(u32) },
         mesh.indices.data()) };
 }
-
-} // namespace
 
 void VegetationSystem::uploadVariantMesh(rhi::Device& device, u32 variant,
                                          const MeshData& mesh) {
@@ -366,15 +406,7 @@ rhi::TextureHandle VegetationSystem::flatNormalHandle(rhi::Device& device) {
     return flatNormal.get();
 }
 
-void VegetationSystem::setBarkTextures(rhi::Device& device,
-                                       BarkImage oakAlbedo,
-                                       BarkImage oakNrmHeight,
-                                       BarkImage pineAlbedo,
-                                       BarkImage pineNrmHeight) {
-    barkImages[0] = std::move(oakAlbedo);
-    barkImages[1] = std::move(pineAlbedo);
-    barkNrmImages[0] = std::move(oakNrmHeight);
-    barkNrmImages[1] = std::move(pineNrmHeight);
+void VegetationSystem::uploadMatterSet(rhi::Device& device, u32 set) {
     const bool mips = device.caps().mipmapGeneration;
     const auto upload = [&](const BarkImage& src, bool srgb,
                             rhi::UniqueTexture& out) {
@@ -398,45 +430,154 @@ void VegetationSystem::setBarkTextures(rhi::Device& device,
             device.generateMipmaps(out.get());
         }
     };
-    for (u32 b = 0; b < 2; ++b) {
-        upload(barkImages[b], true, barkTextures[b]);
-        upload(barkNrmImages[b], false, barkNrmTextures[b]);
-    }
+    upload(barkImages[set], true, barkTextures[set]);
+    upload(barkNrmImages[set], false, barkNrmTextures[set]);
     if (barkSampler.get().id == 0) {
         barkSampler = { device, device.createSampler(
             { .mipmapFilter = mips,
               .addressU = rhi::AddressMode::Repeat,
               .addressV = rhi::AddressMode::Repeat }) };
     }
+}
+
+void VegetationSystem::setBarkTextures(rhi::Device& device,
+                                       BarkImage oakAlbedo,
+                                       BarkImage oakNrmHeight,
+                                       BarkImage pineAlbedo,
+                                       BarkImage pineNrmHeight) {
+    barkImages[0] = std::move(oakAlbedo);
+    barkImages[1] = std::move(pineAlbedo);
+    barkNrmImages[0] = std::move(oakNrmHeight);
+    barkNrmImages[1] = std::move(pineNrmHeight);
+    uploadMatterSet(device, 0);
+    uploadMatterSet(device, 1);
     rebuildTreeBarkGroups(device);
 }
 
-void VegetationSystem::rebuildTreeBarkGroups(rhi::Device& device) {
-    if (!barkLoaded() || leafMask.get().id == 0) {
+void VegetationSystem::setStoneTextures(
+    rhi::Device& device, array<BarkImage, kStoneSets> albedo,
+    array<BarkImage, kStoneSets> nrmHeight) {
+    for (u32 set = 0; set < kStoneSets; ++set) {
+        barkImages[kFirstStoneSet + set] = std::move(albedo[set]);
+        barkNrmImages[kFirstStoneSet + set] = std::move(nrmHeight[set]);
+        uploadMatterSet(device, kFirstStoneSet + set);
+    }
+    rebuildTreeBarkGroups(device);
+}
+
+void VegetationSystem::setRockSlot(rhi::Device& device, u32 variant,
+                                   f32 tiltRad, u32 stoneSet,
+                                   f32 textureScale, bool groundLike) {
+    if (variant >= kVariantCount) {
         return;
     }
-    for (u32 i = 0; i < kTreeVariants; ++i) {
-        const u32 pick = glm::min<u32>(variantBark[i], 1u);
-        const rhi::TextureHandle bark =
-            barkTextures[pick].get().id != 0 ? barkTextures[pick].get()
-                                             : barkTextures[0].get();
-        const rhi::TextureHandle nrm =
-            barkNrmTextures[pick].get().id != 0
-                ? barkNrmTextures[pick].get()
-                : flatNormalHandle(device);
-        variantMeshes[i].albedoGroup = { device, device.createBindGroup(
-            { .entries = { { .binding = 0,
-                             .texture = leafMask.get(),
-                             .sampler = leafMaskSampler.get() },
-                           { .binding = 12,
-                             .texture = flatNormalHandle(device),
-                             .sampler = leafMaskSampler.get() },
-                           { .binding = 13,
-                             .texture = bark,
-                             .sampler = barkSampler.get() },
-                           { .binding = 14,
-                             .texture = nrm,
-                             .sampler = barkSampler.get() } } }) };
+    RockSlot& slot = rockSlots[variant];
+    const u32 set = glm::min(stoneSet, kStoneSets - 1);
+    // A new mesh dropped the slot's group with its GPU state.
+    const bool regroup = !slot.declared || slot.stoneSet != set ||
+                         variantMeshes[variant].albedoGroup.get().id == 0;
+    const f32 share = groundLike ? 1.0f : 0.0f;
+    slot = { true, tiltRad, set, textureScale, share, share, share };
+    if (regroup && leafMask.get().id != 0 &&
+        !albedoOverrides.contains(variant) &&
+        barkTextures[kFirstStoneSet + set].get().id != 0) {
+        variantMeshes[variant].albedoGroup =
+            matterGroup(device, kFirstStoneSet + set);
+    }
+}
+
+VegetationSystem::RockSpecies
+VegetationSystem::rockSpeciesFor(u32 variant) const {
+    switch (familyOf(variant)) {
+    case PropFamily::Rock:
+        if (const auto& wired = boulderSpecies[variant - kFirstRock]) {
+            return *wired;
+        }
+        return { rock::baseType(rock::RockShape::Boulder), 2, 1.0f };
+    case PropFamily::Pebble:
+        if (const auto& wired = pebbleSpecies[variant - kFirstPebble]) {
+            return *wired;
+        }
+        return { rock::baseType(rock::RockShape::Pebble), 2, 5.0f };
+    case PropFamily::Outcrop: {
+        const u32 slot = variant - kFirstOutcrop;
+        if (const auto& wired = outcropSpecies[slot]) {
+            return *wired;
+        }
+        // Two slabs among the outcrops.
+        return { rock::baseType(slot % 3 == 2 ? rock::RockShape::Slab
+                                              : rock::RockShape::Outcrop),
+                 0, 1.0f };
+    }
+    default:
+        return {};
+    }
+}
+
+void VegetationSystem::clearVariantOverride(u32 variant) {
+    meshOverrides.erase(variant);
+    albedoOverrides.erase(variant);
+}
+
+void VegetationSystem::flagTriplanar(MeshData& mesh) {
+    for (MeshVertex& vertex : mesh.vertices) {
+        vertex.uv = { 0.0f, propenc::kBarkUvY };
+    }
+}
+
+rhi::UniqueBindGroup VegetationSystem::matterGroup(
+    rhi::Device& device, u32 set, rhi::TextureHandle map,
+    rhi::SamplerHandle mapSampler) {
+    const rhi::TextureHandle albedo =
+        barkTextures[set].get().id != 0 ? barkTextures[set].get()
+                                        : barkTextures[0].get();
+    const rhi::TextureHandle nrm = barkNrmTextures[set].get().id != 0
+                                       ? barkNrmTextures[set].get()
+                                       : flatNormalHandle(device);
+    return { device, device.createBindGroup(
+        { .entries = { { .binding = 0,
+                         .texture = leafMask.get(),
+                         .sampler = leafMaskSampler.get() },
+                       { .binding = 12,
+                         .texture = map.id != 0 ? map
+                                                : flatNormalHandle(device),
+                         .sampler = map.id != 0 ? mapSampler
+                                                : leafMaskSampler.get() },
+                       { .binding = 13,
+                         .texture = albedo,
+                         .sampler = barkSampler.get() },
+                       { .binding = 14,
+                         .texture = nrm,
+                         .sampler = barkSampler.get() } } }) };
+}
+
+void VegetationSystem::rebuildTreeBarkGroups(rhi::Device& device) {
+    if (leafMask.get().id == 0) {
+        return;
+    }
+    if (barkLoaded()) {
+        for (u32 i = 0; i < kTreeVariants; ++i) {
+            variantMeshes[i].albedoGroup =
+                matterGroup(device, glm::min<u32>(variantBark[i], 1u));
+        }
+    }
+    // Generated rock slots draw their stone set; a slot a textured scan
+    // overrides keeps its own albedo group.
+    for (u32 i = 0; i < kVariantCount; ++i) {
+        const u32 set = kFirstStoneSet + rockSlots[i].stoneSet;
+        if (rockSlots[i].declared && !albedoOverrides.contains(i) &&
+            barkTextures[set].get().id != 0) {
+            variantMeshes[i].albedoGroup = matterGroup(device, set);
+        }
+    }
+    for (size_t i = 0; i < kCliffStones.size(); ++i) {
+        const u32 set = kFirstStoneSet + kCliffStones[i];
+        cliffGroups[i] = barkTextures[set].get().id != 0
+                             ? matterGroup(device, set)
+                             : rhi::UniqueBindGroup {};
+    }
+    for (auto& [key, chunk] : cliffStreamer.chunks) {
+        bindCliffGround(device, chunk);
     }
 }
 
@@ -617,8 +758,10 @@ void VegetationSystem::pumpReseed(rhi::Device& device) {
 }
 
 void VegetationSystem::setShowcase(rhi::Device& device,
-                                   const vector<Instance>& list) {
+                                   const vector<Instance>& list,
+                                   u32 variant) {
     showcaseInstances.reset();
+    showcaseVariant = glm::min(variant, kVariantCount - 1);
     showcaseCount = static_cast<u32>(list.size());
     if (list.empty()) {
         return;

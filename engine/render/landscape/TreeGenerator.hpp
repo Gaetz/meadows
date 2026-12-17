@@ -189,9 +189,6 @@ vector<u8> generateLeafMaskPixels(u32 size, u32 seed,
                                   const ColonizedTreeParams& params = {},
                                   i32 shape = 0);
 
-// Squashed craggy boulder, meant to be sunk slightly into the ground.
-MeshData generateRock(u32 seed);
-
 // One or two low foliage blobs hugging the ground.
 MeshData generateBush(u32 seed);
 

@@ -22,6 +22,14 @@ layout(binding = 13) uniform sampler2D uBark;
 layout(binding = 14) uniform sampler2D uBarkNrm;
 // Region shading T0 (macro tint) — the ground-anchor blend below.
 layout(binding = 4) uniform sampler2D uTerrainShade0;
+// Region shading T1 (g = the biome's snow-line offset) — the snow on
+// the generated rocks follows the ground's.
+layout(binding = 5) uniform sampler2D uTerrainShade1;
+// The ground's splat arrays (albedo, normals), bound once per pass on
+// units no other pass reads: the turfed parts of a masoned cliff wear
+// the ground's own grass (terrain_grass.glsl).
+layout(binding = 17) uniform sampler2DArray uGroundSplat;
+layout(binding = 18) uniform sampler2DArray uGroundSplatNormal;
 #include "shadow.glsl"
 #include "clouds.glsl"
 #include "stylized.glsl"
@@ -29,62 +37,6 @@ layout(binding = 4) uniform sampler2D uTerrainShade0;
 #include "terrainlight.glsl"
 layout(binding = 3) uniform sampler2D uScreenGi; // 14 = the bark's normals
 #include "screengi_apply.glsl"
-
-// Per-species bark material, pushed per variant draw (the TreeCreator
-// "Bark material" knobs — ColonizedTreeParams::bark*).
-MEADOWS_PUSH_CONSTANTS(BarkPush) {
-    vec4 uBarkTintTile; // rgb = tint multiplier, w = tiles per meter
-    vec4 uBarkHex;      // x = lattice cell (uv), y = seam sharpness
-};
-
-// Hex-tiling for the bark planes (Heitz-Neyret, the terrain_zones
-// pattern): a triangle lattice assigns each vertex a random uv offset;
-// the two dominant barycentric weights (pow-sharpened, smallest vertex
-// dropped) blend the taps. Repeats stop aligning along the trunk while
-// each patch keeps whole features (the knots stay knots).
-
-vec2 hexBarkOffset(ivec2 v) {
-    uint h = uint(v.x) * 0x9e3779b9u ^ uint(v.y) * 0x85ebca6bu;
-    h *= 0x27d4eb2du;
-    h ^= h >> 15u;
-    return vec2(float(h & 0xffffu), float((h >> 16u) & 0xffffu)) /
-           65536.0;
-}
-
-void hexBark(vec2 uv, out vec2 offA, out vec2 offB, out vec2 w) {
-    vec2 q = uv / max(uBarkHex.x, 0.05);
-    vec2 s = vec2(q.x - q.y * 0.57735027, q.y * 1.15470054);
-    ivec2 base = ivec2(floor(s));
-    vec2 f = s - vec2(base);
-    ivec2 v0, v1, v2;
-    vec3 b;
-    if (f.x + f.y < 1.0) {
-        v0 = base;
-        v1 = base + ivec2(1, 0);
-        v2 = base + ivec2(0, 1);
-        b = vec3(1.0 - f.x - f.y, f.x, f.y);
-    } else {
-        v0 = base + ivec2(1, 1);
-        v1 = base + ivec2(0, 1);
-        v2 = base + ivec2(1, 0);
-        b = vec3(f.x + f.y - 1.0, 1.0 - f.x, 1.0 - f.y);
-    }
-    b = pow(b, vec3(uBarkHex.y));
-    if (b.x <= b.y && b.x <= b.z) {
-        w = vec2(b.y, b.z);
-        offA = hexBarkOffset(v1);
-        offB = hexBarkOffset(v2);
-    } else if (b.y <= b.z) {
-        w = vec2(b.x, b.z);
-        offA = hexBarkOffset(v0);
-        offB = hexBarkOffset(v2);
-    } else {
-        w = vec2(b.x, b.y);
-        offA = hexBarkOffset(v0);
-        offB = hexBarkOffset(v1);
-    }
-    w /= (w.x + w.y);
-}
 
 layout(location = 0) in vec3 vNormal;
 layout(location = 1) in vec3 vColor;
@@ -99,6 +51,14 @@ layout(location = 9) in float vBurn;
 layout(location = 10) in float vPresence;
 
 layout(location = 0) out vec4 fragColor;
+
+#include "terrain_weights.glsl"
+#include "terrain_zones.glsl"
+#define GRASS_SPLAT uGroundSplat
+#define GRASS_SPLAT_NORMAL uGroundSplatNormal
+#include "terrain_grass.glsl"
+#include "prop_triplanar.glsl"
+#include "prop_rock.glsl"
 
 void main() {
     // End-of-reach handoff to the far impostor: a screen-dither dissolve
@@ -179,85 +139,15 @@ void main() {
         shadeN = normalize(mat3(T * invmax, B * invmax, shadeN) * nTex);
     }
 
-    // Bark on flagged wood (procedural trunks/branches): triplanar over
-    // the object-space position — no mesh uvs, no seams on bent
-    // branches. The RELIEF lives in the material (low-poly trunk):
-    // parallax bump-offset shifts the taps along the view, the packed
-    // normal map perturbs the shading normal (whiteout blend), and the
-    // vertex color keeps carrying AO + the vertical gradient.
-    if (hasBark(vObjPos.w) && uVegInfo.x > 0.5) {
-        float yaw = barkYaw(vObjPos.w);
-        float yc = cos(yaw);
-        float ys = sin(yaw);
-        vec3 onrm = normalize(vObjNormal);
-        vec3 an = abs(onrm) + 1.0e-5;
-        vec3 bw = an / (an.x + an.y + an.z);
-        // Too-fine tilings mip the displacement to mid-gray and the
-        // SSDM warp flattens — boulder-scale features are what read.
-        float barkTile = uBarkTintTile.w; // tiles per meter
-        const float kBarkDepth = 0.045; // parallax amplitude (uv units)
-        vec2 uvx = vObjPos.zy * barkTile;
-        vec2 uvy = vObjPos.xz * barkTile;
-        vec2 uvz = vObjPos.xy * barkTile;
-        // View in OBJECT space (inverse of the vertex yaw rotation).
-        vec3 vw = normalize(uCameraPos.xyz - vWorldPos);
-        vec3 vo = vec3(vw.x * yc + vw.z * ys, vw.y,
-                       -vw.x * ys + vw.z * yc);
-        // Hex lattice per plane, from the UNSHIFTED uv (the parallax
-        // below never crawls the seams); explicit gradients of the base
-        // uv keep the mips honest across the per-hex offset jumps. The
-        // blended height stays a continuous field, so the SSDM relief
-        // sees no seam.
-        vec2 xoA, xoB, xw;
-        vec2 yoA, yoB, yw;
-        vec2 zoA, zoB, zw;
-        hexBark(uvx, xoA, xoB, xw);
-        hexBark(uvy, yoA, yoB, yw);
-        hexBark(uvz, zoA, zoB, zw);
-        vec2 gxx = dFdx(uvx), gxy = dFdy(uvx);
-        vec2 gyx = dFdx(uvy), gyy = dFdy(uvy);
-        vec2 gzx = dFdx(uvz), gzy = dFdy(uvz);
-        // Normal-height taps (unshifted): the height drives the offset,
-        // the normals perturb through per-plane axis frames.
-        vec4 nhx = textureGrad(uBarkNrm, uvx + xoA, gxx, gxy) * xw.x +
-                   textureGrad(uBarkNrm, uvx + xoB, gxx, gxy) * xw.y;
-        vec4 nhy = textureGrad(uBarkNrm, uvy + yoA, gyx, gyy) * yw.x +
-                   textureGrad(uBarkNrm, uvy + yoB, gyx, gyy) * yw.y;
-        vec4 nhz = textureGrad(uBarkNrm, uvz + zoA, gzx, gzy) * zw.x +
-                   textureGrad(uBarkNrm, uvz + zoB, gzx, gzy) * zw.y;
-        float height =
-            nhx.a * bw.x + nhy.a * bw.y + nhz.a * bw.z;
-        float sink = (height - 0.5) * kBarkDepth;
-        uvx += vec2(vo.z, vo.y) / max(abs(vo.x), 0.35) * sink;
-        uvy += vec2(vo.x, vo.z) / max(abs(vo.y), 0.35) * sink;
-        uvz += vec2(vo.x, vo.y) / max(abs(vo.z), 0.35) * sink;
-        vec3 bark =
-            (textureGrad(uBark, uvx + xoA, gxx, gxy).rgb * xw.x +
-             textureGrad(uBark, uvx + xoB, gxx, gxy).rgb * xw.y) * bw.x +
-            (textureGrad(uBark, uvy + yoA, gyx, gyy).rgb * yw.x +
-             textureGrad(uBark, uvy + yoB, gyx, gyy).rgb * yw.y) * bw.y +
-            (textureGrad(uBark, uvz + zoA, gzx, gzy).rgb * zw.x +
-             textureGrad(uBark, uvz + zoB, gzx, gzy).rgb * zw.y) * bw.z;
-        // LUMINANCE-only vertex modulation: the baked AO and vertical
-        // gradient survive, but the texture keeps its OWN hue — the
-        // generators' dark-brown wood color must not re-tint the bark
-        // texture sets.
-        float vLuma = dot(vColor, vec3(0.299, 0.587, 0.114));
-        baseColor =
-            bark * uBarkTintTile.rgb * min(vLuma * 2.6, 1.4);
-        // Triplanar normal blend (axis frames per plane), rotated back
-        // to world by the instance yaw.
-        vec3 tnx = nhx.xyz * 2.0 - 1.0;
-        vec3 tny = nhy.xyz * 2.0 - 1.0;
-        vec3 tnz = nhz.xyz * 2.0 - 1.0;
-        vec3 nObj = normalize(
-            vec3(tnx.z * sign(onrm.x), tnx.y, tnx.x) * bw.x +
-            vec3(tny.x, tny.z * sign(onrm.y), tny.y) * bw.y +
-            vec3(tnz.x, tnz.y, tnz.z * sign(onrm.z)) * bw.z +
-            onrm * 1.5);
-        shadeN = normalize(vec3(nObj.x * yc - nObj.z * ys, nObj.y,
-                                nObj.x * ys + nObj.z * yc));
-        reliefA = 0.5 + clamp(height, 0.0, 1.0) * 0.49;
+    // Triplanar matter on flagged vertices (bark of the procedural wood,
+    // stone of the generated rocks): prop_triplanar.glsl. A zero tile
+    // density = the slot's material is not resident.
+    bool matter = hasBark(vObjPos.w) && uVegInfo.x > 0.5 &&
+                  uBarkTintTile.w > 0.0;
+    float matterHeight = 0.5;
+    if (matter) {
+        matterHeight = triplanarMatter(baseColor, shadeN);
+        reliefA = 0.5 + clamp(matterHeight, 0.0, 1.0) * 0.49;
     }
 
     // Per-instance hue roll: some trees lean yellow-green, some deep
@@ -267,6 +157,11 @@ void main() {
                        : mix(vec3(0.85, 1.0, 0.75),
                              vec3(1.1, 1.0, 1.15), vTint);
     vec3 albedo = leafShade * baseColor * hueRoll;
+    // What settles on a rock's ledges: snow, soil, moss (prop_rock.glsl).
+    if (matter && uMatter.x > 0.5) {
+        albedo = rockDeposits(albedo, shadeN, normalize(vNormal),
+                              vWorldPos, matterHeight);
+    }
 
     // Ground anchor (the Battlefront contract, docs/PAYSAGE.md §1.7): the
     // base 0..0.4 m of every prop fades toward the terrain's macro tint —
@@ -278,8 +173,11 @@ void main() {
     if (uTerrainShadeMapInfo.w > 0.5 &&
         all(greaterThan(anchorUv, vec2(0.0))) &&
         all(lessThan(anchorUv, vec2(1.0)))) {
+        // A stone of the ground itself has the tint already, and its
+        // mesh has no base to anchor.
         float anchor = (1.0 - smoothstep(0.05, 0.4, vGroundDelta)) *
-                       max(uSplatDetailInfo.y, 0.35);
+                       max(uSplatDetailInfo.y, 0.35) *
+                       (matter ? 1.0 - uMatter2.w : 1.0);
         albedo = mix(albedo,
                      albedo * texture(uTerrainShade0, anchorUv).rgb,
                      anchor);

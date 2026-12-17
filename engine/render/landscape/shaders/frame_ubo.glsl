@@ -403,6 +403,10 @@ layout(std140, binding = 0) uniform FrameUbo {
     // turf starts, y = it is settled, z = the alpine meadow starts,
     // w = it is settled (x > y, z > w).
     vec4 uHeathInfo;
+    // Steep ground read from the side (terrain.frag): x = strength
+    // (0 = off), y = the slope (1 - normal.y) it starts at, z = the
+    // slope it is whole at, w unused.
+    vec4 uSteepInfo;
 };
 
 #endif

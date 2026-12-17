@@ -57,4 +57,25 @@ void simplifyMesh(render::MeshData& mesh, u32 targetTriangles) {
              count / 3, unique);
 }
 
+void simplifySurface(render::MeshData& mesh, u32 targetTriangles) {
+    const size_t indexCount = mesh.indices.size();
+    if (indexCount / 3 <= targetTriangles || mesh.vertices.empty()) {
+        return;
+    }
+    const size_t stride = sizeof(render::MeshVertex);
+    vector<u32> simplified(indexCount);
+    const size_t count = meshopt_simplify(
+        simplified.data(), mesh.indices.data(), indexCount,
+        &mesh.vertices[0].position.x, mesh.vertices.size(), stride,
+        static_cast<size_t>(targetTriangles) * 3, 1.0f, 0, nullptr);
+    simplified.resize(count);
+    vector<render::MeshVertex> packed(mesh.vertices.size());
+    const size_t unique = meshopt_optimizeVertexFetch(
+        packed.data(), simplified.data(), count, mesh.vertices.data(),
+        mesh.vertices.size(), stride);
+    packed.resize(unique);
+    mesh.vertices = std::move(packed);
+    mesh.indices = std::move(simplified);
+}
+
 } // namespace assets

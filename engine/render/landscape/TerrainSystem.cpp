@@ -219,6 +219,7 @@ void TerrainSystem::create(rhi::Device& device, ShaderLibrary& shaders,
 
 void TerrainSystem::buildMaterialArrays(rhi::Device& device, bool useCooked) {
     splatBindGroup.reset();
+    groundTextures.reset();
     splatTexture.reset();
     materialNormal.reset();
     materialOrm.reset();
@@ -379,6 +380,13 @@ void TerrainSystem::buildMaterialArrays(rhi::Device& device, bool useCooked) {
                          .texture = cookedMaterials ? materialOrm.get()
                                                     : materialNormal.get(),
                          .sampler = splatSampler } } }) };
+    groundTextures = { device, device.createBindGroup(
+        { .entries = { { .binding = 17,
+                         .texture = splatTexture,
+                         .sampler = splatSampler },
+                       { .binding = 18,
+                         .texture = materialNormal,
+                         .sampler = splatSampler } } }) };
 }
 
 void TerrainSystem::destroy(rhi::Device& device) {
@@ -396,6 +404,7 @@ void TerrainSystem::destroy(rhi::Device& device) {
         pools[lod] = {};
     }
     splatBindGroup.reset();
+    groundTextures.reset();
     splatSampler.reset();
     splatTexture.reset();
     materialNormal.reset();

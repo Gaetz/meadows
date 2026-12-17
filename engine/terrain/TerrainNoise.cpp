@@ -397,6 +397,19 @@ f32 snowLineWander(u32 seed, f32 x, f32 z) {
 
 } // namespace
 
+f32 beddingAt(const TerrainParams& params, f32 x, f32 z) {
+    // A slow vector field: its direction has no seam where an angle
+    // would wrap.
+    const f32 ox =
+        static_cast<f32>(core::hashU32(params.seed ^ 0x2f6b8d17u) & 0xffffu);
+    const f32 oz =
+        static_cast<f32>(core::hashU32(params.seed ^ 0xb5c18e3du) & 0xffffu);
+    constexpr f32 kScale = 1.0f / 1500.0f;
+    const f32 u = wanderValue01((x + ox) * kScale, (z + oz) * kScale) - 0.5f;
+    const f32 v = wanderValue01((x - oz) * kScale, (z + ox) * kScale) - 0.5f;
+    return u == 0.0f && v == 0.0f ? 0.0f : dmath::atan2(v, u);
+}
+
 RegionFields regionFieldsAt(const TerrainParams& params, f32 x, f32 z) {
     const TerrainRegion* region =
         params.base ? params.base->regionAt(x, z) : nullptr;

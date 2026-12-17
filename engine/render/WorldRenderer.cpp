@@ -1609,6 +1609,7 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
             if (mounted.vegetation) {
                 render::GpuProbe::Scope sub { subProbe, subDevice,
                                               "mainVeg" };
+                vegetation.groundTextures = terrain.groundTexturesGroup();
                 if (indirectDraw && !vegetation.showcaseActive()) {
                     vegetation.drawIndirect(
                         frame.cmd, frameBindGroup,
@@ -1758,6 +1759,7 @@ void WorldRenderer::recordReflection(engine::FrameContext& frame, const RenderVi
         // Trees only: rocks and bushes are invisible in a wobbly half-res
         // reflection — low-detail canopies for the same reason.
         if (mounted.vegetation) {
+            vegetation.groundTextures = terrain.groundTexturesGroup();
             vegetation.draw(frame.cmd, reflectionBindGroup,
                             shadows.receiverBindGroup(),
                             render::VegetationSystem::kTreeVariants,
@@ -1968,6 +1970,19 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
             farImpostorPush.variants = in.trees.variants;
             for (u32 ring = 0; ring < kFarRingCount; ++ring) {
                 if (farRingEnabled(ring)) {
+                    // The mean of what a block stands proud of its
+                    // face (rock::CliffParams relief).
+                    const auto& cliffLook = vegetation.cliffs;
+                    const bool raised = mounted.vegetation &&
+                                        cliffLook.enabled &&
+                                        vegetation.farCliffs.enabled &&
+                                        vegetation.farCliffs.raiseFarGround;
+                    farRings[ring].cliffRaise = {
+                        raised ? 0.5f * (cliffLook.blocks.reliefMin +
+                                         cliffLook.blocks.reliefMax)
+                               : 0.0f,
+                        cliffLook.blocks.slopeMin
+                    };
                     farRings[ring].update(frame.device, terrain.params,
                                           view.camera.position, in.trees,
                                           in.layerAlbedos, in.field);
@@ -2051,6 +2066,12 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
             core::FrameProbe::Scope probe { *view.probe, "water" };
             water.setRainIntensity(
                 view.interiorMode ? 0.0f : view.atmos.rainIntensity);
+            if (mounted.vegetation) {
+                Vec4 changed { 0.0f };
+                if (auto relief = vegetation.takeCliffRelief(changed)) {
+                    water.setSimRelief(std::move(relief), changed);
+                }
+            }
             water.update(frame.device, terrain.params,
                          view.camera.position, heightFieldSnapshot());
             water.updateSim(frame.device, terrain.params,
@@ -2431,7 +2452,7 @@ FrameComposerInputs WorldRenderer::composerInputs(
         .wetDarken = view.wetDarken,
         .wetSheen = terrain.hasCookedMaterials() ? view.wetSheen : 0.0f,
         .snowSheen = terrain.hasCookedMaterials() ? view.snowSheen : 0.0f,
-        .barkEnabled = vegetation.barkLoaded(),
+        .barkEnabled = vegetation.barkLoaded() || vegetation.stoneLoaded(),
         .ssaoStrength = tuning.ssaoStrength,
         .ssaoRadius = tuning.ssaoRadius,
         .ssdmAmplitude = tuning.ssdmMode != 0 ? tuning.ssdmAmp : 0.0f,
@@ -2560,6 +2581,10 @@ FrameComposerInputs WorldRenderer::composerInputs(
                        glm::max(tuning.heathMeadowStart,
                                 tuning.heathMeadowFull + 1.0f),
                        tuning.heathMeadowFull },
+        .steepInfo = { tuning.steepSideStrength, tuning.steepSideStart,
+                       glm::max(tuning.steepSideFull,
+                                tuning.steepSideStart + 0.01f),
+                       0.0f },
         .farHorizonInfo =
             tuning.farReliefLight && tuning.farTerrain &&
                     farRings[kInnerRing].horizonStamp() == receiverHorizonStamp

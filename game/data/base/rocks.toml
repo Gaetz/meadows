@@ -1,0 +1,227 @@
+# True Adventurer — rock types (docs/PAYSAGE.md).
+# An ordinary plugin (§5): one RockTypeForm per kind of rock the generator
+# draws. A type holds RANGES; each rock takes its own values from its
+# seed. `family` says where it is used: 0 boulder, 1 pebble, 2 outcrop,
+# 3 slab; `stoneSet` its stone: 0 grey and 1 brown (the cliff's photos),
+# 2 slate (the ground's rock). Mods add types or patch any field below.
+
+[plugin]
+id = "20c4e000-0000-4000-8000-00000000c000"
+name = "true-adventurer-rocks"
+
+# The fallen block the weather has rounded: one or two beds, every corner
+# struck off.
+[[records]]
+form = "20c4e000-0000-4000-8000-00000000c001"
+type = "RockTypeForm"
+new = true
+[records.fields]
+editorId = "boulder"
+family = 0
+stoneSet = 2
+textureScale = 1.0
+radiusMin = 0.6
+radiusMax = 0.8
+elongationMin = 1.0
+elongationMax = 1.4
+heightMin = 0.65
+heightMax = 1.0
+rootDepth = 0.3
+dipMin = 0.0
+dipMax = 25.0
+bedsMin = 1
+bedsMax = 2
+bedVariation = 0.5
+setbackMin = 0.1
+setbackMax = 0.25
+scarpBias = 0.3
+overhang = 0.0
+splitChance = 0.0
+jointJitterDeg = 16.0
+jointLeanDeg = 12.0
+corners = 2
+wearCutsMin = 4
+wearCutsMax = 7
+wearMin = 0.25
+wearMax = 0.38
+hullFacetsMin = 7
+hullFacetsMax = 10
+hullTightnessMin = 0.85
+hullTightnessMax = 1.0
+
+# The block fresh off the wall: squarer, its beds still plain, few corners
+# gone.
+[[records]]
+form = "20c4e000-0000-4000-8000-00000000c002"
+type = "RockTypeForm"
+new = true
+[records.fields]
+editorId = "block"
+family = 0
+stoneSet = 2
+textureScale = 1.0
+radiusMin = 0.6
+radiusMax = 0.85
+elongationMin = 1.1
+elongationMax = 1.6
+heightMin = 0.6
+heightMax = 0.95
+rootDepth = 0.3
+dipMin = 6.0
+dipMax = 28.0
+bedsMin = 2
+bedsMax = 2
+bedVariation = 0.6
+setbackMin = 0.06
+setbackMax = 0.18
+scarpBias = 0.5
+overhang = 0.0
+splitChance = 0.0
+jointJitterDeg = 10.0
+jointLeanDeg = 8.0
+corners = 1
+wearCutsMin = 2
+wearCutsMax = 4
+wearMin = 0.16
+wearMax = 0.26
+hullFacetsMin = 5
+hullFacetsMax = 7
+hullTightnessMin = 1.0
+hullTightnessMax = 1.15
+
+# Ground clutter: one small bed under a few facets, no weathering cuts.
+[[records]]
+form = "20c4e000-0000-4000-8000-00000000c003"
+type = "RockTypeForm"
+new = true
+[records.fields]
+editorId = "pebble"
+family = 1
+stoneSet = 2
+textureScale = 5.0
+radiusMin = 0.45
+radiusMax = 0.55
+elongationMin = 1.0
+elongationMax = 1.5
+heightMin = 0.35
+heightMax = 0.55
+rootDepth = 0.1
+dipMin = 0.0
+dipMax = 20.0
+bedsMin = 1
+bedsMax = 1
+overhang = 0.0
+splitChance = 0.0
+jointJitterDeg = 18.0
+jointLeanDeg = 12.0
+corners = 0
+wearCutsMin = 0
+wearCutsMax = 0
+hullFacetsMin = 3
+hullFacetsMax = 4
+hullTightnessMin = 0.85
+hullTightnessMax = 1.0
+
+# The mass of a cliff: three to five dipping beds, a stepped scarp on one
+# side, a gentle back on the other.
+[[records]]
+form = "20c4e000-0000-4000-8000-00000000c004"
+type = "RockTypeForm"
+new = true
+[records.fields]
+editorId = "outcrop"
+family = 2
+stoneSet = 0
+textureScale = 1.0
+radiusMin = 4.5
+radiusMax = 5.5
+elongationMin = 1.1
+elongationMax = 1.5
+heightMin = 4.5
+heightMax = 7.5
+rootDepth = 5.0
+dipMin = 14.0
+dipMax = 30.0
+bedsMin = 3
+bedsMax = 5
+bedVariation = 0.65
+setbackMin = 0.03
+setbackMax = 0.12
+scarpBias = 0.7
+overhang = 0.25
+splitChance = 0.4
+jointJitterDeg = 9.0
+jointLeanDeg = 7.0
+corners = 2
+wearCutsMin = 3
+wearCutsMax = 5
+wearMin = 0.15
+wearMax = 0.25
+hullFacetsMin = 6
+hullFacetsMax = 9
+hullTightnessMin = 0.9
+hullTightnessMax = 1.05
+
+# The low tilted slab: one to three beds lying on the slope.
+[[records]]
+form = "20c4e000-0000-4000-8000-00000000c005"
+type = "RockTypeForm"
+new = true
+[records.fields]
+editorId = "slab"
+family = 3
+stoneSet = 0
+textureScale = 1.0
+radiusMin = 3.6
+radiusMax = 4.4
+elongationMin = 1.2
+elongationMax = 1.8
+heightMin = 1.4
+heightMax = 2.6
+rootDepth = 3.5
+dipMin = 10.0
+dipMax = 24.0
+bedsMin = 1
+bedsMax = 3
+bedVariation = 0.5
+setbackMin = 0.06
+setbackMax = 0.16
+scarpBias = 0.7
+overhang = 0.25
+splitChance = 0.5
+jointJitterDeg = 9.0
+jointLeanDeg = 7.0
+corners = 2
+wearCutsMin = 2
+wearCutsMax = 4
+wearMin = 0.12
+wearMax = 0.2
+hullFacetsMin = 4
+hullFacetsMax = 6
+hullTightnessMin = 1.0
+hullTightnessMax = 1.2
+
+# The look shared by every generated rock: how the stone photos are laid
+# and what settles on the ledges. The "Rock creation" panel saves its
+# edits as the mods/rock-look.toml overlay.
+[[records]]
+form = "20c4e000-0000-4000-8000-00000000c0ff"
+type = "RockLookForm"
+new = true
+[records.fields]
+editorId = "rock-look"
+greyTilesPerMeter = 0.20
+greyBandTurnDeg = -30.0
+brownTilesPerMeter = 0.16
+brownBandTurnDeg = 0.0
+slateTilesPerMeter = 0.25
+slateBandTurnDeg = 0.0
+hexCell = 0.85
+hexSharpness = 6.0
+parallax = 0.05
+depositStrength = 0.85
+depositSlope = 0.72
+snowStrength = 1.0
+mossShare = 0.35
+depositSoften = 0.7
+scannedRocks = false

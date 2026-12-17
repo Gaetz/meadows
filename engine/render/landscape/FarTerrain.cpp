@@ -170,7 +170,8 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
                        bakedSeaLevel != params.seaLevel ||
                        (bakedContentStamp != params.contentStamp &&
                         contentSettled) ||
-                       std::abs(bakedTreeHeight - trees.height) > 0.5f;
+                       std::abs(bakedTreeHeight - trees.height) > 0.5f ||
+                       !(bakedCliffRaise == cliffRaise);
     if (!stale) {
         return;
     }
@@ -178,7 +179,8 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
     const Vec2 want = glm::floor(camXz / kCell) * kCell;
     center = want; // draw follows the request; the bake lands async
     bakedTreeHeight = trees.height;
-    mailbox.kick([params, want, trees, layerAlbedos,
+    bakedCliffRaise = cliffRaise;
+    mailbox.kick([params, want, trees, layerAlbedos, raise = cliffRaise,
                   cfg = config,
                   field = std::move(field)](
                      Baked& baked, const std::atomic<bool>& stop) {
@@ -344,7 +346,14 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
                     MeshVertex { { x, h - cfg.extraSink, z },
                                  n,
                                  { (trueH - h) +
-                                       forest * (trees.height * 0.6f),
+                                       forest * (trees.height * 0.6f) +
+                                       (underWater
+                                            ? 0.0f
+                                            : raise.height *
+                                                  glm::smoothstep(
+                                                      raise.slopeMin * 0.5f,
+                                                      raise.slopeMin,
+                                                      slope)),
                                    0.0f },
                                  color };
             }

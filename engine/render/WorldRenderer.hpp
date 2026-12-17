@@ -224,6 +224,15 @@ public:
                                    std::move(pineAlbedo),
                                    std::move(pineNrm));
     }
+    void setVegetationStone(
+        rhi::Device& device,
+        array<render::VegetationSystem::BarkImage,
+              render::VegetationSystem::kStoneSets> albedo,
+        array<render::VegetationSystem::BarkImage,
+              render::VegetationSystem::kStoneSets> nrmHeight) {
+        vegetation.setStoneTextures(device, std::move(albedo),
+                                    std::move(nrmHeight));
+    }
     void overrideVegetationAlbedo(rhi::Device& device, u32 variant,
                                   u32 width, u32 height, vector<u8> rgba,
                                   u32 normalWidth = 0,
@@ -450,6 +459,11 @@ public:
         f32 heathTurfFull { 140.0f };
         f32 heathMeadowStart { 170.0f };
         f32 heathMeadowFull { 50.0f };
+        // Steep ground read from the side (FrameUniforms::steepInfo):
+        // strength (0 = off), the slopes it starts and is whole at.
+        f32 steepSideStrength { 1.0f };
+        f32 steepSideStart { 0.28f };
+        f32 steepSideFull { 0.45f };
         // The sky clouds march one pixel in N per frame (1, 2 or 4); the
         // others keep their reprojected history. 1 = the A/B reference.
         i32 skyCloudAmortize { 4 };

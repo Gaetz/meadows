@@ -121,8 +121,9 @@ public:
                             str bootSlot = {})
         : engine(&engineContext), bootLoadSlot(std::move(bootSlot)) {}
 
-    // The tree-creator round trip's hidden save slot.
-    static constexpr const char* kTreeCreatorSlot = "treecreator";
+    // The hidden save slot of a round trip to a creation tool (trees,
+    // rocks): written on the way out, loaded and deleted on the way back.
+    static constexpr const char* kToolReturnSlot = "treecreator";
 
     void onEnter() override;
     void onExit() override;
@@ -345,6 +346,10 @@ private:
     // readability only.
     void bootstrapData();                             // plugins/save/tuning
     void createRenderResources(rhi::Device& device);  // GPU resources + game UI
+    void loadPropScans(rhi::Device& device, bool rocks);
+    void applyRockSource(rhi::Device& device);
+    bool rockScansShown { false }; // what applyRockSource last applied
+    bool outcropsDirty { false };   // the outcrop knobs moved: scatter again
     void setupGameplay();                             // physics/nav/stats/quest
     void setupWorldAndStreaming();                    // ECS world, cells, clock
     void spawnInitialWorld(rhi::Device& device);      // spawn + npc + camera

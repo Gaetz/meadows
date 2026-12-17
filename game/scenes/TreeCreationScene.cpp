@@ -298,7 +298,7 @@ void TreeCreationScene::drawUi() {
     // entering the tool (the file dies once that load lands).
     if (ImGui::Button("Back to game")) {
         host()->replace(std::make_unique<LandscapeScene>(
-            *engine, LandscapeScene::kTreeCreatorSlot));
+            *engine, LandscapeScene::kToolReturnSlot));
     }
     ImGui::Separator();
 

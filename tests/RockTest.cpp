@@ -1,0 +1,415 @@
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <string>
+#include <tuple>
+
+#include <glm/glm.hpp>
+
+#include "engine/rock/Cliff.hpp"
+#include "engine/rock/Rock.hpp"
+
+// The rock generator (docs/PAYSAGE.md): pure, deterministic, headless.
+
+namespace {
+
+bool sameBytes(const render::MeshData& a, const render::MeshData& b) {
+    return a.vertices.size() == b.vertices.size() &&
+           a.indices == b.indices &&
+           std::memcmp(a.vertices.data(), b.vertices.data(),
+                       a.vertices.size() * sizeof(render::MeshVertex)) == 0;
+}
+
+u32 trianglesOf(const render::MeshData& mesh) {
+    return static_cast<u32>(mesh.indices.size() / 3);
+}
+
+void checkSound(const render::MeshData& mesh) {
+    REQUIRE(!mesh.vertices.empty());
+    REQUIRE(mesh.indices.size() % 3 == 0);
+    for (const u32 index : mesh.indices) {
+        REQUIRE(index < mesh.vertices.size());
+    }
+    for (const render::MeshVertex& v : mesh.vertices) {
+        REQUIRE(std::isfinite(v.position.x + v.position.y + v.position.z));
+        REQUIRE(glm::length(v.normal) == doctest::Approx(1.0f).epsilon(0.01));
+    }
+}
+
+// The edges only one triangle uses, once vertices at the same place are
+// taken as one, that lie above `floor`: a rock is open at its root and
+// nowhere else.
+size_t openEdgesAbove(const render::MeshData& mesh, f32 floor) {
+    using Key = std::tuple<i64, i64, i64>;
+    std::map<Key, u32> ids;
+    vector<u32> welded(mesh.vertices.size());
+    vector<f32> heights;
+    for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+        const Vec3& p = mesh.vertices[i].position;
+        const Key key { std::llround(p.x * 500.0f), std::llround(p.y * 500.0f),
+                        std::llround(p.z * 500.0f) };
+        const auto [it, added] =
+            ids.try_emplace(key, static_cast<u32>(ids.size()));
+        if (added) {
+            heights.push_back(p.y);
+        }
+        welded[i] = it->second;
+    }
+    std::map<std::pair<u32, u32>, u32> uses;
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        for (u32 k = 0; k < 3; ++k) {
+            u32 a = welded[mesh.indices[i + k]];
+            u32 b = welded[mesh.indices[i + (k + 1) % 3]];
+            if (a == b) {
+                continue;
+            }
+            if (a > b) {
+                std::swap(a, b);
+            }
+            ++uses[{ a, b }];
+        }
+    }
+    size_t open = 0;
+    for (const auto& [edge, count] : uses) {
+        if (count == 1 && (heights[edge.first] > floor ||
+                           heights[edge.second] > floor)) {
+            ++open;
+        }
+    }
+    return open;
+}
+
+// Whether the ray from `origin` along `dir` meets the triangle within
+// `reach`.
+bool rayMeets(const Vec3& origin, const Vec3& dir, f32 reach, const Vec3& a,
+              const Vec3& b, const Vec3& c) {
+    const Vec3 e1 = b - a;
+    const Vec3 e2 = c - a;
+    const Vec3 p = glm::cross(dir, e2);
+    const f32 det = glm::dot(e1, p);
+    if (std::abs(det) < 1.0e-9f) {
+        return false;
+    }
+    const Vec3 s = origin - a;
+    const f32 u = glm::dot(s, p) / det;
+    const Vec3 q = glm::cross(s, e1);
+    const f32 v = glm::dot(dir, q) / det;
+    const f32 along = glm::dot(e2, q) / det;
+    return u >= -1.0e-4f && v >= -1.0e-4f && u + v <= 1.0001f &&
+           along >= 0.0f && along <= reach;
+}
+
+// The share of a rock's surface above the ground that HANGS: the
+// underside of a bed (facing down the bedding normal) with nothing under
+// it. A bed bites a little into the one that carries it, so a carried
+// underside lies just below a top face; a hanging one does not.
+f32 hangingShare(const render::MeshData& mesh, const rock::RockParams& params) {
+    const f32 dip = glm::radians(params.dipDeg);
+    const Vec3 bedding { 0.0f, std::cos(dip), std::sin(dip) };
+    const f32 reach = 0.02f * params.height / std::cos(dip);
+    const auto corner = [&](size_t i) -> const Vec3& {
+        return mesh.vertices[mesh.indices[i]].position;
+    };
+    f32 all = 0.0f;
+    f32 hanging = 0.0f;
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const Vec3 cross =
+            glm::cross(corner(i + 1) - corner(i), corner(i + 2) - corner(i));
+        const f32 area = 0.5f * glm::length(cross);
+        if (area < 1.0e-8f || corner(i).y + corner(i + 1).y + corner(i + 2).y <= 0.0f) {
+            continue;
+        }
+        all += area;
+        if (glm::dot(cross, bedding) > -0.7f * 2.0f * area) {
+            continue;
+        }
+        for (u32 k = 0; k < 3; ++k) {
+            const Vec3 point = 0.6f * corner(i + k) +
+                               0.2f * corner(i + (k + 1) % 3) +
+                               0.2f * corner(i + (k + 2) % 3);
+            bool carried = point.y <= 0.0f; // in the ground
+            for (size_t j = 0; j + 2 < mesh.indices.size() && !carried; j += 3) {
+                carried = j != i && rayMeets(point, bedding, reach, corner(j),
+                                             corner(j + 1), corner(j + 2));
+            }
+            if (!carried) {
+                hanging += area / 3.0f;
+            }
+        }
+    }
+    return all > 0.0f ? hanging / all : 0.0f;
+}
+
+// The triangles a shape may cost, near / mid / far.
+struct Budget {
+    u32 near;
+    u32 mid;
+    u32 far;
+};
+
+Budget budgetOf(rock::RockShape shape) {
+    switch (shape) {
+    case rock::RockShape::Outcrop:
+        return { 310, 260, 40 };
+    case rock::RockShape::Slab:
+        return { 170, 125, 36 };
+    case rock::RockShape::Boulder:
+        return { 130, 112, 36 };
+    case rock::RockShape::Pebble:
+    case rock::RockShape::Count:
+        break;
+    }
+    // One level: a pebble is the same mesh at every distance.
+    return { 26, 26, 26 };
+}
+
+void writeObj(const std::string& path, const render::MeshData& mesh) {
+    std::ofstream out(path);
+    // The fourth number is the preview's colour layer: the tops of the
+    // beds in one tone, their sides in another.
+    for (const render::MeshVertex& v : mesh.vertices) {
+        out << "v " << v.position.x << ' ' << v.position.y << ' '
+            << v.position.z << ' ' << (v.normal.y > 0.75f ? 3 : 0) << "\n";
+    }
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        out << "f " << 1 + mesh.indices[i] << ' ' << 1 + mesh.indices[i + 1]
+            << ' ' << 1 + mesh.indices[i + 2] << "\n";
+    }
+}
+
+} // namespace
+
+TEST_CASE("rock: the same parameters give the same bytes") {
+    for (u32 s = 0; s < static_cast<u32>(rock::RockShape::Count); ++s) {
+        const rock::RockParams params = rock::paramsFor(
+            rock::baseType(static_cast<rock::RockShape>(s)), 11u);
+        for (u32 detail = 0; detail < 3; ++detail) {
+            CHECK(sameBytes(rock::bakeRock(params, detail),
+                            rock::bakeRock(params, detail)));
+        }
+    }
+    const rock::RockType type = rock::baseType(rock::RockShape::Outcrop);
+    CHECK(!sameBytes(rock::bakeRock(rock::paramsFor(type, 1u)),
+                     rock::bakeRock(rock::paramsFor(type, 2u))));
+}
+
+TEST_CASE("rock: every shape is sound, closed above its root, in budget") {
+    for (u32 s = 0; s < static_cast<u32>(rock::RockShape::Count); ++s) {
+        const rock::RockShape shape = static_cast<rock::RockShape>(s);
+        const rock::RockType type = rock::baseType(shape);
+        const Budget budget = budgetOf(shape);
+        const u32 limits[3] = { budget.far, budget.mid, budget.near };
+        u32 most[3] = { 0, 0, 0 };
+        u32 sum[3] = { 0, 0, 0 };
+        f32 worstUnder = 0.0f;
+        f32 sumUnder = 0.0f;
+        for (u32 seed = 1; seed <= 40; ++seed) {
+            const rock::RockParams params = rock::paramsFor(type, seed);
+            CAPTURE(s);
+            CAPTURE(seed);
+            for (u32 detail = 0; detail < 3; ++detail) {
+                CAPTURE(detail);
+                const render::MeshData mesh = rock::bakeRock(params, detail);
+                checkSound(mesh);
+                CHECK(trianglesOf(mesh) <= limits[detail]);
+                most[detail] = std::max(most[detail], trianglesOf(mesh));
+                if (detail == 2) {
+                    const f32 under = hangingShare(mesh, params);
+                    worstUnder = std::max(worstUnder, under);
+                    // The rule of support: no more hangs than the
+                    // slight overhang of a bed over the one below.
+                    CHECK(under < 0.05f);
+                    sumUnder += under;
+                }
+                sum[detail] += trianglesOf(mesh);
+                // Open at the root only: nothing gapes above it.
+                CHECK(openEdgesAbove(mesh, -params.rootDepth + 0.01f) == 0);
+            }
+        }
+        const std::string report =
+            std::string(rock::shapeName(shape)) +
+            " triangles, far/mid/near: mean " + std::to_string(sum[0] / 40) +
+            "/" + std::to_string(sum[1] / 40) + "/" +
+            std::to_string(sum[2] / 40) + ", most " + std::to_string(most[0]) +
+            "/" + std::to_string(most[1]) + "/" + std::to_string(most[2]);
+        MESSAGE(report);
+        const std::string hang =
+            std::string(rock::shapeName(shape)) + " hanging undersides, per mille " +
+            "of the surface: mean " +
+            std::to_string(static_cast<int>(sumUnder / 40.0f * 1000.0f)) +
+            ", worst " + std::to_string(static_cast<int>(worstUnder * 1000.0f));
+        MESSAGE(hang);
+    }
+}
+
+TEST_CASE("rock: it stands as tall as asked and roots below the ground") {
+    for (u32 s = 0; s < static_cast<u32>(rock::RockShape::Count); ++s) {
+        const rock::RockType type =
+            rock::baseType(static_cast<rock::RockShape>(s));
+        for (u32 seed = 1; seed <= 20; ++seed) {
+            const rock::RockParams params = rock::paramsFor(type, seed);
+            const rock::RockBounds bounds =
+                rock::boundsOf(rock::bakeRock(params, 0));
+            CAPTURE(s);
+            CAPTURE(seed);
+            // The far level has no weathering: the crest is exact but
+            // for the joints' lean.
+            CHECK(bounds.height ==
+                  doctest::Approx(params.height).epsilon(0.2));
+            CHECK(bounds.depth ==
+                  doctest::Approx(params.rootDepth).epsilon(0.02));
+            // Dipping beds lean: the rock reaches past its plan
+            // radius by what its height and root run down the dip.
+            const f32 run = (params.height + params.rootDepth) *
+                            (std::tan(glm::radians(params.dipDeg)) + 0.5f);
+            CHECK(bounds.radius < 1.6f * params.radius + run);
+        }
+    }
+}
+
+// A bench, not a test: writes every base shape as .obj files into the
+// directory MEADOWS_ROCK_DUMP names, three seeds each (or the one
+// MEADOWS_ROCK_SEED names) at the detail MEADOWS_ROCK_DETAIL gives. Run
+// it by name with --no-skip; tools/scripts/building_preview.py draws them.
+namespace {
+
+// A straight escarpment: 40 m of rise over 12 m of run, facing -z.
+f32 escarpment(f32, f32 z) {
+    const f32 t = glm::clamp(z / 12.0f + 0.5f, 0.0f, 1.0f);
+    return 40.0f * t * t * (3.0f - 2.0f * t);
+}
+
+} // namespace
+
+TEST_CASE("rock: a cliff is masoned where the ground is steep, and only there") {
+    rock::CliffParams params;
+    params.halfAlong = 40.0f;
+    params.halfAcross = 24.0f;
+    // Blocks small against the wall, so there are many to judge.
+    params.bedThickness = 10.0f;
+    params.blockLength = 22.0f;
+    params.splitChance = 0.6f;
+    const rock::CliffGround ground { .height = escarpment };
+    const rock::CliffMesh wall = rock::bakeCliff(params, ground);
+    CHECK(sameBytes(wall.mesh, rock::bakeCliff(params, ground).mesh));
+    CHECK(wall.blocks > 20);
+    // A low budget: a wall of 80 by 40 m stays under 6000 triangles.
+    CHECK(wall.mesh.indices.size() / 3 < 6000);
+    // Seen from afar the same blocks are drawn plain (no bevel, worn
+    // corner or bowed front): well under half the triangles.
+    rock::CliffParams plain = params;
+    plain.bevel = 0.0f;
+    plain.crownBevel = 0.0f;
+    plain.wearCuts = 0;
+    plain.frontFacets = 0;
+    const rock::CliffMesh far = rock::bakeCliff(plain, ground);
+    CHECK(far.blocks == wall.blocks);
+    CHECK(far.mesh.indices.size() * 2 < wall.mesh.indices.size());
+    MESSAGE("masoned wall: " << wall.blocks << " blocks, "
+                             << wall.mesh.indices.size() / 3
+                             << " triangles; plain "
+                             << far.mesh.indices.size() / 3);
+    // Every block stands on the face: none strays over the flat ground
+    // at its foot or on its top.
+    for (const render::MeshVertex& v : wall.mesh.vertices) {
+        CHECK(std::abs(v.position.z) < 24.0f);
+        CHECK(v.position.y < 40.0f + 6.0f);
+    }
+    // A walkable slope gets no block at all.
+    const rock::CliffMesh ramp = rock::bakeCliff(
+        params, { .height = [](f32, f32 z) { return 0.5f * z; } });
+    CHECK(ramp.blocks == 0);
+    CHECK(ramp.mesh.indices.empty());
+}
+
+TEST_CASE("rock: a path through a cliff stays open") {
+    rock::CliffParams params;
+    params.halfAlong = 40.0f;
+    params.halfAcross = 24.0f;
+    // A way 10 m wide climbs straight through the wall.
+    const rock::CliffGround ground {
+        .height = escarpment,
+        .bare = [](f32 x, f32) { return std::abs(x - 7.0f) < 5.0f; },
+        .core = [](f32 x, f32) { return std::abs(x - 7.0f) < 2.5f; }
+    };
+    const rock::CliffMesh wall = rock::bakeCliff(params, ground);
+    CHECK(wall.blocks > 1);
+    const auto side = [](const render::MeshVertex& v) {
+        return v.position.x < 7.0f;
+    };
+    for (const render::MeshVertex& v : wall.mesh.vertices) {
+        CHECK(std::abs(v.position.x - 7.0f) > 2.5f);
+    }
+    // No block bridges it either.
+    const auto& mesh = wall.mesh;
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const bool a = side(mesh.vertices[mesh.indices[i]]);
+        CHECK(a == side(mesh.vertices[mesh.indices[i + 1]]));
+        CHECK(a == side(mesh.vertices[mesh.indices[i + 2]]));
+    }
+    MESSAGE("wall with a path through: " << wall.blocks << " blocks, "
+                                         << mesh.indices.size() / 3
+                                         << " triangles");
+}
+
+TEST_CASE("rock: a slope short of a wall carries ledges, not a full cover") {
+    rock::CliffParams params;
+    params.halfAlong = 40.0f;
+    params.halfAcross = 24.0f;
+    // 55 degrees: too steep to walk, short of `wallSlope`.
+    const rock::CliffGround ground {
+        .height = [](f32, f32 z) { return 1.43f * z; }
+    };
+    const rock::CliffMesh ledges = rock::bakeCliff(params, ground);
+    params.ledgeShare = 1.0f;
+    const rock::CliffMesh cover = rock::bakeCliff(params, ground);
+    CHECK(ledges.blocks > 0);
+    // Less rock shows: bare slope lies between the ledges.
+    const auto area = [](const render::MeshData& mesh) {
+        f32 sum = 0.0f;
+        for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+            const Vec3 a = mesh.vertices[mesh.indices[i]].position;
+            const Vec3 b = mesh.vertices[mesh.indices[i + 1]].position;
+            const Vec3 c = mesh.vertices[mesh.indices[i + 2]].position;
+            sum += 0.5f * glm::length(glm::cross(b - a, c - a));
+        }
+        return sum;
+    };
+    CHECK(area(ledges.mesh) < 0.85f * area(cover.mesh));
+    MESSAGE("55 degree slope: ledges " << ledges.blocks << " blocks, "
+                                       << ledges.mesh.indices.size() / 3
+                                       << " triangles; full cover "
+                                       << cover.blocks << " blocks, "
+                                       << cover.mesh.indices.size() / 3
+                                       << " triangles");
+}
+
+TEST_CASE("rock: dump the types" * doctest::skip()) {
+    const char* directory = std::getenv("MEADOWS_ROCK_DUMP");
+    if (directory == nullptr) {
+        return;
+    }
+    const char* detailText = std::getenv("MEADOWS_ROCK_DETAIL");
+    const u32 detail =
+        detailText != nullptr ? static_cast<u32>(std::atoi(detailText)) : 2u;
+    const char* seedText = std::getenv("MEADOWS_ROCK_SEED");
+    const vector<u32> seeds =
+        seedText != nullptr
+            ? vector<u32> { static_cast<u32>(std::atoi(seedText)) }
+            : vector<u32> { 3u, 17u, 42u };
+    for (u32 s = 0; s < static_cast<u32>(rock::RockShape::Count); ++s) {
+        const rock::RockShape shape = static_cast<rock::RockShape>(s);
+        for (const u32 seed : seeds) {
+            writeObj(std::string(directory) + "/" + rock::shapeName(shape) +
+                         "_" + std::to_string(seed) + ".obj",
+                     rock::bakeRock(rock::paramsFor(rock::baseType(shape),
+                                                    seed),
+                                    detail));
+        }
+    }
+}

@@ -10,6 +10,7 @@
 #include "engine/core/Jobs.hpp"
 #include "engine/render/MeshVertexLayout.hpp"
 #include "engine/render/ShaderLibrary.hpp"
+#include "engine/render/landscape/PropEncoding.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/assets/VertexAoCache.hpp"
 #include "engine/platform/Paths.hpp"
@@ -20,6 +21,22 @@
 
 
 namespace render {
+
+namespace {
+
+// Marks one family's instances as textured props (the scanned-rock A/B:
+// the scatter itself places generated, untextured rocks).
+void flagTextured(VegetationSystem::VariantBuckets& buckets,
+                  VegetationSystem::PropFamily family) {
+    const auto& traits = VegetationSystem::familyTraits(family);
+    for (u32 v = traits.first; v < traits.end(); ++v) {
+        for (VegetationSystem::Instance& instance : buckets[v]) {
+            instance.params.w = propenc::texturedFade(instance.params.w);
+        }
+    }
+}
+
+} // namespace
 
 u32 VegetationSystem::InstancePool::alloc(u32 size) {
     for (size_t i = 0; i < freeBlocks.size(); ++i) {
@@ -66,6 +83,8 @@ void VegetationSystem::InstancePool::tick() {
 void VegetationSystem::create(rhi::Device& device, ShaderLibrary& shaders,
                               core::JobSystem& jobSystem, u32 terrainSeed) {
     streamer.create(jobSystem, "vegScatter");
+    cliffStreamer.create(jobSystem, "cliffMasonry");
+    farCliffStreamer.create(jobSystem, "farCliffs");
     meshSeed = terrainSeed;
     instancePool.buffer = { device, device.createBuffer(
         { .usage = rhi::BufferUsage::Vertex,
@@ -79,10 +98,13 @@ void VegetationSystem::create(rhi::Device& device, ShaderLibrary& shaders,
                    { "uShadowMap", 1 },
                    { "uPropNormal", 12 },
                    { "uTerrainShade0", 4 },
+                   { "uTerrainShade1", 5 },
                    { "uTerrainLight", 7 },
                    { "uScreenGi", 3 },
                    { "uBark", 13 },
                    { "uBarkNrm", 14 },
+                   { "uGroundSplat", 17 },
+                   { "uGroundSplatNormal", 18 },
                    { "uFireScorch", 10 } });
     buildPipeline(device, shaders);
     shaders.load(kPropCasterShader, { render::kFrameUbo, render::kShadowUbo },
@@ -93,6 +115,8 @@ void VegetationSystem::create(rhi::Device& device, ShaderLibrary& shaders,
 
 void VegetationSystem::destroy(rhi::Device& device) {
     streamer.invalidateAll([](Chunk&) {});
+    dropCliffs();
+    cliffGroups = {};
     instancePool = {};
     instances = 0;
     showcaseInstances.reset();
@@ -115,6 +139,7 @@ void VegetationSystem::regenerate(rhi::Device& device, u32 terrainSeed) {
         }
     });
     instances = 0;
+    dropCliffs();
     meshSeed = terrainSeed;
     destroyVariantMeshes(device);
     createVariantMeshes(device, terrainSeed);
@@ -126,6 +151,14 @@ void VegetationSystem::invalidateChunks(rhi::Device& device,
     // The shared variant meshes are height-independent — only per-chunk scatter
     // is dropped so props re-seat on the new terrain.
     for (const u64 key : keys) {
+        if (const auto cliff = cliffStreamer.chunks.find(key);
+            cliff != cliffStreamer.chunks.end()) {
+            if (cliff->second.resident) {
+                cliffStreamer.chunks.erase(cliff);
+            } else {
+                cliff->second.stale = true;
+            }
+        }
         const auto it = streamer.chunks.find(key);
         if (it == streamer.chunks.end()) {
             continue;
@@ -159,6 +192,7 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
     if (showcaseCount != 0) {
         return; // showcase replaces the streamed scatter entirely
     }
+    updateCliffs(device, params, cameraPos, holdRequests);
     // Radius change: resident chunks baked their fade-out PER INSTANCE
     // at scatter while the far impostors' fade-in reads the live
     // uniform — a live change would leave a treeless band until
@@ -250,9 +284,16 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
             [&](i32 cx, i32 cz, i32, i32) {
                 streamer.chunks.emplace(core::chunkKey(cx, cz), Chunk {});
                 const f32 fade = treeFadeEnd();
-                streamer.enqueueBuild(cx, cz, [params, cx, cz, fade] {
-                    return scatterProps(params, cx, cz, fade);
-                });
+                streamer.enqueueBuild(
+                    cx, cz, [params, cx, cz, fade, scans = scannedRocks] {
+                        VariantBuckets buckets =
+                            scatterProps(params, cx, cz, fade);
+                        if (scans) {
+                            flagTextured(buckets, PropFamily::Rock);
+                            flagTextured(buckets, PropFamily::Pebble);
+                        }
+                        return buckets;
+                    });
             });
     }
 

@@ -29,6 +29,9 @@ add_library(meadows STATIC
     dungeon/DensityField.cpp
     building/Building.cpp
     building/Furniture.cpp
+    rock/Cliff.cpp
+    rock/Rock.cpp
+    rock/Solid.cpp
     dungeon/DungeonBake.cpp
     dungeon/MeshExtract.cpp
     dungeon/MissionGraph.cpp
@@ -155,6 +158,8 @@ add_library(meadows-render STATIC
     render/landscape/TreeGenerator.cpp
     render/landscape/SpaceColonizationTree.cpp
     render/landscape/VegetationAssets.cpp
+    render/landscape/VegetationCliffs.cpp
+    render/landscape/VegetationFarCliffs.cpp
     render/landscape/VegetationScatter.cpp
     render/landscape/VegetationStreaming.cpp
     render/landscape/VegetationSystem.cpp

@@ -54,7 +54,8 @@ f32 aridForestAt(const TerrainParams& params, f32 x, f32 z) {
 // placement draws. The per-candidate RNG draw ORDER is the contract
 // (VegetationScatterTest golden): position (2 draws), whatever the
 // accept hook draws, then variant (when drawn), scale, yaw,
-// [preAccept], tint, phase. The gates are pure (no draw), so their
+// [preAccept], tint, phase. A rule turned along the bedding still takes
+// its yaw draw: it becomes the jitter round the regional strike. The gates are pure (no draw), so their
 // order against the hook never moves a draw.
 
 // The chunk the loop scatters into (shared by the hooks).
@@ -96,6 +97,11 @@ struct Placement {
 // slots, or fixed by the accept hook (habitat-picked species).
 enum class VariantPick : u8 { Draw, Fixed };
 
+// Which way a prop faces: any (the yaw draw as it comes), or along the
+// regional bedding (terrain::beddingAt), the draw a jitter round it.
+enum class Orient : u8 { Free, Bedding };
+constexpr f32 kBeddingJitter = 0.26f; // radians either side (15 degrees)
+
 constexpr f32 kNoSeaGate = -std::numeric_limits<f32>::infinity();
 constexpr f32 kNoSlopeGate = std::numeric_limits<f32>::infinity();
 
@@ -104,10 +110,12 @@ struct ScatterRule {
     f32 spacing;     // meters between candidates
     f32 seaMargin;   // reject h < seaLevel + margin (kNoSeaGate = none)
     f32 slopeMax;    // reject slope > max (kNoSlopeGate = none)
+    f32 slopeMin;    // reject slope < min (0 = none)
     f32 waterMargin; // underLocalWater margin (m)
     bool belowTreeLine; // reject h >= treeLine
     PropFamily family;
     VariantPick pick;
+    Orient orient;
     f32 scaleMin;
     f32 scaleSpan;
     f32 ySink;   // seat below the terrain point (m)
@@ -126,18 +134,58 @@ struct ScatterRule {
                    HashRng&, Placement& out);
     // Optional veto AFTER the variant/scale/yaw draws and BEFORE the
     // tint/phase draws, for footprints that need their yaw first; may
-    // reseat `y`.
+    // reseat `y` and shrink `scale` to the room there is.
     bool (*preAccept)(const ChunkScatter&, const Candidate&, u32 variant,
-                      f32 scale, f32 yaw, f32& y);
+                      f32& scale, f32 yaw, f32& y);
 };
 
 // Trees: forest belts on gentle grassy mid-altitude ground.
+// The WALLS around a candidate, read off the heights `reach` away in
+// six directions: `rise` is the steepest climb to one of them (the
+// candidate lies at the foot of a wall), `drop` the steepest fall (it
+// lies at a brink), both as rise over run, 0 or more.
+struct WallsNear {
+    f32 rise { 0.0f };
+    f32 drop { 0.0f };
+};
+
+// From this rise over run on, what stands `reach` away is a wall, the
+// ground the masoned cliffs cover (rock/Cliff.hpp) with blocks that
+// stand a couple of metres proud of it. That ground rises 1.19 for 1
+// at a point (terrain::kWalkableSlope); read from its foot over the
+// reach, a wall shows a little less.
+constexpr f32 kWallRise = 1.0f;
+
+WallsNear wallsNear(const TerrainParams& params, const Candidate& c,
+                    f32 reach) {
+    constexpr f32 kRing[6][2] = { { 1.0f, 0.0f },   { 0.5f, 0.8660254f },
+                                  { -0.5f, 0.8660254f }, { -1.0f, 0.0f },
+                                  { -0.5f, -0.8660254f },
+                                  { 0.5f, -0.8660254f } };
+    WallsNear walls;
+    for (const auto& dir : kRing) {
+        const f32 climb = (terrain::height(params, c.x + dir[0] * reach,
+                                           c.z + dir[1] * reach) -
+                           c.h) /
+                          reach;
+        walls.rise = glm::max(walls.rise, climb);
+        walls.drop = glm::max(walls.drop, -climb);
+    }
+    return walls;
+}
+
 bool acceptTree(const ChunkScatter& chunk, const ScatterRule&,
                 const Candidate& c, HashRng& rng, Placement& out) {
     const f32 forest = aridForestAt(chunk.params, c.x, c.z);
     // Density halving done on the acceptance rather than the spacing so
     // the grid keeps its resolution (spacing x sqrt(2) would truncate).
     if (forest < 0.05f || rng.next() >= forest * 0.475f) {
+        return false;
+    }
+    // Hard against the foot of a wall a trunk would stand inside the
+    // cliff's blocks.
+    constexpr f32 kBlockFoot = 3.0f;
+    if (wallsNear(chunk.params, c, kBlockFoot).rise >= kWallRise) {
         return false;
     }
     // ALTITUDE BANDS, fractions of the tree line: broadleaf country low,
@@ -194,8 +242,39 @@ bool acceptRock(const ChunkScatter& chunk, const ScatterRule&,
     return !(rng.next() >= chance);
 }
 
-// Pebbles: the ground-clutter read (docs/PAYSAGE.md §1.7) — the SAME
-// boulder scans at centimeter scale: dense along the grass/rock blend
+// Scree boulders: the blocks a wall has shed, lying in the talus at its
+// foot — the scree band of terrain_weights.glsl (without its wander)
+// under real rock exposure, gathered in fields.
+bool acceptScreeBoulder(const ChunkScatter& chunk, const ScatterRule&,
+                        const Candidate& c, HashRng& rng, Placement&) {
+    const f32 band = glm::smoothstep(0.07f, 0.14f, c.slope) *
+                     (1.0f - glm::smoothstep(0.16f, 0.26f, c.slope));
+    f32 chance = 0.0f;
+    if (band > 0.0f) {
+        const f32 exposure = terrain::rockExposureAt(chunk.params, c.x, c.z);
+        if (exposure > 0.05f) {
+            const f32 field = glm::smoothstep(
+                0.35f, 0.70f,
+                terrain::noise01(chunk.params.seed ^ 0x5c4ee0b1u,
+                                 c.x * 0.045f, c.z * 0.045f));
+            chance = 0.45f * band * exposure * field;
+        }
+    }
+    // The TALUS proper: whatever the ground's slope, the foot of a wall
+    // carries what the wall has shed, thick against it and thinning
+    // out.
+    constexpr f32 kTalusNear = 6.0f;
+    constexpr f32 kTalusFar = 13.0f;
+    if (wallsNear(chunk.params, c, kTalusNear).rise >= kWallRise) {
+        chance = glm::max(chance, 0.6f);
+    } else if (wallsNear(chunk.params, c, kTalusFar).rise >= kWallRise) {
+        chance = glm::max(chance, 0.25f);
+    }
+    return !(rng.next() >= chance);
+}
+
+// Pebbles: the ground-clutter read (docs/PAYSAGE.md §1.7) — small
+// stones: dense along the grass/rock blend
 // band (cross-scatter — stones spill into the fringe grass), sparse
 // elsewhere on rocky or bare-dirt ground.
 bool acceptPebble(const ChunkScatter& chunk, const ScatterRule&,
@@ -227,7 +306,7 @@ bool acceptDebris(const ChunkScatter& chunk, const ScatterRule&,
 // The fallen trunk needs its yaw and footprint BEFORE acceptance (tree
 // clearance, ground probes).
 bool preAcceptDebris(const ChunkScatter& chunk, const Candidate& c,
-                     u32 variant, f32 scale, f32 yaw, f32& y) {
+                     u32 variant, f32& scale, f32 yaw, f32& y) {
     const auto& debris = VegetationSystem::familyTraits(PropFamily::Debris);
     const bool log = variant == debris.first + 1;
     // tree.vert maps local X to (cos yaw, 0, sin yaw).
@@ -334,13 +413,98 @@ bool acceptBush(const ChunkScatter& chunk, const ScatterRule& rule,
     // Clumps gate everything (bushes come in family groups); the
     // forest-edge factor then biases WHICH clumps are lush, without
     // tracing the treeline as a string.
+    // A FRINGE of scrub lines the foot and the brink of a wall, clump
+    // or no clump: the cliff does not end on mown grass.
+    constexpr f32 kFringe = 4.0f;
+    const WallsNear walls = wallsNear(chunk.params, c, kFringe);
+    const f32 fringe =
+        glm::max(walls.rise, walls.drop) >= kWallRise ? 0.45f : 0.0f;
     const f32 clump = bushClumpMask(chunk.params.seed, c.x, c.z);
-    if (clump < 0.05f) {
+    if (clump < 0.05f && fringe <= 0.0f) {
         return false;
     }
     const f32 forest = forestAt(chunk.params, c.x, c.z);
     const f32 edge = forest * (1.0f - forest) * 4.0f;
-    return !(rng.next() >= clump * (0.35f + 0.65f * edge));
+    return !(rng.next() >=
+             glm::max(clump * (0.35f + 0.65f * edge), fringe));
+}
+
+// Cliff outcrops: on the steep bare faces, as many as the face is cliff.
+// The candidates are a grid in plan, where a steep face is narrow: the
+// chance grows with the face's true area (1 / normal.y), all kept from
+// kFullSteepness on, so a wall and a bank carry the same masses per
+// square metre of rock.
+bool acceptOutcrop(const ChunkScatter& chunk, const ScatterRule&,
+                   const Candidate& c, HashRng& rng, Placement& out) {
+    const TerrainParams& params = chunk.params;
+    if (params.outcropDensity <= 0.0f) {
+        return false;
+    }
+    const f32 cliff =
+        terrain::materialWeightsAt(params, c.x, c.z, c.h, c.n).cliff;
+    out.scaleMin = params.outcropScaleMin;
+    out.scaleSpan =
+        glm::max(params.outcropScaleMax - params.outcropScaleMin, 0.0f);
+    constexpr f32 kFullSteepness = 2.5f; // 1 / normal.y: about 66 degrees
+    const f32 area =
+        glm::min(1.0f / glm::max(c.n.y, 0.05f), kFullSteepness) /
+        kFullSteepness;
+    return !(rng.next() >= cliff * area * params.outcropDensity);
+}
+
+// A mass only stands where nobody walks, and no larger than the room
+// there is: the drawn scale shrinks until the footprint clears the paths
+// and the water and covers little walkable ground; none fits = no mass.
+// Then it is seated so its root reaches the ground on the downhill side.
+bool preAcceptOutcrop(const ChunkScatter& chunk, const Candidate& c, u32,
+                      f32& scale, f32, f32& y) {
+    // Calibrated on the base outcrop and slab types, mesh units: the
+    // widest plan radius and the shallower root.
+    constexpr f32 kRadius = 5.5f;
+    constexpr f32 kRoot = 3.5f;
+    constexpr f32 kShrink[] = { 1.0f, 0.75f, 0.55f, 0.4f };
+    // Eight probes round the footprint (unit directions, no trig).
+    constexpr f32 kD = 0.70710678f;
+    constexpr f32 kRing[8][2] = { { 1.0f, 0.0f },  { kD, kD },
+                                  { 0.0f, 1.0f },  { -kD, kD },
+                                  { -1.0f, 0.0f }, { -kD, -kD },
+                                  { 0.0f, -1.0f }, { kD, -kD } };
+    constexpr u32 kWalkableMost = 2; // of the nine probes: a quarter
+    const TerrainParams& params = chunk.params;
+    for (const f32 share : kShrink) {
+        const f32 s = scale * share;
+        if (s < params.outcropScaleMin * 0.5f) {
+            break;
+        }
+        const f32 reach = kRadius * s;
+        if (terrain::onPath(params, c.x, c.z, kPathClearance + reach)) {
+            continue;
+        }
+        u32 walkable = c.slope < terrain::kWalkableSlope ? 1u : 0u;
+        f32 lowest = c.h;
+        bool wet = false;
+        for (const auto& dir : kRing) {
+            const f32 px = c.x + dir[0] * reach * 0.7f;
+            const f32 pz = c.z + dir[1] * reach * 0.7f;
+            const f32 h = terrain::height(params, px, pz);
+            if (1.0f - terrain::normal(params, px, pz).y <
+                terrain::kWalkableSlope) {
+                ++walkable;
+            }
+            lowest = glm::min(lowest, h);
+            wet = wet || terrain::underLocalWater(params, chunk.water, px,
+                                                  pz, h, 0.3f);
+        }
+        // A drop of several footprints is a wall this mass cannot root
+        // in: a smaller one may.
+        if (wet || walkable > kWalkableMost || c.h - lowest > 3.0f * reach) {
+            continue;
+        }
+        scale = s;
+        y = glm::min(c.h - 0.3f * s, lowest + kRoot * s - 0.5f);
+        return true;
+    }
+    return false;
 }
 
 // Rule ORDER is part of the contract: a family's bucket keeps its push
@@ -371,8 +535,8 @@ constexpr ScatterRule kRules[] = {
       .preAccept = nullptr },
     // Rocks: shoreline boulders stay (0.5 m), no cliff faces; the
     // fresh-water test keeps them (and their colliders) out of lake
-    // sheets and rivers. Photogrammetry albedo, rigid; 25% shorter
-    // reach than trees.
+    // sheets and rivers. Generated stone (triplanar, no uv), rigid; 25%
+    // shorter reach than trees.
     { .salt = 0x8f14ab5du,
       .spacing = 7.5f,
       .seaMargin = 0.5f,
@@ -385,13 +549,34 @@ constexpr ScatterRule kRules[] = {
       .scaleSpan = 2.0f - 0.5f,
       .ySink = 0.10f,
       .fadeEnd = 660.0f,
-      .textured = true,
+      .textured = false,
       .rigid = true,
       .speciesAccept = {},
       .grassFloor = 0.0f,
       .accept = acceptRock,
       .preAccept = nullptr },
-    // Pebbles: decimated scans, rigid; short reach — a near-field read.
+    // Scree boulders: the same family, smaller and closer set, on the
+    // talus under the walls. After the rock rule: the family's bucket
+    // keeps its push order.
+    { .salt = 0x61c8a3f7u,
+      .spacing = 5.0f,
+      .seaMargin = 0.5f,
+      .slopeMax = 0.27f,
+      .waterMargin = 0.3f,
+      .belowTreeLine = false,
+      .family = PropFamily::Rock,
+      .pick = VariantPick::Draw,
+      .scaleMin = 0.4f,
+      .scaleSpan = 1.5f - 0.4f,
+      .ySink = 0.12f,
+      .fadeEnd = 440.0f,
+      .textured = false,
+      .rigid = true,
+      .speciesAccept = {},
+      .grassFloor = 0.0f,
+      .accept = acceptScreeBoulder,
+      .preAccept = nullptr },
+    // Pebbles: generated, rigid; short reach — a near-field read.
     { .salt = 0x3e5a91c7u,
       .spacing = 1.8f,
       .seaMargin = 0.5f,
@@ -404,7 +589,7 @@ constexpr ScatterRule kRules[] = {
       .scaleSpan = 0.25f - 0.06f,
       .ySink = 0.02f,
       .fadeEnd = 90.0f,
-      .textured = true,
+      .textured = false,
       .rigid = true,
       .speciesAccept = {},
       .grassFloor = 0.0f,
@@ -490,6 +675,32 @@ constexpr ScatterRule kRules[] = {
       .grassFloor = 0.5f,
       .accept = acceptBush,
       .preAccept = nullptr },
+    // Cliff outcrops: the masses of a rock face, a grid tighter than
+    // they are wide so they run into one another; only past the slope
+    // nobody walks (ramps, scree and passes stay bare by construction),
+    // all turned along the regional bedding. Scale comes from
+    // TerrainParams (acceptOutcrop), the footprint rules from
+    // preAcceptOutcrop. Last: no other family's bucket order moves.
+    { .salt = 0x4b1d7c93u,
+      .spacing = 7.0f,
+      .seaMargin = 1.0f,
+      .slopeMax = kNoSlopeGate,
+      .slopeMin = terrain::kWalkableSlope,
+      .waterMargin = 0.5f,
+      .belowTreeLine = false,
+      .family = PropFamily::Outcrop,
+      .pick = VariantPick::Draw,
+      .orient = Orient::Bedding,
+      .scaleMin = 0.8f,
+      .scaleSpan = 2.5f - 0.8f,
+      .ySink = 0.3f,
+      .fadeEnd = 880.0f,
+      .textured = false,
+      .rigid = true,
+      .speciesAccept = {},
+      .grassFloor = 0.0f,
+      .accept = acceptOutcrop,
+      .preAccept = preAcceptOutcrop },
 };
 
 } // namespace
@@ -555,7 +766,7 @@ void scatterRule(const ChunkScatter& chunk, const ScatterRule& rule, i32 cx,
             const auto t1 = Clock::now();
             row->groundMs += ms(t0, t1);
             if (c.h < params.seaLevel + rule.seaMargin ||
-                c.slope > rule.slopeMax ||
+                c.slope > rule.slopeMax || c.slope < rule.slopeMin ||
                 (rule.belowTreeLine && c.h >= terrain::treeLine(params))) {
                 continue;
             }
@@ -568,7 +779,7 @@ void scatterRule(const ChunkScatter& chunk, const ScatterRule& rule, i32 cx,
         } else {
             ground(c);
             if (c.h < params.seaLevel + rule.seaMargin ||
-                c.slope > rule.slopeMax ||
+                c.slope > rule.slopeMax || c.slope < rule.slopeMin ||
                 (rule.belowTreeLine && c.h >= terrain::treeLine(params)) ||
                 water(c.x, c.z, c.h, rule.waterMargin)) {
                 continue;
@@ -594,8 +805,16 @@ void scatterRule(const ChunkScatter& chunk, const ScatterRule& rule, i32 cx,
                                  static_cast<f32>(p.variantCount)),
                 p.variantCount - 1);
         }
-        const f32 scale = p.scaleMin + rng.next() * p.scaleSpan;
-        const f32 yaw = rng.next() * core::kTau;
+        f32 scale = p.scaleMin + rng.next() * p.scaleSpan;
+        f32 yaw = rng.next() * core::kTau;
+        if (rule.orient == Orient::Bedding) {
+            yaw = terrain::beddingAt(params, c.x, c.z) +
+                  (yaw / core::kTau - 0.5f) * 2.0f * kBeddingJitter;
+            // An instance yaw stays in [0, tau): the shaders pack the
+            // matter flag with it (prop_encoding.glsl, barkLane).
+            yaw += yaw < 0.0f ? core::kTau : 0.0f;
+            yaw -= yaw >= core::kTau ? core::kTau : 0.0f;
+        }
         if (rule.preAccept != nullptr) {
             const auto tPre = row ? Clock::now() : Clock::time_point {};
             const bool ok = rule.preAccept(chunk, c, variant, scale, yaw, p.y);

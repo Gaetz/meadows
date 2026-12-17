@@ -9,6 +9,15 @@
 
 namespace render::terrain {
 
+namespace {
+
+// The ground the water meets: the terrain, or the rock that stands on it.
+f32 groundWith(const GroundRelief* relief, f32 ground, f32 x, f32 z) {
+    return relief != nullptr ? glm::max(ground, relief->topAt(x, z)) : ground;
+}
+
+} // namespace
+
 void WaterSimControl::create(core::JobSystem& jobSystem) {
     simJobs.create(jobSystem, "waterSim");
 }
@@ -381,6 +390,7 @@ bool WaterSimControl::simMaybeEnter(const Inputs& in) {
         spec.originZ + static_cast<f32>(spec.n - 1) * spec.texelSize;
     simJobs.kick([params, spec, simParams = simCfg.params,
                   fn = simSourcesFn, bodiesRef = in.bodies,
+                  relief = simRelief,
                   epoch = simEpoch, maxX, maxZ,
                   pinHw = simCfg.pinRiverHalfWidth](
                      SimResult& out, const std::atomic<bool>&) {
@@ -398,7 +408,9 @@ bool WaterSimControl::simMaybeEnter(const Inputs& in) {
         out.sourcesFresh = true;
         auto state = std::make_shared<WaterSimState>(preRollWindow(
             spec,
-            [&params](f32 x, f32 z) { return height(params, x, z); },
+            [&params, &relief](f32 x, f32 z) {
+                return groundWith(relief.get(), height(params, x, z), x, z);
+            },
             simParams, out.sources));
         if (bodiesRef) {
             // Baked lakes = pinned reservoirs, then a settling
@@ -531,13 +543,14 @@ void WaterSimControl::simTick(const Inputs& in) {
     simGroundDirty = false;
     simJobs.kick([params, state = simState, simParams = simCfg.params,
                   fn = simSourcesFn, bodiesRef = in.bodies,
+                  relief = simRelief,
                   sources = simSrcCache, runtime = simRuntimeSources,
                   epoch = simEpoch, request, crumbs = std::move(crumbs)](
                      SimResult& out, const std::atomic<bool>&) mutable {
         out.epoch = epoch;
         const core::TimePoint start = core::clockNow();
-        const auto heightFn = [&params](f32 x, f32 z) {
-            return height(params, x, z);
+        const auto heightFn = [&params, &relief](f32 x, f32 z) {
+            return groundWith(relief.get(), height(params, x, z), x, z);
         };
         LiveStepResult stepped = stepLiveWindow(
             *state, simParams, heightFn, bodiesRef.get(), fn,

@@ -212,6 +212,12 @@ inline constexpr WorldLane<RenderTuning, bool> kTerrainFar[] = {
     { &RenderTuning::farHorizon, &Tuning::farHorizon, "Far horizon ring (24 km)" },
     { &RenderTuning::sharedHeightField, &Tuning::sharedHeightField, "Shared height field" },
 };
+// Steep ground read from the side (terrain.frag).
+inline constexpr WorldLane<RenderTuning, f32> kSteepSides[] = {
+    { &RenderTuning::steepSideStrength, &Tuning::steepSideStrength, "Steep ground read from the side (0 = off, A/B)" },
+    { &RenderTuning::steepSideStart, &Tuning::steepSideStart, "Side reading: starts at slope" },
+    { &RenderTuning::steepSideFull, &Tuning::steepSideFull, "Side reading: whole at slope" },
+};
 // Subalpine heath stages, metres below the snow line.
 inline constexpr WorldLane<RenderTuning, f32> kHeathStages[] = {
     { &RenderTuning::heathTurfStart, &Tuning::heathTurfStart, "Heath turf: starts (m under snow line)" },
@@ -476,6 +482,11 @@ public:
                             const sptr<const render::HeightPatches>& patches,
                             const sptr<const render::TerrainBase>& base,
                             f32 activeSnowLine);
+    // The cliff-outcrop knobs of the tuning record onto the scatter's
+    // params (off = density 0). The scene calls it again when its panel
+    // moves them, then scatters again.
+    static void applyOutcropTuning(render::TerrainParams& terrain,
+                                   const data::LandscapeTuningForm& tuning);
     // Tree builder: the two *TreeTuningForm records mapped onto the
     // generators' flat engine params (the TerrainParams pattern) —
     // startup values; the Trees panel edits them live.

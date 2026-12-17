@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -8,6 +9,8 @@
 #include "engine/core/Jobs.hpp"
 #include "engine/physics/Physics.hpp"
 #include "engine/render/landscape/TerrainNoise.hpp"
+#include "engine/rock/Cliff.hpp"
+#include "engine/rock/Rock.hpp"
 
 namespace game {
 
@@ -36,6 +39,22 @@ public:
     // lands the bodies); evicts chunks more than one ring beyond it.
     void update(const Vec3& focus);
 
+    // What each boulder slot's generated mesh occupies (mesh units), in
+    // slot order — the rocks' boxes follow the meshes the renderer
+    // draws. Unset or zero = the unit-boulder default. Chunks already
+    // cooked keep their boxes.
+    void setRockBounds(std::span<const rock::RockBounds> bounds) {
+        rockBounds.assign(bounds.begin(), bounds.end());
+    }
+
+    // The masoned cliffs the renderer draws (VegetationSystem::cliffs):
+    // each chunk's blocks land as one static mesh. Chunks already
+    // cooked keep theirs.
+    void setCliffs(bool enabled, const rock::CliffParams& blocks) {
+        cliffsOn = enabled;
+        cliffBlocks = blocks;
+    }
+
     u32 chunkCount() const { return static_cast<u32>(chunks.size()); }
     u32 bodyCount() const { return bodies; }
 
@@ -51,14 +70,21 @@ private:
     struct CookedChunk {
         u64 key { 0 };
         vector<Collider> colliders;
+        vector<Vec3> cliffVertices; // world space
+        vector<u32> cliffIndices;
     };
 
     static CookedChunk cookColliders(const render::TerrainParams& params,
-                                     i32 cx, i32 cz);
+                                     const vector<rock::RockBounds>& rocks,
+                                     const rock::CliffParams* cliffs, i32 cx,
+                                     i32 cz);
     void landChunk(CookedChunk&& cooked);
 
     phys::PhysicsWorld& physics;
     render::TerrainParams params;
+    vector<rock::RockBounds> rockBounds;
+    rock::CliffParams cliffBlocks;
+    bool cliffsOn { false };
     core::JobSystem* jobs { nullptr };
     sptr<core::ConcurrentQueue<CookedChunk>> built;
     std::unordered_set<u64> pending;

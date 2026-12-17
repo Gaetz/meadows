@@ -5,6 +5,7 @@
 #include "engine/render/WorldRenderer.hpp"
 
 namespace data {
+class FormTypeRegistry;
 struct PluginStack;
 }
 
@@ -46,5 +47,27 @@ void packDispIntoNormalAlpha(assets::Image& normal,
 void loadTreeBark(rhi::Device& device, render::WorldRenderer& renderer,
                   const assets::AssetDatabase& assetDb,
                   const data::FormDatabase& forms);
+
+// Loads the stone sets of the generated rocks (grey + brown, the same
+// packing as the bark) and hands them to the vegetation system. Call
+// AFTER renderer.create().
+void loadRockStone(rhi::Device& device, render::WorldRenderer& renderer,
+                   const assets::AssetDatabase& assetDb,
+                   const data::FormDatabase& forms);
+
+// Shares the scatter slots of the boulder and pebble families out among
+// the RockTypeForm records of each family. Call BEFORE renderer.create()
+// (the variant meshes are generated there).
+void wireRockTypes(render::WorldRenderer& renderer,
+                   const data::FormDatabase& forms);
+
+// The RockLookForm record onto the vegetation system's live rock look,
+// and back into the mods/rock-look.toml overlay (one ordinary plugin,
+// rewritten whole — the saveRenderTuning pattern).
+void applyRockLook(render::WorldRenderer& renderer,
+                   const data::FormDatabase& forms);
+void saveRockLook(const render::WorldRenderer& renderer,
+                  const data::FormDatabase& forms,
+                  const data::FormTypeRegistry& formTypes);
 
 } // namespace game

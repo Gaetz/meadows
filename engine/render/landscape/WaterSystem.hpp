@@ -93,6 +93,17 @@ public:
         sim.setSimRuntimeSources(std::move(sources));
     }
     void notifySimGroundChanged() { sim.notifySimGroundChanged(); }
+    // The rock standing on the ground changed inside the rect
+    // (min x, min z, max x, max z): the sim reads it from now on, and
+    // re-reads its ground when the rect reaches its window.
+    void setSimRelief(sptr<const terrain::GroundRelief> relief,
+                      const Vec4& changed) {
+        sim.setSimRelief(std::move(relief));
+        if (sim.simWindowIntersects(changed.x, changed.y, changed.z,
+                                    changed.w)) {
+            sim.notifySimGroundChanged();
+        }
+    }
     bool simWindowIntersects(f32 minX, f32 minZ, f32 maxX,
                              f32 maxZ) const {
         return sim.simWindowIntersects(minX, minZ, maxX, maxZ);

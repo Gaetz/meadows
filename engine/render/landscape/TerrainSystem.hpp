@@ -105,6 +105,12 @@ public:
     void create(rhi::Device& device, ShaderLibrary& shaders,
                 core::JobSystem& jobSystem,
                 const CookedSplatPaths& cooked = {});
+    // The splat albedo and normal arrays on the units the prop pass
+    // reads them at (tree.frag uGroundSplat, uGroundSplatNormal); null
+    // without texture arrays.
+    rhi::BindGroupHandle groundTexturesGroup() const {
+        return groundTextures.get();
+    }
     void destroy(rhi::Device& device);
 
     // Mean root albedo of a grass-family ground variant (display-space):
@@ -368,6 +374,7 @@ private:
     rhi::UniqueTexture splatTexture;
     rhi::UniqueSampler splatSampler;
     rhi::UniqueBindGroup splatBindGroup;
+    rhi::UniqueBindGroup groundTextures;
     // The cooked companion arrays (BC5 normal / BC7 ORM / R16 height),
     // resident alongside the albedo; bound by the height-blending /
     // detail-shading bricks as they land.

@@ -1,5 +1,7 @@
+#include <cstdlib>
 #include <functional>
 #include <memory>
+#include <string_view>
 
 #include <imgui.h>
 
@@ -11,6 +13,7 @@
 #include "game/scenes/CombatArenaScene.hpp"
 #include "game/scenes/EditorScene.hpp"
 #include "game/scenes/LandscapeScene.hpp"
+#include "game/scenes/RockCreationScene.hpp"
 #include "game/scenes/StatsScene.hpp"
 
 namespace {
@@ -22,7 +25,13 @@ class DemoApp final : public engine::Game {
 public:
     void init(engine::Engine& engineContext) override {
         engine = &engineContext;
-        stack.replace(std::make_unique<game::LandscapeScene>(*engine));
+        // MEADOWS_BOOT=rocks opens the rock creator directly.
+        const char* boot = std::getenv("MEADOWS_BOOT");
+        if (boot != nullptr && std::string_view { boot } == "rocks") {
+            stack.replace(std::make_unique<game::RockCreationScene>(*engine));
+        } else {
+            stack.replace(std::make_unique<game::LandscapeScene>(*engine));
+        }
     }
 
     void update(f32 dt) override { stack.update(dt); }
@@ -45,6 +54,8 @@ public:
               [&] { return std::make_unique<game::StatsScene>(*engine); } },
             { "Landscape (3D)",
               [&] { return std::make_unique<game::LandscapeScene>(*engine); } },
+            { "Rock creation",
+              [&] { return std::make_unique<game::RockCreationScene>(*engine); } },
             { "Game DB (editor)",
               [&] { return std::make_unique<game::EditorScene>(*engine); } },
         };

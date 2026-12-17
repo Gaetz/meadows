@@ -110,5 +110,86 @@ TEST_CASE("vegetation scatter: instance buffers are frozen (golden)") {
         h *= 1099511628211ull;
     }
     MESSAGE("scatter golden hash: " << h);
-    CHECK(h == 7893456572192694653ull);
+    CHECK(h == 12614828174484163251ull);
+}
+
+TEST_CASE("scatter: boulders enter the relief the water reads") {
+    using render::VegetationSystem;
+    render::TerrainParams params;
+    array<rock::RockBounds, VegetationSystem::kRockVariants> bounds {};
+    for (rock::RockBounds& fit : bounds) {
+        fit = { 1.5f, 1.2f, 0.2f };
+    }
+    const auto& rocks =
+        VegetationSystem::familyTraits(VegetationSystem::PropFamily::Rock);
+    u32 chunksWithRocks = 0;
+    for (i32 c = -6; c <= 6 && chunksWithRocks < 3; ++c) {
+        const auto buckets = render::scatterProps(params, c, -c + 1);
+        const VegetationSystem::Instance* first = nullptr;
+        for (u32 v = rocks.first; v < rocks.end() && first == nullptr; ++v) {
+            for (const auto& prop : buckets[v]) {
+                // Clear of the border: the dome's centre cell is this
+                // chunk's.
+                const f32 lx = prop.positionScale.x - static_cast<f32>(c) * 64.0f;
+                const f32 lz = prop.positionScale.z -
+                               static_cast<f32>(-c + 1) * 64.0f;
+                if (lx > 1.0f && lx < 63.0f && lz > 1.0f && lz < 63.0f) {
+                    first = &prop;
+                    break;
+                }
+            }
+        }
+        const auto relief =
+            VegetationSystem::withBoulders(params, bounds, c, -c + 1, nullptr);
+        if (first == nullptr) {
+            continue;
+        }
+        ++chunksWithRocks;
+        REQUIRE(relief != nullptr);
+        render::terrain::GroundRelief ground;
+        ground.chunks.emplace(core::chunkKey(c, -c + 1), relief);
+        const f32 top =
+            ground.topAt(first->positionScale.x, first->positionScale.z);
+        CHECK(top > first->positionScale.y + 0.3f * first->positionScale.w);
+    }
+    CHECK(chunksWithRocks > 0);
+}
+
+TEST_CASE("far cliffs: a tile's shell stands on its blocks, within budget" *
+          doctest::test_suite("slow")) {
+    using render::VegetationSystem;
+    render::TerrainParams params;
+    rock::CliffParams blocks;
+    constexpr u32 kBudget = 400;
+    // The first tile around the origin that holds a cliff.
+    VegetationSystem::FarCliffBuilt shell;
+    i32 tx = 0;
+    for (; tx < 12 && shell.mesh.indices.empty(); ++tx) {
+        shell = VegetationSystem::buildFarCliffTile(params, blocks, kBudget,
+                                                    tx, 0);
+    }
+    REQUIRE(!shell.mesh.indices.empty());
+    --tx;
+    const size_t triangles = shell.mesh.indices.size() / 3;
+    CHECK(triangles <= kBudget + kBudget / 4);
+    // Every vertex lies in the tile and no lower than the rim's sink
+    // under the ground.
+    f32 lowest = 1.0e30f;
+    for (const auto& v : shell.mesh.vertices) {
+        CHECK(v.position.x >= -0.01f);
+        CHECK(v.position.x <= VegetationSystem::kFarCliffTile + 0.01f);
+        const f32 ground = render::terrain::height(
+            params,
+            static_cast<f32>(tx) * VegetationSystem::kFarCliffTile +
+                v.position.x,
+            v.position.z);
+        lowest = glm::min(lowest, v.position.y - ground);
+    }
+    CHECK(lowest > -4.0f);
+    // The same tile twice is the same shell.
+    const auto again =
+        VegetationSystem::buildFarCliffTile(params, blocks, kBudget, tx, 0);
+    CHECK(again.mesh.indices == shell.mesh.indices);
+    MESSAGE("far cliff tile " << tx << " 0: " << triangles << " triangles, "
+                              << shell.milliseconds << " ms");
 }

@@ -63,6 +63,33 @@ void RenderTuningIo::applyTuning(
     terrain.treeLineFactor = tuning.treeLineFactor;
     terrain.treeScaleMin = tuning.treeScaleMin;
     terrain.treeScaleMax = glm::max(tuning.treeScaleMax, tuning.treeScaleMin);
+    applyOutcropTuning(terrain, tuning);
+    {
+        render::VegetationSystem::CliffLook& cliffs =
+            r.vegetationSystem().cliffs;
+        cliffs.enabled = tuning.cliffMasonry;
+        cliffs.reach = tuning.cliffReach;
+        cliffs.blocks.bedThickness = tuning.cliffBedThickness;
+        cliffs.blocks.blockLength = tuning.cliffBlockLength;
+        cliffs.blocks.levels = tuning.cliffLevels;
+        cliffs.blocks.splitChance = tuning.cliffSplitChance;
+        cliffs.blocks.dipDeg = tuning.cliffDipDeg;
+        cliffs.blocks.reliefMin = tuning.cliffReliefMin;
+        cliffs.blocks.reliefMax = tuning.cliffReliefMax;
+        cliffs.blocks.upright = tuning.cliffUpright;
+        cliffs.blocks.bedSplitChance = tuning.cliffBedSplitChance;
+        cliffs.blocks.edgeCutChance = tuning.cliffEdgeCutChance;
+        cliffs.blocks.topDrop = tuning.cliffTopDrop;
+        cliffs.blocks.frontFacets = tuning.cliffFrontFacets;
+        cliffs.blocks.facetBendDeg = tuning.cliffFacetBendDeg;
+        cliffs.blocks.bevel = tuning.cliffBevel;
+        cliffs.blocks.crownBevel = tuning.cliffCrownBevel;
+        cliffs.blocks.wallSlope = tuning.cliffWallSlope;
+        cliffs.blocks.wallUpright = tuning.cliffWallUpright;
+        cliffs.blocks.bedStep = tuning.cliffBedStep;
+        cliffs.blocks.ledgePeriod = tuning.cliffLedgePeriod;
+        cliffs.blocks.ledgeShare = tuning.cliffLedgeShare;
+    }
     // The view-radius cap is the engine's own constant, not Form metadata.
     r.terrainSystem().viewRadius =
         glm::clamp(tuning.terrainViewRadius, 8,
@@ -72,7 +99,7 @@ void RenderTuningIo::applyTuning(
     // tables back). (The deprecated tuning.ssaoStrength is not read: the
     // half-res SSAO saves through ssaoIntensity.)
     reflect::applyLanes(r.tuning, tuning, kTerrainFar, kSeasons,
-                        kHeathStages, kScreenGrounding,
+                        kHeathStages, kSteepSides, kScreenGrounding,
                         kScreenGroundingLook, kSsdm,
                         kClusteredLights, kSkyAmbient, kSkyAmbientLook,
                         kSkyAmbientGround, kSkyBounce, kSkyBounceLook,
@@ -209,10 +236,44 @@ void RenderTuningIo::applyRcTuning(render::WorldRenderer& r,
                                     : render::GiTechnique::Classic;
 }
 
+void RenderTuningIo::applyOutcropTuning(
+    render::TerrainParams& terrain, const data::LandscapeTuningForm& tuning) {
+    terrain.outcropDensity = tuning.outcrops ? tuning.outcropDensity : 0.0f;
+    terrain.outcropScaleMin = tuning.outcropScaleMin;
+    terrain.outcropScaleMax =
+        glm::max(tuning.outcropScaleMax, tuning.outcropScaleMin);
+}
+
 void RenderTuningIo::captureTuning(const render::WorldRenderer& r,
                                    data::LandscapeTuningForm& out) {
+    {
+        const render::VegetationSystem::CliffLook& cliffs =
+            r.vegetationSystem().cliffs;
+        out.cliffMasonry = cliffs.enabled;
+        out.cliffReach = cliffs.reach;
+        out.cliffBedThickness = cliffs.blocks.bedThickness;
+        out.cliffBlockLength = cliffs.blocks.blockLength;
+        out.cliffLevels = cliffs.blocks.levels;
+        out.cliffSplitChance = cliffs.blocks.splitChance;
+        out.cliffDipDeg = cliffs.blocks.dipDeg;
+        out.cliffReliefMin = cliffs.blocks.reliefMin;
+        out.cliffReliefMax = cliffs.blocks.reliefMax;
+        out.cliffUpright = cliffs.blocks.upright;
+        out.cliffBedSplitChance = cliffs.blocks.bedSplitChance;
+        out.cliffEdgeCutChance = cliffs.blocks.edgeCutChance;
+        out.cliffTopDrop = cliffs.blocks.topDrop;
+        out.cliffFrontFacets = cliffs.blocks.frontFacets;
+        out.cliffFacetBendDeg = cliffs.blocks.facetBendDeg;
+        out.cliffBevel = cliffs.blocks.bevel;
+        out.cliffCrownBevel = cliffs.blocks.crownBevel;
+        out.cliffWallSlope = cliffs.blocks.wallSlope;
+        out.cliffWallUpright = cliffs.blocks.wallUpright;
+        out.cliffBedStep = cliffs.blocks.bedStep;
+        out.cliffLedgePeriod = cliffs.blocks.ledgePeriod;
+        out.cliffLedgeShare = cliffs.blocks.ledgeShare;
+    }
     reflect::captureLanes(r.tuning, out, kTerrainFar, kSeasons,
-                          kHeathStages, kScreenGrounding,
+                          kHeathStages, kSteepSides, kScreenGrounding,
                           kScreenGroundingLook, kSsdm,
                           kClusteredLights, kSkyAmbient, kSkyAmbientLook,
                         kSkyAmbientGround, kSkyBounce, kSkyBounceLook,

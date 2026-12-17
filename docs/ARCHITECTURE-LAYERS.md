@@ -138,7 +138,7 @@ de la table vaut 9 sous `game/`, 5 ailleurs) :
 |---|---|
 | 0 | `engine/core`, `engine/platform` |
 | 1 | `engine/reflect` |
-| 2 | `engine/ecs`, `engine/rhi`, `engine/assets`, `engine/terrain`, `engine/nav`, `engine/dungeon`, `engine/building`, `data` |
+| 2 | `engine/ecs`, `engine/rhi`, `engine/assets`, `engine/terrain`, `engine/nav`, `engine/dungeon`, `engine/building`, `engine/rock`, `data` |
 | 3 | `engine/anim`, `engine/physics`, `engine/audio`, `engine/fx` |
 | 4 | `engine/render`, `engine/ui` |
 | 5 | `engine/(root)` (Engine, Game, FrameContext), `gameplay` |

@@ -7,6 +7,7 @@
 
 #include "engine/core/BakeMailbox.hpp"
 #include "engine/core/Defines.hpp"
+#include "engine/terrain/GroundRelief.hpp"
 #include "engine/terrain/TerrainNoise.hpp"
 #include "engine/terrain/WaterBodies.hpp"
 #include "engine/terrain/WaterSim.hpp"
@@ -152,6 +153,12 @@ public:
     void setSimRuntimeSources(vector<terraingen::WaterSource> sources) {
         simRuntimeSources = std::move(sources);
     }
+    // The rock that stands on the ground (GroundRelief): the window's
+    // ground is the higher of the terrain and it. The caller follows
+    // with notifySimGroundChanged() when the change reaches the window.
+    void setSimRelief(sptr<const GroundRelief> relief) {
+        simRelief = std::move(relief);
+    }
     // Terraforming hook: the sculpt overlay changed — the next step job
     // re-samples the window's ground and the water reacts live; the
     // cached windows hold pre-sculpt ground, drop them; the frozen
@@ -279,6 +286,7 @@ private:
     f32 simSrcPinHw { -1.0f };
     f32 simSrcRain { -1.0f };
     vector<terraingen::WaterSource> simRuntimeSources; // gameplay springs
+    sptr<const GroundRelief> simRelief;
     bool simGroundDirty { false };
     bool simFrozenClearPending { false };
     f32 simRainIntensity { 0.0f }; // live storm 0..1

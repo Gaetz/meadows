@@ -393,6 +393,10 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
         // the dry turf, then the alpine meadow above it.
         ImGui::SeparatorText("Subalpine heath stages");
         drawLanes<kHeathStages>(r.tuning);
+        // Rock and cliff layers on walls: two upright planes instead
+        // of the stretched top-down one.
+        ImGui::SeparatorText("Steep ground");
+        drawLanes<kSteepSides>(r.tuning);
     }
     if (ImGui::CollapsingHeader("Vegetation")) {
         drawLanes<kSeasons>(r.tuning);
@@ -419,6 +423,85 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
             r.requestReseedVegetation();
         }
         ImGui::TextDisabled("(generation knobs: Trees panel)");
+        // The scene swaps the rock meshes and scatters again.
+        ImGui::Checkbox("Scanned rocks (A/B)", &vegetation.scannedRocks);
+        ImGui::TextDisabled("(stone knobs: Rock creation scene)");
+    }
+    if (ImGui::CollapsingHeader("Cliff masonry")) {
+        {
+            auto& far = vegetation.farCliffs;
+            ImGui::Checkbox("Far shells (A/B)", &far.enabled);
+            ImGui::Checkbox("Far ground raised under cliffs (A/B)",
+                            &far.raiseFarGround);
+            ImGui::SliderFloat("Far shell reach (m)", &far.reach, 600.0f,
+                               5000.0f, "%.0f");
+            int budget = static_cast<int>(far.budget);
+            if (ImGui::SliderInt("Far shell triangles per tile", &budget,
+                                 50, 2000)) {
+                far.budget = static_cast<u32>(budget);
+            }
+            ImGui::Text("far shells: %u tiles, %u triangles",
+                        vegetation.farCliffTileCount(),
+                        vegetation.farCliffTriangleCount());
+        }
+        // A change rebuilds the cliffs of every chunk in reach.
+        render::VegetationSystem::CliffLook& live = vegetation.cliffs;
+        static render::VegetationSystem::CliffLook edit = live;
+        if (!ImGui::IsAnyItemActive()) {
+            edit = live; // follow a load of the tuning
+        }
+        ImGui::Checkbox("Masoned cliffs (A/B)", &edit.enabled);
+        ImGui::SliderFloat("Drawn up to (m)", &edit.reach, 100.0f, 1500.0f,
+                           "%.0f");
+        ImGui::SliderFloat("Tallest block (m)", &edit.blocks.bedThickness,
+                           2.0f, 150.0f, "%.1f");
+        ImGui::SliderFloat("Widest pillar (m)", &edit.blocks.blockLength,
+                           3.0f, 80.0f, "%.1f");
+        ImGui::SliderFloat("A split cuts the height (chance)",
+                           &edit.blocks.bedSplitChance, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Front edge cut off (chance)",
+                           &edit.blocks.edgeCutChance, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Uneven tops (m)", &edit.blocks.topDrop, 0.0f,
+                           20.0f, "%.1f");
+        ImGui::SliderInt("Size levels", &edit.blocks.levels, 0, 4);
+        ImGui::SliderFloat("Split chance", &edit.blocks.splitChance, 0.0f,
+                           1.0f, "%.2f");
+        ImGui::SliderFloat("Dip (deg)", &edit.blocks.dipDeg, 0.0f, 45.0f,
+                           "%.0f");
+        ImGui::SliderFloat("Least relief (m)", &edit.blocks.reliefMin, 0.05f,
+                           8.0f, "%.2f");
+        ImGui::SliderFloat("Most relief (m)", &edit.blocks.reliefMax, 0.1f,
+                           15.0f, "%.2f");
+        ImGui::SliderFloat("Upright fronts (0 lean, 1 vertical)",
+                           &edit.blocks.upright, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderInt("Folds of a front", &edit.blocks.frontFacets, 0, 3);
+        ImGui::SliderFloat("Fold turn (deg)", &edit.blocks.facetBendDeg,
+                           0.0f, 30.0f, "%.0f");
+        ImGui::SliderFloat("Rounded edges (m, 0 = sharp)",
+                           &edit.blocks.bevel, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Rounded top shoulder (m, 0 = sharp)",
+                           &edit.blocks.crownBevel, 0.0f, 2.0f, "%.2f");
+        ImGui::SliderFloat("Ledges: rock share on gentle slopes (1 = all rock)",
+                           &edit.blocks.ledgeShare, 0.1f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Ledges: height of a band and its gap (m)",
+                           &edit.blocks.ledgePeriod, 4.0f, 40.0f, "%.1f");
+        ImGui::SliderFloat("Ledges: full wall from this slope",
+                           &edit.blocks.wallSlope, 0.36f, 0.9f, "%.2f");
+        ImGui::SliderFloat("Upright fronts on walls (0 lean, 1 vertical)",
+                           &edit.blocks.wallUpright, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Ledges across a buttress (0 = none)",
+                           &edit.blocks.bedStep, 0.0f, 0.9f, "%.2f");
+        ImGui::Checkbox("Baked occlusion in the creases (slow to build)",
+                        &edit.occlusion);
+        // Applied once the knob is let go: a drag would rebuild the
+        // ring on every frame.
+        if (!ImGui::IsAnyItemActive()) {
+            live = edit;
+        }
+        ImGui::TextDisabled("%u chunks with cliffs  |  %u triangles",
+                            vegetation.cliffChunkCount(),
+                            vegetation.cliffTriangleCount());
+        ImGui::TextDisabled("(stone: set \"Cliff\" in Rock creation)");
     }
     if (ImGui::CollapsingHeader("Culling & debug")) {
         ImGui::Checkbox("Occlusion culling (A/B)", &r.tuning.occlusion);

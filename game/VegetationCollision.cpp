@@ -11,13 +11,16 @@ namespace game {
 namespace {
 
 // Collider proportions, calibrated on the generators (TreeGenerator:
-// trunk radius 0.17-0.24 x scale, height 4.2-6.1 x scale; rocks: ~unit
-// boulder x scale). Slightly generous radii so the capsule never clips
+// trunk radius 0.17-0.24 x scale, height 4.2-6.1 x scale; rocks: the
+// generated mesh's own bounds, or a ~unit boulder x scale). Slightly generous radii so the capsule never clips
 // visible bark; a box is plenty — nobody circles a trunk with a caliper.
 constexpr f32 kTrunkHalfXZ = 0.28f;
 constexpr f32 kTrunkHalfY = 2.5f;
 constexpr f32 kRockHalfXZ = 0.75f;
 constexpr f32 kRockHalfY = 0.6f;
+// A boulder's hull is rounded: the box takes this share of its widest
+// plan radius, so the player is not stopped by empty corners.
+constexpr f32 kRockBoxShare = 0.75f;
 // Debris scans (the LandscapeScene mesh overrides): a squat stump and a
 // fallen trunk lying along local X — the trunk needs a yaw-oriented
 // elongated box or the player walks through its ends.
@@ -42,7 +45,9 @@ VegetationCollision::~VegetationCollision() {
 }
 
 VegetationCollision::CookedChunk VegetationCollision::cookColliders(
-    const render::TerrainParams& params, i32 cx, i32 cz) {
+    const render::TerrainParams& params,
+    const vector<rock::RockBounds>& rockBounds,
+    const rock::CliffParams* cliffs, i32 cx, i32 cz) {
     // The SAME deterministic scatter the renderer draws — collision and
     // visuals can never disagree.
     const render::VegetationSystem::VariantBuckets buckets =
@@ -74,8 +79,15 @@ VegetationCollision::CookedChunk VegetationCollision::cookColliders(
     // destroy path.
     const auto& rocks = family(PropFamily::Rock);
     for (u32 v = rocks.first; v < rocks.end(); ++v) {
+        const u32 slot = v - rocks.first;
+        const bool fitted =
+            slot < rockBounds.size() && rockBounds[slot].radius > 0.0f;
+        const f32 halfXZ =
+            fitted ? rockBounds[slot].radius * kRockBoxShare : kRockHalfXZ;
+        const f32 halfY =
+            fitted ? rockBounds[slot].height * 0.5f : kRockHalfY;
         for (const auto& prop : buckets[v]) {
-            add(prop, kRockHalfXZ, kRockHalfY);
+            add(prop, halfXZ, halfY);
         }
     }
     // Forest-floor debris: variant-fitted boxes. The fallen trunk
@@ -99,6 +111,12 @@ VegetationCollision::CookedChunk VegetationCollision::cookColliders(
         }
     }
     // Bushes, plants, mass and pebbles are deliberately walk-through.
+    if (cliffs != nullptr) {
+        render::VegetationSystem::CliffSolid solid =
+            render::VegetationSystem::chunkCliffSolid(params, *cliffs, cx, cz);
+        cooked.cliffVertices = std::move(solid.vertices);
+        cooked.cliffIndices = std::move(solid.indices);
+    }
     return cooked;
 }
 
@@ -115,6 +133,17 @@ void VegetationCollision::landChunk(CookedChunk&& cooked) {
                       c.half, c.center,
                       glm::angleAxis(-c.yaw, Vec3 { 0.0f, 1.0f, 0.0f }))
                 : physics.addStaticBox(c.half, c.center);
+        if (body != 0) {
+            out.push_back(body);
+            ++bodies;
+        }
+    }
+    if (!cooked.cliffIndices.empty()) {
+        const phys::BodyId body = physics.addStaticMesh(
+            cooked.cliffVertices.data(),
+            static_cast<u32>(cooked.cliffVertices.size()),
+            cooked.cliffIndices.data(),
+            static_cast<u32>(cooked.cliffIndices.size()), Vec3 { 0.0f });
         if (body != 0) {
             out.push_back(body);
             ++bodies;
@@ -159,17 +188,23 @@ void VegetationCollision::update(const Vec3& focus) {
         pending.insert(key);
         if (jobs) {
             jobs->enqueue([queue = built, scatterParams = params,
-                           cx = bestX, cz = bestZ, jobsRef = jobs] {
+                           rocks = rockBounds, cliffs = cliffBlocks,
+                           cliffsOn = cliffsOn, cx = bestX, cz = bestZ,
+                           jobsRef = jobs] {
                 if (jobsRef->isStopping()) {
                     return; // abandonable at shutdown
                 }
                 core::JobProbe::Scope probe { &jobsRef->probe(),
                                               "vegCollision" };
-                queue->push(cookColliders(scatterParams, cx, cz));
+                queue->push(cookColliders(scatterParams, rocks,
+                                          cliffsOn ? &cliffs : nullptr, cx,
+                                          cz));
             });
         } else {
             // Headless fallback: one synchronous cook per update.
-            landChunk(cookColliders(params, bestX, bestZ));
+            landChunk(cookColliders(params, rockBounds,
+                                    cliffsOn ? &cliffBlocks : nullptr, bestX,
+                                    bestZ));
         }
     }
 

@@ -34,6 +34,10 @@ name = "true-adventurer-landscape"
 "292b350b-99e7-482b-b9f6-0e993a69dc91" = "models/plants/shrub_04/shrub_04.gltf"
 "52035a3f-8246-419a-aa69-a686b0c2e834" = "textures/bark/bark_brown_02_diff_1k.jpg"
 "8244825d-a9a7-4a30-a8e7-996670193884" = "textures/bark/pine_bark_diff_1k.jpg"
+"6d2f4b1e-93a7-4c58-b0e4-5a1c7e9d2f31" = "textures/rock/cliff_grey_diff_1k.jpg"
+"b84e0c57-2a6d-4f19-8c3b-71d5e4a0963c" = "textures/rock/cliff_brown_diff_1k.jpg"
+"3c7e9a25-41d8-4b6f-9e02-8d5f1a47c6b3" = "textures/rock/ground_slate_diff_1k.jpg"
+"ef799e3a-c284-4d04-9b13-4a7e35134bcf" = "textures/rock/ground_cliff_diff_1k.jpg"
 
 # The generation pupitre's base record (TerrainGenTuningForm, a singleton
 # the editor's "Save overlay" patches in mods/terrain-gen.toml). Only the

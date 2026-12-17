@@ -48,6 +48,25 @@ struct LandscapeTuningForm : Form {
     core::Guid barkPineDiffuse {
         *core::Guid::fromString("8244825d-a9a7-4a30-a8e7-996670193884")
     };
+    // Stone of the generated rocks, the same convention (diffuse guid,
+    // _nor_gl_/_disp_ siblings): the photos of the terrain's cliff
+    // layers, so a rock and the face it stands on agree.
+    core::Guid stoneGreyDiffuse {
+        *core::Guid::fromString("6d2f4b1e-93a7-4c58-b0e4-5a1c7e9d2f31")
+    };
+    core::Guid stoneBrownDiffuse {
+        *core::Guid::fromString("b84e0c57-2a6d-4f19-8c3b-71d5e4a0963c")
+    };
+    // The ground's rock layer: what the boulders and pebbles lying on it
+    // are made of.
+    core::Guid stoneSlateDiffuse {
+        *core::Guid::fromString("3c7e9a25-41d8-4b6f-9e02-8d5f1a47c6b3")
+    };
+    // The ground's cliff layer: what the masoned cliffs are made of, so
+    // block and bare face are one stone.
+    core::Guid stoneCliffDiffuse {
+        *core::Guid::fromString("ef799e3a-c284-4d04-9b13-4a7e35134bcf")
+    };
     // Terrain materials.
     f32 snowLine { 165.0f };     // meters
     f32 splatUvScale { 0.25f };  // tiles per meter
@@ -348,6 +367,46 @@ struct LandscapeTuningForm : Form {
     // tall at scale 1): how tall the trees stand against a house.
     f32 treeScaleMin { 2.2f };
     f32 treeScaleMax { 4.5f };
+    // The cliff outcrops (docs/PAYSAGE.md): on or off (A/B), the share
+    // of its candidates a full cliff face keeps, and their scale range
+    // over the generated masses (about 10 m wide at scale 1).
+    bool outcrops { false };
+    f32 outcropDensity { 1.0f };
+    f32 outcropScaleMin { 0.8f };
+    f32 outcropScaleMax { 2.5f };
+    // The masoned cliffs (docs/PAYSAGE.md): steep ground rebuilt as
+    // fitted blocks. On or off (A/B), how far they are drawn, and the
+    // blocks: the largest bed and block, how many times a cell may
+    // split, the beds' dip, how far a front stands off the ground.
+    bool cliffMasonry { true };
+    f32 cliffReach { 500.0f };
+    f32 cliffBedThickness { 40.0f };
+    f32 cliffBlockLength { 68.0f };
+    i32 cliffLevels { 2 };
+    f32 cliffSplitChance { 0.0f };
+    f32 cliffBedSplitChance { 0.3f }; // a split cuts the height this often
+    f32 cliffEdgeCutChance { 0.75f };  // a pillar's front edge cut off
+    f32 cliffTopDrop { 6.0f };         // m: pillars of uneven height
+    f32 cliffDipDeg { 4.0f };
+    f32 cliffReliefMin { 3.5f };
+    f32 cliffReliefMax { 8.0f };
+    f32 cliffBedStep { 0.3f }; // ledges across a buttress, 0 = none
+    f32 cliffUpright { 0.85f }; // 0 fronts lean as the ground, 1 vertical
+    i32 cliffFrontFacets { 3 };     // folds of a front
+    f32 cliffFacetBendDeg { 14.0f };
+    f32 cliffBevel { 0.25f };       // m: rounded edges, 0 = sharp
+    f32 cliffCrownBevel { 0.6f };   // m: the rounded shoulder of a top
+    // Ledges on ground short of a wall (rock::CliffParams).
+    f32 cliffWallSlope { 0.5f };
+    f32 cliffWallUpright { 0.15f }; // fronts on walls: 0 lean, 1 vertical
+    f32 cliffLedgePeriod { 30.0f }; // m of height, band + bare slope
+    f32 cliffLedgeShare { 0.5f };   // 1 = no bare slope anywhere
+    // Steep ground (terrain.frag, FrameUniforms::steepInfo): the rock
+    // and cliff layers read from the side. Strength 0 = off (the A/B),
+    // then the slopes (1 - normal.y) it starts at and is whole at.
+    f32 steepSideStrength { 1.0f };
+    f32 steepSideStart { 0.28f };
+    f32 steepSideFull { 0.45f };
     // Seasons (until a season system drives them live): autumn color
     // blend and deciduous leaf fall, 0..1 — species weight them by
     // their own `seasonality`.
@@ -393,6 +452,10 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD(sharedHeightField)
         REFLECT_FIELD(barkOakDiffuse)
         REFLECT_FIELD(barkPineDiffuse)
+        REFLECT_FIELD(stoneGreyDiffuse)
+        REFLECT_FIELD(stoneBrownDiffuse)
+        REFLECT_FIELD(stoneSlateDiffuse)
+        REFLECT_FIELD(stoneCliffDiffuse)
         REFLECT_FIELD(snowLine)
         REFLECT_FIELD(splatUvScale)
         REFLECT_FIELD(splatBlendDepth)
@@ -568,6 +631,35 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD(treeLineFactor)
         REFLECT_FIELD_RANGE(treeScaleMin, 1.0f, 10.0f, 1)
         REFLECT_FIELD_RANGE(treeScaleMax, 1.0f, 10.0f, 1)
+        REFLECT_FIELD(outcrops)
+        REFLECT_FIELD_RANGE(outcropDensity, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(outcropScaleMin, 0.3f, 4.0f, 2)
+        REFLECT_FIELD_RANGE(outcropScaleMax, 0.3f, 4.0f, 2)
+        REFLECT_FIELD(cliffMasonry)
+        REFLECT_FIELD_RANGE(cliffReach, 100.0f, 1500.0f, 0)
+        REFLECT_FIELD_RANGE(cliffBedThickness, 2.0f, 150.0f, 1)
+        REFLECT_FIELD_RANGE(cliffBlockLength, 3.0f, 80.0f, 1)
+        REFLECT_FIELD_RANGE(cliffLevels, 0, 4, 0)
+        REFLECT_FIELD_RANGE(cliffSplitChance, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(cliffDipDeg, 0.0f, 45.0f, 0)
+        REFLECT_FIELD_RANGE(cliffReliefMin, 0.05f, 8.0f, 2)
+        REFLECT_FIELD_RANGE(cliffReliefMax, 0.1f, 15.0f, 2)
+        REFLECT_FIELD_RANGE(cliffUpright, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(cliffBedSplitChance, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(cliffEdgeCutChance, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(cliffTopDrop, 0.0f, 20.0f, 1)
+        REFLECT_FIELD_RANGE(cliffFrontFacets, 0.0f, 3.0f)
+        REFLECT_FIELD_RANGE(cliffFacetBendDeg, 0.0f, 30.0f, 0)
+        REFLECT_FIELD_RANGE(cliffBevel, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(cliffCrownBevel, 0.0f, 2.0f, 2)
+        REFLECT_FIELD_RANGE(cliffWallSlope, 0.36f, 0.9f, 2)
+        REFLECT_FIELD_RANGE(cliffWallUpright, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(cliffBedStep, 0.0f, 0.9f, 2)
+        REFLECT_FIELD_RANGE(cliffLedgePeriod, 4.0f, 40.0f, 1)
+        REFLECT_FIELD_RANGE(cliffLedgeShare, 0.1f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(steepSideStrength, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(steepSideStart, 0.05f, 0.9f, 2)
+        REFLECT_FIELD_RANGE(steepSideFull, 0.05f, 0.95f, 2)
         REFLECT_FIELD_RANGE(seasonAutumn, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(seasonLeafFall, 0.0f, 1.0f, 2)
         REFLECT_FIELD(terrainRecurveLow)

@@ -135,6 +135,12 @@ struct TerrainParams {
     // meshes (5 to 9 m tall at scale 1).
     f32 treeScaleMin { 2.2f };
     f32 treeScaleMax { 4.5f };
+    // The cliff outcrops (docs/PAYSAGE.md): the share of its candidates
+    // a full cliff face keeps (0 = no outcrop) and their uniform-scale
+    // range over the generated masses (about 10 m wide at scale 1).
+    f32 outcropDensity { 1.0f };
+    f32 outcropScaleMin { 0.8f };
+    f32 outcropScaleMax { 2.5f };
 
     // True where the ground is FINAL at (x, z): the authored (story)
     // world has no streamed tiles, its base is final everywhere; a
@@ -241,6 +247,17 @@ struct MaterialWeights {
     // the baked rockExposure mask, so it only appears on baked regions.
     f32 cliff { 0.0f };
 };
+
+// The slope (1 - normal.y) past which nobody walks: the character
+// controller's 50 degree limit (Physics.cpp, mMaxSlopeAngle). A cliff
+// mass only stands where the ground is steeper than this.
+inline constexpr f32 kWalkableSlope = 0.357f;
+
+// The regional BEDDING (docs/PAYSAGE.md): the yaw of the beds' strike at
+// (x, z), radians, as a prop instance takes it (tree.vert: local x to
+// (cos yaw, 0, sin yaw)). It turns slowly (about 1.5 km), so the rocks of
+// one hillside dip the same way whatever way the slope faces.
+f32 beddingAt(const TerrainParams& params, f32 x, f32 z);
 
 // The baked rock-exposure mask over (x, z) in [0, 1]; 0 without a baked
 // region (legacy/story terrain shows no cliff material).

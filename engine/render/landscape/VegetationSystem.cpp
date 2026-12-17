@@ -22,14 +22,60 @@
 
 namespace render {
 
-// Per-variant bark material push (tree.frag BarkPush): the species'
-// draw-time knobs — tint + tile density, hex lattice cell + sharpness.
 namespace {
-struct BarkPush {
-    Vec4 tintTile; // rgb = tint, w = tiles per meter
-    Vec4 hex;      // x = lattice cell (uv), y = seam sharpness
-};
+// Wood's parallax amplitude (uv units), hand-tuned.
+constexpr f32 kBarkParallax = 0.045f;
 } // namespace
+
+// Mirrors prop_triplanar.glsl BarkPush field for field. A zero tile
+// density tells the shader the slot's material is not resident.
+namespace {
+// A replay slot no other group of the prop passes takes.
+constexpr u32 kGroundTexturesSlot = 11;
+} // namespace
+
+VegetationSystem::MatterPush
+VegetationSystem::matterPushFor(u32 variant) const {
+    const RockSlot& rock = rockSlots[variant];
+    if (rock.declared) {
+        return stonePush(rock);
+    }
+    const ColonizedTreeParams& bp = barkParamsFor(variant);
+    return { Vec4(bp.barkTint, barkLoaded() ? bp.barkTileScale : 0.0f),
+             Vec4(bp.barkHexCell, bp.barkHexSharpness, 0.0f, 0.0f),
+             Vec4(0.0f, kBarkParallax, 0.0f, 0.0f), Vec4(0.0f), Vec4(0.0f),
+             Vec4(0.0f) };
+}
+
+VegetationSystem::MatterPush
+VegetationSystem::stonePush(const RockSlot& rock) const {
+    {
+        const u32 set = glm::min(rock.stoneSet, kStoneSets - 1);
+        const StoneLook& stone = rockLook.stones[set];
+        const bool resident =
+            barkTextures[kFirstStoneSet + set].get().id != 0;
+        return { Vec4(stone.tint, resident ? stone.tilesPerMeter *
+                                                 rock.textureScale
+                                           : 0.0f),
+                 Vec4(rockLook.hexCell, rockLook.hexSharpness, rock.tiltRad,
+                      glm::radians(stone.bandTurnDeg)),
+                 Vec4(rock.turf > 0.0f && rockLook.cliffGroundGrass &&
+                              groundTextures.id != 0
+                          ? 2.0f
+                          : 1.0f,
+                      rockLook.parallax, rockLook.depositStrength,
+                      rockLook.depositSlope),
+                 Vec4(rockLook.snowStrength, rockLook.mossShare,
+                      rockLook.depositSoften, rock.groundTint),
+                 Vec4(rock.form > 0.0f ? rockLook.formScale : 0.0f,
+                      rockLook.formNormal * rock.form,
+                      rockLook.formShade * rock.form,
+                      rockLook.cliffTurf * rock.turf),
+                 Vec4(rockLook.cliffStreaks, rockLook.cliffPatches,
+                      rockLook.cliffStrata, rockLook.cliffContact) *
+                     rock.face };
+    }
+}
 
 
 
@@ -71,7 +117,7 @@ void VegetationSystem::buildPipeline(rhi::Device& device,
                               .offset = offsetof(Instance, params) } } } },
               .depth = render::kDepthOpaque,
               .cull = rhi::CullMode::Back,
-              .pushConstantSize = sizeof(BarkPush) });
+              .pushConstantSize = sizeof(MatterPush) });
     });
 }
 
@@ -187,15 +233,15 @@ void VegetationSystem::drawTreeVariantBake(rhi::CommandBuffer& cmd,
     }
     cmd.setPipeline(pipeline);
     cmd.setBindGroup(0, frameBindGroup);
+    if (groundTextures.id != 0) {
+        cmd.setBindGroup(kGroundTexturesSlot, groundTextures);
+    }
     cmd.setBindGroup(1, mesh.albedoGroup.get().id != 0 ? mesh.albedoGroup.get()
                                                        : leafMaskGroup.get());
     if (shadowBindGroup.id != 0) {
         cmd.setBindGroup(2, shadowBindGroup);
     }
-    const ColonizedTreeParams& bp = barkParamsFor(variant);
-    const BarkPush push { Vec4(bp.barkTint, bp.barkTileScale),
-                          Vec4(bp.barkHexCell, bp.barkHexSharpness, 0.0f,
-                               0.0f) };
+    const MatterPush push = matterPushFor(variant);
     cmd.setPushConstants(&push, sizeof(push));
     cmd.setVertexBuffer(0, mesh.vertexBuffer.get());
     cmd.setIndexBuffer(mesh.indexBuffer.get(), rhi::IndexFormat::U32);
@@ -260,21 +306,30 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
     if (shadowBindGroup.id != 0) {
         cmd.setBindGroup(2, shadowBindGroup);
     }
-    // Showcase mode: the explicit instances with variant 0's full-detail
-    // mesh, nothing else (tool scenes — the streamer holds no chunks).
+    if (groundTextures.id != 0) {
+        cmd.setBindGroup(kGroundTexturesSlot, groundTextures);
+    }
+    // Showcase mode: the explicit instances with one variant's
+    // full-detail mesh, nothing else (tool scenes — the streamer holds
+    // no chunks).
     if (showcaseCount != 0) {
-        const VariantMesh& mesh = variantMeshes[0];
+        const VariantMesh& mesh = variantMeshes[showcaseVariant];
         // The slot's bark group, like the streamed path — without it
         // the builder's specimen showed flat-normal trunks while the
         // forest showed bark.
         if (mesh.albedoGroup.get().id != 0) {
             cmd.setBindGroup(1, mesh.albedoGroup.get());
         }
-        const BarkPush push { Vec4(colonizedTreeParams.barkTint,
-                                   colonizedTreeParams.barkTileScale),
-                              Vec4(colonizedTreeParams.barkHexCell,
-                                   colonizedTreeParams.barkHexSharpness,
-                                   0.0f, 0.0f) };
+        // A tree specimen shows the live panel params, whatever species
+        // its slot is wired to; a rock shows its slot's stone.
+        MatterPush push = matterPushFor(showcaseVariant);
+        if (!rockSlots[showcaseVariant].declared) {
+            push.tintTile = Vec4(colonizedTreeParams.barkTint,
+                                 colonizedTreeParams.barkTileScale);
+            push.hex = Vec4(colonizedTreeParams.barkHexCell,
+                            colonizedTreeParams.barkHexSharpness, 0.0f,
+                            0.0f);
+        }
         cmd.setPushConstants(&push, sizeof(push));
         // The specimen IS the close-up case: near twin when built.
         const bool near = mesh.nearIndexCount != 0;
@@ -300,10 +355,7 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
     bool albedoBound = false;
     for (u32 v = 0; v < variantLimit; ++v) {
         const VariantMesh& mesh = variantMeshes[v];
-        const ColonizedTreeParams& bp = barkParamsFor(v);
-        const BarkPush push { Vec4(bp.barkTint, bp.barkTileScale),
-                              Vec4(bp.barkHexCell, bp.barkHexSharpness,
-                                   0.0f, 0.0f) };
+        const MatterPush push = matterPushFor(v);
         cmd.setPushConstants(&push, sizeof(push));
         // Textured plants swap group 1 for the variant's albedo (same
         // layout as the leaf-mask atlas); restore the atlas after.
@@ -347,6 +399,7 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
             }
         }
     }
+    drawCliffs(cmd);
 }
 
 // Every (variant, level) batch must have its own group slot — an
@@ -416,6 +469,9 @@ void VegetationSystem::drawIndirect(rhi::CommandBuffer& cmd,
     if (shadowBindGroup.id != 0) {
         cmd.setBindGroup(2, shadowBindGroup);
     }
+    if (groundTextures.id != 0) {
+        cmd.setBindGroup(kGroundTexturesSlot, groundTextures);
+    }
     // One pooled instance buffer for every batch; each command's
     // firstInstance addresses its chunk slice.
     cmd.setVertexBuffer(1, instancePool.buffer.get());
@@ -423,10 +479,7 @@ void VegetationSystem::drawIndirect(rhi::CommandBuffer& cmd,
     bool albedoBound = false;
     for (u32 v = 0; v < kVariantCount; ++v) {
         const VariantMesh& mesh = variantMeshes[v];
-        const ColonizedTreeParams& bp = barkParamsFor(v);
-        const BarkPush push { Vec4(bp.barkTint, bp.barkTileScale),
-                              Vec4(bp.barkHexCell, bp.barkHexSharpness,
-                                   0.0f, 0.0f) };
+        const MatterPush push = matterPushFor(v);
         cmd.setPushConstants(&push, sizeof(push));
         if (mesh.albedoGroup.get().id != 0) {
             cmd.setBindGroup(1, mesh.albedoGroup.get());
@@ -457,6 +510,7 @@ void VegetationSystem::drawIndirect(rhi::CommandBuffer& cmd,
     }
     // (The per-level instance counters can't be known CPU-side on this
     // path — the panel's dissection belongs to the legacy A/B.)
+    drawCliffs(cmd);
 }
 
 void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
@@ -474,7 +528,7 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
     // Showcase mode: the explicit instances cast with the full-detail
     // mesh — one tree, no LOD/proxy economics needed.
     if (showcaseCount != 0) {
-        const VariantMesh& mesh = variantMeshes[0];
+        const VariantMesh& mesh = variantMeshes[showcaseVariant];
         cmd.setVertexBuffer(0, mesh.vertexBuffer.get());
         cmd.setIndexBuffer(mesh.indexBuffer.get(), rhi::IndexFormat::U32);
         cmd.setVertexBuffer(1, showcaseInstances.get());
@@ -551,6 +605,7 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
                 chunk.counts[v];
         }
     }
+    drawCliffsDepth(cmd, cameraPos, maxChunkDistance, frustum);
 }
 
 void VegetationSystem::collectGiProps(const Vec3& center, f32 halfSpan,

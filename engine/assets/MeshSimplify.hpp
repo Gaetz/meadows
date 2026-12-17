@@ -10,4 +10,10 @@ namespace assets {
 // at 40-100k tris; clutter budgets are hundreds (docs/PAYSAGE.md §1.7).
 void simplifyMesh(render::MeshData& mesh, u32 targetTriangles);
 
+// Decimates a connected SURFACE (a sheet with open rims, no texture
+// seams to keep) toward ~targetTriangles, positions only, whatever the
+// error: the budget is the contract. Compacts the vertices; the
+// caller recomputes its normals.
+void simplifySurface(render::MeshData& mesh, u32 targetTriangles);
+
 } // namespace assets

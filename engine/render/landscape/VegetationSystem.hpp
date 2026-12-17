@@ -17,6 +17,9 @@
 #include "engine/render/landscape/TerrainNoise.hpp"
 #include "engine/render/landscape/TreeGenerator.hpp" // *TreeParams (builder)
 #include "engine/rhi/Rhi.hpp"
+#include "engine/rock/Cliff.hpp"
+#include "engine/terrain/GroundRelief.hpp"
+#include "engine/rock/Rock.hpp" // RockType (by-value species)
 #include "engine/rhi/UniqueHandle.hpp"
 #include "engine/render/ShaderLibrary.hpp"
 #include "engine/render/WatchedPipeline.hpp"
@@ -95,15 +98,20 @@ public:
     // centimeter clutter in the camera chunk would otherwise draw the
     // 700-tri hero scans by the hundreds.
     static constexpr u32 kPebbleVariants = 4;
+    // The masses of a cliff (docs/PAYSAGE.md): generated outcrops and
+    // slabs, 8 to 25 m once scaled, set close on the steep rock faces
+    // and turned along the regional bedding.
+    static constexpr u32 kOutcropVariants = 6;
     static constexpr u32 kVariantCount =
         kTreeVariants + kRockVariants + kBushVariants + kDebrisVariants +
-        kPlantVariants + kMassVariants + kPebbleVariants;
+        kPlantVariants + kMassVariants + kPebbleVariants + kOutcropVariants;
     static constexpr u32 kFirstRock = kTreeVariants;
     static constexpr u32 kFirstBush = kTreeVariants + kRockVariants;
     static constexpr u32 kFirstDebris = kFirstBush + kBushVariants;
     static constexpr u32 kFirstPlant = kFirstDebris + kDebrisVariants;
     static constexpr u32 kFirstMass = kFirstPlant + kPlantVariants;
     static constexpr u32 kFirstPebble = kFirstMass + kMassVariants;
+    static constexpr u32 kFirstOutcrop = kFirstPebble + kPebbleVariants;
 
     // Prop FAMILIES: the variant slots are partitioned into contiguous
     // families (enum order = slot order). Every per-family rule — shadow
@@ -119,6 +127,7 @@ public:
         Plant,
         Mass,
         Pebble,
+        Outcrop,
         Count
     };
     static constexpr u8 kNoGiKind = 0xff;
@@ -148,6 +157,7 @@ public:
         { kFirstPlant, kPlantVariants, false, kNoGiKind, false },   // Plant
         { kFirstMass, kMassVariants, false, kNoGiKind, false },     // Mass
         { kFirstPebble, kPebbleVariants, false, kNoGiKind, false }, // Pebble
+        { kFirstOutcrop, kOutcropVariants, true, 1, true },         // Outcrop
     };
     static constexpr const PropFamilyTraits& familyTraits(PropFamily family) {
         return kFamilies[static_cast<u32>(family)];
@@ -306,6 +316,202 @@ public:
                          BarkImage oakNrmHeight, BarkImage pineAlbedo,
                          BarkImage pineNrmHeight);
     bool barkLoaded() const { return barkTextures[0].get().id != 0; }
+
+    // Stone for the generated rocks (docs/PAYSAGE.md): the same
+    // triplanar path as the bark, three sets stored after the two barks:
+    // 0 = grey and 1 = brown, the photos of the terrain's cliff layers
+    // (the masses of a cliff), 2 = slate, the photo of its rock layer
+    // (the boulders and pebbles lying on it). A rock slot draws stone
+    // once it has been declared with setRockSlot and its set is resident.
+    static constexpr u32 kStoneSets = 4;
+    void setStoneTextures(rhi::Device& device,
+                          array<BarkImage, kStoneSets> albedo,
+                          array<BarkImage, kStoneSets> nrmHeight);
+    bool stoneLoaded() const {
+        return barkTextures[kFirstStoneSet].get().id != 0;
+    }
+    // One stone set's look: the knobs a photo needs to sit right on a
+    // rock. `bandTurnDeg` turns the side projections so the photo's
+    // strata lie along the rock's beds.
+    struct StoneLook {
+        Vec3 tint { 1.0f };
+        f32 tilesPerMeter { 0.22f };
+        f32 bandTurnDeg { 0.0f };
+    };
+    // The look shared by every generated rock, edited live.
+    struct RockLook {
+        array<StoneLook, kStoneSets> stones { {
+            { Vec3 { 1.0f }, 0.20f, -30.0f },
+            { Vec3 { 1.0f }, 0.16f, 0.0f },
+            { Vec3 { 1.0f }, 0.25f, 0.0f },
+            { Vec3 { 1.0f }, 0.12f, 0.0f },
+        } };
+        f32 hexCell { 0.85f };      // anti-repetition lattice (uv units)
+        f32 hexSharpness { 6.0f };
+        f32 parallax { 0.05f };     // relief depth (uv units)
+        // Deposits on what faces up: strength, the upward slope (the
+        // normal's y) they start at, snow above the snow line, the moss
+        // share of the soil, and how far a deposit smooths the stone.
+        f32 depositStrength { 0.85f };
+        f32 depositSlope { 0.72f };
+        f32 snowStrength { 1.0f };
+        f32 mossShare { 0.35f };
+        f32 depositSoften { 0.7f };
+        // The form of a large face (prop_triplanar.glsl uMatter3): the
+        // stone's own relief read `formScale` times larger, how far it
+        // turns the normal and darkens its hollows; and the turf on the
+        // flat tops of the masoned cliffs.
+        f32 formScale { 0.22f };
+        f32 formNormal { 4.0f };
+        f32 formShade { 0.6f };
+        f32 cliffTurf { 1.0f };
+        // What a cliff's faces carry beyond their photo (prop_rock.glsl,
+        // rockFace), 0 = none: streaks running down, patches of lighter
+        // and darker stone, strata along the beds.
+        f32 cliffStreaks { 0.6f };
+        f32 cliffPatches { 0.6f };
+        f32 cliffStrata { 0.5f };
+        // The width (m) of the band where a cliff's stone meets the
+        // ground: it gives way to it over part of that, and takes its
+        // colour and normal over the rest (prop_rock.glsl). 0 = none.
+        f32 cliffContact { 0.6f };
+        // The turf of a cliff is the ground's own grass, textures and
+        // climate stages (terrain_grass.glsl); off = a flat green.
+        bool cliffGroundGrass { true };
+    };
+    RockLook rockLook {};
+    // The ground's splat arrays for the prop pass
+    // (TerrainSystem::groundTexturesGroup), set by the renderer each
+    // frame and bound with the pass's own groups.
+    rhi::BindGroupHandle groundTextures {};
+    // The MASONED CLIFFS (docs/PAYSAGE.md, rock/Cliff.hpp): the steep
+    // ground of each chunk within `reach` rebuilt as fitted blocks, one
+    // mesh per chunk, drawn as a rock prop in the stone of the ground
+    // it stands on — the photo of the ground's cliff layer where the
+    // rock is exposed, of its rock layer elsewhere — under the ground's
+    // region tint. Edited live: a change rebuilds the chunks.
+    struct CliffLook {
+        bool enabled { true };
+        f32 reach { 500.0f }; // m: drawn this far, fading at the end
+        rock::CliffParams blocks;
+        // Occlusion baked in the creases: it costs seconds per chunk on
+        // its worker, where the blocks themselves take tens of
+        // milliseconds.
+        bool occlusion { false };
+        // Every chunk's blocks are checked, as they are built, against
+        // the ground they must leave open (cliffFaults). A check for
+        // the developer: it costs a ground reading per sampled point.
+        bool audit { false };
+        // Past this distance (m) a chunk is drawn as its PLAIN blocks:
+        // the same masses, without the bevels, the worn corners and
+        // the bowed fronts. 0 = every chunk in full (no plain mesh is
+        // built).
+        f32 plainDistance { 160.0f };
+        bool operator==(const CliffLook&) const = default;
+    };
+    CliffLook cliffs {};
+    // The cliffs FAR away (docs/PAYSAGE.md): past the blocks' reach the
+    // same masses are drawn as one simplified shell per tile, laid
+    // over the blocks' tops. Built once per tile on a worker (it bakes
+    // every chunk's blocks) and kept on disk.
+    struct FarCliffLook {
+        bool enabled { true };
+        f32 reach { 2000.0f }; // m
+        u32 budget { 400 };    // triangles a tile, at most
+        // Past the shells the far ground itself is raised by what the
+        // blocks add to a steep face, in the mean (FarTerrain).
+        bool raiseFarGround { true };
+        bool operator==(const FarCliffLook&) const = default;
+    };
+    FarCliffLook farCliffs {};
+    static constexpr f32 kFarCliffTile = 512.0f; // m a side
+    struct FarCliffBuilt {
+        MeshData mesh; // in the tile's frame (its min corner, y world)
+        u32 stone { 0 };
+        f32 minY { 0.0f };
+        f32 maxY { 0.0f };
+        f32 milliseconds { 0.0f };
+        bool fromDisk { false };
+    };
+    // One tile's shell: a pure function of its arguments.
+    static FarCliffBuilt buildFarCliffTile(const TerrainParams& params,
+                                           const rock::CliffParams& blocks,
+                                           u32 budget, i32 tx, i32 tz);
+    u32 farCliffTileCount() const { return farCliffTiles; }
+    u32 farCliffTriangleCount() const { return farCliffTriangles; }
+    // One chunk's blocks as plain triangles in the world, for whoever
+    // must collide with what is drawn (the bake is a pure function of
+    // its arguments). Empty where the chunk holds no cliff.
+    struct CliffSolid {
+        vector<Vec3> vertices;
+        vector<u32> indices;
+    };
+    // The resident cliffs as rock standing on the ground, for the water
+    // simulation: non-null once since the last call when a chunk's rock
+    // came or went, with the rect (min x, min z, max x, max z) that
+    // changed.
+    sptr<const terrain::GroundRelief> takeCliffRelief(Vec4& changed);
+    // A chunk's relief for the water (GroundRelief) with the scattered
+    // boulders and scree added to the blocks' tops; `blocks` may be
+    // null, and so may the result where nothing stands. Pure: runs the
+    // chunk's scatter.
+    static sptr<const vector<f32>> withBoulders(
+        const TerrainParams& params,
+        const array<rock::RockBounds, kRockVariants>& bounds, i32 cx, i32 cz,
+        const sptr<const vector<f32>>& blocks);
+    static CliffSolid chunkCliffSolid(const TerrainParams& params,
+                                      const rock::CliffParams& blocks, i32 cx,
+                                      i32 cz);
+    // Stone found where none should stand: within the headroom over a
+    // path, over a river's course, or over a lake.
+    struct CliffFault {
+        enum class Kind : u8 { Path, River, Lake };
+        Kind kind { Kind::Path };
+        Vec3 at { 0.0f }; // one such point of the stone, in the world
+        u32 points { 0 }; // how many sampled points of the chunk's stone
+    };
+    // The faults of the resident chunks, the largest first; empty
+    // unless `cliffs.audit` was set when they were built.
+    vector<CliffFault> cliffFaults() const;
+    u32 cliffChunkCount() const { return cliffChunks; }
+    u32 cliffTriangleCount() const { return cliffTriangles; }
+    // Declares a slot as generated rock: `tiltRad` is its beds' dip (the
+    // projection follows them), `stoneSet` its stone, `textureScale` how
+    // many times finer the photo is laid than the set's tiles per metre.
+    // Call after the slot's mesh is set; a textured (scanned) slot
+    // ignores it.
+    // `groundLike` = a piece of the ground itself (a masoned cliff): it
+    // takes the region's tint, the form map and the turf.
+    void setRockSlot(rhi::Device& device, u32 variant, f32 tiltRad,
+                     u32 stoneSet, f32 textureScale = 1.0f,
+                     bool groundLike = false);
+    // Per-slot rock TYPES of the Rock (boulder), Pebble and Outcrop families,
+    // wired by the scene from the rock-type records (the treeSpecies
+    // pattern); an unwired slot draws from rock::baseType. Applied by
+    // reseedVariantMeshes / regenerate.
+    struct RockSpecies {
+        rock::RockType type {};
+        u32 stoneSet { 0 };
+        f32 textureScale { 1.0f };
+    };
+    array<std::optional<RockSpecies>, kRockVariants> boulderSpecies {};
+    array<std::optional<RockSpecies>, kPebbleVariants> pebbleSpecies {};
+    array<std::optional<RockSpecies>, kOutcropVariants> outcropSpecies {};
+    // What each boulder slot's mesh occupies, mesh units (the collision
+    // boxes); zero while a slot is not generated.
+    const array<rock::RockBounds, kRockVariants>& boulderBounds() const {
+        return boulderBoundsTable;
+    }
+    // A/B against the scanned rocks: while set, the scatter flags the
+    // Rock and Pebble instances as textured props (the scans' real uv);
+    // the scene owns the mesh overrides. Changing it needs regenerate().
+    bool scannedRocks { false };
+    // Forgets a slot's authored mesh and albedo: the generated mesh comes
+    // back at the next reseedVariantMeshes.
+    void clearVariantOverride(u32 variant);
+    // Marks a generated mesh as rigid triplanar matter (PropEncoding.hpp:
+    // no sway, the slot's bark or stone instead of mesh uv).
+    static void flagTriplanar(MeshData& mesh);
     array<u8, kTreeVariants> variantBark { { 0, 0, 0, 1, 1 } };
     bool barkGroupsDirty { false }; // panel edits; applied in update()
     // Fade the resident chunks scattered with (per-instance, frozen):
@@ -381,11 +587,13 @@ public:
         Vec4 params;
     };
 
-    // Tool scenes (tree builder): when set, draw()/drawDepth() render
-    // ONLY these explicit instances with variant 0's full-detail mesh,
-    // and update() skips the scatter streaming — the showcase replaces
-    // the streamed world, it does not overlay it. Empty list = off.
-    void setShowcase(rhi::Device& device, const vector<Instance>& list);
+    // Tool scenes (tree and rock builders): when set, draw()/drawDepth()
+    // render ONLY these explicit instances with `variant`'s full-detail
+    // mesh, and update() skips the scatter streaming — the showcase
+    // replaces the streamed world, it does not overlay it. Empty list =
+    // off.
+    void setShowcase(rhi::Device& device, const vector<Instance>& list,
+                     u32 variant = 0);
     bool showcaseActive() const { return showcaseCount != 0; }
 
     // The impostor atlas bake (TreeImpostorAtlas): ONE instance of
@@ -582,11 +790,145 @@ private:
     // sampler (triplanar tiles past [0,1]), per-tree-slot bind groups
     // (leaf atlas @0 + flat normal @3 + bark albedo @7 + bark
     // normal-height @8 — the shared pipeline layout).
-    array<BarkImage, 2> barkImages;
-    array<BarkImage, 2> barkNrmImages;
-    array<rhi::UniqueTexture, 2> barkTextures;
-    array<rhi::UniqueTexture, 2> barkNrmTextures;
+    // The stone sets follow the two barks in the same arrays.
+    static constexpr u32 kFirstStoneSet = 2;
+    static constexpr u32 kMatterSets = kFirstStoneSet + kStoneSets;
+    array<BarkImage, kMatterSets> barkImages;
+    array<BarkImage, kMatterSets> barkNrmImages;
+    array<rhi::UniqueTexture, kMatterSets> barkTextures;
+    array<rhi::UniqueTexture, kMatterSets> barkNrmTextures;
     rhi::UniqueSampler barkSampler;
+    void uploadMatterSet(rhi::Device& device, u32 set);
+    // The triplanar group of one matter set (leaf atlas + flat normal +
+    // the set's albedo and normal-height).
+    // `map` takes the textured props' normal slot, which flagged matter
+    // leaves unread (a cliff's ground heights).
+    rhi::UniqueBindGroup matterGroup(rhi::Device& device, u32 set,
+                                     rhi::TextureHandle map = {},
+                                     rhi::SamplerHandle mapSampler = {});
+    static void uploadMeshBuffers(rhi::Device& device, const MeshData& mesh,
+                                  rhi::UniqueBuffer& vertexBuffer,
+                                  rhi::UniqueBuffer& indexBuffer,
+                                  u32& indexCount);
+    // The triplanar material a variant draw pushes (tree.frag BarkPush).
+    struct MatterPush {
+        Vec4 tintTile;
+        Vec4 hex;
+        Vec4 matter;
+        Vec4 matter2;
+        Vec4 matter3;
+        Vec4 matter4;
+    };
+    // Slots declared as generated rock (setRockSlot).
+    struct RockSlot {
+        bool declared { false };
+        f32 tiltRad { 0.0f };
+        u32 stoneSet { 0 };
+        f32 textureScale { 1.0f };
+        // The share of the ground's region tint the stone takes (the
+        // ground's own strength knob applies on top).
+        f32 groundTint { 0.0f };
+        // The shares of RockLook's form map and of its turf the slot
+        // takes: for faces of several metres, and for tops the meadow
+        // runs onto.
+        f32 form { 0.0f };
+        f32 turf { 0.0f };
+        // The share of RockLook's face fields (streaks, patches, strata)
+        // the slot takes: for the faces of a cliff.
+        f32 face { 0.0f };
+    };
+    MatterPush stonePush(const RockSlot& rock) const;
+
+    // One chunk's masoned cliff: its mesh, in the frame of its one
+    // instance (the chunk's centre, turned to the regional bedding).
+    struct CliffChunk {
+        bool resident { false };
+        bool stale { false }; // see Chunk::stale
+        rhi::UniqueBuffer vertices;
+        rhi::UniqueBuffer indices;
+        rhi::UniqueBuffer instance;
+        u32 indexCount { 0 };
+        // The plain blocks, drawn past CliffLook::plainDistance.
+        rhi::UniqueBuffer plainVertices;
+        rhi::UniqueBuffer plainIndices;
+        u32 plainIndexCount { 0 };
+        u32 stone { 0 }; // index into kCliffStones
+        // The ground's heights around the mesh (CliffBuilt::ground) and
+        // the group that binds them with the chunk's stone.
+        rhi::UniqueTexture ground;
+        rhi::UniqueBindGroup group;
+        f32 minY { 0.0f };
+        f32 maxY { 0.0f };
+        vector<CliffFault> faults;
+        sptr<const vector<f32>> relief; // GroundRelief chunk, null = none
+    };
+    struct CliffBuilt {
+        MeshData mesh;
+        MeshData plain; // CliffChunk::plainVertices; empty = none
+        sptr<const vector<f32>> relief;
+        Instance instance {};
+        u32 stone { 0 };
+        // The ground's heights above the instance, in the mesh's frame:
+        // groundSize texels a side, one a metre, centred on its origin
+        // (prop_rock.glsl, groundContact).
+        vector<f32> ground;
+        u32 groundSize { 0 };
+        vector<CliffFault> faults;
+        f32 milliseconds { 0.0f }; // the build's cost on its worker
+        f32 occlusionMs { 0.0f };  // the share its baked occlusion took
+    };
+    // The stone sets a cliff may be made of: the ground's rock layer
+    // (slate) and its cliff layer.
+    static constexpr array<u32, 2> kCliffStones { 2, 3 };
+    static CliffBuilt buildChunkCliff(const TerrainParams& params,
+                                      const CliffLook& look, i32 cx, i32 cz);
+    void updateCliffs(rhi::Device& device, const TerrainParams& params,
+                      const Vec3& cameraPos, bool holdRequests);
+    void dropCliffs();
+    // The resident cliffs within reach; the caller has bound the prop
+    // pipeline and its frame groups.
+    void drawCliffs(rhi::CommandBuffer& cmd);
+    // Binds and draws one chunk's mesh, the plain one past the plain
+    // distance from `eye`; returns the indices drawn.
+    u32 drawCliffChunk(rhi::CommandBuffer& cmd, u64 key,
+                       const CliffChunk& chunk, const Vec3& eye) const;
+    void drawCliffsDepth(rhi::CommandBuffer& cmd, const Vec3& cameraPos,
+                         i32 maxChunkDistance, const Frustum* frustum);
+    core::ChunkStreamer<CliffChunk, CliffBuilt> cliffStreamer;
+    struct FarCliffTile {
+        bool resident { false };
+        rhi::UniqueBuffer vertices;
+        rhi::UniqueBuffer indices;
+        rhi::UniqueBuffer instance;
+        u32 indexCount { 0 };
+        u32 stone { 0 };
+        f32 minY { 0.0f };
+        f32 maxY { 0.0f };
+    };
+    core::ChunkStreamer<FarCliffTile, FarCliffBuilt> farCliffStreamer;
+    FarCliffLook farCliffsBuilt {};
+    u32 farCliffInFlight { 0 };
+    u32 farCliffTiles { 0 };
+    u32 farCliffTriangles { 0 };
+    void updateFarCliffs(rhi::Device& device, const TerrainParams& params,
+                         const Vec3& cameraPos, bool holdRequests);
+    void dropFarCliffs();
+    void drawFarCliffs(rhi::CommandBuffer& cmd);
+    CliffLook cliffsBuilt {}; // what the resident chunks were built with
+    array<rhi::UniqueBindGroup, 2> cliffGroups;
+    rhi::UniqueSampler cliffGroundSampler;
+    void bindCliffGround(rhi::Device& device, CliffChunk& chunk);
+    Vec3 cliffCamera { 0.0f };
+    // The rect of the cliff relief that changed since takeCliffRelief;
+    // min > max = nothing.
+    Vec4 cliffReliefChanged { 1.0e30f, 1.0e30f, -1.0e30f, -1.0e30f };
+    void touchCliffRelief(f32 minX, f32 minZ, f32 maxX, f32 maxZ);
+    u32 cliffChunks { 0 };
+    u32 cliffTriangles { 0 };
+    array<rock::RockBounds, kRockVariants> boulderBoundsTable {};
+    RockSpecies rockSpeciesFor(u32 variant) const;
+    array<RockSlot, kVariantCount> rockSlots {};
+    MatterPush matterPushFor(u32 variant) const;
     // Textured props sample with REPEAT: scan uvs can exceed [0,1]
     // (rock_boulder_dry reaches u = 2.25) — the atlas' clamp sampler
     // smeared the last texel column into stripes across one face.
@@ -599,9 +941,10 @@ private:
     rhi::UniqueBindGroup leafMaskGroup;
     WatchedPipeline pipeline;
     WatchedPipeline casterPipeline;
-    // Showcase mode (tool scenes): explicit instances of variant 0.
+    // Showcase mode (tool scenes): explicit instances of one variant.
     rhi::UniqueBuffer showcaseInstances;
     u32 showcaseCount { 0 };
+    u32 showcaseVariant { 0 };
 
     // Async reseed state (reseedVariantMeshesAsync): inputs snapshotted
     // by value, outputs filled by the worker, swapped in pumpReseed().
@@ -653,7 +996,9 @@ static_assert(VegetationSystem::familyTraits(VegetationSystem::PropFamily::Tree)
               VegetationSystem::familyTraits(VegetationSystem::PropFamily::Mass).first ==
                   VegetationSystem::kFirstMass &&
               VegetationSystem::familyTraits(VegetationSystem::PropFamily::Pebble).first ==
-                  VegetationSystem::kFirstPebble);
+                  VegetationSystem::kFirstPebble &&
+              VegetationSystem::familyTraits(VegetationSystem::PropFamily::Outcrop).first ==
+                  VegetationSystem::kFirstOutcrop);
 static_assert(VegetationSystem::familyOf(VegetationSystem::kFirstPebble) ==
                   VegetationSystem::PropFamily::Pebble &&
               VegetationSystem::familyOf(VegetationSystem::kFirstRock - 1) ==

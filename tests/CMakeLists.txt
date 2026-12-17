@@ -87,6 +87,7 @@
     LevelEditorTest.cpp
     LocTextTest.cpp
     BuildingTest.cpp
+    RockTest.cpp
     MapRasterTest.cpp
     PathFieldTest.cpp
     PathRoutingTest.cpp

@@ -54,6 +54,7 @@
 #include "game/SceneStack.hpp"        // Edit mode pushes overlays (host())
 #include "game/scenes/EditorScene.hpp" // the Game DB overlay
 #include "game/scenes/RenderTuningIo.hpp"
+#include "game/scenes/RockCreationScene.hpp"
 #include "game/scenes/TreeCreationScene.hpp"
 #include "game/ui/ConsolePanel.hpp"
 #include "game/ui/CharacterStatsPanel.hpp"
@@ -350,9 +351,132 @@ void LandscapeScene::bootstrapData() {
         }
     }
     bootLap("tree species");
+    wireRockTypes(renderer, forms);
+    applyRockLook(renderer, forms);
     RenderTuningIo::applyRcTuning(renderer, data::resolveRcTuning(forms));
     bootLap("rc tuning");
     RenderTuningIo::applyAtmosphere(atmos, tuning);
+}
+
+// Scanned-prop overrides (docs/PAYSAGE.md §1.7 palier 1): CC0 scans fill
+// the forest-debris slots and, for the generated-rock A/B (`rocks`), the
+// rock and pebble slots. Decimated to clutter budgets (the sources are
+// 40-100k tris) and footprint-normalized.
+void LandscapeScene::loadPropScans(rhi::Device& device, bool rocks) {
+    struct ScanOverride {
+        const char* guid;
+        u32 variant;
+        u32 targetTris;
+        f32 size; // largest extent after normalization (m)
+        bool rock; // a rock or pebble slot (the generated-rock A/B)
+    };
+    const ScanOverride kScans[] = {
+        { "4f018fc5-80ee-4601-a74d-d1bff315ee76",
+          render::VegetationSystem::kFirstRock + 0, 700, 1.1f, true },
+        { "65de4305-9eda-48ba-a87c-57aff4606164",
+          render::VegetationSystem::kFirstRock + 1, 900, 1.3f, true },
+        { "8777c167-0930-4bbc-8820-a35b49229beb",
+          render::VegetationSystem::kFirstRock + 2, 900, 1.5f, true },
+        { "e6ed977e-44d4-48d6-ae11-97fd1024b363",
+          render::VegetationSystem::kFirstRock + 3, 900, 1.2f, true },
+        { "179b7c4b-708b-4ce0-ba8b-2d9fad6d9e1b",
+          render::VegetationSystem::kFirstDebris + 0, 900, 0.9f, false },
+        { "52f8af61-88f5-4c3d-accf-aca86850f787",
+          render::VegetationSystem::kFirstDebris + 1, 1200, 2.2f, false },
+        // Pebble slots: the SAME scans decimated to ~60 tris as their
+        // MAIN mesh — centimeter clutter never draws a hero scan.
+        { "4f018fc5-80ee-4601-a74d-d1bff315ee76",
+          render::VegetationSystem::kFirstPebble + 0, 60, 1.1f, true },
+        { "65de4305-9eda-48ba-a87c-57aff4606164",
+          render::VegetationSystem::kFirstPebble + 1, 60, 1.3f, true },
+        { "8777c167-0930-4bbc-8820-a35b49229beb",
+          render::VegetationSystem::kFirstPebble + 2, 60, 1.5f, true },
+        { "e6ed977e-44d4-48d6-ae11-97fd1024b363",
+          render::VegetationSystem::kFirstPebble + 3, 60, 1.2f, true },
+    };
+    for (const ScanOverride& scan : kScans) {
+        if (scan.rock != rocks) {
+            continue;
+        }
+        const auto guid = core::Guid::fromString(scan.guid);
+        const auto path = guid ? assetDb.resolve(*guid) : std::nullopt;
+        if (!path) {
+            continue;
+        }
+        auto mesh = assets::loadGltfMesh(*path);
+        if (!mesh) {
+            continue;
+        }
+        assets::simplifyMesh(*mesh, scan.targetTris);
+        assets::normalizeMesh(*mesh, scan.size);
+        // Textured rigid props: the scatter flags their instances
+        // (negative fade + negative sway phase), so the uv keeps its
+        // REAL photogrammetry texture coordinates and the diffuse
+        // binds below. White base — the texture carries the color,
+        // the AO bake darkens creases on top.
+        for (render::MeshVertex& v : mesh->vertices) {
+            v.color = { 1.0f, 1.0f, 1.0f };
+        }
+        // Decimated twins: far draws and shadow casters use these —
+        // without them a 700+ tri scan casts full-detail into every
+        // cascade (pebbles share the rock slots by the hundreds).
+        render::MeshData low = *mesh;
+        assets::simplifyMesh(low, 150);
+        render::MeshData ultra = *mesh;
+        assets::simplifyMesh(ultra, 40);
+        renderer.overrideVegetationMesh(device, scan.variant,
+                                        std::move(*mesh),
+                                        std::move(low),
+                                        std::move(ultra));
+        const auto texPath = path->parent_path() / "textures" /
+                             (path->stem().string() + "_diff_1k.jpg");
+        const auto norPath =
+            path->parent_path() / "textures" /
+            (path->stem().string() + "_nor_gl_1k.jpg");
+        const auto dispPath =
+            path->parent_path() / "textures" /
+            (path->stem().string() + "_disp_1k.jpg");
+        if (auto image = assets::loadImageFile(texPath)) {
+            auto normal = assets::loadImageFile(norPath);
+            // Displacement into the normal's alpha (mean-centered,
+            // see packDispIntoNormalAlpha) — the SSDM relief of the
+            // prop; scans without a disp map keep alpha 255 (the
+            // shader's "no height" guard).
+            if (normal && std::filesystem::exists(dispPath)) {
+                if (const auto disp =
+                        assets::loadImageFile(dispPath)) {
+                    game::packDispIntoNormalAlpha(*normal, *disp);
+                }
+            }
+            renderer.overrideVegetationAlbedo(
+                device, scan.variant, image->width, image->height,
+                std::move(image->pixels),
+                normal ? normal->width : 0u,
+                normal ? normal->height : 0u,
+                normal ? std::move(normal->pixels) : vector<u8> {});
+        }
+    }
+}
+
+// The rock and pebble slots follow VegetationSystem::scannedRocks: the
+// scans as mesh overrides, or the generated rocks back. The instances
+// carry the textured flag, so every chunk scatters again.
+void LandscapeScene::applyRockSource(rhi::Device& device) {
+    using Veg = render::VegetationSystem;
+    Veg& vegetation = renderer.vegetationSystem();
+    rockScansShown = vegetation.scannedRocks;
+    if (rockScansShown) {
+        loadPropScans(device, true);
+    } else {
+        for (const Veg::PropFamily family :
+             { Veg::PropFamily::Rock, Veg::PropFamily::Pebble }) {
+            const auto& traits = Veg::familyTraits(family);
+            for (u32 v = traits.first; v < traits.end(); ++v) {
+                vegetation.clearVariantOverride(v);
+            }
+        }
+    }
+    vegetation.regenerate(device, terrainParams.seed);
 }
 
 void LandscapeScene::createRenderResources(rhi::Device& device) {
@@ -391,102 +515,12 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
     render::RendererConfig config;
     applyCookedTerrainPaths(config, forms, assetDb);
     renderer.create(device, engine->getJobSystem(), config, terrainParams);
-    // Scanned-prop overrides (docs/PAYSAGE.md §1.7 palier 1): CC0 scans
-    // replace the generated rock variants and fill the forest-debris
-    // slots. Decimated to clutter budgets (the sources are 40-100k tris)
-    // and footprint-normalized; the glTF loader bakes their textures'
-    // average color into vertex colors (the untextured prop pipeline).
-    {
-        struct ScanOverride {
-            const char* guid;
-            u32 variant;
-            u32 targetTris;
-            f32 size; // largest extent after normalization (m)
-        };
-        const ScanOverride kScans[] = {
-            { "4f018fc5-80ee-4601-a74d-d1bff315ee76",
-              render::VegetationSystem::kFirstRock + 0, 700, 1.1f },
-            { "65de4305-9eda-48ba-a87c-57aff4606164",
-              render::VegetationSystem::kFirstRock + 1, 900, 1.3f },
-            { "8777c167-0930-4bbc-8820-a35b49229beb",
-              render::VegetationSystem::kFirstRock + 2, 900, 1.5f },
-            { "e6ed977e-44d4-48d6-ae11-97fd1024b363",
-              render::VegetationSystem::kFirstRock + 3, 900, 1.2f },
-            { "179b7c4b-708b-4ce0-ba8b-2d9fad6d9e1b",
-              render::VegetationSystem::kFirstDebris + 0, 900, 0.9f },
-            { "52f8af61-88f5-4c3d-accf-aca86850f787",
-              render::VegetationSystem::kFirstDebris + 1, 1200, 2.2f },
-            // Pebble slots: the SAME scans decimated to ~60 tris as
-            // their MAIN mesh — centimeter clutter never draws a hero
-            // scan again (perf audit 2026-08-06).
-            { "4f018fc5-80ee-4601-a74d-d1bff315ee76",
-              render::VegetationSystem::kFirstPebble + 0, 60, 1.1f },
-            { "65de4305-9eda-48ba-a87c-57aff4606164",
-              render::VegetationSystem::kFirstPebble + 1, 60, 1.3f },
-            { "8777c167-0930-4bbc-8820-a35b49229beb",
-              render::VegetationSystem::kFirstPebble + 2, 60, 1.5f },
-            { "e6ed977e-44d4-48d6-ae11-97fd1024b363",
-              render::VegetationSystem::kFirstPebble + 3, 60, 1.2f },
-        };
-        for (const ScanOverride& scan : kScans) {
-            const auto guid = core::Guid::fromString(scan.guid);
-            const auto path = guid ? assetDb.resolve(*guid) : std::nullopt;
-            if (!path) {
-                continue;
-            }
-            auto mesh = assets::loadGltfMesh(*path);
-            if (!mesh) {
-                continue;
-            }
-            assets::simplifyMesh(*mesh, scan.targetTris);
-            assets::normalizeMesh(*mesh, scan.size);
-            // Textured rigid props: the scatter flags their instances
-            // (negative fade + negative sway phase), so the uv keeps its
-            // REAL photogrammetry texture coordinates and the diffuse
-            // binds below. White base — the texture carries the color,
-            // the AO bake darkens creases on top.
-            for (render::MeshVertex& v : mesh->vertices) {
-                v.color = { 1.0f, 1.0f, 1.0f };
-            }
-            // Decimated twins: far draws and shadow casters use these —
-            // without them a 700+ tri scan casts full-detail into every
-            // cascade (pebbles share the rock slots by the hundreds).
-            render::MeshData low = *mesh;
-            assets::simplifyMesh(low, 150);
-            render::MeshData ultra = *mesh;
-            assets::simplifyMesh(ultra, 40);
-            renderer.overrideVegetationMesh(device, scan.variant,
-                                            std::move(*mesh),
-                                            std::move(low),
-                                            std::move(ultra));
-            const auto texPath = path->parent_path() / "textures" /
-                                 (path->stem().string() + "_diff_1k.jpg");
-            const auto norPath =
-                path->parent_path() / "textures" /
-                (path->stem().string() + "_nor_gl_1k.jpg");
-            const auto dispPath =
-                path->parent_path() / "textures" /
-                (path->stem().string() + "_disp_1k.jpg");
-            if (auto image = assets::loadImageFile(texPath)) {
-                auto normal = assets::loadImageFile(norPath);
-                // Displacement into the normal's alpha (mean-centered,
-                // see packDispIntoNormalAlpha) — the SSDM relief of the
-                // prop; scans without a disp map keep alpha 255 (the
-                // shader's "no height" guard).
-                if (normal && std::filesystem::exists(dispPath)) {
-                    if (const auto disp =
-                            assets::loadImageFile(dispPath)) {
-                        game::packDispIntoNormalAlpha(*normal, *disp);
-                    }
-                }
-                renderer.overrideVegetationAlbedo(
-                    device, scan.variant, image->width, image->height,
-                    std::move(image->pixels),
-                    normal ? normal->width : 0u,
-                    normal ? normal->height : 0u,
-                    normal ? std::move(normal->pixels) : vector<u8> {});
-            }
-        }
+    // Scanned props: the forest debris always, the rocks only for the
+    // A/B against the generated ones.
+    loadPropScans(device, false);
+    rockScansShown = renderer.vegetationSystem().scannedRocks;
+    if (rockScansShown) {
+        loadPropScans(device, true);
     }
 
     // Textured plant accents (docs/PAYSAGE.md §1.7 palier 2). Unlike the
@@ -644,6 +678,7 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
     // TreeCreationScene loads the same sets, so the builder shows the
     // trunks the forest will show).
     loadTreeBark(device, renderer, assetDb, forms);
+    loadRockStone(device, renderer, assetDb, forms);
 
     // The RmlUi game UI (screens from UiScreenForm records,
     // documents through the plugins' ui/ roots).
@@ -1507,6 +1542,10 @@ void LandscapeScene::tickPhysics(f32 dt) {
                 ? playerController.body()->position()
                 : flyCamera.camera.position;
         terrainCollision->update(focus);
+        vegCollision->setRockBounds(
+            renderer.vegetationSystem().boulderBounds());
+        vegCollision->setCliffs(renderer.vegetationSystem().cliffs.enabled,
+                                renderer.vegetationSystem().cliffs.blocks);
         vegCollision->update(focus); // trunks + rocks
     }
     if (debugCapsule) {
@@ -4055,6 +4094,214 @@ void LandscapeScene::createConsole() {
         flyCamera.camera.pitch = std::asin(look.y);
         return "camera placed";
     });
+    // `gpuperf`: the GPU frame time over the probe's window and its
+    // costliest passes; `gpuperf reset` starts a new window.
+    panel.addCommand("gpuperf", [this](const str& args) -> str {
+        render::GpuProbe& probe = renderer.gpuTimings();
+        if (!probe.active()) {
+            return "no GPU timer queries on this device";
+        }
+        if (args.find("reset") != str::npos) {
+            probe.resetWindow();
+            return "gpu window reset";
+        }
+        str out = std::format("GPU frame {:.2f} ms avg, {:.2f} max;",
+                              probe.frameAverageMs(), probe.frameMaxMs());
+        for (const render::GpuProbe::PassRow& row : probe.rows()) {
+            if (row.stats.averageMs >= 0.05) {
+                out += std::format(" {} {:.2f}", row.name,
+                                   row.stats.averageMs);
+            }
+        }
+        const auto& vegetation = renderer.vegetationSystem();
+        out += std::format("; vegetation triangles drawn {}",
+                           vegetation.indicesThisFrame() / 3);
+        return out;
+    });
+    // `cliffcheck`: the first call turns the cliffs' audit on (they are
+    // rebuilt); later calls list the stone found over paths, rivers and
+    // lakes around the camera, the largest first.
+    panel.addCommand("cliffcheck", [this](const str&) -> str {
+        auto& vegetation = renderer.vegetationSystem();
+        if (!vegetation.cliffs.audit) {
+            vegetation.cliffs.audit = true;
+            return "cliff audit on: the cliffs are rebuilding, call again";
+        }
+        using Fault = render::VegetationSystem::CliffFault;
+        const vector<Fault> faults = vegetation.cliffFaults();
+        u32 chunks[3] {};
+        for (const Fault& fault : faults) {
+            ++chunks[static_cast<u32>(fault.kind)];
+        }
+        static constexpr const char* kNames[] { "path", "river", "lake" };
+        char line[160];
+        std::snprintf(line, sizeof(line),
+                      "%u cliff chunks; stone over a path in %u, over a "
+                      "river in %u, over a lake in %u",
+                      vegetation.cliffChunkCount(), chunks[0], chunks[1],
+                      chunks[2]);
+        str out = line;
+        u32 listed = 0;
+        for (const Fault& fault : faults) {
+            if (fault.kind == Fault::Kind::Lake || listed == 40) {
+                continue;
+            }
+            std::snprintf(line, sizeof(line), "\n  %s at %.0f %.0f %.0f (%u points)",
+                          kNames[static_cast<u32>(fault.kind)], fault.at.x,
+                          fault.at.y, fault.at.z, fault.points);
+            out += line;
+            ++listed;
+        }
+        return out;
+    });
+    // `lookat x y z tx ty tz`: the free camera at a point of the world,
+    // aimed at another — the three numbers the status bar shows.
+    panel.addCommand("lookat", [this](const str& args) -> str {
+        std::istringstream in { args };
+        Vec3 eye { 0.0f };
+        Vec3 target { 0.0f };
+        if (!(in >> eye.x >> eye.y >> eye.z >> target.x >> target.y >>
+              target.z) ||
+            glm::distance(eye, target) < 1.0e-3f) {
+            return "usage: lookat <x> <y> <z> <targetX> <targetY> <targetZ>";
+        }
+        if (mode != SceneMode::Spectator) {
+            restoreMode(SceneMode::Spectator);
+        }
+        const Vec3 look = glm::normalize(target - eye);
+        flyCamera.camera.position = eye;
+        flyCamera.camera.yaw = std::atan2(look.x, -look.z);
+        flyCamera.camera.pitch = std::asin(look.y);
+        return "camera placed";
+    });
+    // `rockfield [chunks] [boulders|outcrops|cliffs] [metres]` finds the
+    // chunk richest in boulders (or in sown outcrops, or in steep
+    // ground) within that many chunks of the camera (12 by default) and
+    // stands the free camera that far out from it — where to judge the
+    // scree fields and the cliffs. Asked for cliffs while playing, it
+    // stands the traveler at the foot of the face instead.
+    panel.addCommand("rockfield", [this](const str& args) -> str {
+        i32 reach = 12;
+        std::istringstream in { args };
+        if (i32 given = 0; in >> given) {
+            reach = glm::clamp(given, 1, 24);
+        }
+        str what;
+        in >> what;
+        using Veg = render::VegetationSystem;
+        const bool outcrops = what == "outcrops";
+        const auto& rocks = Veg::familyTraits(
+            outcrops ? Veg::PropFamily::Outcrop : Veg::PropFamily::Rock);
+        const bool cliffs = what == "cliffs";
+        // How far the camera stands.
+        f32 back = cliffs ? 120.0f : outcrops ? 60.0f : 14.0f;
+        if (f32 given = 0.0f; in >> given) {
+            back = glm::clamp(given, 4.0f, 600.0f);
+        }
+        const f32 size = render::TerrainSystem::kChunkSize;
+        const Vec3 from = flyCamera.camera.position;
+        const i32 baseX = core::chunkCoordOf(from.x, size);
+        const i32 baseZ = core::chunkCoordOf(from.z, size);
+        u32 best = 0;
+        Vec3 heart {};
+        for (i32 dz = -reach; dz <= reach; ++dz) {
+            for (i32 dx = -reach; dx <= reach; ++dx) {
+                u32 count = 0;
+                Vec3 sum {};
+                if (cliffs) {
+                    // Steep ground, read every 8 m.
+                    for (f32 z = 4.0f; z < size; z += 8.0f) {
+                        for (f32 x = 4.0f; x < size; x += 8.0f) {
+                            const f32 wx =
+                                static_cast<f32>(baseX + dx) * size + x;
+                            const f32 wz =
+                                static_cast<f32>(baseZ + dz) * size + z;
+                            if (1.0f - render::terrain::normal(terrainParams,
+                                                               wx, wz)
+                                           .y >=
+                                render::terrain::kWalkableSlope) {
+                                sum += Vec3 { wx,
+                                              render::terrain::height(
+                                                  terrainParams, wx, wz),
+                                              wz };
+                                ++count;
+                            }
+                        }
+                    }
+                }
+                const Veg::VariantBuckets buckets =
+                    cliffs ? Veg::VariantBuckets {}
+                           : render::scatterProps(terrainParams, baseX + dx,
+                                                  baseZ + dz);
+                for (u32 v = rocks.first; v < rocks.end(); ++v) {
+                    for (const Veg::Instance& rock : buckets[v]) {
+                        sum += Vec3 { rock.positionScale };
+                        ++count;
+                    }
+                }
+                if (count > best) {
+                    best = count;
+                    heart = sum / static_cast<f32>(count);
+                }
+            }
+        }
+        if (best == 0) {
+            return "no boulder within reach";
+        }
+        // Out from the face the heart lies on, the way its normal leans.
+        const Vec3 normal =
+            render::terrain::normal(terrainParams, heart.x, heart.z);
+        Vec2 out2 { normal.x, normal.z };
+        out2 = glm::length(out2) > 0.05f ? glm::normalize(out2)
+                                        : Vec2 { -0.7071f, -0.7071f };
+        // While playing, the traveler is stood at the foot of the face:
+        // the first ground out from it that one can walk on.
+        if (cliffs && mode == SceneMode::Play && playerController.body()) {
+            Vec2 foot { heart.x, heart.z };
+            for (f32 d = 8.0f; d <= 400.0f; d += 4.0f) {
+                foot = Vec2 { heart.x, heart.z } + out2 * d;
+                if (1.0f - render::terrain::normal(terrainParams, foot.x,
+                                                   foot.y)
+                               .y <
+                    0.5f * render::terrain::kWalkableSlope) {
+                    break;
+                }
+            }
+            playerController.spawnBody(
+                *physics,
+                Vec3 { foot.x,
+                       render::terrain::height(terrainParams, foot.x,
+                                               foot.y) +
+                           0.5f,
+                       foot.y });
+            char out[96];
+            std::snprintf(out, sizeof(out), "at the foot of a cliff, %.0f %.0f",
+                          foot.x, foot.y);
+            return out;
+        }
+        if (mode != SceneMode::Spectator) {
+            restoreMode(SceneMode::Spectator);
+        }
+        const f32 ex = heart.x + out2.x * back;
+        const f32 ez = heart.z + out2.y * back;
+        const Vec3 eye {
+            ex,
+            glm::max(render::terrain::height(terrainParams, ex, ez) + 5.0f,
+                     heart.y),
+            ez
+        };
+        const Vec3 look = glm::normalize(heart - eye);
+        flyCamera.camera.position = eye;
+        flyCamera.camera.yaw = std::atan2(look.x, -look.z);
+        flyCamera.camera.pitch = std::asin(look.y);
+        char out[96];
+        std::snprintf(out, sizeof(out), "%u %s around %.0f %.0f", best,
+                      cliffs     ? "steep probes"
+                      : outcrops ? "outcrops"
+                                 : "boulders",
+                      heart.x, heart.z);
+        return out;
+    });
     // `village` lists the active map's villages; `village <n>` stands
     // the traveler at the edge of the nth, looking at its heart.
     panel.addCommand("village", [this](const str& args) -> str {
@@ -5303,6 +5550,27 @@ void LandscapeScene::drawUi() {
             ImGui::SliderFloat("Snow sheen",
                                &tuning.snowSheen, 0.0f, 1.0f);
         }
+        // The cliff masses are part of the scatter: a change scatters
+        // every chunk again, once the knob is let go.
+        if (ImGui::CollapsingHeader("Cliff outcrops")) {
+            bool moved =
+                ImGui::Checkbox("Outcrops on the cliffs (A/B)",
+                                &tuning.outcrops);
+            ImGui::SliderFloat("Density on a full cliff",
+                               &tuning.outcropDensity, 0.0f, 1.0f, "%.2f");
+            moved |= ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::SliderFloat("Smallest scale", &tuning.outcropScaleMin,
+                               0.3f, 4.0f, "%.2f");
+            moved |= ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::SliderFloat("Largest scale", &tuning.outcropScaleMax,
+                               0.3f, 4.0f, "%.2f");
+            moved |= ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::TextDisabled("(a mass is about 10 m wide at scale 1)");
+            if (moved) {
+                RenderTuningIo::applyOutcropTuning(terrainParams, tuning);
+                outcropsDirty = true;
+            }
+        }
     });
     rightWindow("Sky, weather & time", uiSkyOpen, [&] { drawSkyUi(); });
     rightWindow("Rendering & post-FX", uiRenderOpen, [&] {
@@ -5330,6 +5598,15 @@ void LandscapeScene::drawUi() {
     }
     if (renderer.consumeSaveTuningRequest()) {
         saveRenderTuning();
+        saveRockLook(renderer, forms, formTypes);
+    }
+    if (renderer.vegetationSystem().scannedRocks != rockScansShown) {
+        applyRockSource(engine->getDevice());
+    }
+    if (outcropsDirty) {
+        outcropsDirty = false;
+        renderer.vegetationSystem().regenerate(engine->getDevice(),
+                                               terrainParams.seed);
     }
 
     // Edit mode: the scene switcher — a small vertical strip docked
@@ -5352,8 +5629,15 @@ void LandscapeScene::drawUi() {
         if (ImGui::Button("Tree creation", ImVec2(110.0f, 0.0f))) {
             SaveContext saveCtx = makeSaveContext();
             saveCtx.jobs = nullptr;
-            saveController.performSave(saveCtx, kTreeCreatorSlot);
+            saveController.performSave(saveCtx, kToolReturnSlot);
             host()->replace(std::make_unique<TreeCreationScene>(*engine));
+        }
+        if (ImGui::Button("Rock creation", ImVec2(110.0f, 0.0f))) {
+            SaveContext saveCtx = makeSaveContext();
+            saveCtx.jobs = nullptr;
+            saveController.performSave(saveCtx, kToolReturnSlot);
+            host()->replace(
+                std::make_unique<RockCreationScene>(*engine, true));
         }
         ImGui::End();
     }
@@ -5379,6 +5663,10 @@ void LandscapeScene::saveRenderTuning() {
     tuning.wetDarken = this->tuning.wetDarken;
     tuning.wetSheen = this->tuning.wetSheen;
     tuning.snowSheen = this->tuning.snowSheen;
+    tuning.outcrops = this->tuning.outcrops;
+    tuning.outcropDensity = this->tuning.outcropDensity;
+    tuning.outcropScaleMin = this->tuning.outcropScaleMin;
+    tuning.outcropScaleMax = this->tuning.outcropScaleMax;
     RenderTuningIo::captureAtmosphere(atmos, tuning);
     data::RcTuningForm rc = data::resolveRcTuning(forms);
     RenderTuningIo::captureRcTuning(renderer, rc);

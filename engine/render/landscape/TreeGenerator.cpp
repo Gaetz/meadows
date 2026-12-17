@@ -148,28 +148,6 @@ MeshData generateTree(u32 seed, u32 lobeSubdivisions,
     return mesh;
 }
 
-MeshData generateRock(u32 seed) {
-    HashRng rng { hashU32(seed ^ 0x94d049bbu) };
-    MeshData mesh;
-
-    const f32 radius = 0.55f + rng.next() * 0.5f;
-    const f32 grayRoll = rng.next();
-    const Vec3 rockColor = glm::mix(Vec3 { 0.105f, 0.100f, 0.095f },
-                                    Vec3 { 0.150f, 0.145f, 0.140f }, grayRoll);
-    appendBlob(mesh, hashU32(seed ^ 0xd3a2646cu),
-               Vec3 { 0.0f, radius * 0.45f, 0.0f }, radius, 0.38f, rockColor);
-
-    // Squash vertically for that sat-in-the-ground boulder silhouette, then
-    // fix the face normals the squash bent.
-    const f32 squash = 0.55f + rng.next() * 0.25f;
-    for (MeshVertex& vertex : mesh.vertices) {
-        vertex.position.y *= squash;
-        vertex.uv = { 0.0f, 0.0f }; // rigid: no wind
-    }
-    recomputeFlatNormals(mesh);
-    return mesh;
-}
-
 MeshData generateBush(u32 seed) {
     HashRng rng { hashU32(seed ^ 0xbf58476du) };
     MeshData mesh;

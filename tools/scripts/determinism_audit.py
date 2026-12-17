@@ -40,6 +40,7 @@ SCOPE = [
     'engine/terrain',
     'engine/building',
     'engine/dungeon',
+    'engine/rock', 'world/rock',
     'world/terrain',
     'world/building',
     'world/dungeon',

@@ -11,6 +11,10 @@ file = "base/landscape.toml"
 [[plugins]]
 file = "base/buildings.toml"
 
+# Rock types (docs/PAYSAGE.md): what the rock generator draws.
+[[plugins]]
+file = "base/rocks.toml"
+
 [[plugins]]
 file = "base/adventure.toml"
 
@@ -94,3 +98,8 @@ file = "mods/level-edits.toml"
 # first save.
 [[plugins]]
 file = "mods/tree-types.toml"
+
+# Rock-look overlay: written by the "Rock creation" panel (a patch on the
+# RockLookForm record of rocks.toml). Absent until the first save.
+[[plugins]]
+file = "mods/rock-look.toml"
