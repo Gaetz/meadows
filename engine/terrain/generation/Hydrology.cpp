@@ -638,14 +638,57 @@ NeckCut cutThinNeck(const GridSpec& spec, vector<f32>& ground,
     return out;
 }
 
+// The fill of a ground that the passes only ever cut, carried from one
+// reading to the next: the first floods the window, the next ones lower
+// the fill from the cells cut since (priorityFloodLower — the same
+// bytes as a flood of the cut ground). A cell found raised floods the
+// window again.
+class CarriedFill {
+public:
+    CarriedFill(const GridSpec& spec, const HydrologyParams& params,
+                const vector<f32>& epsScale)
+        : spec_(spec), params_(params), epsScale_(epsScale) {}
+
+    // The fill of `ground` as it stands now.
+    const vector<f32>& of(const vector<f32>& ground) {
+        bool flood = fill_.empty();
+        if (!flood) {
+            cut_.clear();
+            for (size_t i = 0; i < ground.size(); ++i) {
+                if (ground[i] != stood_[i]) {
+                    cut_.push_back(static_cast<u32>(i));
+                    flood = flood || !(ground[i] < stood_[i]);
+                }
+            }
+        }
+        if (flood) {
+            fill_ = priorityFloodFill(spec_, ground, params_.seaLevel,
+                                      params_.minSlope, &epsScale_);
+        } else if (!cut_.empty()) {
+            priorityFloodLower(spec_, ground, params_.seaLevel,
+                               params_.minSlope, &epsScale_, cut_, fill_);
+        }
+        stood_ = ground;
+        return fill_;
+    }
+    // The ground the fill was last read on.
+    const vector<f32>& ground() const { return stood_; }
+
+private:
+    const GridSpec& spec_;
+    const HydrologyParams& params_;
+    const vector<f32>& epsScale_;
+    vector<f32> fill_;
+    vector<f32> stood_;
+    vector<u32> cut_;
+};
+
 u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
-                        const HydrologyParams& params,
-                        const vector<f32>& epsScale, u32 pass,
-                        const vector<f32>* cutFloor) {
+                        const HydrologyParams& params, CarriedFill& carried,
+                        u32 pass, const vector<f32>* cutFloor) {
     constexpr f32 kWalk = 2048.0f; // m of course walked per cell
     const auto start = std::chrono::steady_clock::now();
-    const vector<f32> filled = priorityFloodFill(
-        spec, ground, params.seaLevel, params.minSlope, &epsScale);
+    const vector<f32>& filled = carried.of(ground);
     const FlowRouting flow =
         routeFlowUnordered(spec, filled, ground, params.seaLevel);
     const u32 maxSteps = static_cast<u32>(std::lround(kWalk / spec.texelSize));
@@ -718,11 +761,10 @@ u32 breachThinNecksPass(const GridSpec& spec, vector<f32>& ground,
 }
 
 void breachThinNecks(const GridSpec& spec, vector<f32>& ground,
-                     const HydrologyParams& params,
-                     const vector<f32>& epsScale,
+                     const HydrologyParams& params, CarriedFill& carried,
                      const vector<f32>* cutFloor = nullptr) {
     for (u32 pass = 0; pass < 4; ++pass) {
-        if (breachThinNecksPass(spec, ground, params, epsScale, pass,
+        if (breachThinNecksPass(spec, ground, params, carried, pass,
                                 cutFloor) == 0) {
             break;
         }
@@ -741,14 +783,9 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
     const size_t cells = spec.cells();
     const i32 n = static_cast<i32>(spec.n);
     const vector<f32> epsScalePierce = hydroEpsScale(spec);
-    // The fill of the pass's ground, carried from pass to pass: the
-    // first pass floods the window, the next ones lower the fill from
-    // the cells the pass before cut (priorityFloodLower — the same
-    // bytes). `refill`: the carried fill does not stand (first pass, or
-    // a cell was raised) and the window floods again.
-    vector<f32> fill;
-    vector<u32> cutCells;
-    bool refill = true;
+    // The fill of the ground, carried from pass to pass and on to the
+    // necks.
+    CarriedFill carried { spec, params, epsScalePierce };
     // A drained bowl can reveal the next basin downstream: iterate,
     // bounded (the whole loop ends early the first quiet pass).
     for (u32 pass = 0; pass < 16; ++pass) {
@@ -759,15 +796,7 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
         // (each one re-floods and re-routes the whole window) — the
         // per-pass line is what sizes the perf levers.
         const auto passStart = std::chrono::steady_clock::now();
-        if (refill) {
-            fill = priorityFloodFill(spec, ground, params.seaLevel,
-                                     params.minSlope, &epsScalePierce);
-        } else {
-            priorityFloodLower(spec, ground, params.seaLevel,
-                               params.minSlope, &epsScalePierce, cutCells,
-                               fill);
-        }
-        const vector<f32>& filled = fill;
+        const vector<f32>& filled = carried.of(ground);
         const auto floodEnd = std::chrono::steady_clock::now();
         // The basins of a pass are read on the pass-START ground, the
         // surface `filled` was computed from; the notches land on
@@ -777,7 +806,7 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
         // another 3 km ramp: ramps begat basins begat ramps, a mean
         // 18 m cut over a map, order- and window-dependent (the
         // trenches and cliffs on the map lines, measured).
-        const vector<f32> passGround = ground;
+        const vector<f32>& passGround = carried.ground();
         // Accumulation on this pass's surface: the notch band is cut
         // at the LAW gabarit of the discharge crossing the gate — the
         // course that will run there (sizing it on the basin's cell
@@ -1083,15 +1112,10 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
         // leaves the next one the same ground, hence the same flood, the
         // same basins and the same refused cuts (a basin whose notch the
         // line lock forbids pierces forever): the loop is over.
-        cutCells.clear();
-        refill = false;
+        u32 lowered = 0;
         for (size_t i = 0; i < cells; ++i) {
-            if (ground[i] != passGround[i]) {
-                cutCells.push_back(static_cast<u32>(i));
-                refill = refill || !(ground[i] < passGround[i]);
-            }
+            lowered += ground[i] != passGround[i];
         }
-        const u32 lowered = static_cast<u32>(cutCells.size());
         LOG_INFO("pierce pass {}: {} basins, {} pierced, {} cell(s) lowered "
                  "({} gorges, "
                  "deepest lock {:.0f} m), ramps {} (mean {:.0f} m, longest "
@@ -1119,7 +1143,7 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
         }
     }
     // The drained ground is final: cut the meander necks it left.
-    breachThinNecks(spec, ground, params, epsScalePierce, cutFloor);
+    breachThinNecks(spec, ground, params, carried, cutFloor);
 }
 
 vector<f32> drainageArea(const GridSpec& spec,

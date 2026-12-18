@@ -1059,3 +1059,28 @@ réglages de chemins (25 -> 14 s) et demande d'écrire sur disque cinq
 familles de structures avec une clé par étage, dont l'oubli d'un champ
 donne une carte fausse sans bruit. Non construit ; à décider si
 l'itération sur les chemins devient fréquente.
+
+### Le remplissage porté du percement jusqu'aux méandres
+
+Les quatre passes de « neck breach » qui suivent le percement refaisaient
+chacune le remplissage complet (1,9 s des 2,1 s d'une passe sur le
+continent, 0,4 s par passe sur une fenêtre de 8 m même sans candidat).
+`CarriedFill` (Hydrology.cpp) porte le remplissage d'une lecture à la
+suivante, du percement aux méandres : il compare le sol à celui de sa
+dernière lecture, abaisse le remplissage depuis les cellules entaillées
+(`priorityFloodLower`), ré-inonde si une cellule a été relevée. Le
+percement y lit aussi son sol de début de passe (une copie de moins).
+
+Vérifié comme le percement : 87 lectures sur 87 identiques à un
+remplissage complet (81 incrémentales), 11 fichiers inchangés.
+
+| | avant | après |
+|---|---|---|
+| passe de méandres, continent | 2,1 s | 0,28 s |
+| percement + méandres de la fenêtre de carte | 1,36 s | 0,92 s |
+| quatre lignes fines | 3,1 s | 2,1 s |
+| carte (0, 0), continent en cache | 25,0 s | 23,6 s |
+| sol du continent | 74,5 s | 67,1 s |
+
+Depuis le début de la série : carte 30,5 -> 23,6 s, continent 106 ->
+67,1 s, mêmes octets.
