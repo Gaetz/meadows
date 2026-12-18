@@ -741,9 +741,16 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
     const size_t cells = spec.cells();
     const i32 n = static_cast<i32>(spec.n);
     const vector<f32> epsScalePierce = hydroEpsScale(spec);
+    // The fill of the pass's ground, carried from pass to pass: the
+    // first pass floods the window, the next ones lower the fill from
+    // the cells the pass before cut (priorityFloodLower — the same
+    // bytes). `refill`: the carried fill does not stand (first pass, or
+    // a cell was raised) and the window floods again.
+    vector<f32> fill;
+    vector<u32> cutCells;
+    bool refill = true;
     // A drained bowl can reveal the next basin downstream: iterate,
-    // bounded (each pass re-floods, ~2 s at the map window — the whole
-    // loop ends early the first quiet pass).
+    // bounded (the whole loop ends early the first quiet pass).
     for (u32 pass = 0; pass < 16; ++pass) {
         if (cancel && cancel->load(std::memory_order_relaxed)) {
             return;
@@ -752,9 +759,15 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
         // (each one re-floods and re-routes the whole window) — the
         // per-pass line is what sizes the perf levers.
         const auto passStart = std::chrono::steady_clock::now();
-        const vector<f32> filled =
-            priorityFloodFill(spec, ground, params.seaLevel,
-                              params.minSlope, &epsScalePierce);
+        if (refill) {
+            fill = priorityFloodFill(spec, ground, params.seaLevel,
+                                     params.minSlope, &epsScalePierce);
+        } else {
+            priorityFloodLower(spec, ground, params.seaLevel,
+                               params.minSlope, &epsScalePierce, cutCells,
+                               fill);
+        }
+        const vector<f32>& filled = fill;
         const auto floodEnd = std::chrono::steady_clock::now();
         // The basins of a pass are read on the pass-START ground, the
         // surface `filled` was computed from; the notches land on
@@ -1070,10 +1083,15 @@ void pierceLakeOutlets(const GridSpec& spec, vector<f32>& ground,
         // leaves the next one the same ground, hence the same flood, the
         // same basins and the same refused cuts (a basin whose notch the
         // line lock forbids pierces forever): the loop is over.
-        u32 lowered = 0;
+        cutCells.clear();
+        refill = false;
         for (size_t i = 0; i < cells; ++i) {
-            lowered += ground[i] != passGround[i];
+            if (ground[i] != passGround[i]) {
+                cutCells.push_back(static_cast<u32>(i));
+                refill = refill || !(ground[i] < passGround[i]);
+            }
         }
+        const u32 lowered = static_cast<u32>(cutCells.size());
         LOG_INFO("pierce pass {}: {} basins, {} pierced, {} cell(s) lowered "
                  "({} gorges, "
                  "deepest lock {:.0f} m), ramps {} (mean {:.0f} m, longest "

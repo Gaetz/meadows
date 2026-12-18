@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <glm/glm.hpp>
 #include "engine/reflect/Fields.hpp"
@@ -75,6 +76,73 @@ vector<f32> priorityFloodFill(const GridSpec& spec,
         }
     }
     return filled;
+}
+
+void priorityFloodLower(const GridSpec& spec, const vector<f32>& height,
+                        f32 seaLevel, f32 minSlope,
+                        const vector<f32>* epsScale,
+                        const vector<u32>& lowered, vector<f32>& filled) {
+    const i32 n = static_cast<i32>(spec.n);
+    const f32 eps = minSlope * spec.texelSize;
+    FloodHeap open { lowered.size() * 4 + 16 };
+    // A cut cell's own level, from the levels around it as they stand:
+    // an upper bound the spread below then lowers where a neighbour
+    // drops too.
+    for (const u32 iu : lowered) {
+        const i32 cx = static_cast<i32>(iu % spec.n);
+        const i32 cz = static_cast<i32>(iu / spec.n);
+        f32 level = height[iu];
+        if (!isBaseLevel(spec, height, static_cast<u32>(cx),
+                         static_cast<u32>(cz), seaLevel)) {
+            f32 least = std::numeric_limits<f32>::max();
+            for (const Neighbour& nb : kNeighbours8) {
+                const i32 px = cx + nb.dx;
+                const i32 pz = cz + nb.dz;
+                if (px < 0 || pz < 0 || px >= n || pz >= n) {
+                    continue;
+                }
+                least = glm::min(
+                    least, filled[static_cast<size_t>(pz) * spec.n +
+                                  static_cast<size_t>(px)]);
+            }
+            const f32 cellEps = epsScale ? eps * (*epsScale)[iu] : eps;
+            level = glm::max(height[iu], least + cellEps);
+        }
+        if (level < filled[iu]) {
+            filled[iu] = level;
+            open.push(floodKey(level, iu));
+        }
+    }
+    while (!open.empty()) {
+        const u64 key = open.pop();
+        const u32 iu = static_cast<u32>(key & 0xffffffffull);
+        const f32 level = filled[iu];
+        if (key != floodKey(level, iu)) {
+            continue; // lowered again since it was pushed
+        }
+        const i32 cx = static_cast<i32>(iu % spec.n);
+        const i32 cz = static_cast<i32>(iu / spec.n);
+        for (const Neighbour& nb : kNeighbours8) {
+            const i32 px = cx + nb.dx;
+            const i32 pz = cz + nb.dz;
+            if (px < 0 || pz < 0 || px >= n || pz >= n) {
+                continue;
+            }
+            const size_t p =
+                static_cast<size_t>(pz) * spec.n + static_cast<size_t>(px);
+            if (filled[p] <= level ||
+                isBaseLevel(spec, height, static_cast<u32>(px),
+                            static_cast<u32>(pz), seaLevel)) {
+                continue;
+            }
+            const f32 cellEps = epsScale ? eps * (*epsScale)[p] : eps;
+            const f32 through = glm::max(height[p], level + cellEps);
+            if (through < filled[p]) {
+                filled[p] = through;
+                open.push(floodKey(through, static_cast<u32>(p)));
+            }
+        }
+    }
 }
 
 namespace {

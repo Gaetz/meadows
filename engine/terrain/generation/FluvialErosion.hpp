@@ -176,6 +176,19 @@ vector<f32> priorityFloodFill(const GridSpec& spec,
                               const vector<f32>* epsScale = nullptr,
                               vector<u32>* order = nullptr);
 
+// The same fill after `height` was LOWERED at `lowered` cells (and only
+// there, and only lowered): `filled`, the fill of the ground before the
+// cut, becomes the fill of `height` — the bytes priorityFloodFill
+// returns, for the cost of the cells whose level actually drops. The
+// fill is the one solution of
+//   filled[p] = max(height[p], min over neighbours(filled) + eps[p])
+// and a cut can only lower it: the drop spreads from the cut cells,
+// lowest first, and stops where a cell keeps its level.
+void priorityFloodLower(const GridSpec& spec, const vector<f32>& height,
+                        f32 seaLevel, f32 minSlope,
+                        const vector<f32>* epsScale,
+                        const vector<u32>& lowered, vector<f32>& filled);
+
 // Steepest-descent flow routing over an already-drained surface (the
 // priority-flood fill): receiver graph, ascending process order and
 // accumulated drainage area (m²). The shared core of S2's iteration and

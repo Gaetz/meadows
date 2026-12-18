@@ -985,3 +985,33 @@ par chunk) tient dans le débit de requêtes. Sur cette machine un cache
 disque n'aurait rien d'observable à gagner et porterait le risque d'un
 semis périmé après une retouche de réglage ; il redevient pertinent sur
 une machine à quatre cœurs, à rouvrir avec le MacBook Air.
+
+### Le percement des lacs ne ré-inonde plus la fenêtre à chaque passe
+
+`pierceLakeOutlets` fait jusqu'à 16 passes ; chacune refaisait le
+remplissage complet de la fenêtre (`priorityFloodFill` : 0,19 s sur les
+1 281² de la carte, 0,3 s par ligne, 1,9 s sur les 4 097² du continent)
+alors qu'une passe n'abaisse que ~1 400 cellules.
+
+Le remplissage est l'unique solution de
+`filled[p] = max(height[p], min des voisins(filled) + eps[p])` ; une
+entaille ne peut que l'abaisser. `priorityFloodLower` part des cellules
+entaillées, propage la baisse du plus bas au plus haut et s'arrête là où
+une cellule garde son niveau : les mêmes octets que le remplissage
+complet. La boucle garde le remplissage d'une passe à l'autre et ne
+ré-inonde que si une cellule a été relevée (jamais observé).
+
+Vérifié par un build qui faisait les deux à chaque passe et comparait les
+tableaux : 70 passes sur 70 identiques (continent, quatre lignes, fenêtre
+de la carte) ; les 11 fichiers de la carte (0, 0) inchangés, cache de
+continent vide ou plein.
+
+| | avant | après |
+|---|---|---|
+| percement de la fenêtre de carte | 3,68 s | 1,36 s |
+| quatre lignes fines | 7,1 s | 3,1 s |
+| carte (0, 0), continent en cache | 30,5 s | 25,0 s |
+| sol du continent | 106 s | 75,5 s |
+
+Ce qui reste d'une passe : la copie du sol de début de passe, l'étiquetage
+des bassins et le routage paresseux (0,16 s sur le continent).
