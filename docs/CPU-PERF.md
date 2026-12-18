@@ -902,3 +902,28 @@ devenu sans objet).
 Non vérifié : la validation de synchronisation Vulkan
 (`MEADOWS_VK_SYNC_VALIDATION`, build Debug seulement) n'a pas été
 passée sur ce chemin.
+
+### Le tick de la sim d'eau sur son worker
+
+Un tick coûtait 2,7 ms (pas 1,22 ms, extraction 1,48 ms). Limiter le pas
+aux zones mouillées n'est pas possible à sortie égale : la pluie nette
+s'ajoute à chaque cellule à chaque sous-pas, toutes sont actives.
+
+- **Le pas, quatre cellules à la fois** (`pipesRowSse2`, `depthRowSse2`,
+  SSE2, rangées intérieures ; les bords et les autres cibles gardent la
+  boucle scalaire). Chaque voie fait les opérations du noyau scalaire dans
+  son ordre, et chaque min / max a l'ordre d'opérandes qui rend ce que
+  `glm::min` / `glm::max` rendent à égalité. Vérifié par un build qui
+  faisait les deux à chaque tick et comparait les cinq plans octet par
+  octet : 0 tick différent sur 1 800, téléportation comprise.
+- **L'extraction** garde ses trois tables de slots d'un tick à l'autre
+  (par fil) et réserve au maillage la place du tick précédent.
+
+| par tick (ms) | avant | après |
+|---|---|---|
+| pas (1,75 sous-pas) | 1,22 | 0,56 |
+| extraction | 1,48 | 1,35 |
+
+Ce qui reste de l'extraction : cinq plans neufs par instantané (un
+instantané est immuable et partagé, ses tampons ne se réutilisent pas
+sans une réserve d'instantanés) et les trois passes par cellule.

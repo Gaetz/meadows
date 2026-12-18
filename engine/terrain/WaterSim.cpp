@@ -3,6 +3,9 @@
 #include <queue>
 #include <functional>
 #include <cmath>
+#if defined(_M_X64) || defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 #include <cstring>
 #include <fstream>
 
@@ -81,6 +84,124 @@ void fillTerrain(const GridSpec& spec, const HeightFn& height,
         }
     }
 }
+
+// The interior rows of stepWindow, four cells at a time. Every lane does
+// the scalar kernel's operations in the scalar kernel's order — an add, a
+// multiply, a divide, a min and a max give the same bits in a lane as
+// alone, and the operand order of each min / max is the one that returns
+// what glm::min / glm::max return on equal values — so a window steps to
+// the same state with or without it. Other targets run the scalar loop.
+#if defined(_M_X64) || defined(__SSE2__)
+#define MEADOWS_WATER_SIM_SSE2 1
+
+struct RowKernel {
+    const f32* head;
+    const f32* depth;
+    f32* fE;
+    f32* fW;
+    f32* fS;
+    f32* fN;
+    const f32* pinned; // null = no pinned plane
+    size_t stride;
+    f32 friction, gain, eqCap, cellArea, dt, weir, dtOverArea, net;
+};
+
+inline __m128 selectPs(__m128 mask, __m128 yes, __m128 no) {
+    return _mm_or_ps(_mm_and_ps(mask, yes), _mm_andnot_ps(mask, no));
+}
+
+// The pipes of the cells [1, end) of the row at `base`, whole groups of
+// four; returns the first column left to the scalar loop.
+i32 pipesRowSse2(const RowKernel& k, size_t base, i32 end) {
+    const __m128 zero = _mm_setzero_ps();
+    const __m128 friction = _mm_set1_ps(k.friction);
+    const __m128 gain = _mm_set1_ps(k.gain);
+    const __m128 eqCap = _mm_set1_ps(k.eqCap);
+    const __m128 cellArea = _mm_set1_ps(k.cellArea);
+    const __m128 quarter = _mm_set1_ps(0.25f);
+    const __m128 dt = _mm_set1_ps(k.dt);
+    const __m128 weir = _mm_set1_ps(k.weir);
+    const __m128 pinFloor = _mm_set1_ps(kWaterInfoDry + 1.0f);
+    const auto pipe = [&](f32* flux, size_t i, __m128 head, size_t other) {
+        const __m128 dh = _mm_sub_ps(head, _mm_loadu_ps(k.head + other));
+        // glm::max(0, f * friction + gain * dh)
+        const __m128 pushed = _mm_max_ps(
+            _mm_add_ps(_mm_mul_ps(_mm_loadu_ps(flux + i), friction),
+                       _mm_mul_ps(gain, dh)),
+            zero);
+        // glm::max(dh * eqCap, 0)
+        const __m128 cap = _mm_max_ps(zero, _mm_mul_ps(dh, eqCap));
+        // glm::min(pushed, cap)
+        return _mm_min_ps(cap, pushed);
+    };
+    i32 col = 1;
+    for (; col + 4 <= end; col += 4) {
+        const size_t i = base + static_cast<size_t>(col);
+        const __m128 head = _mm_loadu_ps(k.head + i);
+        __m128 e = pipe(k.fE, i, head, i + 1);
+        __m128 w = pipe(k.fW, i, head, i - 1);
+        __m128 s = pipe(k.fS, i, head, i + k.stride);
+        __m128 n = pipe(k.fN, i, head, i - k.stride);
+        const __m128 total = _mm_add_ps(
+            _mm_add_ps(_mm_add_ps(_mm_add_ps(zero, e), w), s), n);
+        __m128 held = _mm_mul_ps(
+            _mm_mul_ps(_mm_loadu_ps(k.depth + i), cellArea), quarter);
+        if (k.pinned != nullptr) {
+            const __m128 isPinned =
+                _mm_cmpgt_ps(_mm_loadu_ps(k.pinned + i), pinFloor);
+            // glm::min(held, weir)
+            held = selectPs(isPinned, _mm_min_ps(weir, held), held);
+        }
+        const __m128 leaving = _mm_mul_ps(total, dt);
+        const __m128 capped = _mm_and_ps(_mm_cmpgt_ps(leaving, held),
+                                         _mm_cmpgt_ps(total, zero));
+        const __m128 scale = _mm_div_ps(held, leaving);
+        e = selectPs(capped, _mm_mul_ps(e, scale), e);
+        w = selectPs(capped, _mm_mul_ps(w, scale), w);
+        s = selectPs(capped, _mm_mul_ps(s, scale), s);
+        n = selectPs(capped, _mm_mul_ps(n, scale), n);
+        _mm_storeu_ps(k.fE + i, e);
+        _mm_storeu_ps(k.fW + i, w);
+        _mm_storeu_ps(k.fS + i, s);
+        _mm_storeu_ps(k.fN + i, n);
+    }
+    return col;
+}
+
+// The next depth of the cells [1, end) of the row at `base`, whole groups
+// of four; returns the first column left to the scalar loop.
+i32 depthRowSse2(const RowKernel& k, f32* next, size_t base, i32 end) {
+    const __m128 zero = _mm_setzero_ps();
+    const __m128 dtOverArea = _mm_set1_ps(k.dtOverArea);
+    const __m128 net = _mm_set1_ps(k.net);
+    i32 col = 1;
+    for (; col + 4 <= end; col += 4) {
+        const size_t i = base + static_cast<size_t>(col);
+        const __m128 inflow = _mm_add_ps(
+            _mm_add_ps(_mm_add_ps(_mm_loadu_ps(k.fE + i - 1),
+                                  _mm_loadu_ps(k.fW + i + 1)),
+                       _mm_loadu_ps(k.fS + i - k.stride)),
+            _mm_loadu_ps(k.fN + i + k.stride));
+        const __m128 outflow = _mm_add_ps(
+            _mm_add_ps(_mm_add_ps(_mm_loadu_ps(k.fE + i),
+                                  _mm_loadu_ps(k.fW + i)),
+                       _mm_loadu_ps(k.fS + i)),
+            _mm_loadu_ps(k.fN + i));
+        // glm::max(0, depth + (inflow - outflow) * dtOverArea + net)
+        _mm_storeu_ps(
+            next + i,
+            _mm_max_ps(
+                _mm_add_ps(_mm_add_ps(_mm_loadu_ps(k.depth + i),
+                                      _mm_mul_ps(_mm_sub_ps(inflow, outflow),
+                                                 dtOverArea)),
+                           net),
+                zero));
+    }
+    return col;
+}
+#else
+#define MEADOWS_WATER_SIM_SSE2 0
+#endif
 
 } // namespace
 
@@ -176,6 +297,27 @@ void stepWindow(WaterSimState& state, const WaterSimParams& params,
         for (size_t i = 0; i < cells; ++i) {
             headBuf[i] = terrain[i] + depth[i];
         }
+#if MEADOWS_WATER_SIM_SSE2
+        // `depth` and `next` trade places every substep.
+        const RowKernel rowKernel {
+            .head = headBuf.data(),
+            .depth = depth.data(),
+            .fE = fE.data(),
+            .fW = fW.data(),
+            .fS = fS.data(),
+            .fN = fN.data(),
+            .pinned = hasPins ? pinned.data() : nullptr,
+            .stride = static_cast<size_t>(spec.n),
+            .friction = friction,
+            .gain = gain,
+            .eqCap = eqCap,
+            .cellArea = cellArea,
+            .dt = params.dt,
+            .weir = params.reservoirOutflow * params.dt,
+            .dtOverArea = dtOverArea,
+            .net = net,
+        };
+#endif
         const auto updatePipes = [&](size_t i, bool e, bool w, bool s,
                                      bool nn) {
             const f32 head = headBuf[i];
@@ -236,7 +378,11 @@ void stepWindow(WaterSimState& state, const WaterSimParams& params,
         };
         for (i32 row = 1; row < n - 1; ++row) {
             const size_t base = static_cast<size_t>(row) * spec.n;
-            for (i32 col = 1; col < n - 1; ++col) {
+            i32 col = 1;
+#if MEADOWS_WATER_SIM_SSE2
+            col = pipesRowSse2(rowKernel, base, n - 1);
+#endif
+            for (; col < n - 1; ++col) {
                 updatePipes(base + col, true, true, true, true);
             }
         }
@@ -251,7 +397,11 @@ void stepWindow(WaterSimState& state, const WaterSimParams& params,
         }
         for (i32 row = 1; row < n - 1; ++row) {
             const size_t base = static_cast<size_t>(row) * spec.n;
-            for (i32 col = 1; col < n - 1; ++col) {
+            i32 col = 1;
+#if MEADOWS_WATER_SIM_SSE2
+            col = depthRowSse2(rowKernel, next.data(), base, n - 1);
+#endif
+            for (; col < n - 1; ++col) {
                 const size_t i = base + col;
                 const f32 inflow = fE[i - 1] + fW[i + 1] +
                                    fS[i - spec.n] + fN[i + spec.n];
@@ -1118,6 +1268,12 @@ void extractSnapshot(WaterSimState& state, const WaterSimParams& params,
     out.gpuMap.assign(cells * 4, 0); // a half's zero is all bits clear
     out.meshVerts.clear();
     out.meshIndices.clear();
+    // The mesh of a window changes little from a tick to the next: it is
+    // given the room the last one took, instead of growing by doubling.
+    thread_local size_t vertsLast = 0;
+    thread_local size_t indicesLast = 0;
+    out.meshVerts.reserve(vertsLast + vertsLast / 8);
+    out.meshIndices.reserve(indicesLast + indicesLast / 8);
     const f32 texel = spec.texelSize;
     if (state.wetMask.size() != cells) {
         state.wetMask.assign(cells, 0);
@@ -1270,7 +1426,12 @@ void extractSnapshot(WaterSimState& state, const WaterSimParams& params,
         const auto centerV = [&](u32 r) {
             return (static_cast<f32>(r) + 0.5f) / static_cast<f32>(n);
         };
-        vector<u32> centerSlot(cells, ~0u);
+        // The slot tables are kept by the thread from a tick to the next:
+        // three window-sized allocations a tick, touched for the first
+        // time each, cost more than the marching itself.
+        thread_local vector<u32> centerSlotKept, hSlotKept, vSlotKept;
+        vector<u32>& centerSlot = centerSlotKept;
+        centerSlot.assign(cells, ~0u);
         const auto centerVert = [&](u32 c, u32 r) {
             u32& slot = centerSlot[cellAt(c, r)];
             if (slot == ~0u) {
@@ -1315,8 +1476,10 @@ void extractSnapshot(WaterSimState& state, const WaterSimParams& params,
         };
         // Shared contour-vertex slots: one per cut dual edge.
         // Horizontal edges join (c,r)-(c+1,r); vertical (c,r)-(c,r+1).
-        vector<u32> hSlot(static_cast<size_t>(dn) * n, ~0u);
-        vector<u32> vSlot(static_cast<size_t>(n) * dn, ~0u);
+        vector<u32>& hSlot = hSlotKept;
+        vector<u32>& vSlot = vSlotKept;
+        hSlot.assign(static_cast<size_t>(dn) * n, ~0u);
+        vSlot.assign(static_cast<size_t>(n) * dn, ~0u);
         const auto hEdge = [&](u32 c, u32 r) {
             EdgeV ev = edgeInfo(c, r, c + 1, r);
             u32& slot = hSlot[static_cast<size_t>(r) * dn + c];
@@ -1529,6 +1692,8 @@ void extractSnapshot(WaterSimState& state, const WaterSimParams& params,
             }
         }
     }
+    vertsLast = out.meshVerts.size();
+    indicesLast = out.meshIndices.size();
 }
 
 WaterSimState preRollWindow(const GridSpec& spec, const HeightFn& height,
