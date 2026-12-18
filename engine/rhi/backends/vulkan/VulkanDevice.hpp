@@ -45,6 +45,7 @@ public:
     TextureHandle createTexture(const TextureDesc& desc,
                                 const void* pixels) override;
     void destroyTexture(TextureHandle handle) override;
+    bool updateTexture(TextureHandle handle, const void* pixels) override;
     void generateMipmaps(TextureHandle handle) override;
 
     SamplerHandle createSampler(const SamplerDesc& desc) override;

@@ -98,6 +98,10 @@ struct VulkanTexture {
     VmaAllocation allocation { nullptr };
     VkImageView view { VK_NULL_HANDLE };
     VkFormat format { VK_FORMAT_UNDEFINED };
+    // The format the texture was asked in: what updateTexture's pixels
+    // are read as.
+    TextureFormat rhiFormat { TextureFormat::RGBA8 };
+    bool pixelsAreHalf { false }; // TextureDesc::pixelsAreHalf
     VkExtent3D extent {};
     u32 mipLevels { 1 };
     u32 arrayLayers { 1 };
@@ -400,9 +404,12 @@ struct VulkanDevice::Impl {
     u64 uploadDoneValue { 0 };
     std::array<u64, kFramesInFlight> uploadSlotValue {};
     u64 gfxDoneValue { 0 }; // last graphics timeline value (upload WAR wait)
+    // `f16Components` > 0: `data` is that many f32 values, written to the
+    // staging as half floats (the R16F / RGBA16F upload contract).
     bool recordImageUpload(VkImage image, VkImageAspectFlags aspect,
                            u32 mipLevels, u32 arrayLayers, const void* data,
-                           u64 size, vector<VkBufferImageCopy> regions);
+                           u64 size, vector<VkBufferImageCopy> regions,
+                           u64 f16Components = 0);
     bool recordUpload(VkBuffer dst, const void* data, u64 size,
                       u64 dstOffset);
     // The frame a resource consumed by an UNFENCED async submit is parked

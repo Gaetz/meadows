@@ -55,14 +55,16 @@ GLenum toGlInternalFormat(TextureFormat format) {
     return GL_RGBA8;
 }
 
-void uploadFormatFor(TextureFormat format, GLenum& pixelFormat,
-                     GLenum& pixelType) {
+void uploadFormatFor(TextureFormat format, bool pixelsAreHalf,
+                     GLenum& pixelFormat, GLenum& pixelType) {
     if (format == TextureFormat::R16F || format == TextureFormat::R32F) {
         pixelFormat = GL_RED;
-        pixelType = GL_FLOAT;
+        pixelType = pixelsAreHalf && format == TextureFormat::R16F
+                        ? GL_HALF_FLOAT
+                        : GL_FLOAT;
     } else if (format == TextureFormat::RGBA16F) {
         pixelFormat = GL_RGBA;
-        pixelType = GL_FLOAT;
+        pixelType = pixelsAreHalf ? GL_HALF_FLOAT : GL_FLOAT;
     } else {
         pixelFormat = GL_RGBA;
         pixelType = GL_UNSIGNED_BYTE;
@@ -132,7 +134,7 @@ TextureHandle GlDevice46::createTexture(const TextureDesc& desc,
     const GLenum internal = toGlInternalFormat(desc.format);
     GLenum pixelFormat = GL_RGBA;
     GLenum pixelType = GL_UNSIGNED_BYTE;
-    uploadFormatFor(desc.format, pixelFormat, pixelType);
+    uploadFormatFor(desc.format, desc.pixelsAreHalf, pixelFormat, pixelType);
     GLuint texture = 0;
     glCreateTextures(isVolume  ? GL_TEXTURE_3D
                      : isArray ? GL_TEXTURE_2D_ARRAY
@@ -184,8 +186,28 @@ TextureHandle GlDevice46::createTexture(const TextureDesc& desc,
                                      .height = desc.height,
                                      .arrayLayers = desc.arrayLayers,
                                      .depth = desc.depth,
-                                     .format = desc.format });
+                                     .format = desc.format,
+                                     .pixelsAreHalf = desc.pixelsAreHalf });
     return { id };
+}
+
+bool GlDevice46::updateTexture(TextureHandle handle, const void* pixels) {
+    const auto it = textures.find(handle.id);
+    if (it == textures.end() || pixels == nullptr ||
+        it->second.arrayLayers > 1 || it->second.depth > 1) {
+        return false;
+    }
+    // The driver versions the storage: frames already submitted keep the
+    // content they were recorded with.
+    GLenum pixelFormat = GL_RGBA;
+    GLenum pixelType = GL_UNSIGNED_BYTE;
+    uploadFormatFor(it->second.format, it->second.pixelsAreHalf, pixelFormat,
+                    pixelType);
+    glTextureSubImage2D(it->second.name, 0, 0, 0,
+                        static_cast<GLsizei>(it->second.width),
+                        static_cast<GLsizei>(it->second.height), pixelFormat,
+                        pixelType, pixels);
+    return true;
 }
 
 void GlDevice46::generateMipmaps(TextureHandle handle) {

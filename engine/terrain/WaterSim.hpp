@@ -111,6 +111,10 @@ struct WaterSimSnapshot {
     vector<f32> depth;   // 0 where dry
     vector<f32> velX;    // m/s, depth-averaged
     vector<f32> velZ;
+    // The window as the renderer uploads it, built here so the frame
+    // thread only copies it: RGBA half floats per cell (depth, velX,
+    // velZ, 0).
+    vector<u16> gpuMap;
     // The ONE render geometry (docs/PAYSAGE.md §1.5): a closed
     // skin built on the worker by MARCHING SQUARES on the dual grid
     // (cell centers as samples) — tops cover the wet-region polygon

@@ -379,28 +379,26 @@ void WaterRenderer::uploadSimTextures(rhi::Device& device,
     // backends defer deletion). An updateTexture RHI fast path is a
     // known later optimization.
     const u32 n = snap.spec.n;
-    // Kept between ticks: the window is rewritten whole, an allocation
-    // and a clear per tick would cost more than the fill.
-    vector<f32>& extras = simMapScratch;
-    extras.resize(static_cast<size_t>(n) * n * 4);
-    const f32* depth = snap.depth.data();
-    const f32* velX = snap.velX.data();
-    const f32* velZ = snap.velZ.data();
-    f32* out = extras.data();
-    for (size_t i = 0, count = snap.depth.size(); i < count; ++i, out += 4) {
-        out[0] = depth[i];
-        out[1] = velX[i];
-        out[2] = velZ[i];
-        out[3] = 0.0f;
+    // The worker hands the map in the GPU's own layout (gpuMap). The
+    // window keeps its size from tick to tick: the texture is rewritten in
+    // place where the backend can, made again otherwise (and on a new
+    // window size).
+    if (snap.gpuMap.size() != static_cast<size_t>(n) * n * 4) {
+        return; // not a published window
     }
-    simMapB = { device, device.createTexture(
-        { .width = n,
-          .height = n,
-          .format = rhi::TextureFormat::RGBA16F,
-          .filter = rhi::FilterMode::Linear,
-          .usage = rhi::TextureUsage_Sampled },
-        extras.data()) };
-    rebuildMapGroup(device);
+    if (simMapSize != n || simMapB.get().id == 0 ||
+        !device.updateTexture(simMapB.get(), snap.gpuMap.data())) {
+        simMapB = { device, device.createTexture(
+            { .width = n,
+              .height = n,
+              .pixelsAreHalf = true,
+              .format = rhi::TextureFormat::RGBA16F,
+              .filter = rhi::FilterMode::Linear,
+              .usage = rhi::TextureUsage_Sampled },
+            snap.gpuMap.data()) };
+        simMapSize = n;
+        rebuildMapGroup(device);
+    }
 
     // --- The ONE closed mesh, built worker-side in extractSnapshot
     // (docs/PAYSAGE.md §1.5): upload verbatim.

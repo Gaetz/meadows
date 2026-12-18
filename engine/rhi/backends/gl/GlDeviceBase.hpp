@@ -177,6 +177,7 @@ protected:
         u32 arrayLayers { 1 };
         u32 depth { 1 }; // > 1 = GL_TEXTURE_3D: image binds layered
         TextureFormat format { TextureFormat::RGBA8 };
+        bool pixelsAreHalf { false }; // TextureDesc::pixelsAreHalf
     };
     struct GlFramebuffer {
         u32 name { 0 };

@@ -79,6 +79,15 @@ public:
     virtual TextureHandle createTexture(const TextureDesc& desc,
                                         const void* pixels) = 0;
     virtual void destroyTexture(TextureHandle handle) = 0;
+    // Rewrites the whole base level of a single-mip 2D texture in place:
+    // `pixels` as createTexture takes them for the texture's format. The
+    // frame being recorded samples the new content. False when the backend
+    // cannot do it now (outside a frame, no upload lane, a mip chain) —
+    // the texture is then untouched and the caller creates a new one.
+    virtual bool updateTexture(TextureHandle /*handle*/,
+                               const void* /*pixels*/) {
+        return false;
+    }
     // Fills mip levels 1..N from the base level (requires mipLevels > 1).
     virtual void generateMipmaps(TextureHandle handle) = 0;
 

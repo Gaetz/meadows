@@ -364,8 +364,9 @@ struct ImageUploadPlan {
     // waits). Runtime-mip textures may NOT: their generateMipmaps blits
     // submit immediately, while the upload CB lands at endFrame — the ring
     // would generate the chain from garbage (the magenta ferns/rocks).
-    // The half-float formats may not either: their conversion needs a
-    // dedicated staging.
+    // A half-float texture is not created through it either: the async
+    // compute chain reads some of them (the GI terrain tile) and does not
+    // wait for the upload lane. updateTexture may still rewrite one there.
     bool ringEligible { false };
     // Created with pixelsIncludeMips: the offline chain is authoritative.
     bool offlineMips { false };
@@ -416,11 +417,12 @@ ImageUploadPlan planImageUpload(const TextureDesc& desc,
     baseRegion.imageSubresource.layerCount = tex.arrayLayers;
     baseRegion.imageExtent = tex.extent;
     plan.regions.push_back(baseRegion);
-    plan.convertF32ToF16 = desc.format == TextureFormat::R16F ||
-                           desc.format == TextureFormat::RGBA16F;
+    const bool halfFormat = desc.format == TextureFormat::R16F ||
+                            desc.format == TextureFormat::RGBA16F;
+    plan.convertF32ToF16 = halfFormat && !desc.pixelsAreHalf;
     plan.componentCount =
         plan.texelCount * (desc.format == TextureFormat::RGBA16F ? 4u : 1u);
-    plan.ringEligible = !plan.convertF32ToF16 && tex.mipLevels == 1;
+    plan.ringEligible = !halfFormat && tex.mipLevels == 1;
     return plan;
 }
 
@@ -430,7 +432,8 @@ bool uploadImageViaRing(VulkanDevice::Impl& d, const VulkanTexture& tex,
                         const ImageUploadPlan& plan, const void* pixels) {
     return d.recordImageUpload(tex.image, tex.aspect, tex.mipLevels,
                                tex.arrayLayers, pixels, plan.size,
-                               plan.regions);
+                               plan.regions,
+                               plan.convertF32ToF16 ? plan.componentCount : 0);
 }
 
 // Dedicated staging + async transfer submit (outside a frame — init, tools
@@ -486,6 +489,8 @@ TextureHandle VulkanDevice::createTexture(const TextureDesc& desc,
     const bool volume = desc.depth > 1;
     VulkanTexture tex {};
     tex.format = toVkFormat(desc.format);
+    tex.rhiFormat = desc.format;
+    tex.pixelsAreHalf = desc.pixelsAreHalf;
     tex.extent = { desc.width, desc.height, volume ? desc.depth : 1u };
     tex.mipLevels = std::max(1u, desc.mipLevels);
     tex.arrayLayers = volume ? 1u : std::max(1u, desc.arrayLayers);
@@ -616,6 +621,24 @@ void VulkanDevice::destroyTexture(TextureHandle handle) {
                                   it->second.mipViews,
                                   d.frameCounter });
     d.textures.erase(it);
+}
+
+bool VulkanDevice::updateTexture(TextureHandle handle, const void* pixels) {
+    Impl& d = *impl;
+    VulkanTexture* tex = d.findTexture(handle);
+    if (!tex || pixels == nullptr || tex->mipLevels != 1 ||
+        tex->arrayLayers != 1 || tex->extent.depth != 1 ||
+        tex->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+        return false;
+    }
+    // Only through the frame's upload lane: it is the one path ordered
+    // after the last frame's readers and before this frame's.
+    const TextureDesc desc { .width = tex->extent.width,
+                             .height = tex->extent.height,
+                             .pixelsAreHalf = tex->pixelsAreHalf,
+                             .format = tex->rhiFormat };
+    const ImageUploadPlan plan = planImageUpload(desc, *tex);
+    return uploadImageViaRing(d, *tex, plan, pixels);
 }
 
 void VulkanDevice::generateMipmaps(TextureHandle handle) {

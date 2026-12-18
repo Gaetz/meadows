@@ -866,7 +866,39 @@ toutes les deux images environ) : assemblage de la carte 0,26 ms, texture
   flottants, n'a rien changé (0,38 → 0,42 ms). Retirée. Le coût est la
   création de l'image et de son staging à chaque envoi.
 
-Le pas suivant est un `updateTexture` au RHI (réécrire l'image au lieu de
-la recréer). Il touche l'ordre lecture/écriture entre deux images en vol
-côté Vulkan, pour 0,2 ms au mieux sur une image verrouillée à la
-synchro verticale : non engagé.
+### La carte d'eau préparée par le worker, réécrite en place
+
+La sim reste sur le CPU : son état est relu à chaque tick par les
+requêtes de gameplay, le cache de session, la porte de stabilisation et
+le maillage, et le pas de simulation ne fait que 1,2 ms des 2,7 ms d'un
+tick (l'extraction fait le reste). Un noyau en compute demanderait une
+relecture par tick et un second noyau à tenir d'accord avec celui des
+tests. Ce qui pesait sur l'image était l'envoi, traité ici :
+
+- **`extractSnapshot` écrit la carte au format du GPU**
+  (`WaterSimSnapshot::gpuMap`, demi-flottants RGBA) pendant qu'il publie
+  les cellules mouillées. Le fil principal n'assemble plus rien et ne
+  convertit plus rien.
+- **`TextureDesc::pixelsAreHalf`** : une texture R16F / RGBA16F peut
+  recevoir ses pixels déjà en demi-flottants (GL : `GL_HALF_FLOAT`,
+  Vulkan : copie directe).
+- **`rhi::Device::updateTexture`** réécrit le niveau de base d'une
+  texture 2D à un seul mip. GL 4.6 : `glTextureSubImage2D`. Vulkan : la
+  voie d'envoi de l'image en cours (`recordImageUpload`), ordonnée après
+  les lectures de l'image précédente et avant celles de l'image en cours,
+  comme les tampons. Hors de cette voie il répond faux et l'appelant
+  recrée la texture. Une texture demi-flottant n'est toujours pas *créée*
+  par cette voie : la chaîne compute asynchrone en lit (tuile de terrain
+  du GI) sans attendre la voie d'envoi.
+
+Retiré : `simMapScratch` (le tampon d'assemblage du commit précédent,
+devenu sans objet).
+
+| portée (ms par image, avg aux quatre spots) | avant | après |
+|---|---|---|
+| `water` | 0,62 à 0,68 | 0,11 à 0,27 |
+| `render` | 2,75 à 2,89 | 2,16 à 2,47 |
+
+Non vérifié : la validation de synchronisation Vulkan
+(`MEADOWS_VK_SYNC_VALIDATION`, build Debug seulement) n'a pas été
+passée sur ce chemin.

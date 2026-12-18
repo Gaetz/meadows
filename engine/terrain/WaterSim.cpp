@@ -7,6 +7,7 @@
 #include <fstream>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/packing.hpp>
 
 #include "engine/core/DetMath.hpp"
 #include "engine/core/Log.hpp"
@@ -1114,6 +1115,7 @@ void extractSnapshot(WaterSimState& state, const WaterSimParams& params,
     out.depth.assign(cells, 0.0f);
     out.velX.assign(cells, 0.0f);
     out.velZ.assign(cells, 0.0f);
+    out.gpuMap.assign(cells * 4, 0); // a half's zero is all bits clear
     out.meshVerts.clear();
     out.meshIndices.clear();
     const f32 texel = spec.texelSize;
@@ -1229,6 +1231,9 @@ void extractSnapshot(WaterSimState& state, const WaterSimParams& params,
         }
         out.velX[i] = vx;
         out.velZ[i] = vz;
+        out.gpuMap[i * 4 + 0] = glm::packHalf1x16(d);
+        out.gpuMap[i * 4 + 1] = glm::packHalf1x16(vx);
+        out.gpuMap[i * 4 + 2] = glm::packHalf1x16(vz);
     }
 
     // --- Pass 4: the ONE closed mesh — MARCHING SQUARES on the DUAL

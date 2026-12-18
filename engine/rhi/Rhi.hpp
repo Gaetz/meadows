@@ -283,6 +283,10 @@ struct TextureDesc {
     // Required for block-compressed formats; generateMipmaps() is invalid
     // on a texture created this way (the chain is authoritative).
     bool pixelsIncludeMips { false };
+    // R16F / RGBA16F only: the pixels are 16-bit halves, as the GPU keeps
+    // them, instead of one f32 per component — for a caller that prepares
+    // them off the frame thread. Holds for updateTexture as well.
+    bool pixelsAreHalf { false };
     TextureFormat format { TextureFormat::RGBA8 };
     FilterMode filter { FilterMode::Nearest };
     AddressMode wrap { AddressMode::ClampToEdge };

@@ -21,6 +21,7 @@ public:
                                 const void* pixels) override;
     PipelineHandle createPipeline(const PipelineDesc& desc) override;
 
+    bool updateTexture(TextureHandle handle, const void* pixels) override;
     void generateMipmaps(TextureHandle handle) override;
     SamplerHandle createSampler(const SamplerDesc& desc) override;
     FramebufferHandle createFramebuffer(const FramebufferDesc& desc) override;

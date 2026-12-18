@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include <glm/gtc/packing.hpp>
+
 #include "engine/core/Log.hpp"
 
 namespace rhi {
@@ -127,10 +129,14 @@ bool VulkanDevice::Impl::recordUpload(VkBuffer dst, const void* data,
 // Image counterpart of recordUpload: stage through the per-frame ring and
 // record transition + copy on the frame's upload command buffer — zero
 // submits and zero waits per texture. The endFrame submit chain already
-// orders the upload timeline before every reader of the frame.
+// orders the upload timeline before every reader of the frame, and after
+// the last frame's graphics work: an image that frame sampled may be
+// rewritten here (updateTexture). The transition starts from UNDEFINED,
+// which is valid whatever the image held.
 bool VulkanDevice::Impl::recordImageUpload(
     VkImage image, VkImageAspectFlags aspect, u32 mipLevels, u32 arrayLayers,
-    const void* data, u64 size, vector<VkBufferImageCopy> regions) {
+    const void* data, u64 size, vector<VkBufferImageCopy> regions,
+    u64 f16Components) {
     if (!uploadQueueAvailable || !frameActive || computeRouting) {
         return false;
     }
@@ -150,7 +156,15 @@ bool VulkanDevice::Impl::recordImageUpload(
     if (!ringAlloc(size, staging, srcOffset, &mapped)) {
         return false;
     }
-    std::memcpy(mapped, data, size);
+    if (f16Components > 0) {
+        const f32* src = static_cast<const f32*>(data);
+        u16* dst = static_cast<u16*>(mapped);
+        for (u64 i = 0; i < f16Components; ++i) {
+            dst[i] = glm::packHalf1x16(src[i]);
+        }
+    } else {
+        std::memcpy(mapped, data, size);
+    }
     vmaFlushAllocation(allocator, stagingRings[frame].allocation, srcOffset,
                        size);
     // Ring offsets are 256-aligned, so the per-mip block alignment the
