@@ -1356,6 +1356,41 @@ existing behaviour, new for the vegetation.
 Not done: the sun cascades still draw whole chunks (their CPU loop would
 pay a draw per cell).
 
+**Grass culled and thinned cell by cell.** Same finding, larger: the
+grass reaches 190 m and its chunks are 64 m, so the camera's chunk drew
+every blade behind the camera, and its density prefix was cut for the
+chunk's NEAREST point — full density for a whole chunk the camera stands
+in. A chunk's blades now go in cells of 16 m (`GrassSystem::kCells`),
+key-sorted inside each cell (the worker orders them after
+`scatterGrass`, whose output and golden do not change). `draw()` tests
+each cell's box (roots grown by the tallest blade's reach) and cuts each
+cell's prefix at the cell's own nearest distance, read from a table of
+counts per density step (`Cell::kept`): a superset of what `grass.vert`
+keeps, by construction, where the chunk-wide cut relied on a 3 % margin
+for sampling noise. One `drawIndexed` per cell with a first instance;
+front-to-back order is per cell.
+
+Measured by alternating both in one run:
+
+| Spot | blades submitted | mainGrass |
+|---|---|---|
+| Spawn | 83 000 -> 34 000 | 0.29 -> 0.18 |
+| Hills | 134 000 -> 32 000 | 0.29 -> 0.07 |
+| Hills, other side | 177 000 -> 58 000 | 0.38 -> 0.12 |
+| Village | 431 000 -> 166 000 | 1.0 -> 0.49 |
+
+CPU `mainPass` unchanged (0.21 to 0.35 ms). Captures: equal to the
+run-to-run noise. `gpuperf` now prints the blades submitted.
+
+**Grass born on the GPU — not built, by this measure.** What the cells
+leave on the table is the blades of a visible cell that are hidden or
+off screen (at most the 0.07 to 0.49 ms above) and the worker scatter
+(49 chunks x ~21 ms for a full ring, ~7 chunks per 64 m walked). Moving
+the scatter to compute would port every rule it reads (density, species,
+water, paths, slope) and drop its golden, for under half a millisecond
+of frame on this machine. To reopen on the small machine if `mainGrass`
+weighs there.
+
 ## 5. Durable lessons (cross-chantier)
 
 1. **Measure first.** Remedies without measurements are hypotheses —

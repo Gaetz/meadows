@@ -700,6 +700,30 @@ void GrassSystem::invalidateChunks(rhi::Device& /*device*/,
     }
 }
 
+u32 GrassSystem::cellOf(const Instance& instance, i32 cx, i32 cz) {
+    const f32 perCell = TerrainSystem::kChunkSize / static_cast<f32>(kCells);
+    const i32 last = static_cast<i32>(kCells) - 1;
+    const f32 x0 = static_cast<f32>(cx) * TerrainSystem::kChunkSize;
+    const f32 z0 = static_cast<f32>(cz) * TerrainSystem::kChunkSize;
+    const i32 cellX = glm::clamp(
+        static_cast<i32>(
+            std::floor((instance.positionScale.x - x0) / perCell)),
+        0, last);
+    const i32 cellZ = glm::clamp(
+        static_cast<i32>(
+            std::floor((instance.positionScale.z - z0) / perCell)),
+        0, last);
+    return static_cast<u32>(cellZ) * kCells + static_cast<u32>(cellX);
+}
+
+void GrassSystem::sortByCell(vector<Instance>& blades, i32 cx, i32 cz) {
+    // det-ok: stable, and the blades arrive in a total order (the key)
+    std::stable_sort(blades.begin(), blades.end(),
+                     [cx, cz](const Instance& a, const Instance& b) {
+                         return cellOf(a, cx, cz) < cellOf(b, cx, cz);
+                     });
+}
+
 void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
                          const Vec3& cameraPos, bool holdRequests) {
     frameIndices = 0; // the frame's draw() sums into these
@@ -725,11 +749,41 @@ void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
                 { .usage = rhi::BufferUsage::Vertex,
                   .size = built.payload.size() * sizeof(Instance) },
                 built.payload.data()) };
-            chunk.minY = built.payload[0].positionScale.y;
-            chunk.maxY = chunk.minY;
-            for (const Instance& instance : built.payload) {
-                chunk.minY = glm::min(chunk.minY, instance.positionScale.y);
-                chunk.maxY = glm::max(chunk.maxY, instance.positionScale.y);
+            // The payload arrives cell by cell, key-sorted inside each
+            // (sortByCell).
+            const i32 cx = core::chunkKeyCx(key);
+            const i32 cz = core::chunkKeyCz(key);
+            chunk.cells.clear();
+            u32 inCell = kCells * kCells; // none yet
+            for (u32 k = 0; k < chunk.instanceCount; ++k) {
+                const Instance& instance = built.payload[k];
+                const Vec3 root { instance.positionScale };
+                const u32 cell = cellOf(instance, cx, cz);
+                if (cell != inCell) {
+                    inCell = cell;
+                    chunk.cells.push_back({ k, 0, root, root, 0.0f, {} });
+                }
+                Cell& into = chunk.cells.back();
+                ++into.count;
+                into.lo = glm::min(into.lo, root);
+                into.hi = glm::max(into.hi, root);
+                into.maxScale =
+                    glm::max(into.maxScale, instance.positionScale.w);
+                // grass.vert keeps a blade while key * (1 / 2 pi) <=
+                // density: the first step whose density passes it.
+                const f32 need = instance.params.y * 0.15915494f *
+                                 static_cast<f32>(kDensitySteps);
+                const u32 step = static_cast<u32>(glm::clamp(
+                    std::ceil(need), 0.0f,
+                    static_cast<f32>(kDensitySteps)));
+                ++into.kept[step];
+            }
+            for (Cell& cell : chunk.cells) {
+                for (u32 j = 1; j <= kDensitySteps; ++j) {
+                    cell.kept[j] += cell.kept[j - 1];
+                }
+                // A key past 2 pi never passes: the last step holds all.
+                cell.kept[kDensitySteps] = cell.count;
             }
         }
         chunk.resident = true;
@@ -752,7 +806,10 @@ void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
                 streamer.chunks.emplace(core::chunkKey(cx, cz), Chunk {});
                 streamer.enqueueBuild(
                     cx, cz, [params, tuning = scatterTuning, cx, cz] {
-                        return scatterGrass(params, tuning, cx, cz);
+                        vector<Instance> blades =
+                            scatterGrass(params, tuning, cx, cz);
+                        sortByCell(blades, cx, cz);
+                        return blades;
                     });
             });
     }
@@ -810,58 +867,50 @@ void GrassSystem::draw(rhi::CommandBuffer& cmd,
     }
     cmd.setVertexBuffer(0, bladeVertexBuffer);
     cmd.setIndexBuffer(bladeIndexBuffer, rhi::IndexFormat::U16);
-    struct Draw {
-        f32 nearest;
-        const Chunk* chunk;
-        u32 count;
-    };
-    vector<Draw> draws;
-    draws.reserve(streamer.chunks.size());
+    vector<Draw>& draws = drawScratch;
+    draws.clear();
     for (const auto& [key, chunk] : streamer.chunks) {
         if (!chunk.resident || chunk.instanceCount == 0) {
             continue;
         }
-        const f32 minX =
-            static_cast<f32>(core::chunkKeyCx(key)) * TerrainSystem::kChunkSize;
-        const f32 minZ =
-            static_cast<f32>(core::chunkKeyCz(key)) * TerrainSystem::kChunkSize;
-        const f32 dx = glm::max(
-            glm::max(minX - cameraPos.x,
-                     cameraPos.x - (minX + TerrainSystem::kChunkSize)),
-            0.0f);
-        const f32 dz = glm::max(
-            glm::max(minZ - cameraPos.z,
-                     cameraPos.z - (minZ + TerrainSystem::kChunkSize)),
-            0.0f);
-        const f32 nearest = std::sqrt(dx * dx + dz * dz);
-        if (nearest > renderTuning.fadeEnd) {
-            continue; // every blade fully sunk into the ground
-        }
-        if (frustum) {
-            // Headroom over the blade roots (height × scale + wind).
-            if (!frustum->intersectsAabb(
-                    { minX, chunk.minY - 0.5f, minZ },
-                    { minX + TerrainSystem::kChunkSize,
-                      chunk.maxY + renderTuning.bladeHeight + 0.8f,
-                      minZ + TerrainSystem::kChunkSize })) {
+        for (const Cell& cell : chunk.cells) {
+            // Distance to the cell's roots, the shader's metric (3D).
+            const Vec3 off = glm::max(
+                glm::max(cell.lo - cameraPos, cameraPos - cell.hi),
+                Vec3 { 0.0f });
+            const f32 nearest = glm::length(off);
+            if (nearest > renderTuning.fadeEnd) {
+                continue; // every blade fully sunk into the ground
+            }
+            // A blade rotates about its root, so its tip stays within its
+            // length; the player's push adds at most 0.9 of it
+            // (grass.vert), the rest covers the blade's width.
+            const f32 reach =
+                renderTuning.bladeHeight * cell.maxScale * 1.9f + 0.3f;
+            if (frustum && !frustum->intersectsAabb(cell.lo - Vec3 { reach },
+                                                    cell.hi + Vec3 { reach })) {
                 continue;
             }
+            // Density LOD prefix: the cell is SORTED by the keep key, so
+            // its first N blades are the set grass.vert keeps at the
+            // cell's NEAREST distance (density is monotonic in distance —
+            // every blade of the cell is at least that far). Same curve
+            // as the shader (both read the SAME tuning — grass.vert
+            // through uGrassLodInfo), read one step up in `kept`.
+            const f32 thin = glm::smoothstep(renderTuning.thinStart,
+                                             renderTuning.thinEnd, nearest);
+            // The margin covers the shader's own rounding of the curve.
+            const f32 density =
+                glm::mix(1.0f, renderTuning.farDensity, thin) + 1e-3f;
+            const u32 step = glm::min(
+                kDensitySteps,
+                1u + static_cast<u32>(glm::max(density, 0.0f) *
+                                      static_cast<f32>(kDensitySteps)));
+            const u32 count = cell.kept[step];
+            if (count > 0) {
+                draws.push_back({ nearest, &chunk, cell.first, count });
+            }
         }
-        // Density LOD prefix: instances are SORTED by the keep key, so
-        // drawing the first N is exactly the set grass.vert keeps at
-        // this chunk's NEAREST distance (density is monotonic in dist —
-        // every blade in the chunk is at least that far). Same curve as
-        // the shader (both read the SAME tuning — grass.vert through
-        // uGrassLodInfo), +3% margin for the key sampling noise.
-        const f32 thin = glm::smoothstep(renderTuning.thinStart,
-                                         renderTuning.thinEnd, nearest);
-        const f32 density = glm::min(
-            1.0f, glm::mix(1.0f, renderTuning.farDensity, thin) + 0.03f);
-        const u32 count = glm::min(
-            chunk.instanceCount,
-            1u + static_cast<u32>(
-                     static_cast<f32>(chunk.instanceCount) * density));
-        draws.push_back({ nearest, &chunk, count });
     }
     // Front-to-back: near blades fill the depth buffer first, so the
     // grass behind them early-z-rejects instead of shading over.
@@ -870,9 +919,13 @@ void GrassSystem::draw(rhi::CommandBuffer& cmd,
               [](const Draw& a, const Draw& b) {
                   return a.nearest < b.nearest;
               });
+    const Chunk* bound = nullptr;
     for (const Draw& d : draws) {
-        cmd.setVertexBuffer(1, d.chunk->instanceBuffer);
-        cmd.drawIndexed(bladeIndexCount, d.count);
+        if (d.chunk != bound) {
+            bound = d.chunk;
+            cmd.setVertexBuffer(1, d.chunk->instanceBuffer);
+        }
+        cmd.drawIndexed(bladeIndexCount, d.count, 0, d.first);
         frameIndices += bladeIndexCount * d.count;
         frameBlades += d.count;
     }

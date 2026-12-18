@@ -4187,6 +4187,8 @@ void LandscapeScene::createConsole() {
         const auto& vegetation = renderer.vegetationSystem();
         out += std::format("; vegetation triangles drawn {}",
                            vegetation.indicesThisFrame() / 3);
+        out += std::format("; grass blades drawn {}",
+                           renderer.grassSystem().bladesThisFrame());
         return out;
     });
     // `cpuperf`: the main thread's scopes over the probe's last window

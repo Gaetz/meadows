@@ -173,6 +173,29 @@ public:
     };
 
 private:
+    // A chunk's blades go cell by cell (kCells per chunk side), each
+    // cell sorted by the density-LOD keep key: draw() culls and cuts the
+    // prefix per cell, with the cell's own nearest distance. A 64 m
+    // chunk is a third of the grass's reach — judged whole, the camera's
+    // chunk draws every blade behind the camera at full density.
+    static constexpr u32 kCells = 4;
+    // kept[j] = the cell's blades whose key passes a density of
+    // j / kDensitySteps: the prefix for a density is read one step up,
+    // a superset of what grass.vert keeps, never a blade short.
+    static constexpr u32 kDensitySteps = 32;
+    struct Cell {
+        u32 first { 0 };
+        u32 count { 0 };
+        Vec3 lo {}; // the blade roots
+        Vec3 hi {};
+        f32 maxScale { 0.0f }; // tallest blade (Instance height scale)
+        array<u32, kDensitySteps + 1> kept {};
+    };
+    static u32 cellOf(const Instance& instance, i32 cx, i32 cz);
+    // Orders a scattered chunk cell by cell, the key order kept inside
+    // each cell (worker side).
+    static void sortByCell(vector<Instance>& blades, i32 cx, i32 cz);
+
     struct Chunk {
         bool resident { false };
         // Invalidated mid-flight (tile published): discard on landing
@@ -180,10 +203,15 @@ private:
         bool stale { false };
         rhi::UniqueBuffer instanceBuffer;
         u32 instanceCount { 0 };
-        // Blade-root height range, for the frustum AABB.
-        f32 minY { 0.0f };
-        f32 maxY { 0.0f };
+        vector<Cell> cells; // the non-empty ones
     };
+    struct Draw {
+        f32 nearest { 0.0f };
+        const Chunk* chunk { nullptr };
+        u32 first { 0 };
+        u32 count { 0 };
+    };
+    vector<Draw> drawScratch; // draw()'s list, reused per frame
 
     // The shared ring mechanics (audit U3-1): map + generation-stamped
     // queue + budgeted request/evict live in core::ChunkStreamer.
