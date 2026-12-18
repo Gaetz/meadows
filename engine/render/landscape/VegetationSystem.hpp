@@ -641,6 +641,28 @@ public:
 private:
     static constexpr u32 kNoOffset = 0xffffffffu;
 
+    // Fine culling (docs/RENDERING.md §4.5). A chunk padded for the
+    // largest prop is 116 m wide: around the camera half the triangles
+    // it submits lie outside the frustum. Within kFineCullRing a
+    // variant's instances go cell by cell (kCullCells per chunk side),
+    // each cell with the box of ITS instances grown by the variant's
+    // measured extent (VariantExtent). Same instances, same order of
+    // operations per instance: the image does not change.
+    static constexpr u32 kCullCells = 4;
+    static constexpr i32 kFineCullRing = 4; // chunks (Chebyshev)
+    // The cell candidates a frame may add; past it a chunk goes whole.
+    static constexpr u32 kFineCullBudget = 12288;
+    // tree.vert's gust moves a vertex by 0.0672 x wind strength per unit
+    // of scale: holds up to a strength of 7.
+    static constexpr f32 kSwayReach = 0.5f;
+    struct CullRange {
+        u32 first { 0 }; // relative to the chunk's pool block
+        u32 count { 0 };
+        Vec3 lo {};      // the instances' positions
+        Vec3 hi {};
+        f32 maxScale { 0.0f };
+    };
+
     struct Chunk {
         bool resident { false };
         // Invalidated while its build was still IN FLIGHT (a tile
@@ -664,7 +686,24 @@ private:
         f32 minY { 0.0f };
         f32 maxY { 0.0f };
         vector<GiProp> giProps; // CPU copy for the GI injection
+        // A variant's instances cell by cell (they are packed in cell
+        // order): ranges [rangeFirst[v], rangeFirst[v + 1]).
+        vector<CullRange> ranges;
+        array<u16, kVariantCount + 1> rangeFirst {};
     };
+
+    // The extent of a variant's meshes around the instance origin at
+    // unit scale, every detail level and the leaf cards' expansion
+    // included. Grown as meshes land, never shrunk: it holds across a
+    // mesh swap. `known` = some mesh was measured.
+    struct VariantExtent {
+        f32 radial { 0.0f };
+        f32 top { 0.0f };
+        f32 bottom { 0.0f }; // <= 0
+        bool known { false };
+    };
+    array<VariantExtent, kVariantCount> variantExtents {};
+    void growVariantExtent(u32 variant, const MeshData& mesh);
 
     // One pooled instance buffer for every chunk (variable-size blocks —
     // first-fit free list with coalescing; freed blocks cool two frames

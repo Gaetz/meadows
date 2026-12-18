@@ -1319,6 +1319,43 @@ spawn): the cost is the vegetation casters, and they sway with the wind
 and fade with the camera's distance (`shadow_prop.vert`) — a cached
 cascade would freeze their shadows.
 
+**Vegetation culled cell by cell around the camera.** The frame being
+geometry, the question was which triangles are submitted for nothing: a
+vegetation candidate was a whole chunk of one variant, its box the 64 m
+chunk padded for the largest prop of any family (26 m to each side, 86 m
+up) — 116 m wide. Around the camera about half the triangles it
+submitted lay outside the frustum, and such a box is never hidden by the
+Hi-Z pyramid.
+
+Within `kFineCullRing` (4 chunks) a variant's instances now go cell by
+cell (`kCullCells` = 4 per chunk side, 16 m): the instances are packed
+in cell order when the chunk lands, and each cell's candidate carries
+the box of ITS instances grown by the variant's measured extent
+(`VariantExtent`: every detail level's vertices, the leaf cards'
+expansion, the gust's reach; grown as meshes land, never shrunk). No
+shader changes, no new pass: more candidates through the same cull, with
+the cull's own one-frame slack (NDC guard band 1.15, 16 m plane margin)
+as for the terrain. `kFineCullBudget` bounds the cell candidates of a
+frame; past it a chunk goes whole.
+
+Measured by alternating the old and new candidates in ONE run (the GPU's
+clock drifts from run to run by more than the gain):
+
+| Spot | veg candidates | mainVeg | frame | CPU copyHizWater |
+|---|---|---|---|---|
+| Spawn | 2 705 -> 4 995 | 1.95 -> 1.55 | 4.99 -> 4.74 | 0.38 -> 0.48 |
+| Hills | 2 700 -> 4 968 | 1.91 -> 1.49 | 5.05 -> 4.73 | 0.38 -> 0.48 |
+| Village | 2 515 -> 4 362 | 1.06 -> 0.55 | 4.98 -> 4.89 | 0.39 -> 0.48 |
+
+Captures of four scripted views, cells on against cells off, differ as
+much as two runs with cells off (the run-to-run noise). To judge by eye:
+a tree now CAN be hidden by a ridge or a house, so it can appear one
+frame late when the camera clears the occluder at speed — the terrain's
+existing behaviour, new for the vegetation.
+
+Not done: the sun cascades still draw whole chunks (their CPU loop would
+pay a draw per cell).
+
 ## 5. Durable lessons (cross-chantier)
 
 1. **Measure first.** Remedies without measurements are hypotheses —

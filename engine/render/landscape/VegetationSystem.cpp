@@ -440,6 +440,7 @@ void VegetationSystem::collectDrawCandidates(
     }
     const i32 camCx = core::chunkCoordOf(cameraPos.x, TerrainSystem::kChunkSize);
     const i32 camCz = core::chunkCoordOf(cameraPos.z, TerrainSystem::kChunkSize);
+    u32 fineLeft = kFineCullBudget;
     for (const auto& [key, chunk] : streamer.chunks) {
         if (!chunk.resident || chunk.total == 0 ||
             chunk.poolOffset == kNoOffset) {
@@ -475,6 +476,31 @@ void VegetationSystem::collectDrawCandidates(
             const u32 group =
                 level == 3 ? kGroupBase + kVariantCount * 3 + v
                            : kGroupBase + v * 3 + level;
+            // Around the camera, cell by cell (kFineCullRing).
+            const VariantExtent& extent = variantExtents[v];
+            const u32 cells = static_cast<u32>(chunk.rangeFirst[v + 1]) -
+                              chunk.rangeFirst[v];
+            if (cheb <= kFineCullRing && extent.known && cells > 0 &&
+                cells <= fineLeft) {
+                fineLeft -= cells;
+                const u32 indexCount = levelMesh(mesh, level).indexCount;
+                for (u32 r = chunk.rangeFirst[v]; r < chunk.rangeFirst[v + 1];
+                     ++r) {
+                    const CullRange& range = chunk.ranges[r];
+                    const f32 side =
+                        (extent.radial + kSwayReach) * range.maxScale;
+                    out.push_back(
+                        { { range.lo.x - side,
+                            range.lo.y + extent.bottom * range.maxScale,
+                            range.lo.z - side },
+                          { range.hi.x + side,
+                            range.hi.y + extent.top * range.maxScale,
+                            range.hi.z + side },
+                          group, indexCount, 0, range.count,
+                          chunk.poolOffset + range.first });
+                }
+                continue;
+            }
             out.push_back({ lo, hi, group, levelMesh(mesh, level).indexCount,
                             0, chunk.counts[v],
                             chunk.poolOffset + chunk.firstInstance[v] });

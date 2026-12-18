@@ -293,8 +293,35 @@ void VegetationSystem::uploadMeshBuffers(rhi::Device& device, const MeshData& me
         mesh.indices.data()) };
 }
 
+void VegetationSystem::growVariantExtent(u32 variant, const MeshData& mesh) {
+    if (variant >= kVariantCount || mesh.vertices.empty()) {
+        return;
+    }
+    VariantExtent& extent = variantExtents[variant];
+    for (const MeshVertex& v : mesh.vertices) {
+        // A leaf card is a degenerate quad the vertex shader expands by
+        // its corner (PropEncoding.hpp), toward the camera or the light:
+        // any direction.
+        f32 card = 0.0f;
+        if (v.uv.x < propenc::kCardThreshold) {
+            const f32 slot = std::floor((-v.uv.x + propenc::kCardThreshold) /
+                                        -propenc::kCardSlotStep);
+            const f32 cornerX = v.uv.x - propenc::kCardFlagBias +
+                                slot * -propenc::kCardSlotStep;
+            card = glm::length(Vec2 { cornerX, v.uv.y });
+        }
+        extent.radial = glm::max(
+            extent.radial,
+            glm::length(Vec2 { v.position.x, v.position.z }) + card);
+        extent.top = glm::max(extent.top, v.position.y + card);
+        extent.bottom = glm::min(extent.bottom, v.position.y - card);
+    }
+    extent.known = true;
+}
+
 void VegetationSystem::uploadVariantMesh(rhi::Device& device, u32 variant,
                                          const MeshData& mesh) {
+    growVariantExtent(variant, mesh);
     if (familyOf(variant) == PropFamily::Tree && !mesh.vertices.empty()) {
         // Silhouette measurement (see TreeSilhouette): height, widest
         // radial extent, and where the crown starts (first height with
@@ -323,6 +350,7 @@ void VegetationSystem::uploadVariantMesh(rhi::Device& device, u32 variant,
 
 void VegetationSystem::uploadLowDetailMesh(rhi::Device& device, u32 variant,
                                            const MeshData& mesh) {
+    growVariantExtent(variant, mesh);
     uploadMeshBuffers(device, mesh,
                       variantMeshes[variant].lowVertexBuffer,
                       variantMeshes[variant].lowIndexBuffer,
@@ -331,6 +359,7 @@ void VegetationSystem::uploadLowDetailMesh(rhi::Device& device, u32 variant,
 
 void VegetationSystem::uploadUltraDetailMesh(rhi::Device& device, u32 variant,
                                              const MeshData& mesh) {
+    growVariantExtent(variant, mesh);
     uploadMeshBuffers(device, mesh,
                       variantMeshes[variant].ultraVertexBuffer,
                       variantMeshes[variant].ultraIndexBuffer,
@@ -340,6 +369,7 @@ void VegetationSystem::uploadUltraDetailMesh(rhi::Device& device, u32 variant,
 void VegetationSystem::uploadNearDetailMesh(rhi::Device& device,
                                             u32 variant,
                                             const MeshData& mesh) {
+    growVariantExtent(variant, mesh);
     uploadMeshBuffers(device, mesh,
                       variantMeshes[variant].nearVertexBuffer,
                       variantMeshes[variant].nearIndexBuffer,
@@ -349,6 +379,7 @@ void VegetationSystem::uploadNearDetailMesh(rhi::Device& device,
 void VegetationSystem::uploadShadowProxyMesh(rhi::Device& device,
                                              u32 variant,
                                              const MeshData& mesh) {
+    growVariantExtent(variant, mesh);
     uploadMeshBuffers(device, mesh,
                       variantMeshes[variant].casterVertexBuffer,
                       variantMeshes[variant].casterIndexBuffer,

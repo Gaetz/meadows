@@ -227,9 +227,53 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
         Chunk& chunk = it->second;
         vector<Instance> packed;
         chunk.giProps.clear();
+        chunk.ranges.clear();
+        // The cell of an instance in its chunk (fine culling): a
+        // variant's instances are packed cell by cell.
+        const f32 chunkX0 = static_cast<f32>(core::chunkKeyCx(key)) *
+                            TerrainSystem::kChunkSize;
+        const f32 chunkZ0 = static_cast<f32>(core::chunkKeyCz(key)) *
+                            TerrainSystem::kChunkSize;
+        const auto cellOf = [&](const Instance& instance) {
+            const f32 perCell =
+                TerrainSystem::kChunkSize / static_cast<f32>(kCullCells);
+            const i32 last = static_cast<i32>(kCullCells) - 1;
+            const i32 cellX = glm::clamp(
+                static_cast<i32>(std::floor(
+                    (instance.positionScale.x - chunkX0) / perCell)),
+                0, last);
+            const i32 cellZ = glm::clamp(
+                static_cast<i32>(std::floor(
+                    (instance.positionScale.z - chunkZ0) / perCell)),
+                0, last);
+            return static_cast<u32>(cellZ) * kCullCells +
+                   static_cast<u32>(cellX);
+        };
         for (u32 v = 0; v < kVariantCount; ++v) {
+            std::stable_sort(built.payload[v].begin(), built.payload[v].end(),
+                             [&](const Instance& a, const Instance& b) {
+                                 return cellOf(a) < cellOf(b);
+                             });
             chunk.firstInstance[v] = static_cast<u32>(packed.size());
             chunk.counts[v] = static_cast<u32>(built.payload[v].size());
+            chunk.rangeFirst[v] = static_cast<u16>(chunk.ranges.size());
+            u32 inCell = kCullCells * kCullCells; // none yet
+            for (u32 k = 0; k < chunk.counts[v]; ++k) {
+                const Instance& instance = built.payload[v][k];
+                const Vec3 at { instance.positionScale };
+                const f32 scale = std::abs(instance.positionScale.w);
+                const u32 cell = cellOf(instance);
+                if (cell != inCell) {
+                    inCell = cell;
+                    chunk.ranges.push_back(
+                        { chunk.firstInstance[v] + k, 0, at, at, scale });
+                }
+                CullRange& range = chunk.ranges.back();
+                ++range.count;
+                range.lo = glm::min(range.lo, at);
+                range.hi = glm::max(range.hi, at);
+                range.maxScale = glm::max(range.maxScale, scale);
+            }
             chunk.reach[v] = 0.0f;
             for (const Instance& instance : built.payload[v]) {
                 // |w|: the textured flag rides the sign (PropEncoding).
@@ -250,6 +294,8 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
                       instance.positionScale.w, kind });
             }
         }
+        chunk.rangeFirst[kVariantCount] =
+            static_cast<u16>(chunk.ranges.size());
         chunk.total = static_cast<u32>(packed.size());
         if (chunk.total > 0) {
             const u32 offset = instancePool.alloc(chunk.total);
