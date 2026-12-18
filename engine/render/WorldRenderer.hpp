@@ -369,6 +369,12 @@ public:
         // and deciduous leaf fall, per-slot weighting from the species.
         f32 seasonAutumn { 0.0f };
         f32 seasonLeafFall { 0.0f };
+        // The scene's resolution against the window's (1 = the window's
+        // own): the offscreen target and every pass that reads it take
+        // the scaled size, the composite stretches the result to the
+        // window, the UI stays at the window's. Recreate keyed on the
+        // applied size.
+        f32 renderScale { 1.0f };
         bool gpuOcclusion { true }; // Hi-Z compute culling (A/B)
         // GPU-driven terrain path (docs/RENDERING.md §6.0): the cull's
         // commands drive drawIndexedIndirect — no CPU verdict on this path.
@@ -934,6 +940,9 @@ private:
     // on the no-postFx fallback path.
     array<rhi::UniqueBindGroup, 2> blitBindGroups;
     WatchedPipeline blitPipeline;
+    // The size the scene is rendered at this frame (tuning.renderScale).
+    u32 sceneWidth(const engine::FrameContext& frame) const;
+    u32 sceneHeight(const engine::FrameContext& frame) const;
     u32 offscreenWidth { 0 };
     u32 offscreenHeight { 0 };
 };

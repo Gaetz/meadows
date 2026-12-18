@@ -1286,6 +1286,39 @@ both half-float formats (f32 components in, converted on upload;
 water of the live window changes slightly under Vulkan (depth tint,
 foam flag), to be judged by eye.
 
+**Render scale, and what it says of this GPU's frame.**
+`WorldRenderer::Tuning::renderScale` ("Render scale" slider, console
+`renderscale`): the offscreen target, the Hi-Z pyramid and the frame
+uniforms take the window's size times the scale, the composite stretches
+the scene to the window, the UI stays at the window's size. 1 = the
+image as before.
+
+Measured at the spawn spot, 1080p window:
+
+| scale | pixels | frame | mainVeg | mainTerrain | mainGrass |
+|---|---|---|---|---|---|
+| 1.00 | 100 % | 4.56 - 4.65 | 1.87 - 1.93 | 0.27 - 0.31 | 0.23 |
+| 0.75 | 56 % | 4.75 | 1.98 | 0.28 | 0.22 |
+| 0.50 | 25 % | 4.36 | 1.64 | 0.25 | 0.21 |
+
+A quarter of the pixels buys 5 % of the frame: on the RTX 4070 SUPER the
+frame is bound by geometry and by fixed-size work (4.7 to 5.5 M
+vegetation triangles, the cascades, the radiance cascades' compute), not
+by shading. Three structural ideas are closed by this on this machine,
+and stay open for a pixel-bound GPU (the MacBook Air), where the scale
+itself is the first lever:
+
+- temporal undersampling (render low, reconstruct) — ceiling 0.2 ms;
+- a ground material cache (the terrain's shading is 0.3 ms and does not
+  follow the pixel count);
+- a visibility buffer (already closed: the main pass is geometry).
+
+**Cached sun shadows, closed by measurement.** Without the terrain in the
+cascades the pass costs the same within noise (0.68 against 0.71 ms at
+spawn): the cost is the vegetation casters, and they sway with the wind
+and fade with the camera's distance (`shadow_prop.vert`) — a cached
+cascade would freeze their shadows.
+
 ## 5. Durable lessons (cross-chantier)
 
 1. **Measure first.** Remedies without measurements are hypotheses —

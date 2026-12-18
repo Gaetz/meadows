@@ -620,6 +620,26 @@ void WorldRenderer::rebuildReceiverGroup(rhi::Device& device) {
     screenGiValid = false; // fresh targets hold nothing yet
 }
 
+namespace {
+u32 scaledExtent(u32 window, f32 scale, bool offscreen) {
+    if (!offscreen) {
+        return window; // drawn straight into the window
+    }
+    return glm::max(
+        static_cast<u32>(std::lround(static_cast<f32>(window) *
+                                     glm::clamp(scale, 0.25f, 1.0f))),
+        1u);
+}
+} // namespace
+
+u32 WorldRenderer::sceneWidth(const engine::FrameContext& frame) const {
+    return scaledExtent(frame.width, tuning.renderScale, mounted.offscreen);
+}
+
+u32 WorldRenderer::sceneHeight(const engine::FrameContext& frame) const {
+    return scaledExtent(frame.height, tuning.renderScale, mounted.offscreen);
+}
+
 void WorldRenderer::ensureOffscreenTarget(rhi::Device& device, u32 width,
                                            u32 height) {
     if (offscreenFb.id() != 0 && offscreenWidth == width &&
@@ -1485,7 +1505,8 @@ void WorldRenderer::recordCopyHizWater(engine::FrameContext& frame,
         // (CPU path) or consumed as indirect commands (GPU-driven path).
         occlusionCommandsFresh = false;
         if (mounted.gpuOcclusion && !view.interiorMode) {
-            gpuOcclusion.resize(frame.device, frame.width, frame.height);
+            gpuOcclusion.resize(frame.device, sceneWidth(frame),
+                                sceneHeight(frame));
             terrain.collectChunkAabbs(occlusionAabbs);
             occlusionCandidates.clear();
             occlusionCandidates.reserve(occlusionAabbs.size());
@@ -2366,7 +2387,8 @@ void WorldRenderer::render(engine::FrameContext& frame,
 
     const bool useOffscreen = mounted.offscreen;
     if (useOffscreen) {
-        ensureOffscreenTarget(frame.device, frame.width, frame.height);
+        ensureOffscreenTarget(frame.device, sceneWidth(frame),
+                              sceneHeight(frame));
         blitPipeline.ensure(frame.device, *shaders, [&] {
             return frame.device.createPipeline(
                 { .shader = shaders->get(kTonemapShader) });
@@ -2456,8 +2478,8 @@ FrameComposerInputs WorldRenderer::composerInputs(
     return {
         .viewProj = viewProj,
         .cameraPosition = camera.position,
-        .width = frame.width,
-        .height = frame.height,
+        .width = sceneWidth(frame),
+        .height = sceneHeight(frame),
         .dt = frame.dt,
         .timeSeconds = view.timeSeconds,
         .sky = skyState,

@@ -4220,6 +4220,15 @@ void LandscapeScene::createConsole() {
                                : "screen relief: scatter compute";
     });
     // `vegload`: the vegetation ring's triangles by variant and level.
+    // `renderscale [0.5..1]`: the scene's resolution against the window's
+    // (the "Render scale" slider), for scripted measurements.
+    panel.addCommand("renderscale", [this](const str& args) -> str {
+        if (!args.empty()) {
+            renderer.tuning.renderScale =
+                glm::clamp(std::strtof(args.c_str(), nullptr), 0.5f, 1.0f);
+        }
+        return std::format("render scale {:.2f}", renderer.tuning.renderScale);
+    });
     panel.addCommand("vegload", [this](const str&) -> str {
         return renderer.vegetationSystem().describeLoad(
             flyCamera.camera.position);

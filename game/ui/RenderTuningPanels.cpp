@@ -781,6 +781,10 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
         drawLanes<kScreenGi>(r.tuning);
         drawLanes<kScreenGiLook>(r.tuning);
         drawLanes<kScreenGiCost>(r.tuning);
+        // The scene's resolution against the window's: the first lever
+        // of a small machine (F6: every pass of the frame follows it).
+        ImGui::SliderFloat("Render scale", &r.tuning.renderScale, 0.5f, 1.0f,
+                           "%.2f");
         ImGui::Checkbox("Shadows", &r.tuning.shadows);
         ImGui::SameLine();
         ImGui::Checkbox("Cascade debug tint", &r.tuning.cascadeDebug);
