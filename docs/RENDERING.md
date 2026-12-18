@@ -1323,9 +1323,8 @@ cascade would freeze their shadows.
 geometry, the question was which triangles are submitted for nothing: a
 vegetation candidate was a whole chunk of one variant, its box the 64 m
 chunk padded for the largest prop of any family (26 m to each side, 86 m
-up) — 116 m wide. Around the camera about half the triangles it
-submitted lay outside the frustum, and such a box is never hidden by the
-Hi-Z pyramid.
+up) — 116 m wide. Around the camera such a box nearly always touches the
+frustum and is never hidden by the Hi-Z pyramid: the chunk drew whole.
 
 Within `kFineCullRing` (4 chunks) a variant's instances now go cell by
 cell (`kCullCells` = 4 per chunk side, 16 m): the instances are packed
@@ -1353,8 +1352,15 @@ a tree now CAN be hidden by a ridge or a house, so it can appear one
 frame late when the camera clears the occluder at speed — the terrain's
 existing behaviour, new for the vegetation.
 
-Not done: the sun cascades still draw whole chunks (their CPU loop would
-pay a draw per cell).
+**The sun cascades take the same cells.** `drawDepth` tests each cell of
+a chunk within `kFineCullRing` against the cascade's volume and draws
+the cells that pass; the first cascade is narrower than a padded chunk.
+Alternated in one run: caster triangles 4.7 M -> 2.9 M (spawn, hills),
+4.8 M -> 2.7 to 3.5 M (village); GPU `shadows` 0.84 -> 0.62 ms, 0.85 ->
+0.57, 0.67 -> 0.54; CPU `shadows` 0.50 -> 0.61 ms (one draw per cell
+instead of one per chunk). Note: the « vegetation triangles drawn » of
+`gpuperf` counts the CPU-submitted draws only — the shadow casters; the
+main pass goes through indirect commands the CPU cannot count.
 
 **Grass culled and thinned cell by cell.** Same finding, larger: the
 grass reaches 190 m and its chunks are 64 m, so the camera's chunk drew

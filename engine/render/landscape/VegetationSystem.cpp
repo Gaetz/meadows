@@ -686,8 +686,10 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
                 continue; // outside this cascade's ortho volume
             }
         }
-        casters.push_back({ .chunk = &chunk,
-                            .distance = chunkDistance(cx, cz, cameraPos) });
+        casters.push_back(
+            { .chunk = &chunk,
+              .cheb = std::max(std::abs(cx - camCx), std::abs(cz - camCz)),
+              .distance = chunkDistance(cx, cz, cameraPos) });
     }
     for (u32 v = 0; v < kVariantCount; ++v) {
         if (!traitsOf(v).castsShadow) {
@@ -733,6 +735,33 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
                                            : mesh.indexCount;
             cmd.setVertexBuffer(1, instancePool.buffer.get(),
                                 u64(chunk.poolOffset) * sizeof(Instance));
+            // Around the camera, cell by cell against the pass's volume
+            // (see kFineCullRing): the first cascade is narrower than a
+            // padded chunk.
+            const VariantExtent& extent = variantExtents[v];
+            if (frustum != nullptr && extent.known &&
+                ref.cheb <= kFineCullRing) {
+                for (u32 r = chunk.rangeFirst[v]; r < chunk.rangeFirst[v + 1];
+                     ++r) {
+                    const CullRange& range = chunk.ranges[r];
+                    const f32 side =
+                        (extent.radial + kSwayReach) * range.maxScale;
+                    if (!frustum->intersectsAabb(
+                            { range.lo.x - side,
+                              range.lo.y + extent.bottom * range.maxScale,
+                              range.lo.z - side },
+                            { range.hi.x + side,
+                              range.hi.y + extent.top * range.maxScale,
+                              range.hi.z + side })) {
+                        continue;
+                    }
+                    cmd.drawIndexed(indexCount, range.count, 0, range.first);
+                    frameIndices += indexCount * range.count;
+                    (proxy || ultra ? frameUltraInstances
+                                    : frameLowInstances) += range.count;
+                }
+                continue;
+            }
             cmd.drawIndexed(indexCount, chunk.counts[v], 0,
                             chunk.firstInstance[v]);
             frameIndices += indexCount * chunk.counts[v];
