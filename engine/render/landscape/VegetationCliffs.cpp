@@ -22,8 +22,9 @@ namespace render {
 
 namespace {
 
-constexpr u32 kCliffUploadsPerFrame = 2;
-constexpr u32 kCliffRequestsPerFrame = 3;
+// Per frame on a small machine; more with the workers
+// (ChunkStreamer::requestBudget). Uploads go by frame time.
+constexpr u32 kCliffMinRequestsPerFrame = 3;
 // A block stands this much farther from a path than a prop does.
 constexpr f32 kCliffPathMargin = 2.0f;
 
@@ -445,7 +446,9 @@ void VegetationSystem::updateCliffs(rhi::Device& device,
         return;
     }
     updateFarCliffs(device, params, cameraPos, holdRequests);
-    cliffStreamer.pump(kCliffUploadsPerFrame, 0.0, [&](u64 key, auto& built) {
+    cliffStreamer.pump(cliffStreamer.kUploadCountCap,
+                       cliffStreamer.kUploadMsBudget,
+                       [&](u64 key, auto& built) {
         const auto it = cliffStreamer.chunks.find(key);
         if (it == cliffStreamer.chunks.end() || it->second.resident) {
             return false;
@@ -511,7 +514,8 @@ void VegetationSystem::updateCliffs(rhi::Device& device,
     const i32 radius = cliffRadius(cliffs.reach);
     if (!holdRequests) {
         cliffStreamer.requestMissing(
-            camCx, camCz, radius, kCliffRequestsPerFrame,
+            camCx, camCz, radius,
+            cliffStreamer.requestBudget(kCliffMinRequestsPerFrame),
             [&](i32 cx, i32 cz, i32, i32) {
                 return !cliffStreamer.chunks.contains(core::chunkKey(cx, cz));
             },

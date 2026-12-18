@@ -105,11 +105,12 @@ class GrassSystem {
 public:
     static constexpr i32 kViewRadius = 3;  // chunks — fade hides the edge
     static constexpr i32 kEvictRadius = 4;
-    static constexpr u32 kMaxUploadsPerFrame = 2;
-    // Scatter jobs are budgeted like uploads (a border crossing used to
-    // dump a whole ring edge of dense scatters on the workers at once —
-    // part of the fast-travel stutter; see TerrainSystem).
-    static constexpr u32 kMaxRequestsPerFrame = 2;
+    // Scatter jobs are budgeted (a border crossing used to dump a whole
+    // ring edge of dense scatters on the workers at once — part of the
+    // fast-travel stutter; see TerrainSystem): this many per frame on a
+    // small machine, more with the workers
+    // (ChunkStreamer::requestBudget). Uploads go by frame time.
+    static constexpr u32 kMinRequestsPerFrame = 2;
 
     void create(rhi::Device& device, ShaderLibrary& shaders,
                 core::JobSystem& jobSystem);

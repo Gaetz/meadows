@@ -212,7 +212,8 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
     // Budgeted uploads (U3-1: ring mechanics in core::ChunkStreamer; this lambda
     // is the vegetation-specific accept — variant packing + GPU upload
     // into the pooled instance buffer).
-    streamer.pump(kMaxUploadsPerFrame, 0.0, [&](u64 key, auto& built) {
+    streamer.pump(streamer.kUploadCountCap, streamer.kUploadMsBudget,
+                  [&](u64 key, auto& built) {
         const auto it = streamer.chunks.find(key);
         if (it == streamer.chunks.end() || it->second.resident) {
             return false;
@@ -283,7 +284,8 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
     const i32 camCz = core::chunkCoordOf(cameraPos.z, TerrainSystem::kChunkSize);
     if (!holdRequests) {
         streamer.requestMissing(
-            camCx, camCz, viewRadius, kMaxRequestsPerFrame,
+            camCx, camCz, viewRadius,
+            streamer.requestBudget(kMinRequestsPerFrame),
             [&](i32 cx, i32 cz, i32, i32) {
                 return !streamer.chunks.contains(core::chunkKey(cx, cz));
             },

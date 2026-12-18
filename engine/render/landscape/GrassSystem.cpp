@@ -706,7 +706,8 @@ void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
     frameBlades = 0;
     // Budgeted uploads (the ring mechanics live in core::ChunkStreamer;
     // this lambda is the grass-specific accept + GPU upload).
-    streamer.pump(kMaxUploadsPerFrame, 0.0, [&](u64 key, auto& built) {
+    streamer.pump(streamer.kUploadCountCap, streamer.kUploadMsBudget,
+                  [&](u64 key, auto& built) {
         const auto it = streamer.chunks.find(key);
         if (it == streamer.chunks.end() || it->second.resident) {
             return false;
@@ -742,7 +743,8 @@ void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
     const i32 camCz = core::chunkCoordOf(cameraPos.z, TerrainSystem::kChunkSize);
     if (!holdRequests) {
         streamer.requestMissing(
-            camCx, camCz, kViewRadius, kMaxRequestsPerFrame,
+            camCx, camCz, kViewRadius,
+            streamer.requestBudget(kMinRequestsPerFrame),
             [&](i32 cx, i32 cz, i32, i32) {
                 return !streamer.chunks.contains(core::chunkKey(cx, cz));
             },

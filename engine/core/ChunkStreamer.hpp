@@ -83,6 +83,22 @@ public:
         });
     }
 
+    // How many builds a system may request per frame: `floor` on a small
+    // machine, half the workers on a large one (capped). A request keeps
+    // a worker busy for its build time; the count that starves nobody is
+    // a share of the workers, not a constant — a fixed two per frame
+    // filled a ring in seven seconds beside eighteen idle workers.
+    u32 requestBudget(u32 floor) const {
+        const u32 share = jobs != nullptr ? jobs->workerCount() / 2 : 0;
+        return std::max(floor, std::min(share, kMaxRequestBudget));
+    }
+    static constexpr u32 kMaxRequestBudget = 16;
+    // The frame time a system's uploads may take once the first has
+    // landed, and the count that goes with it (pump): the time is the
+    // budget, the count only bounds a burst of tiny uploads.
+    static constexpr f64 kUploadMsBudget = 0.5;
+    static constexpr u32 kUploadCountCap = 16;
+
     // Budgeted upload pump: drains finished builds, drops stale
     // generations, hands each live result to `accept(key, built)` which
     // does the system-specific guards + GPU upload and returns true when

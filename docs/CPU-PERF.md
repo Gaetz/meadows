@@ -927,3 +927,34 @@ s'ajoute à chaque cellule à chaque sous-pas, toutes sont actives.
 Ce qui reste de l'extraction : cinq plans neufs par instantané (un
 instantané est immuable et partagé, ses tampons ne se réutilisent pas
 sans une réserve d'instantanés) et les trois passes par cellule.
+
+### L'anneau se remplit au rythme des workers, plus à deux chunks par image
+
+Avant de mettre les dérivés par chunk sur disque, mesure du remplissage
+réel de l'anneau de végétation au boot (`vegload` toutes les 0,5 s) :
+115 chunks par seconde, soit exactement 2 par image, 7,5 s pour les 805
+chunks. Le calcul n'était pas la limite (un semis = 4 ms, 19 workers
+libres) : c'était le budget fixe par image (`kMaxUploadsPerFrame = 2`).
+Un cache disque des semis n'aurait rien changé à ce délai.
+
+Règle générale, dans `core::ChunkStreamer` :
+
+- **Requêtes** : `requestBudget(floor)` = le plancher de la petite
+  machine, ou la moitié des workers (plafond 16). Une requête occupe un
+  worker le temps de son calcul : le nombre qui n'affame personne est une
+  part des workers, pas une constante.
+- **Envois** : au temps (`kUploadMsBudget` = 0,5 ms par système et par
+  image, un envoi passe toujours), le nombre (`kUploadCountCap` = 16) ne
+  borne qu'une rafale de petits envois.
+
+Appliquée à la végétation, aux falaises et à l'herbe ; le terrain garde
+ses budgets propres (il avait déjà un plafond en temps et un régime de
+voile). Retiré : `kMaxUploadsPerFrame` / `kMaxRequestsPerFrame` de
+`VegetationSystem` et `GrassSystem`, `kCliffUploadsPerFrame` /
+`kCliffRequestsPerFrame`.
+
+| | avant | après |
+|---|---|---|
+| anneau complet au boot | 7,5 s après la publication | < 3,5 s (plein au premier relevé) |
+| anneau complet après téléportation | ~7,3 s | 1,8 s |
+| portée `veg` pendant le remplissage (avg/max) | — | 0,28 / 0,95 ms |

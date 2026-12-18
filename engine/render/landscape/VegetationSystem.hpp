@@ -243,10 +243,11 @@ public:
     // tree (~7.5 m mesh x 11.2 scale) and XZ the widest canopy overhang.
     static constexpr f32 kPropPadXz = 26.0f;
     static constexpr f32 kPropPadY = 86.0f;
-    static constexpr u32 kMaxUploadsPerFrame = 2;
-    // Scatter jobs budgeted like uploads (see TerrainSystem — the
-    // unbudgeted ring edge was part of the fast-travel stutter).
-    static constexpr u32 kMaxRequestsPerFrame = 4;
+    // Scatter jobs are budgeted (see TerrainSystem — the unbudgeted ring
+    // edge was part of the fast-travel stutter): this many per frame on a
+    // small machine, more with the workers (ChunkStreamer::requestBudget).
+    // Uploads go by frame time (ChunkStreamer::kUploadMsBudget).
+    static constexpr u32 kMinRequestsPerFrame = 4;
 
     void create(rhi::Device& device, ShaderLibrary& shaders,
                 core::JobSystem& jobSystem, u32 terrainSeed);
