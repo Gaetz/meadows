@@ -48,8 +48,16 @@ struct NetworkMemo {
     u64 paramsHash { 0 };
     MasterNetwork net;
 };
+// An entry stands from the moment its first caller sets out to make it:
+// the bake's workers ask for the same super cell together, and the ones
+// that come while it is being made wait for it instead of making it
+// again (a cold continent made 98 networks for 27 distinct ones).
+struct NetworkEntry {
+    u64 paramsHash { 0 };
+    std::shared_future<sptr<const NetworkMemo>> memo;
+};
 std::mutex gNetworkMemoMutex;
-std::unordered_map<u64, vector<sptr<const NetworkMemo>>> gNetworkMemo;
+std::unordered_map<u64, vector<NetworkEntry>> gNetworkMemo;
 
 // Course smoothing (E8/E8b): a box average over ~5 nodes (640 m)
 // first — the D8 trace walks in AXIS/DIAGONAL legs several cells
@@ -253,16 +261,19 @@ sptr<const NetworkMemo> masterNetworkFor(const ProceduralControls& controls,
                     (static_cast<u64>(static_cast<u32>(superX)) << 16) ^
                     static_cast<u64>(static_cast<u32>(superZ));
     const u64 paramsHash = networkFileKey(controls, macro, params);
+    std::promise<sptr<const NetworkMemo>> made;
     {
-        std::lock_guard<std::mutex> lock { gNetworkMemoMutex };
-        const auto it = gNetworkMemo.find(key);
-        if (it != gNetworkMemo.end()) {
-            for (const sptr<const NetworkMemo>& memo : it->second) {
-                if (memo->paramsHash == paramsHash) {
-                    return memo;
-                }
+        std::unique_lock<std::mutex> lock { gNetworkMemoMutex };
+        vector<NetworkEntry>& entries = gNetworkMemo[key];
+        for (const NetworkEntry& entry : entries) {
+            if (entry.paramsHash == paramsHash) {
+                const std::shared_future<sptr<const NetworkMemo>> memo =
+                    entry.memo;
+                lock.unlock();
+                return memo.get();
             }
         }
+        entries.push_back({ paramsHash, made.get_future().share() });
     }
     auto memo = std::make_shared<NetworkMemo>();
     memo->paramsHash = paramsHash;
@@ -280,10 +291,7 @@ sptr<const NetworkMemo> masterNetworkFor(const ProceduralControls& controls,
             writeNetworkFile(file, memo->net);
         }
     }
-    {
-        std::lock_guard<std::mutex> lock { gNetworkMemoMutex };
-        gNetworkMemo[key].push_back(memo);
-    }
+    made.set_value(memo);
     return memo;
 }
 

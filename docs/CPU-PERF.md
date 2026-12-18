@@ -1015,3 +1015,47 @@ continent vide ou plein.
 
 Ce qui reste d'une passe : la copie du sol de début de passe, l'étiquetage
 des bassins et le routage paresseux (0,16 s sur le continent).
+
+### Un réseau maître demandé à plusieurs n'est fait qu'une fois
+
+Sur un continent à froid, le journal comptait 98 « master network super »
+pour 27 fichiers écrits : les workers de la synthèse demandent la même
+super-cellule ensemble, tous manquaient le mémo et tous la calculaient
+(~1 s chacun), jusqu'à 21 fois pour (0, 0). Le mémo inscrit maintenant
+l'entrée dès que le premier appelant part la faire
+(`std::shared_future`) ; les suivants l'attendent.
+
+| continent à froid | avant | après |
+|---|---|---|
+| réseaux calculés | 98 | 27 |
+| temps de cœur des réseaux | ~98 s | ~27 s |
+| « controls » de la synthèse | 5,83 s | 4,45 s |
+| sol du continent | 75,5 s | 74,5 s |
+
+Le gain d'horloge est faible sur 20 fils (les doublons tournaient en
+parallèle) ; sur quatre cœurs ce sont ~70 s de calcul en moins. Sorties
+identiques (11 fichiers de la carte inchangés).
+
+**Ce qui reste du sol du continent (74,5 s)** : érosion fluviale 36,4 s,
+synthèse 12,2 s, quatre passes de « neck breach » 8,4 s, percement 6 s,
+imprint 5,4 s. **De la carte (25 s)** : tracé des chemins 11,4 s (villages
+5,9 s, hameaux 5,4 s dont deux recherches de 1,6 s), anneau 6,7 s, sols
+des tranches 3,2 s, gravure et écriture 2,5 s, hydrologie 2,4 s.
+
+**Tracé des chemins en parallèle, écarté par la mesure.** Relevé de chaque
+liaison (fenêtre lue, boîte du chemin posé, temps) : les neuf liaisons de
+village ont des fenêtres de 4 à 6 km (marge de 1 500 m) sur une carte de
+8 km, et huit sur neuf lisent des cellules que la liaison précédente vient
+de poser. Une exécution spéculative validée par « rien de posé dans ma
+fenêtre » serait rejouée presque à chaque fois ; valider plus fin ne tient
+pas, l'heuristique de la recherche étant une inondation de toute la
+fenêtre. Le coût par relaxation est déjà de ~22 ns.
+
+**La cuisson en graphe d'étages, bornée par la même mesure.** Le tracé des
+chemins est le dernier calcul avant la gravure : toute retouche en amont
+(eau, relief) le rejoue, soit 14 à 16 s sur 25 quoi qu'on mette en cache.
+Un cache de l'état « avant chemins » ne servirait que les retouches de
+réglages de chemins (25 -> 14 s) et demande d'écrire sur disque cinq
+familles de structures avec une clé par étage, dont l'oubli d'un champ
+donne une carte fausse sans bruit. Non construit ; à décider si
+l'itération sur les chemins devient fréquente.
