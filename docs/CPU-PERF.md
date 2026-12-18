@@ -1084,3 +1084,25 @@ remplissage complet (81 incrémentales), 11 fichiers inchangés.
 
 Depuis le début de la série : carte 30,5 -> 23,6 s, continent 106 ->
 67,1 s, mêmes octets.
+
+### SIMD exact et recherche des chemins : fermés par la mesure
+
+**Génération compilée en AVX2** (`/arch:AVX2` sur tout le build, essai
+non gardé) : les 11 fichiers de la carte sont identiques, la cuisson
+passe de 23,6 à 24,0 s — le bruit. Le compilateur ne vectorise rien de
+ce qui pèse (tas, parcours de graphes, `dmath` scalaire). Un SIMD écrit
+à la main ne viserait que la synthèse : ~2,3 s des 24 d'une carte,
+12,2 s des 67 d'un continent cuit une fois par graine. Non engagé.
+
+**Recherche des chemins** (`routeCells`), instrumentée sur la carte
+(0, 0) : 32 appels, 11,5 s dont codes de mouvement 0,07 s, inondation
+arrière (l'heuristique) 1,15 s, recherche 9,3 s. La recherche ouvre
+26 M d'états, soit ~416 M de mouvements évalués à ~22 ns : le coût est
+le prix d'un mouvement, pas la mémoire. Essai : les tableaux par état
+(`best`, `held`, `parent`, code) réunis en un enregistrement de 16
+octets — 9,30 -> 9,15 s, sorties identiques, non gardé. Le coût d'un
+chemin vaut 4 à 8 fois l'heuristique de son départ (virages, épingles,
+pente tenue) : la recherche ouvre la moitié des états de la fenêtre.
+Une heuristique plus serrée changerait l'ordre d'ouverture, donc les
+tracés (la pente tenue dépend du chemin d'arrivée) : c'est une décision
+de contenu, pas une optimisation à sortie identique.
