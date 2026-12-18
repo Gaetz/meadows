@@ -8,6 +8,7 @@
 #include "engine/core/Jobs.hpp"
 #include "engine/core/Math.hpp"
 #include "engine/core/Log.hpp"
+#include "engine/core/ParallelRows.hpp"
 #include "engine/rhi/Device.hpp"
 
 namespace render {
@@ -175,9 +176,9 @@ bool bakeSunReturn(vector<u8>& pixels, const vector<f32>& heights,
     // The slope return varies slowly: gathered on every other texel.
     constexpr u32 half = n / 2;
     vector<u8> slope(static_cast<size_t>(half) * half, 0);
-    for (u32 row = 0; row < n; ++row) {
+    core::parallelRows(n, [&](u32 row) {
         if (stop.load(std::memory_order_relaxed)) {
-            return false;
+            return;
         }
         for (u32 col = 0; col < n; ++col) {
             const i32 c = static_cast<i32>(col);
@@ -219,6 +220,9 @@ bool bakeSunReturn(vector<u8>& pixels, const vector<f32>& heights,
                 static_cast<u8>(glm::clamp(gathered / 8.0f, 0.0f, 1.0f) *
                                 255.0f);
         }
+    });
+    if (stop.load(std::memory_order_relaxed)) {
+        return false;
     }
     const BoxMean smooth { slope, half };
     for (u32 row = 0; row < n; ++row) {
@@ -316,9 +320,12 @@ void TerrainLightMap::update(rhi::Device& device, const TerrainParams& params,
         const f32 texel = kSpan / static_cast<f32>(kSize);
         const f32 originX = want.x - kSpan * 0.5f;
         const f32 originZ = want.y - kSpan * 0.5f;
-        for (u32 row = 0; row < kSize; ++row) {
+        // A texel reads the ground and writes its own cells: the rows
+        // are baked side by side (core::parallelRows), the map lands a
+        // frame-count sooner after a teleport and is the same map.
+        core::parallelRows(kSize, [&](u32 row) {
             if (stop.load(std::memory_order_relaxed)) {
-                return; // shutdown: the mailbox drops the partial bake
+                return;
             }
             for (u32 col = 0; col < kSize; ++col) {
                 u8* px = &baked.pixels[(static_cast<size_t>(row) * kSize +
@@ -331,6 +338,9 @@ void TerrainLightMap::update(rhi::Device& device, const TerrainParams& params,
                           sun, sky ? &(*sky)[at + 1] : nullptr, px[0],
                           px[1], heights[at / 4]);
             }
+        });
+        if (stop.load(std::memory_order_relaxed)) {
+            return; // shutdown: the mailbox drops the partial bake
         }
         const auto t1 = std::chrono::steady_clock::now();
         if (!bakeSunReturn(baked.pixels, heights, sun, texel, stop)) {

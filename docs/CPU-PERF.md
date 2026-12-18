@@ -958,3 +958,30 @@ voile). Retiré : `kMaxUploadsPerFrame` / `kMaxRequestsPerFrame` de
 | anneau complet au boot | 7,5 s après la publication | < 3,5 s (plein au premier relevé) |
 | anneau complet après téléportation | ~7,3 s | 1,8 s |
 | portée `veg` pendant le remplissage (avg/max) | — | 0,28 / 0,95 ms |
+
+### La lightmap du terrain, rangées côte à côte
+
+Le seul dérivé dont le délai était du calcul : un job d'un seul fil de
+1,9 s (1 024² texels, ~89 lectures du sol chacun), relancé au boot et à
+chaque téléportation — la carte d'ombre et d'ouverture du ciel restait
+celle de l'ancien endroit pendant deux secondes. Un texel lit le sol et
+n'écrit que ses cellules : les rangées des deux passes (`bakeTexel`, le
+retour de soleil) passent par `core::parallelRows`. Vérifié par un build
+qui refaisait le bake en séquentiel et comparait les pixels : identiques
+aux trois bakes du relevé.
+
+| bake (ms) | avant | après |
+|---|---|---|
+| au boot (workers chargés) | 1 897 | 596 |
+| après téléportation | 2 010 | 477 |
+| au calme (pas de soleil) | ~1 500 | 167 |
+
+**Les dérivés par chunk sur disque : non construits, et pourquoi.** Le
+remplissage de l'anneau était borné par un budget par image, pas par le
+calcul (brique précédente) ; la lightmap dépend de la direction du soleil
+et de l'endroit, un cache ne la servirait qu'au même point à la même
+heure. Ce qui reste aux workers (semis 4 ms, falaises 17 ms, herbe 21 ms
+par chunk) tient dans le débit de requêtes. Sur cette machine un cache
+disque n'aurait rien d'observable à gagner et porterait le risque d'un
+semis périmé après une retouche de réglage ; il redevient pertinent sur
+une machine à quatre cœurs, à rouvrir avec le MacBook Air.
