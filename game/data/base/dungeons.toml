@@ -1374,3 +1374,358 @@ countMin = 2
 countMax = 3
 place = "wall"
 actor = false
+
+# --- Kits: what was built or left in each kind of place -----------------------
+# Building library layers: 0 rubble wall, 1 rough wall, 2 mossy stone,
+# 3 dressed blocks, 11 dark planks, 12 planks, 14 timber. Dungeon library
+# (boulders): 0 rock face, 2 dark rock, 14 boulders.
+
+# Natural cave: what the roof shed; a doorway where someone once walled a passage.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000180"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_kit_boulders"
+parent = "d0d6e000-0000-4000-8000-000000000100"
+piece = "boulder"
+site = "wall"
+station = "any"
+chance = 0.7
+spacing = 8
+countMin = 1
+countMax = 3
+layerA = 14
+layerB = 0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000181"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_kit_lintel"
+parent = "d0d6e000-0000-4000-8000-000000000100"
+piece = "lintel"
+site = "mouth"
+station = "any"
+chance = 0.12
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 1
+layerB = 2
+
+# Mine: rough stone doorways, piers under the wide roofs, walls along the bridges.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000280"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_kit_lintel"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+piece = "lintel"
+site = "mouth"
+station = "any"
+chance = 0.45
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 1
+layerB = 0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000281"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_kit_piers"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+piece = "pier"
+site = "ring"
+station = "heart"
+chance = 1.0
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 1
+layerB = 0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000282"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_kit_parapet"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+piece = "parapet"
+site = "bridge"
+station = "any"
+chance = 0.7
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 0
+layerB = 1
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000283"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_kit_rubble"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+piece = "rubble"
+site = "wall"
+station = "any"
+chance = 0.5
+spacing = 8
+countMin = 1
+countMax = 2
+layerA = 1
+layerB = 0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000284"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_kit_boulders"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+piece = "boulder"
+site = "wall"
+station = "deadend"
+chance = 0.8
+spacing = 8
+countMin = 1
+countMax = 2
+layerA = 2
+layerB = 0
+
+# Ice cave: blocks the ice carried in.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000380"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_kit_boulders"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+piece = "boulder"
+site = "wall"
+station = "any"
+chance = 0.6
+spacing = 8
+countMin = 1
+countMax = 2
+layerA = 14
+layerB = 0
+
+# Crypt: an arch at every door, ribs down the corridors, columns, the dead.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000480"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_arch"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "arch"
+site = "mouth"
+station = "any"
+chance = 1.0
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 3
+layerB = 1
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000481"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_ribs"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "arch"
+site = "rib"
+station = "any"
+chance = 1.0
+spacing = 12.0
+countMin = 1
+countMax = 1
+layerA = 3
+layerB = 1
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000482"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_columns"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "column"
+site = "ring"
+station = "any"
+chance = 0.45
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 3
+layerB = 2
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000483"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_tomb"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "sarcophagus"
+site = "centre"
+station = "reward"
+chance = 1.0
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 3
+layerB = 2
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000484"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_tombs"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "sarcophagus"
+site = "wall"
+station = "deadend"
+chance = 0.8
+spacing = 8
+countMin = 1
+countMax = 2
+layerA = 3
+layerB = 2
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000485"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_altar"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "altar"
+site = "centre"
+station = "vault"
+chance = 1.0
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 3
+layerB = 1
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000486"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_rubble"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "rubble"
+site = "wall"
+station = "any"
+chance = 0.35
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 0
+layerB = 1
+
+# Barrow: slab doorways, rough piers, the dead and what came down on them.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000580"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_kit_lintel"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+piece = "lintel"
+site = "mouth"
+station = "any"
+chance = 1.0
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 3
+layerB = 2
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000581"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_kit_piers"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+piece = "pier"
+site = "ring"
+station = "heart"
+chance = 1.0
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 3
+layerB = 2
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000582"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_kit_tomb"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+piece = "sarcophagus"
+site = "centre"
+station = "vault"
+chance = 1.0
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 3
+layerB = 2
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000583"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_kit_tombs"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+piece = "sarcophagus"
+site = "centre"
+station = "reward"
+chance = 1.0
+spacing = 8
+countMin = 1
+countMax = 1
+layerA = 3
+layerB = 2
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000584"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_kit_rubble"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+piece = "rubble"
+site = "wall"
+station = "any"
+chance = 0.5
+spacing = 8
+countMin = 1
+countMax = 2
+layerA = 3
+layerB = 2

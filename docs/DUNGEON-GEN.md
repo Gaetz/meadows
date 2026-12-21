@@ -1247,6 +1247,43 @@ sombre sans la lumière d'inspection ; la « glace » n'est que de la
 neige. Non regardé : la grimpe, la nage, le combat sur un pont, le coût
 par image.
 
+**Kit de pièces (2026-12-21, rappel du dev : « un kit d'éléments en plus
+des parties creusées »).** L'idée n'était faite qu'à moitié (échelle et
+boisage). Elle l'est maintenant pour de bon :
+
+- `engine/dungeon/DungeonKit` : des pièces fabriquées À LA MESURE du
+  lieu — un arc à la largeur de son tunnel, une colonne à la hauteur de
+  sa salle — et posées aussi bien dans une grotte que dans une crypte.
+  Chaque pièce posée est une référence ordinaire, retouchable une à une.
+- Pièces : arc sur piédroits (claveaux, clef saillante), linteau sur
+  piédroits, colonne (base, fût à huit pans en tambours, chapiteau),
+  pile de blocs, parapet de pierre sèche, sarcophage (couvercle de
+  travers), autel, gravats de maçonnerie, bloc de roche (générateur
+  `engine/rock`, vêtu des matières du donjon).
+- Sites : `mouth` (bouche d'un tunnel dans une station), `rib` (en
+  travers d'un tunnel de niveau, tous les n mètres), `bridge` (les deux
+  bords d'un pont de niveau), `ring` (quatre autour du milieu d'une
+  station, du sol au toit), `centre`, `wall` ; filtrables par lieu
+  (cœur, coffre-fort, récompense, cul-de-sac…).
+- En données : `DungeonKitForm`, enfant du thème (pièce, site, lieu,
+  chance, espacement, nombre, deux couches de matière). Les cinq thèmes
+  ont leur kit : arcs, doubleaux, colonnes et tombeaux pour la crypte ;
+  linteaux, piles, parapets et gravats pour la mine ; linteaux de dalle
+  et piles pour le tertre ; blocs tombés du toit pour les grottes, et
+  parfois un passage qu'on a jadis maçonné.
+- Les pièces de même mesure partagent un maillage (10 maillages pour
+  120 poses sur le donjon de test).
+
+Vu sur captures : l'arc de porte et les doubleaux de la crypte, les
+piles et les cadres de la mine. Corrigé sur image : cadres et doubleaux
+ne se posent plus dans les salles qu'un tunnel relie ; un doubleau tous
+les 12 m et non 6 (475 pièces par crypte).
+
+Limites : les pièces solides (colonnes, tombeaux) ont une collision mais
+la nav ne les connaît pas ; toutes portent encore les matières du bâti ;
+ni voûtes, ni niches, ni portes ; aucun objet de la vie médiévale ni
+plante — ce sont des modèles à sourcer, liste soumise au dev.
+
 ### 8.6 quinquies État du chantier (2026-12-21)
 
 | Brique | État |

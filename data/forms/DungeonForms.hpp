@@ -7,7 +7,7 @@
 // A theme is the whole dial: the anatomy and patterns of the mission, how
 // the place is laid out and dug, what lives in it and how it is dressed.
 // It mirrors dungeon::DungeonParams (world::buildDungeonTheme maps it) and
-// owns three families of child records:
+// owns four families of child records (the fourth, DungeonKitForm, below):
 //   - DungeonSpawnForm: what a role is instantiated from (a pool, weighted,
 //     each entry at home in a range of intensity);
 //   - DungeonSetpieceForm: a small scene a station can be dressed as;
@@ -210,6 +210,41 @@ struct DungeonSetpieceFeatureForm : Form {
         REFLECT_FIELD(countMax)
         REFLECT_FIELD(place)
         REFLECT_FIELD(actor)
+    REFLECT_END()
+};
+
+// One rule of a theme's KIT: a piece the bake makes to measure and where
+// it stands. piece: "arch", "lintel", "column", "pier", "parapet",
+// "sarcophagus", "altar", "rubble", "boulder". site: "mouth" (where a
+// tunnel opens into a station), "rib" (across a level tunnel, every
+// `spacing` meters), "bridge" (along a level bridge's edges), "ring"
+// (four round a station's middle, floor to roof), "centre", "wall".
+// station (ring, centre, wall): which stations, a set piece site name.
+// layerA / layerB: the piece's material layers — of the building library,
+// of the dungeon library for a boulder.
+struct DungeonKitForm : Form {
+    core::Guid parent; // DungeonThemeForm
+    str piece { "arch" };
+    str site { "mouth" };
+    str station { "any" };
+    f32 chance { 1.0f };
+    f32 spacing { 8.0f };
+    i32 countMin { 1 };
+    i32 countMax { 1 };
+    i32 layerA { 3 };
+    i32 layerB { 0 };
+
+    REFLECT_BEGIN(DungeonKitForm, Form)
+        REFLECT_FIELD(parent)
+        REFLECT_FIELD(piece)
+        REFLECT_FIELD(site)
+        REFLECT_FIELD(station)
+        REFLECT_FIELD(chance)
+        REFLECT_FIELD(spacing)
+        REFLECT_FIELD(countMin)
+        REFLECT_FIELD(countMax)
+        REFLECT_FIELD(layerA)
+        REFLECT_FIELD(layerB)
     REFLECT_END()
 };
 

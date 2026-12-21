@@ -15,6 +15,15 @@ constexpr const char* kRoles[] = { "barrier", "lever",    "chest", "resource",
                                    "enemy",   "guardian", "npc" };
 constexpr const char* kSites[] = { "any",   "deadend",     "reward", "obstacle",
                                    "heart", "antechamber", "vault",  "rim" };
+constexpr const char* kKitPieces[] = { "arch",    "lintel",      "column",
+                                       "pier",    "parapet",     "sarcophagus",
+                                       "altar",   "rubble",      "boulder" };
+constexpr const char* kKitSites[] = { "mouth", "rib",    "bridge",
+                                      "ring",  "centre", "wall" };
+static_assert(sizeof(kKitPieces) / sizeof(kKitPieces[0]) ==
+              static_cast<size_t>(dungeon::KitPiece::Count));
+static_assert(sizeof(kKitSites) / sizeof(kKitSites[0]) ==
+              static_cast<size_t>(dungeon::KitSite::Count));
 constexpr const char* kPlaces[] = { "centre", "scatter", "wall", "wayin",
                                     "farend" };
 static_assert(sizeof(kRoles) / sizeof(kRoles[0]) ==
@@ -181,6 +190,30 @@ DungeonThemeBuild buildDungeonTheme(const data::FormDatabase& database,
             if (!piece.features.empty()) {
                 p.populate.setpieces.push_back(std::move(piece));
             }
+        });
+    data::childrenOf<data::DungeonKitForm>(
+        database, theme.id, [&](const data::DungeonKitForm& record) {
+            const i32 piece = indexOf(kKitPieces, record.piece);
+            const i32 site = indexOf(kKitSites, record.site);
+            const i32 station = indexOf(kSites, record.station);
+            if (piece < 0 || site < 0 || station < 0) {
+                LOG_WARN("Dungeon theme '{}': kit rule '{}' dropped (piece "
+                         "'{}', site '{}', station '{}')",
+                         theme.editorId, record.editorId, record.piece,
+                         record.site, record.station);
+                return;
+            }
+            dungeon::KitRule rule;
+            rule.piece = static_cast<dungeon::KitPiece>(piece);
+            rule.site = static_cast<dungeon::KitSite>(site);
+            rule.station = static_cast<dungeon::SetpieceSite>(station);
+            rule.chance = record.chance;
+            rule.spacing = std::max(1.0f, record.spacing);
+            rule.countMin = record.countMin;
+            rule.countMax = std::max(record.countMin, record.countMax);
+            rule.layers = { static_cast<f32>(record.layerA),
+                            static_cast<f32>(record.layerB) };
+            p.kit.push_back(rule);
         });
     return out;
 }

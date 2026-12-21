@@ -123,6 +123,44 @@ struct PopulateParams {
     f64 setpieceChance { 0.6 };
 };
 
+// What a kit piece is.
+enum class KitPiece : u8 {
+    Arch,
+    Lintel,
+    Column,
+    Pier,
+    Parapet,
+    Sarcophagus,
+    Altar,
+    Rubble,
+    Boulder,
+    Count,
+};
+
+// Where a kit piece stands.
+enum class KitSite : u8 {
+    Mouth,   // where a tunnel opens into a station: a doorway
+    Rib,     // across a level tunnel, every `spacing` meters
+    Bridge,  // along both edges of a level bridge
+    Ring,    // four round a station's middle, floor to roof
+    Centre,  // the middle of a station
+    Wall,    // against a station's wall
+    Count,
+};
+
+// One rule of a theme's kit: this piece, there, that often.
+struct KitRule {
+    KitPiece piece { KitPiece::Arch };
+    KitSite site { KitSite::Mouth };
+    // Ring, Centre, Wall: which stations (Any = all of them).
+    SetpieceSite station { SetpieceSite::Any };
+    f32 chance { 1.0f };  // per place the rule applies to
+    f32 spacing { 8.0f }; // Rib: meters between two
+    i32 countMin { 1 };   // Wall: how many per station
+    i32 countMax { 1 };
+    Vec2 layers { 3.0f, 0.0f }; // material layers (the piece's library)
+};
+
 struct DungeonParams {
     u32 seed { 1337 };
     MissionParams mission; // seeds inside are overridden from `seed`
@@ -130,6 +168,7 @@ struct DungeonParams {
     CarveParams carve;
     PopulateParams populate;
     ShadeParams shade;
+    vector<KitRule> kit;
     // The built backend (carve.built): the lattice and the masonry layers
     // of its faces. Unused for rock.
     BlockParams block;
@@ -167,6 +206,10 @@ struct DungeonBakeResult {
     struct Piece {
         str name;
         render::MeshData mesh;
+        // The mesh wears the dungeon library's layers (a fallen block of
+        // the place's own rock) instead of the building library's.
+        bool rock { false };
+        bool collides { false };
     };
     vector<Piece> pieces;
 

@@ -55,6 +55,7 @@ constexpr u64 kWaterFormBase = 0x180000; // one WaterVolumeForm per body
 constexpr u64 kLadderRefBase = 0x190000;
 constexpr u64 kLadderFormBase = 0x1A0000; // one FurnitureForm per ladder
 constexpr u64 kTimberMaterial = 0x07;     // what the made pieces wear
+constexpr u64 kPieceRockMaterial = 0x08;  // made pieces of the place's rock
 constexpr u64 kPieceRefBase = 0x1B0000;
 constexpr u64 kPieceFormBase = 0x1C0000;  // one StaticForm per made piece
 
@@ -521,12 +522,16 @@ core::Guid stageWaterForm(Staging& st, const BakeAnchor& anchor, size_t i) {
 
 // The material of the pieces the bake made: their vertices carry building
 // material layers.
-core::Guid stagePieceMaterial(Staging& st) {
+core::Guid stagePieceMaterial(Staging& st, bool rock = false) {
     const DungeonStageInputs& in = st.in;
     data::MaterialForm wood;
-    wood.id = derived(in.dungeonId, kTimberMaterial);
-    wood.editorId = in.dungeonName + "_timber";
-    wood.building = true;
+    wood.id = derived(in.dungeonId, rock ? kPieceRockMaterial : kTimberMaterial);
+    wood.editorId = in.dungeonName + (rock ? "_piece_rock" : "_timber");
+    // The building library's layers, or the dungeon's for a block of the
+    // place's own rock. A piece is one mesh: projected in its own frame.
+    wood.building = !rock;
+    wood.dungeon = rock;
+    wood.surfaceTile = rock ? in.palette.rockTile : 0.0f;
     st.stage.ensure(data::MaterialForm::staticTypeInfo(), wood.id,
                     wood.editorId);
     st.stage.live(in.forms, wood);
@@ -550,8 +555,9 @@ core::Guid stagePieceForm(Staging& st, const BakeAnchor& anchor) {
         in.bake.pieces[static_cast<size_t>(anchor.piece)].name;
     piece.displayName = piece.editorId;
     piece.model = (*in.pieceMeshAsset)(anchor.piece);
-    piece.material = stagePieceMaterial(st);
-    piece.collides = false;
+    const auto& made = in.bake.pieces[static_cast<size_t>(anchor.piece)];
+    piece.material = stagePieceMaterial(st, made.rock);
+    piece.collides = made.collides;
     piece.snapToGround = false;
     st.stage.ensure(data::StaticForm::staticTypeInfo(), piece.id,
                     piece.editorId);

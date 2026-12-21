@@ -99,6 +99,20 @@ placed by `place`: `centre`, `scatter`, `wall`, `wayin` (the side the
 station is entered from), `farend`. `actor = true` spawns the form as a
 hostile.
 
+## The kit: what was built or left there
+
+A `DungeonKitForm` is one rule of a theme's kit: a piece the generator
+makes to measure, and where it stands. `piece` is one of `arch`, `lintel`,
+`column`, `pier`, `parapet`, `sarcophagus`, `altar`, `rubble`, `boulder`.
+`site` is one of `mouth` (where a tunnel opens into a room), `rib` (across
+a level tunnel, every `spacing` meters), `bridge` (along a level bridge),
+`ring` (four round a room, floor to roof), `centre`, `wall`. `station`
+narrows ring, centre and wall to some rooms, by the same names as a set
+piece's `site`. `layerA` and `layerB` are the piece's material layers.
+
+An arch is as wide as its tunnel and a column as tall as its room: the
+same rule dresses a cave and a crypt.
+
 ## What is not there yet
 
 Dungeons are not yet placed on the map by themselves: the door goes where

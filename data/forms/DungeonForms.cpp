@@ -9,6 +9,7 @@ void registerDungeonFormTypes(FormTypeRegistry& registry) {
     registry.registerFormType<DungeonSpawnForm>();
     registry.registerFormType<DungeonSetpieceForm>();
     registry.registerFormType<DungeonSetpieceFeatureForm>();
+    registry.registerFormType<DungeonKitForm>();
 }
 
 } // namespace data

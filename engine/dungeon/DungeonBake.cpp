@@ -6,6 +6,7 @@
 
 #include "engine/core/DetMath.hpp"
 #include "engine/core/Rng.hpp"
+#include "engine/dungeon/DungeonKit.hpp"
 #include "engine/dungeon/DungeonStages.hpp"
 #include "engine/dungeon/MeshExtract.hpp"
 
@@ -70,6 +71,8 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
     populateAnchors(result, params, populateRng, *field);
     placeTorches(result, params, *field);
     placeTimber(result, params);
+    core::Rng kitRng(params.seed ^ 0x4B1754A7u);
+    placeKit(result, params, *field, kitRng);
 
     // Ladders: one mesh per distinct height (to the quarter meter), one
     // anchor per ladder.

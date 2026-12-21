@@ -160,6 +160,14 @@ void placeTimber(DungeonBakeResult& result, const DungeonParams& params) {
             while (travelled + left < run) {
                 travelled += left;
                 left = params.timberSpacing;
+                // In the gallery, not in the rooms it joins.
+                const Vec3 at = a + dir * travelled;
+                const Station& from = result.space.stations[link.a];
+                const Station& to = result.space.stations[link.b];
+                if (glm::length(at - from.floor) < from.radius + 1.0f ||
+                    glm::length(at - to.floor) < to.radius + 1.0f) {
+                    continue;
+                }
                 if (piece < 0) {
                     for (size_t p = 0; p < result.pieces.size(); ++p) {
                         piece = result.pieces[p].name == name
@@ -174,7 +182,7 @@ void placeTimber(DungeonBakeResult& result, const DungeonParams& params) {
                 }
                 DungeonBakeResult::Anchor anchor;
                 anchor.kind = AnchorKind::Piece;
-                anchor.position = a + dir * travelled;
+                anchor.position = at;
                 anchor.yawDeg = glm::degrees(dmath::atan2(dir.x, dir.z));
                 anchor.piece = piece;
                 result.anchors.push_back(anchor);

@@ -35,6 +35,7 @@ add_library(meadows STATIC
     rock/Rock.cpp
     rock/Solid.cpp
     dungeon/DungeonBake.cpp
+    dungeon/DungeonKit.cpp
     dungeon/DungeonMetrics.cpp
     dungeon/DungeonPieces.cpp
     dungeon/DungeonPopulate.cpp

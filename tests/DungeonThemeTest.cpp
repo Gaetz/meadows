@@ -247,7 +247,8 @@ TEST_CASE("dungeon theme: the shipped cave bakes dark, doorless and wet") {
         for (const auto& anchor : r.anchors) {
             // Everything the bake places resolves in the palette.
             if (anchor.kind != dungeon::AnchorKind::PatrolPoint &&
-                anchor.kind != dungeon::AnchorKind::Water) {
+                anchor.kind != dungeon::AnchorKind::Water &&
+                anchor.kind != dungeon::AnchorKind::Piece) {
                 CHECK(build.palette.at(anchor.slot).isValid());
             }
         }
@@ -328,14 +329,14 @@ TEST_CASE("dungeon theme: every shipped theme bakes on the first layouts") {
             }
         }
         MESSAGE(theme->editorId, ": ", layouts, " layouts for 4 dungeons, ",
-                ladders, " ladders, ", pieces, " timber sets, ", torches,
+                ladders, " ladders, ", pieces, " pieces stood, ", torches,
                 " torches, sight p90 ", sight / 4.0f, " m");
         // Concretions, benches and shafts must not cost the layout its
         // first tries.
         CHECK(layouts <= 10);
         const bool mine = theme->editorId == "DungeonMine";
         const bool lit = mine || theme->editorId == "DungeonCrypt";
-        CHECK((pieces >= 8) == mine); // timber sets: the mine alone
+        CHECK(pieces >= 4); // every theme stands a kit
         CHECK((torches > 0) == lit);
         if (!mine) {
             CHECK(ladders == 0);
