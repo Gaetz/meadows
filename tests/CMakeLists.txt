@@ -39,6 +39,7 @@
     DungeonMissionTest.cpp
     DungeonNavTest.cpp
     DungeonRecordsTest.cpp
+    DungeonSitesTest.cpp
     DungeonSpaceTest.cpp
     DungeonThemeTest.cpp
     EcsTest.cpp

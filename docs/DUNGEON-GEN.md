@@ -1169,6 +1169,76 @@ par donjon. Torches ramenées à une tous les 18 m (mine) et 22 m
 - La butte et la porte d'entrée du tertre viennent avec le placement
   sur la carte.
 
+**Brique 13 — placement sur la carte : la moitié pure (2026-12-21).**
+
+- `engine/terrain/generation/DungeonSites` : `planDungeonSites`, fonction
+  pure de ce que la carte porte déjà — ses lieux (`PoiSite`), ses
+  villages et leur état d'abandon, ses altitudes. Chaque type a le lieu
+  qui l'explique : grotte où l'eau ou une faille a ouvert la roche
+  (canyon, escarpement, cascade, tours karstiques, source, cratère) ;
+  mine à une marche du village qui l'a creusée (300 à 1 200 m) ; grotte
+  de glace au-dessus de la ligne de neige (cirque, lac de cirque, col,
+  sommet) ; crypte sous un village abandonné (`decay` ≥ 0,3) ; tombeau
+  sur une butte à l'écart des vivants (≥ 400 m de tout village).
+- Quota par carte et par type (3, 2, 2, 3, 2), 500 m au moins entre deux
+  entrées, cryptes tirées d'abord (elles ne peuvent pas bouger), graine
+  propre à chaque donjon. Dans le périmètre de l'audit de déterminisme.
+
+**Non fait : l'orchestration dans le bac à sable.** Il reste à brancher
+cette liste dans la scène : cuire chaque donjon sur un worker à
+l'arrivée de la carte, injecter ses maillages comme le font les
+bâtiments des villages (`MeshCache::injectProcedural`), poser ses
+enregistrements en direct, garder sa nav en mémoire, et dresser son
+entrée sur le terrain (bouche, cadre de galerie, trappe, butte). Je me
+suis arrêté là volontairement : ce branchement touche
+`SandboxWorldController` et `LandscapeScene`, ne se vérifie qu'en jeu,
+et repose sur douze briques que personne n'a encore vues à l'écran. Le
+faire à l'aveugle risquait de casser le démarrage du jeu. Points déjà
+repérés pour le reprendre :
+- le modèle est `game/scenes/VillageBuildings` (plan → bake → injection
+  → `stageVillageBuildings(nullptr, …)`) ;
+- `stageDungeonRecords` exige une `EditSession` : il lui faut un mode
+  sans session, comme les bâtiments ;
+- la hauteur du sol à un site n'est exacte qu'une fois sa tuile
+  résidente : poser la porte avec `snapToGround`, et vérifier ce que
+  fait `performTravel` du marqueur d'arrivée ;
+- la dérogation à la décision 6 de `MEADOWS-PLAN.md` est à inscrire le
+  jour où le branchement existe.
+
+### 8.6 quinquies État du chantier (2026-12-21)
+
+| Brique | État |
+|---|---|
+| 1 mesure | faite |
+| 2 socle géométrie | faite |
+| 3 espaces | faite |
+| 4 vues | faite |
+| 5 mission v2 | faite |
+| 6 thèmes, mises en scène, eau | faite (verrous naturels de grotte reportés) |
+| 7 matière, éclairage, performance | faite, **image non vérifiée** |
+| 8 échelles | faite, **grimpe non vérifiée en jeu** |
+| 9 mine | faite (pompe reportée) |
+| 10 grotte de glace | faite (sol glissant, mur fondant reportés) |
+| 11 bâti : cave/crypte | faite (sans pièces d'architecture) |
+| 12 tombeau à tertre | thème fait ; butte d'entrée avec la brique 13 |
+| 13 placement sur la carte | **moitié** : choix des sites fait, orchestration non faite |
+| 14 clôture | non faite : le chantier reste ouvert |
+
+Vérifié sans le jeu : 78 cas de test donjon (dont le bake de chacun des
+cinq thèmes), la suite rapide entière, l'audit de déterminisme, la
+validation de toute la pile de plugins, la compilation du corpus de
+shaders, un démarrage du jeu sans erreur.
+
+**À valider en jeu avant d'aller plus loin** (panneau « Dungeon
+generation » → thème → Bake → Accept → entrer) :
+1. la collision sur les ponts et les berges, les chutes dans un vide ;
+2. les matières de roche et de maçonnerie, l'échelle des tuiles ;
+3. la lisibilité des vides : voit-on l'autre rive, le coffre-fort
+   depuis l'antichambre ? la portée des lumières suffit-elle ?
+4. les escaliers du bâti (marches de 25 cm) et les échelles ;
+5. les PNJ sur les ponts ; le nombre de torches ;
+6. le coût image sur le M1 Air.
+
 ### 8.6 ter Évaluation du code v1 (2026-12-21)
 
 Demandée par le dev avant la suite. Lecture complète de

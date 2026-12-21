@@ -1,0 +1,89 @@
+# Dungeons
+
+A dungeon is generated from a **theme** and a **seed**. The theme is an
+ordinary record, so a mod can add a kind of dungeon, retune one, or change
+what lives in it, without touching code. The reference for how the
+generator works is `docs/DUNGEON-GEN.md` §8.
+
+## Making one
+
+In the editor, open **Dungeon generation**:
+
+1. Pick a **Theme** and a **Dungeon seed**.
+2. **Bake dungeon**. The panel shows its readings: critical path, how far
+   one sees, how many voids and bridges, how many layouts were drawn.
+3. **Accept** puts a door where the camera is and stages the dungeon as
+   ordinary records: cells, rock or masonry, lights, enemies, props.
+4. Retouch it with the level editor like any interior, then **Export**.
+
+The same seed in another theme is another dungeon. Baking the same seed
+and theme again patches the same records.
+
+## The shipped themes
+
+`game/data/base/dungeons.toml`:
+
+| Theme | What it is |
+|---|---|
+| `DungeonCave` | Natural cave: no door, no torch; gorges with stacked bridges, chambers, water, concretions |
+| `DungeonMine` | Abandoned mine: timbered galleries, ladders, grilles and levers, torches |
+| `DungeonIceCave` | Ice cave: tall gorges, ice and packed snow, meltwater |
+| `DungeonCrypt` | Cellar and crypt: built — square rooms, a pillared hall, doors and keys |
+| `DungeonBarrow` | Barrow: built of great slabs, low and narrow, one guarded way in |
+
+## A theme record
+
+`DungeonThemeForm` holds the whole dial. The fields that matter most:
+
+| Field | Meaning |
+|---|---|
+| `archetype` | The anatomy of the place: 0 descent, 1 hub (two keys), 2 gauntlet |
+| `patternMask` | Which cycle patterns may be drawn, one bit each (listed at the top of `dungeons.toml`) |
+| `nestedCycles`, `sideBranches` | How much the mission branches; dead ends close on a reward |
+| `vaultLocked`, `serviceExit` | The vault behind a lock; the shortcut back to the door |
+| `spaces`, `chamberShare`, `spaceStationsMin/Max` | How many voids, gorges or chambers, how many stations on each |
+| `waterShare`, `waterDepth` | The chance a gorge is flooded, and how deep |
+| `ladders` | Tunnels may climb a shaft by ladder |
+| `built` | Masonry instead of rock; set the noise amplitudes to 0 with it |
+| `noiseAmplitude`, `voidNoise`, `concretions` | How rough the rock is, and how hung with stalactites |
+| `torchSpacing`, `timberSpacing` | Meters between torches, between timber sets; 0 = none |
+| `wallLayer`, `floorLayer`, ... | Material layers: of `dungeons/materials.toml` for rock, of `buildings/materials.toml` for a built theme |
+
+## Who lives there: spawns
+
+A `DungeonSpawnForm` is one candidate for a role. Its `parent` is the
+theme; `role` is one of `barrier`, `lever`, `chest`, `resource`, `enemy`,
+`guardian`, `npc`; `form` is what gets placed. `minIntensity` and
+`maxIntensity` say where in the dungeon it belongs: intensity runs from 0
+at the door to 1 at the goal. A weak enemy with `maxIntensity = 0.6`
+never guards the vault.
+
+```toml
+[[records]]
+form = "..."
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+parent = "<the theme>"
+role = "enemy"
+form = "<an ActorForm>"
+weight = 1.0
+minIntensity = 0.4
+maxIntensity = 1.0
+```
+
+## Scenes: set pieces
+
+A `DungeonSetpieceForm` is a small scene a station can be dressed as. Its
+`site` says where it may stand: `any`, `deadend`, `reward`, `obstacle`,
+`heart`, `antechamber`, `vault`, `rim` (a station opening on a void). Its
+children, `DungeonSetpieceFeatureForm`, are what it is made of, each
+placed by `place`: `centre`, `scatter`, `wall`, `wayin` (the side the
+station is entered from), `farend`. `actor = true` spawns the form as a
+hostile.
+
+## What is not there yet
+
+Dungeons are not yet placed on the map by themselves: the door goes where
+the camera is. Enemies of every theme are the bandits. Three material
+layers are stand-ins (ice, calcite, ore).

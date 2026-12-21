@@ -64,6 +64,7 @@ add_library(meadows STATIC
     terrain/generation/FluvialErosion.cpp
     terrain/generation/Hydrology.cpp
     terrain/generation/MapExport.cpp
+    terrain/generation/DungeonSites.cpp
     terrain/generation/PoiPlan.cpp
     terrain/generation/MapGrid.cpp
     terrain/generation/ZonePlan.cpp
