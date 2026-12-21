@@ -125,4 +125,45 @@ TEST_CASE("dungeon bake: the exit door hugs the entrance room's outer wall") {
     CHECK(r.entrancePos.y > -1.0f);
 }
 
+// The comparison bench of the generator: the readings a redesign is judged
+// on, over a fixed set of seeds. Thresholds stay loose — the numbers are
+// logged to be compared between two versions, not pinned.
+TEST_CASE("dungeon bake: metrics sweep over seeds") {
+    f32 sightMean = 0.0f;
+    f32 sightP90 = 0.0f;
+    f32 tallShare = 0.0f;
+    u32 overlooks = 0;
+    u32 criticalPath = 0;
+    u32 baked = 0;
+    for (u32 seed = 1; seed <= 8; ++seed) {
+        const DungeonBakeResult r = bakeDungeon(mineParams(seed));
+        if (r.empty()) {
+            continue;
+        }
+        const DungeonMetrics& m = r.metrics;
+        MESSAGE("seed ", seed, ": ", toText(m));
+        CHECK(m.nodes == r.mission.nodes.size());
+        CHECK(m.criticalPath > 0);
+        CHECK(m.walkableCells > 0);
+        CHECK(m.triangles > 0);
+        sightMean += m.sightMean;
+        sightP90 += m.sightP90;
+        tallShare += m.tallShare;
+        overlooks += m.overlookCells;
+        criticalPath += m.criticalPath;
+        ++baked;
+    }
+    REQUIRE(baked > 0);
+    const f32 n = static_cast<f32>(baked);
+    MESSAGE("sweep of ", baked, " dungeons: sight mean ", sightMean / n,
+            " m, p90 ", sightP90 / n, " m, tall ", 100.0f * tallShare / n,
+            " %, overlooks ", overlooks, ", critical path ",
+            static_cast<f32>(criticalPath) / n);
+    // Replays bit for bit, readings included.
+    const DungeonBakeResult a = bakeDungeon(mineParams(5));
+    const DungeonBakeResult b = bakeDungeon(mineParams(5));
+    CHECK(a.metrics.sightMean == b.metrics.sightMean);
+    CHECK(a.metrics.overlookCells == b.metrics.overlookCells);
+}
+
 TEST_SUITE_END();

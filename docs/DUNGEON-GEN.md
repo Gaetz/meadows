@@ -9,6 +9,10 @@
 > Réalise l'outil « générateur de bases de donjons par règles » du
 > MEADOWS-PLAN (§A, P1) : sortie = records/prefabs retouchables à la main,
 > jamais un système runtime du monde canonique (décision actée 6).
+>
+> **Suite : §8 — plan révisé DONJONS v2 (2026-12-20)**, centré sur les
+> espaces partagés (vides, ponts, balcons, vues) et les thèmes de
+> donjons. Proposé, pas encore ouvert.
 
 ---
 
@@ -543,3 +547,399 @@ seams tiennent.
   en interne, toujours petits).
 - Les fugitifs re-spawnent en références transient (disparaissent au
   voyage suivant) — voulu : une rencontre, pas un état du monde.
+
+---
+
+## 8. DONJONS v2 — plan révisé (2026-12-20)
+
+> Plan PROPOSÉ, pas encore ouvert en chantier : rien n'est construit. Il
+> part d'une critique de la v1 par le dev (« ne crée pas de donjons
+> intéressants ») et de deux passes de recherche. Priorité fixée par le
+> dev : **de véritables espaces souterrains** — des vides où l'on voit
+> les ponts et les couloirs qu'on parcourra, des salles sur deux étages
+> ou plus avec balcons. Les bulles reliées par des tunnels restent
+> permises, comme une loi de tracé parmi d'autres.
+
+### 8.1 Critique de la v1
+
+À garder tel quel : la fonction pure déterministe, la solvabilité sur
+les états de jeu, la marchabilité validée par la nav, la nav
+multi-niveaux (deux sols au même XZ : c'est ce qui rend les ponts
+possibles), le maillage par cellule, les records et le re-Accept,
+l'outil. Le défaut de la v1 est l'absence de vocabulaire de contenu.
+
+- **Mission** — une douzaine de nœuds par défaut ; 5 motifs tirés
+  uniformément ; sous-cycles greffés en « sucette » (appendices, jamais
+  entrecroisés avec le cycle principal) ; tous les nœuds `Room`
+  identiques (ni rôle, ni obstacle, ni intensité) ; un seul verrou
+  (grille + levier), clé toujours à un pas de la serrure ; `Hidden` =
+  tube plus étroit, `Dangerous` = un ennemi au milieu du couloir. Le §2
+  écartait le moteur de réécriture parce que « la qualité vient des
+  règles » — mais les règles n'ont pas été écrites non plus.
+- **Espace** — une salle = un slot de 14 m, donc une seule taille ;
+  placement « slot libre le plus proche du parent » et BFS orthogonal,
+  sans intention spatiale ; le « balcon = foreshadowing natif » du §2
+  n'est construit par rien ; salles hautes tirées à 25 % sans raison ;
+  la verticalité ne vit que dans les couloirs.
+- **Géométrie** — ellipsoïde à sol plat + capsule de 2,2 m + un seul
+  bruit. Ni piliers, ni corniches, ni gouffres, ni ponts, ni eau. Une
+  salle est une bulle fermée, un couloir un tube dans la roche pleine :
+  **rien ne traverse jamais un vide**, donc aucune vue.
+- **Peuplement** — tirages par salle (ennemi 45 %, filon en cul-de-sac,
+  torche tous les 13 m) ; aucune rencontre composée ; thème codé en dur
+  (`DungeonThemeForm`, promu au §7, jamais construit).
+
+### 8.2 Recherche (2026-12-20)
+
+Fiabilité : *lu* = page ouverte ; *mémoire* = rappel non vérifié, à
+revérifier avant de régler un chiffre dessus.
+
+- **Unexplored 1** (lu — Boris the Brave ; Dormans sur gamedeveloper) :
+  grille 5×5 de nœuds jamais déplacés ; **24 cycles majeurs** (dont
+  hub à trois leviers, lac dont la rive est la boucle) ; puis cycles
+  mineurs, règles d'allongement et de culs-de-sac ; nœuds abstraits
+  (`Obstacle`, `Lock/Key`) résolus TARD ; salles typées (bibliothèque,
+  forge, prison) avec leurs règles d'intérieur. Verrous : durs ou doux
+  (la lave se traverse, au prix fort), périssables, temporaires, à sens
+  unique (« valves ») ; verrous sans solution garantie permis hors du
+  chemin principal seulement.
+- **Unexplored 2** (lu — « Theory of the Place », « Tiles to Curves ») :
+  un site = approche → chemin → antichambre (rencontre contournable) →
+  seuil gardé → lieu → coffre-fort, plus entrées secondaires et repères
+  visibles ; gabarits de structure authorés, transformés par couches
+  (structure, rôles, thèmes). La logique reste sur grille, l'aspect
+  organique vient d'une déformation après coup.
+- **Bloodborne, donjons du Calice** (lu — wiki Tomb Prospectors) :
+  **pas de génération à l'exécution** : ~2 300 cartes stockées,
+  montées à partir de ~30 archétypes de salles. C'est notre cas
+  (générer hors ligne, puis retoucher). Trois **niveaux de hauteur**
+  discrets ; chaque salle déclare ceux qu'elle occupe et à quel niveau
+  sont ses portes ; escaliers et échelles typés par transition, échelle
+  absente = chute à sens unique. Salles retenues : balcon (rectangle à
+  piliers, haut et bas), pont entre deux balcons, pont-levis à levier
+  sur plateforme latérale, salle ronde à 2-3 étages percée vers le bas,
+  jardin (plateforme centrale, anneau de balcons, ascenseurs), **faille
+  à ponts empilés** traversant tous les niveaux, couloirs surplombés
+  d'un balcon atteint plus tard. Squelette : la grille de sortie est à
+  côté du point d'arrivée, son levier au fond de la boucle. Les rites
+  changent le contenu, jamais la géométrie. Critique (lu — M. R.
+  Johnson) : balcons qui ne mènent à rien, culs-de-sac sans butin,
+  routine levier-porte, défauts d'assemblage (échelles vers nulle part).
+- **Deep Rock Galactic** (lu — « Below Decks », éditeur communautaire) :
+  119 gabarits de salles faits main, en primitives ; bruit réglé **par
+  surface** (sol, mur, plafond) ; frontière externe bruitée et **noyau
+  interne protégé** ; orbes aléatoires (creuser ou combler) ; piliers
+  additifs ; sorties typées ; gabarits fusionnables en une très grande
+  caverne ; bruit, débris et palette par biome.
+- **Assemblage par tuiles** (lu — DunGen, Warframe, Trial Chambers,
+  Remnant 2) : porte = socle typé avec un habillage « connecté » ET un
+  habillage « bouché » ; sur-décorer puis garder un sous-ensemble ;
+  injection de pièces faites main à une profondeur normalisée ;
+  « épine fixe, organes aléatoires » ; couloirs volontairement
+  quelconques, identité portée par quelques lieux forts ; un trait
+  visuel fort par thème.
+- **Mises en scène** (lu — source de Brogue) : blueprints en données
+  qui choisissent leur site (cul-de-sac, vestibule, taille) et placent
+  leurs éléments par relations (« loin de l'origine », « en vue de »,
+  « dans le mur ») ; une serrure sous-traite sa clé à un blueprint
+  porte-clé. **metazelda** (lu) : intensité par nœud en dents de scie,
+  clé posée au pic d'intensité du palier précédent.
+- **Vues** (lu — Totten ; analyses d'Elden Ring) : perspective et
+  refuge (le refuge suivant doit être visible depuis le courant) ; une
+  porte fixe la caméra, donc la vue se compose dans son axe ; un but
+  centré se lit obligatoire, désaxé optionnel ; l'architecture comme
+  chemin (corniches, entablements). **Aucun générateur publié ne
+  produit délibérément des surplombs** : dans les jeux livrés ils
+  viennent de pièces authorées. Nous devrons donc le VÉRIFIER après
+  placement (§8.3, vues).
+- **Kits Skyrim** (lu — Burgess) : gabarit de porte unique, empreintes
+  multiples les unes des autres, sous-kits de puits pour l'empilement,
+  identité par mélange de kits et quelques pièces uniques.
+- **Milieux réels** (résumés d'articles + mémoire) : karst en arbre
+  d'affluents convergeant vers un collecteur, tubes ronds, canyons
+  étroits qui descendent, chambres aux jonctions agrandies par
+  effondrement, niveaux empilés (hauts secs, bas actifs) ; glace :
+  canyon à méandres, descente en marches de 1 à 5 m, moulins ; mine :
+  niveaux réguliers, galeries suivant le filon, travers-bancs,
+  montages et descenderies, chambre d'extraction.
+
+### 8.3 Principe central : l'espace partagé
+
+**Un nœud de mission n'est plus une salle.** C'est une **station** :
+un sol marchable (fond, corniche, balcon, palier, tablier de pont)
+portant un plan de sol, à l'intérieur d'un **espace**. Un espace est un
+vide qui occupe plusieurs slots et plusieurs étages et héberge
+plusieurs stations ; la bulle de la v1 est l'espace à une station.
+
+- **Arêtes internes** (visibles d'un bord à l'autre) : pont, corniche
+  le long de la paroi, escalier ou rampe à flanc, échelle, saut vers le
+  bas (le sens unique naturel). **Arêtes externes** : les tunnels de la
+  v1, avec des profils (§8.4).
+- **Un cycle se plie dans un espace** : ses deux arcs passent sur des
+  rives ou des niveaux opposés du même vide. On voit l'autre arc en
+  marchant le premier — le cycle devient lisible, ce que la v1 ne
+  montrait jamais.
+- **Familles d'espaces paramétriques** (C++, une fonction par
+  famille) : *faille* (vide linéaire, ponts empilés, le chemin serpente
+  d'une rive à l'autre en descendant), *atrium* (vide central, anneaux
+  de galeries sur 2-3 niveaux), *puits* (vertical, paliers en spirale),
+  *canyon* (méandres étroits et hauts, marches), *chambre
+  d'extraction* (grand vide irrégulier à gradins), *grande caverne*
+  (fusion de plusieurs gabarits, îlots et piliers), *bulle* (v1).
+  Plus des **gabarits authorés en données** (§8.4) pour les lieux forts.
+- **Géométrie** : le champ de densité reste ; il gagne des primitives
+  (boîte, cylindre, polyligne à rayon/hauteur variables), le bruit par
+  surface, le noyau protégé, et des **solides additifs** (pilier, arche
+  de roche, tablier). La règle des planchers plats se généralise : un
+  plan de sol PAR STATION. Une corniche = une couche haute plus large
+  que la couche basse. Les ponts bâtis (bois, pierre) sont des pièces
+  posées, avec collision et sol de nav.
+- **Vues, vérifiées comme la nav** : la mission porte des arêtes
+  « vue » non traversables (annoncer le but, montrer une récompense
+  refusée). Après placement, un lancer dans le champ de densité, de la
+  bouche d'entrée de la station amont à hauteur d'œil vers la station
+  aval, valide la ligne de vue ; sinon on re-tire, comme pour
+  l'invariant de marchabilité.
+- **Règles de composition** (issues de la recherche) : toute galerie
+  haute se paie (butin, levier, sortie, raccourci) ; un balcon peut
+  n'avoir aucun accès interne (vu maintenant, atteint plus tard par une
+  salle voisine) ; la sortie verrouillée se voit depuis l'entrée (la
+  sortie de service de la v1, généralisée) ; un pont peut être montré
+  levé, son levier ailleurs ; la vue se place dans l'axe d'une bouche ;
+  parapet sur les passerelles bâties.
+
+### 8.4 Les autres couches
+
+- **Thème en données — `DungeonThemeForm`** : lois de tracé et
+  familles d'espaces permises, motifs de mission, pools de gabarits,
+  profils de couloirs, bruit, matières, props, mises en scène,
+  vocabulaire de verrous. Un donjon peut porter **deux zones** de
+  thèmes différents (mine qui débouche sur une crypte).
+- **Gabarits — `DungeonRoomForm`** (modèle DRG) : primitives et
+  stations en enregistrements enfants (`childrenOf`, la réflexion reste
+  plate), connecteurs typés avec leur niveau, tags de rôle et de
+  taille, orbes aléatoires, prises d'ancrage relationnelles.
+- **Profils de couloirs** : boyau, tube, canyon, trou de serrure,
+  galerie boisée, escalier, puits, section noyée — un profil (largeur,
+  hauteur, forme du sol) au lieu d'un rayon.
+- **Mission** : une anatomie du lieu d'abord (archétypes authorés :
+  approche, antichambre, seuil, cœur, coffre-fort, entrée secondaire,
+  repère), les cycles remplissent ensuite ; une douzaine de motifs ;
+  **substitution d'une arête par un cycle** (vrai emboîtement, à la
+  place de la sucette) ; nœuds `Obstacle` résolus tard par le thème ;
+  verrous à attributs (dur/doux, sens unique, temporaire) ; intensité
+  par nœud. Toujours des fonctions C++, pas de moteur de réécriture.
+- **Mises en scène** (modèle Brogue) : blueprints en données, placement
+  relationnel, serrure qui sous-traite sa clé à un porte-clé (gardien,
+  autel qui effondre le sol, autre rive d'une faille). Budget
+  d'ennemis tiré de l'intensité, plus du tirage par salle. Culs-de-sac
+  récompensés ou élagués.
+- **Placement** : la grille reste (planarité par construction), plus
+  fine (~7 m), empreintes multi-slots et multi-étages, A* à coûts
+  (virages pénalisés, réemploi favorisé) à la place du BFS. Placement
+  continu par espaces de configuration (Edgar) : en réserve, seulement
+  si la grille se lit encore.
+- **Mesure** : chaque bake sort longueur du chemin critique, nombre de
+  choix, courbe d'intensité, diversité des espaces, nombre de vues
+  validées ; balayage de seeds pour comparer deux versions.
+
+### 8.5 Types de donjons
+
+| Thème | Loi de tracé | Espaces | Verrous et obstacles |
+|---|---|---|---|
+| Grotte naturelle | arbre d'affluents vers un collecteur, 2-3 niveaux empilés | chambres d'effondrement aux jonctions, faille, tubes, canyons ; **bulles permises** | siphon, étroiture, à-pic ; aucune porte |
+| Grotte de glace | canyon à méandres, marches de 1 à 5 m | moulins (puits), vasques, ponts de crevasse, sol de roche sous toit de glace | mur de glace à fondre, sol glissant |
+| Mine | orthogonal, niveaux stricts, galeries sur le filon | chambre d'extraction à gradins, puits du treuil, boisages, rails ; **bulles permises** | éboulement, monte-charge, niveau noyé à pomper |
+| Cave aménagée / crypte | bâti, petite échelle, entrée depuis un intérieur | voûtes, celliers, niches, salle à galerie | portes et clés, mur secret, percée vers une grotte |
+| Château abandonné | cour, logis, tours, sous-sols ; monte autant qu'il descend | grande salle à tribune, cage d'escalier ouverte, chemin de ronde | herse, escalier rompu, pont-levis |
+| Antre de bête | un seul lieu et son approche | une grande caverne, corniches d'observation | la bête elle-même ; entrée secondaire cachée |
+| Tombeau à tertre | axe court, chambres latérales | puits funéraire, salle à piliers | dalle, pièges, mur secret |
+| Citerne / égouts | réseau maillé sur un niveau d'eau | bassin à passerelles, déversoir | vanne qui change le niveau d'eau |
+| Temple d'esprit | atrium central, ailes par épreuve | atrium à galeries, pont montré avant d'être ouvert | verrous doux liés aux éléments des esprits |
+| Grande caverne (cité engloutie) | UN très grand vide, îlots et piliers | ruines sur corniches, ponts longs, repère visible de partout | trajets visibles mais détournés |
+
+Le temple d'esprit et les verrous élémentaires sont à recouper avec
+`CHANTIER-ESPRITS.md` avant d'être spécifiés. Citerne, niveau noyé et
+siphon dépendent de l'eau en intérieur (différé du §7).
+
+### 8.6 Briques proposées
+
+Ordre dicté par la priorité « espaces » ; chaque brique reste prouvable
+headless (doctests) avant le câblage en scène.
+
+1. **Mesure** — métriques par bake, balayage de seeds, coupes
+   verticales du champ en dump (l'ASCII par étage ne montre pas un
+   vide).
+2. **Socle géométrie** — nouvelles primitives, bruit par surface,
+   noyau protégé, solides additifs, un plan de sol par station.
+   Doctests : pont marchable au-dessus d'un sol marchable, corniche
+   sans ressaut, parois fermées.
+3. **Espaces dans le graphe spatial** — stations, empreintes
+   multi-slots/multi-étages, arêtes internes typées, A* à coûts ;
+   familles *bulle*, *faille*, *atrium*. Solvabilité et marchabilité
+   re-vérifiées.
+4. **Vues** — arêtes « vue », validation par lancer, repère, sortie
+   visible de l'entrée, pont refusé.
+5. **Thème et gabarits en données** — `DungeonThemeForm`,
+   `DungeonRoomForm`, profils de couloirs ; thèmes *mine* (refaite) et
+   *grotte naturelle* ; familles *puits*, *chambre d'extraction*.
+6. **Mission** — anatomie, rôles, intensité, motifs supplémentaires,
+   emboîtement, obstacles, verrous à attributs.
+7. **Mises en scène** — blueprints, porte-clés, budget d'ennemis,
+   culs-de-sac et galeries récompensés.
+8. **Performance et éclairage des grands volumes** — mesure sur le M1
+   Air (triangles visibles, cook Jolt, budget de lumières) ; le contrat
+   avec le rendu (lumières, froxels, GI en intérieur) s'écrit dans
+   cette brique et se consigne dans `RENDERING.md`.
+9. **Grotte de glace** — famille *canyon*, matière, sol glissant.
+10. **Bâti** — cave/crypte, puis château. La maçonnerie ne sort pas du
+    champ de densité (le surface nets arrondit les arêtes) : générateur
+    BÂTI (`docs/BATI.md`) ou second backend, à trancher à l'ouverture.
+11. **Thèmes restants** — antre, tombeau, grande caverne, puis citerne
+    et temple quand leurs dépendances (eau, esprits) sont levées.
+12. **Clôture** — revue des différés.
+
+### 8.6 bis Chantier ouvert (2026-12-20) — décisions et journal
+
+Le chantier **DONJONS v2** est ouvert sur la branche
+`chantier-donjons-v2`. Réponses du dev aux questions du §8.8 :
+
+- Échelles et escaliers praticables ; la mécanique d'échelle est à
+  programmer dans le chantier.
+- Bâti : pas de kit existant — un générateur produit le kit de pièces
+  (`MasonryKit`, sur les constructeurs vieillis de `engine/building/`).
+- L'eau en intérieur fait partie du chantier (volumes statiques
+  `WaterVolumeForm` ; ni courant ni simulation).
+- Les mines v1 exportées seront re-générées : pas de compatibilité, le
+  code v1 des étages mission/espace/champ est remplacé.
+- **Cinq types d'abord**, ceux que la carte actuelle appelle : grotte
+  naturelle, mine abandonnée, grotte de glace, cave/crypte sous village
+  ruiné, tombeau à tertre.
+- **Placement automatique** : le bac à sable pose et génère les donjons
+  de chaque carte, comme les bâtiments — dérogation à la décision 6 de
+  `MEADOWS-PLAN.md`, à y inscrire à la brique de placement.
+
+Ordre des briques retenu (il remplace la liste du §8.6) : 1 mesure,
+2 socle géométrie (`CarvePlan`), 3 espaces, 4 vues, 5 mission v2,
+6 thème + mises en scène + eau (→ grotte naturelle), 7 matière +
+éclairage + performance, 8 échelles, 9 mine, 10 grotte de glace,
+11 `MasonryKit` + bâti (→ cave/crypte), 12 tombeau à tertre,
+13 placement sur la carte, 14 clôture.
+
+**Brique 1 — mesure (2026-12-21).** `engine/dungeon/DungeonMetrics` :
+lectures de structure (nœuds, cycles, verrous, choix, culs-de-sac,
+chemin critique en états de jeu) et d'ouverture (portée de vue à hauteur
+d'œil sur 8 caps, hauteur d'air, part des sols sous 6 m d'air ou plus,
+cellules en surplomb — un sol marchable sur un tablier mince au-dessus
+d'un autre sol). Remplies par `bakeDungeon` (`DungeonBakeResult::
+metrics`), affichées dans le panneau, journalisées par un balayage de
+8 seeds (suite `slow`). `sectionAscii` : coupe verticale du champ.
+
+Référence v1 (8 seeds, grille 6, 2 étages, voxel 1,8 m) :
+
+| Lecture | v1 |
+|---|---|
+| Nœuds | 11 à 15 |
+| Chemin critique | **2 arêtes sur 6 seeds sur 8** (moyenne 2,75) |
+| Portée de vue moyenne / p90 | 7,6 m / 16,3 m |
+| Sols sous ≥ 6 m d'air | 5 % |
+| Cellules en surplomb | 20 sur ~160 000 |
+
+Lecture : le but est à deux couloirs de l'entrée sur la plupart des
+graines (l'arc court du motif à deux chemins vaut `arcRoomsMin` = 1
+salle, et l'ancrage « loin et profond » n'allonge que les couloirs, pas
+le graphe) ; on ne voit presque jamais à plus de 16 m ; il n'y a aucun
+surplomb. Ce sont les trois nombres que les briques 3 à 5 doivent
+déplacer.
+
+### 8.6 ter Évaluation du code v1 (2026-12-21)
+
+Demandée par le dev avant la suite. Lecture complète de
+`engine/dungeon/`, `world/dungeon/`, `DungeonGenTool`, des tests et des
+points de contact dans `LandscapeScene`.
+
+**Solide, gardé tel quel**
+- Étages purs et déterministes, chacun testé (44 cas donjon).
+- `MeshExtract` et `NavGrid` ne dépendent que d'une `DensityFn` : le
+  bon seam, réutilisable sans retouche.
+- Invariants VÉRIFIÉS (solvabilité en états de jeu, inondation de la
+  nav) plutôt que réparations.
+- Records : identités `Guid::combine`, add-or-update, table
+  `kAnchorEmits`, `data::RecordStager` partagé.
+- Discipline de couches respectée (`engine/dungeon` sans `data/`).
+
+**Défauts d'architecture, et ce que la v2 en fait**
+
+| Défaut | Conséquence | Réponse v2 |
+|---|---|---|
+| `slotCenter(params, pos)` sert d'oracle de coordonnées dans 5 fichiers ; `DensityField` se construit directement sur `SpaceGraph` | changer la forme d'une salle touche tout ; aucune trace de « ce qui a été creusé où » | `CarvePlan` devient le seul seam géométrique ; les stations portent leur position monde |
+| `DungeonBake.cpp` fait tout (AO, validation nav, 3 passes de peuplement, choix de barrière, torches, orchestration) | 600 lignes sans frontière, torches en ligne dans `bakeDungeon` | éclaté : `DungeonShade`, `DungeonValidate`, `DungeonPopulate`, orchestrateur mince |
+| La mine est câblée dans les couches génériques : `AnchorKind::OreVein`, PNJ « près du premier filon », `DungeonKit` à 6 cases, editorIds en dur dans l'outil, couleurs de roche littérales, `entranceDir` = −X, étages seulement vers le bas | un second thème demande du code partout | ancres par RÔLE + case de thème ; tout le reste dans `DungeonThemeForm` |
+| Contrat numérique implicite et dispersé : trois limites de marche (0,5 / 0,55 / 0,6) dans trois fichiers ; la marge de saut de la nav (1,0 m) suppose un bruit ≤ 0,9 m sans le vérifier | un thème au bruit plus fort rend la nav fausse EN SILENCE | constantes réunies (`NavContract`) ; le champ expose sa marge, la nav la lit |
+| `DensityField::sample` parcourt toutes les primitives deux fois, pour chaque échantillon de lattice, 6 fois par sommet (gradient) et 28 fois par sommet (AO) ; le champ est construit deux fois ; boucle de chunks mono-thread ; `anchorsOf` copie | tient pour 12 salles, pas pour des espaces à dizaines de primitives | grille d'accélération des primitives, un seul champ, gradient analytique par différences sur le cache de lattice |
+| Un sommet ne porte qu'une couleur ; `uv` sans signification | impossible de mêler sol, paroi, glace, concrétion | couches de matière par sommet (§8.6 quater) |
+| `NavGrid` ignore liens (échelles), eau, sauts | ni échelle ni siphon exprimables | liens hors-maillage + drapeau « noyé » |
+| Identité d'un donjon = graine seule (`dungeonGuidFor(seed)`) | même graine, autre thème ou autres réglages → mêmes guids, écrasement | identité = (site ou graine, thème) |
+| La logique levier → barrière et le chargement de la nav vivent dans `LandscapeScene.cpp` (5 974 lignes) | échelles et vannes l'alourdiraient encore | contrôleur dédié `game/scenes/DungeonInteractions` |
+| Variété nulle du peuplement : une form par famille d'ancre (tout ennemi est le même `Bandit`) | « l'ennui des clones » déjà noté au §7 | pools pondérés par rôle dans le thème |
+| Tests qui épinglent la géométrie v1 (entrée à `rayon` du centre, « une salle par slot ») ; `mineParams` dupliqué | seront faux par construction | réécrits sur les invariants (station atteignable, ancre sur sol) ; fabrique de params partagée |
+| Commentaires au style journal (« playtest », « seed 1336 », « retour dev ») | contraire à la politique de commentaires du 2026-07-22 | les fichiers réécrits la suivent ; l'histoire reste ici |
+
+Rien dans cette liste ne remet en cause le pipeline ; elle confirme que
+le remplacement des étages mission/espace/champ/bake est le bon
+périmètre et que `MeshExtract`, `NavGrid`, `DungeonRecords` s'étendent.
+
+### 8.6 quater Structure, pièces et matières par type
+
+Un donjon maçonné à arches et colonnes n'a ni la structure, ni les
+modèles, ni les textures d'une grotte creusée. Le thème
+(`DungeonThemeForm`) porte donc CINQ choix, pas seulement des poids :
+le **backend** (creusé, bâti, mixte), la **loi de tracé**, le **jeu de
+pièces**, la **palette de matières**, et l'**ambiance** (lumières,
+ambiant, poussière, sons).
+
+**Bibliothèque de matières des donjons.** Tableaux `.mtex` propres,
+manifeste `game/data/base/dungeons/materials.toml`, cuits par
+`cooker cook-terrain-materials` (comme `buildings/materials.toml`),
+dessinés par le chemin triplanaire de `building.frag` avec un second jeu
+de tableaux. Séparée de la bibliothèque du bâti pour pouvoir être cuite
+sans ses sources (`assets-src/buildings` n'existe que sur le PC
+Windows). Un sommet porte deux couches et un poids (sol/paroi par la
+normale, dépôt par bruit) ; l'AO et l'humidité restent en couleur.
+
+| Type | Backend | Parois | Sol | Dépôts et accents | Pièces générées | Props | Lumière et ambiance |
+|---|---|---|---|---|---|---|---|
+| Grotte naturelle | creusé | roche fissurée (`rock_face`, `cliff_grey`) | éboulis et gravier (`rocks_ground_06`, `Ground037`) | roche moussue près des entrées, calcite pâle sur les concrétions, boue au bord de l'eau | aucune pièce bâtie ; concrétions (stalagmites, stalactites, colonnes) et arches de roche en solides additifs du champ ; blocs d'effondrement du générateur `engine/rock` | os, restes de camp, feu de camp | pas de torches ; ambiant bas, lueurs ponctuelles (champignons, cristaux), gouttes |
+| Mine abandonnée | creusé + pièces | roche sombre taillée (`rock_05`, `rock_06`), moins de bruit, parois plus planes | terre battue (`rocky_trail`), planches sur les passerelles | veine de minerai (couche dédiée, à sourcer), poussière | cadres de boisage (deux poteaux, un chapeau), étais, passerelle en planches, échelle, rail, chevalement du treuil | caisses, wagonnet (`Prop_Crate`, `Prop_Wagon`), étai (`Prop_Support`), grille | torches espacées, certaines éteintes ; poussière dense |
+| Grotte de glace | creusé | glace bleue (à sourcer), bandes de débris | neige tassée (`snow-var2`) ou roche sous toit de glace | givre, congères (`snow-var3`) | stalactites et colonnes de glace, pont de neige | carcasses gelées | lumière bleutée diffuse (ambiant plus haut, teinté), vent |
+| Cave / crypte | bâti | moellons et pierre de taille (couches `wall-rubble`, `wall-blocks`, `wall-mossy` du bâti) | dalles (à sourcer) ou terre battue | enduit tombé (`plaster-worn`), mousse, salpêtre | mur, dalle, voûte en berceau, arc de porte, porte bouchée, pilier carré, colonne ronde, niche, volée d'escalier, parapet, brèche | tonneaux, caisses, étagères, mobilier du générateur `Furniture` (table, banc, coffre), sarcophage | torches murales aux portes ; ambiant très bas |
+| Tombeau à tertre | bâti | grandes dalles dressées (pierre sèche, `wall-blocks` à grande échelle) | terre, dalles brutes | racines, terre infiltrée, mousse | orthostates, linteau, dalle de couverture en encorbellement, pilier brut ; **ni arc ni voûte** | urnes, offrandes, sarcophage, pièges | aucune lumière posée ; ambiant minimal |
+
+Constats sur les ressources :
+- Le kit `ModularDungeon` du dépôt n'existe qu'en FBX/OBJ/Blend : il
+  n'est pas chargeable (le moteur lit du glTF). Il reste inutilisé
+  tant qu'il n'est pas converti ; le plan ne s'appuie pas dessus.
+- `MedievalVillageMegaKit` (glTF) fournit caisses, wagon, étai, grilles,
+  clôtures : assez pour la mine et la cave.
+- Quatre matières manquent et sont à sourcer en CC0 (Poly Haven ou
+  ambientCG) : **glace**, **dalles de sol**, **veine de minerai**,
+  **calcite**. En attendant, une couche existante teintée les remplace,
+  marquée dans le manifeste.
+
+### 8.7 Différés du §7 rouverts par ce plan
+
+Les autres motifs de cycle (brique 6), le second backend de géométrie
+(brique 10), les clés-objets (briques 6-7), l'entrée depuis un
+intérieur existant (cave, brique 10), les lacs et rivières souterrains
+(brique 11), et les portals d'occlusion si la mesure de la brique 8 le
+demande. Les autres différés gardent leur déclencheur.
+
+### 8.8 Questions ouvertes (au dev)
+
+- Les échelles et l'escalade : mécanique joueur disponible, ou
+  seulement escaliers, rampes et sauts vers le bas ?
+- Bâti : générateur BÂTI ou kit de pièces pour les caves et le château ?
+- L'eau en intérieur : dans ce chantier, ou thèmes aquatiques reportés ?
+- Compatibilité : les mines v1 déjà exportées restent-elles
+  régénérables à l'identique (ancien chemin gardé derrière
+  `kDungeonBakeVersion`), ou accepte-t-on de les re-générer ?

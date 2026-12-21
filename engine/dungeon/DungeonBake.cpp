@@ -557,6 +557,13 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
 
     result.cellSize = params.cellSize;
 
+    result.metrics = measureMission(result.mission);
+    measureSpace(result.metrics, result.navGrid, densityFn);
+    for (const DungeonBakeResult::CellMesh& cellMesh : result.cellMeshes) {
+        result.metrics.triangles +=
+            static_cast<u32>(cellMesh.mesh.indices.size()) / 3;
+    }
+
     // Torch anchors along visible corridors: march the centerline, drop an
     // anchor on alternating walls every torchSpacing meters. Unlit kinds
     // (hidden passages) stay dark on purpose.

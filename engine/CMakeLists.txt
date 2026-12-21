@@ -33,6 +33,7 @@ add_library(meadows STATIC
     rock/Rock.cpp
     rock/Solid.cpp
     dungeon/DungeonBake.cpp
+    dungeon/DungeonMetrics.cpp
     dungeon/MeshExtract.cpp
     dungeon/MissionGraph.cpp
     dungeon/NavGrid.cpp

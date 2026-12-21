@@ -5,6 +5,7 @@
 #include "engine/assets/MeshData.hpp"
 #include "engine/core/Defines.hpp"
 #include "engine/dungeon/DensityField.hpp"
+#include "engine/dungeon/DungeonMetrics.hpp"
 #include "engine/dungeon/MissionGraph.hpp"
 #include "engine/dungeon/NavGrid.hpp"
 #include "engine/dungeon/SpaceGraph.hpp"
@@ -68,6 +69,8 @@ struct DungeonBakeResult {
     vector<CellMesh> cellMeshes;
 
     NavGrid navGrid; // stage D5, baked from the same field as the meshes
+
+    DungeonMetrics metrics; // structure and openness readings of this bake
 
     struct Torch {
         Vec3 position;   // on the tunnel wall, world (interior) coordinates

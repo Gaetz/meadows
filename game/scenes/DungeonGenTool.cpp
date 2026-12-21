@@ -94,15 +94,11 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
             ImGui::TextColored({ 1.0f, 0.5f, 0.4f, 1.0f },
                                "Bake failed to embed: retune (bigger grid?)");
         } else {
-            u32 triangles = 0;
-            for (const auto& cellMesh : result->cellMeshes) {
-                triangles +=
-                    static_cast<u32>(cellMesh.mesh.indices.size()) / 3;
-            }
-            ImGui::Text("%zu rooms, %zu cells, %zu torches, %u tris",
+            ImGui::Text("%zu rooms, %zu cells, %zu torches",
                         result->space.rooms.size(),
-                        result->cellMeshes.size(), result->torches.size(),
-                        triangles);
+                        result->cellMeshes.size(), result->torches.size());
+            ImGui::TextWrapped(
+                "%s", dungeon::toText(result->metrics).c_str());
             if (ImGui::Button("Accept -> records (door here)")) {
                 accept(ctx);
             }

@@ -33,6 +33,7 @@
     DungeonBakeTest.cpp
     DungeonDensityTest.cpp
     DungeonMeshTest.cpp
+    DungeonMetricsTest.cpp
     DungeonMissionTest.cpp
     DungeonNavTest.cpp
     DungeonRecordsTest.cpp
