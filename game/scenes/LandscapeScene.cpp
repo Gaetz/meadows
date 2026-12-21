@@ -2656,6 +2656,30 @@ InteractionContext LandscapeScene::makeInteractionContext() {
                 interaction.say(texts.get("mine.lever.stuck"), 3.0f);
             }
         },
+        // [E] on a ladder — it stands at its reference, the climber faces
+        // the reference's forward; its height is its form's.
+        [this](ecs::Entity ladder) {
+            if (!ladder.is_alive() || !ladder.has<world::RefId>()) {
+                return;
+            }
+            const data::FormHandle base = ladder.get<world::RefId>().base;
+            const reflect::TypeInfo* type = forms.typeOf(base);
+            if (!type ||
+                !type->isA(gameplay::FurnitureForm::staticTypeInfo().id)) {
+                return;
+            }
+            const auto* form =
+                static_cast<const gameplay::FurnitureForm*>(forms.get(base));
+            if (form->climbHeight <= 0.0f) {
+                return;
+            }
+            const world::Transform& at = ladder.get<world::Transform>();
+            const Vec3 forward = at.rotation * Vec3 { 0.0f, 0.0f, 1.0f };
+            playerController.beginClimb(
+                { at.position,
+                  glm::normalize(Vec3 { forward.x, 0.0f, forward.z }),
+                  form->climbHeight });
+        },
         [this](f32 hours) { applySleep(hours); },
         [this](f32 hours) { applyWait(hours); },
         &gameTags,

@@ -188,6 +188,38 @@ TEST_CASE("dungeon space: tunnels only descend vertically on one-way edges") {
     }
 }
 
+TEST_CASE("dungeon space: ladders climb two-way tunnels, cell to cell") {
+    u32 ladders = 0;
+    for (u32 seed = 1; seed <= 40; ++seed) {
+        const MissionGraph mission = buildMissionGraph(missionParams(seed));
+        SpaceParams params = spaceParams(seed);
+        params.ladders = true;
+        const SpaceGraph g = buildSpaceGraph(mission, params);
+        CAPTURE(seed);
+        REQUIRE_FALSE(g.empty());
+        CHECK(isSolvable(mission, g));
+        for (const Link& link : g.links) {
+            for (size_t i = 1; i < link.cells.size(); ++i) {
+                const GridPos& a = link.cells[i - 1];
+                const GridPos& b = link.cells[i];
+                if (a.x != b.x || a.z != b.z || a.floor == b.floor) {
+                    continue;
+                }
+                if (link.oneWay) {
+                    CHECK(b.floor == a.floor + 1); // a drop, downward
+                    continue;
+                }
+                ++ladders;
+                // A ladder joins two tunnel cells, never a station.
+                CHECK(i >= 2);
+                CHECK(i + 1 < link.cells.size());
+                CHECK(std::abs(a.floor - b.floor) == 1);
+            }
+        }
+    }
+    CHECK(ladders >= 10);
+}
+
 TEST_CASE("dungeon space: the goal anchors far from the entrance and deep") {
     for (u32 seed = 1; seed <= 30; ++seed) {
         const MissionGraph mission = buildMissionGraph(missionParams(seed));

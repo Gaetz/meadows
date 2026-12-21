@@ -24,6 +24,7 @@
     ConcurrentQueueTest.cpp
     ConditionTest.cpp
     CookerTest.cpp
+    ClimbingTest.cpp
     CsvImportTest.cpp
     CuesSchedulesTest.cpp
     DeathPersistenceTest.cpp

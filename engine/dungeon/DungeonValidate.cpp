@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace dungeon {
 
@@ -19,6 +20,8 @@ constexpr u32 kNone = ~0u;
 struct Walk {
     const NavGrid& grid;
     vector<u32> columnOfLevel;
+    // Ladders as pairs of levels (foot, top), joined both ways.
+    vector<std::pair<u32, u32>> portals;
 
     explicit Walk(const NavGrid& g) : grid(g), columnOfLevel(g.levels.size()) {
         const u32 columns = grid.width * grid.depth;
@@ -69,6 +72,13 @@ struct Walk {
         const i32 ix = static_cast<i32>(column % grid.width);
         const i32 iz = static_cast<i32>(column / grid.width);
         const f32 y = grid.levels[level].floorY;
+        for (const auto& [low, high] : portals) {
+            if (low == level) {
+                visit(high, false);
+            } else if (high == level) {
+                visit(low, false);
+            }
+        }
         static constexpr i32 kSteps[4][2] = {
             { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
         for (const auto& s : kSteps) {
@@ -180,11 +190,19 @@ u32 clearSights(const SpaceGraph& space, const DensityField& field) {
 }
 
 bool navValidates(const SpaceGraph& space, const NavGrid& grid,
-                  const Vec3& entrancePos) {
+                  const Vec3& entrancePos, const vector<Ladder>& ladders) {
     if (grid.empty()) {
         return false;
     }
-    const Walk walk(grid);
+    Walk walk(grid);
+    for (const Ladder& ladder : ladders) {
+        const u32 low = walk.snap(ladder.foot + Vec3 { 0.0f, 0.3f, 0.0f });
+        const u32 high = walk.snap(ladderTop(ladder) + Vec3 { 0.0f, 0.3f, 0.0f });
+        if (low == kNone || high == kNone) {
+            return false; // a ladder with no floor at one end
+        }
+        walk.portals.push_back({ low, high });
+    }
     const u32 levelCount = static_cast<u32>(grid.levels.size());
 
     // Walk components: the sets of levels joined by plain steps.

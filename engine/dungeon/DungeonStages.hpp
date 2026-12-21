@@ -19,6 +19,23 @@ namespace dungeon {
 void shadeMesh(render::MeshData& mesh, const DensityField& field,
                const SpaceGraph& space, const ShadeParams& shade, u32 seed);
 
+// A ladder up a two-way shaft: where it stands, which way the climber
+// faces, how high it goes. The climber steps off at the top a little way
+// along `facing` (ladderTop).
+struct Ladder {
+    Vec3 foot { 0.0f };
+    Vec3 facing { 0.0f, 0.0f, 1.0f }; // unit, horizontal
+    f32 height { 0.0f };
+};
+Vec3 ladderTop(const Ladder& ladder);
+
+// The ladders of a layout, one per vertical hop of its two-way tunnels.
+vector<Ladder> laddersOf(const SpaceGraph& space, const CarveParams& carve);
+
+// A ladder as a mesh: two rails and their rungs, the rails standing a
+// meter past the top so there is something to hold stepping off.
+render::MeshData ladderMesh(f32 height);
+
 // Walkability as a GENERATION INVARIANT, checked on the baked nav grid
 // before the expensive mesh pass:
 //   - every station is reachable from the entrance, falls allowed;
@@ -27,9 +44,10 @@ void shadeMesh(render::MeshData& mesh, const DensityField& field,
 //     is a one-way;
 //   - wherever the player can end up, falls included, a way back to the
 //     entrance exists.
+// A ladder joins its foot and its top both ways.
 // A failing embedding is re-rolled.
 bool navValidates(const SpaceGraph& space, const NavGrid& grid,
-                  const Vec3& entrancePos);
+                  const Vec3& entrancePos, const vector<Ladder>& ladders);
 
 // How many of the layout's sight lines are clear: a straight line of air
 // from the eye to the thing shown.

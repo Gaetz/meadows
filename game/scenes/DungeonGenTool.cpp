@@ -39,6 +39,12 @@ core::Guid cellMeshAssetGuid(const core::Guid& dungeonId, i32 cx, i32 cz) {
                                core::Guid { key, 0x636D657368617373ull });
 }
 
+core::Guid pieceMeshAssetGuid(const core::Guid& dungeonId, i32 piece) {
+    return core::Guid::combine(
+        dungeonId,
+        core::Guid { static_cast<u64>(piece), 0x7069656365617373ull });
+}
+
 core::Guid navAssetGuid(const core::Guid& dungeonId) {
     return core::Guid::combine(dungeonId,
                                core::Guid { 1, 0x6E76676173736574ull });
@@ -182,7 +188,8 @@ void DungeonGenTool::accept(const DungeonGenContext& ctx) {
     std::filesystem::create_directories(dir, errc);
 
     vector<std::pair<core::Guid, str>> writtenAssets;
-    writtenAssets.reserve(result->cellMeshes.size() + 1);
+    writtenAssets.reserve(result->cellMeshes.size() +
+                          result->pieces.size() + 1);
     for (const auto& cellMesh : result->cellMeshes) {
         char name[64];
         std::snprintf(name, sizeof(name), "cell_%d_%d.cmesh", cellMesh.cx,
@@ -196,6 +203,19 @@ void DungeonGenTool::accept(const DungeonGenContext& ctx) {
         }
         writtenAssets.emplace_back(
             cellMeshAssetGuid(dungeonId, cellMesh.cx, cellMesh.cz),
+            str { "dungeons/" } + dirName + "/" + name);
+    }
+    for (size_t i = 0; i < result->pieces.size(); ++i) {
+        const str name = result->pieces[i].name + ".cmesh";
+        if (!assets::saveCookedMesh(dir / name, result->pieces[i].mesh,
+                                    dungeon::kDungeonBakeVersion)) {
+            LOG_ERROR("Dungeon gen: writing {} failed — accept aborted, "
+                      "nothing registered (retry Accept)",
+                      (dir / name).string());
+            return;
+        }
+        writtenAssets.emplace_back(
+            pieceMeshAssetGuid(dungeonId, static_cast<i32>(i)),
             str { "dungeons/" } + dirName + "/" + name);
     }
     if (!dungeon::writeNvgFile(dir / "nav.nvg", result->navGrid,
@@ -247,12 +267,15 @@ void DungeonGenTool::accept(const DungeonGenContext& ctx) {
     const std::function<core::Guid(i32, i32)> cellAsset = [&](i32 cx, i32 cz) {
         return cellMeshAssetGuid(dungeonId, cx, cz);
     };
+    const std::function<core::Guid(i32)> pieceAsset = [&](i32 piece) {
+        return pieceMeshAssetGuid(dungeonId, piece);
+    };
     const vector<world::DungeonAnchor> anchors { anchor };
     const world::DungeonStageResult staged =
         world::stageDungeonRecords(world::DungeonStageInputs {
             ctx.levelEditor.editSession(), ctx.forms, ctx.worldModel, *result,
             dungeonId, name, cellAsset, navAsset, anchors, baked->palette,
-            doorModel, doorMaterial });
+            &pieceAsset, doorModel, doorMaterial });
     LOG_INFO("Dungeon gen: '{}' staged ({} cells, {} torches) — door at "
              "({:.1f}, {:.1f}, {:.1f}); Export writes the mod",
              dungeonName, staged.cellCount, staged.torchCount,

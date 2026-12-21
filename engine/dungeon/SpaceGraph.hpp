@@ -90,8 +90,8 @@ struct Link {
     LinkKind via { LinkKind::Tunnel };
     // Tunnels: the grid cells the tunnel was routed through, endpoints
     // included. Segment slopes decide walkability: XZ moves are flat,
-    // diagonal floor moves are ramps, pure-vertical moves are shafts (only
-    // produced for one-way drops).
+    // diagonal floor moves are ramps, pure-vertical moves are shafts — a
+    // drop on a one-way link, a ladder on a two-way one.
     vector<GridPos> cells;
     // Every kind: the walkable line on the floor, world coordinates,
     // from station a to station b.
@@ -126,6 +126,9 @@ struct SpaceParams {
     // The chance a chasm holds water on its floor, and how deep.
     f64 waterShare { 0.0 };
     f32 waterDepth { 2.2f };
+    // Ladders: a two-way tunnel may climb straight up a shaft from one
+    // floor to the next. Off, floors are only joined by ramps.
+    bool ladders { false };
     // Build the mission's sight lines: a gorge from the seeing end, the
     // seen end as its guest.
     bool sights { true };

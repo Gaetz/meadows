@@ -7,6 +7,7 @@
 #include "engine/ecs/World.hpp" // ecs::Entity
 #include "game/InputActions.hpp" // game::ActionMap
 #include "game/Settings.hpp"     // game::Settings
+#include "gameplay/actors/Climbing.hpp"
 #include "gameplay/actors/Swimming.hpp" // gameplay::MoveMode (D2b)
 #include "gameplay/combat/PlayerAction.hpp" // gameplay::PlayerAction
 
@@ -197,6 +198,11 @@ private:
     // True = the frame's movement was consumed (no jump/dodge/sprint).
     bool updateSwimming(f32 dt, const PlayerContext& ctx, f32 jog,
                         f32 accelRate);
+    // The ladder branch: climbStep owns where the climber is and when the
+    // climb ends, this places the body. True = the frame's movement was
+    // consumed.
+    bool updateClimbing(f32 dt, const PlayerContext& ctx);
+    void endClimb();
     // Advances the MeleeSwing machine and, through the Active window,
     // sweeps the blade segment against the NPC capsules (one code path
     // with the NPCs: gameplay/combat/MeleeSwing).
@@ -214,6 +220,11 @@ public:
     void beginFinish(const PlayerContext& ctx, Npc& target);
     // The finishing blow's charge, 0..1 (the crosshair ring); -1 = none.
     f32 finishCharge() const;
+    // [E] on a ladder: the body leaves the ground for it. Forward and back
+    // climb; the top steps off onto the upper floor, the foot back onto
+    // the lower one, Jump lets go. A blow that shakes the body lets go too.
+    void beginClimb(const gameplay::LadderClimb& ladder);
+    bool climbing() const { return climb_.has_value(); }
 
 private:
     // The finishing hit itself: the equipped weapon's blow, the crime pass
@@ -236,6 +247,9 @@ private:
     f32 dodgeTimer { 0.0f };
     Vec3 dodgeDir { 0.0f };
     bool weaponDrawn_ { true }; // R toggles; starts drawn (adventurer)
+    // On a ladder: which one, and how far up it.
+    std::optional<gameplay::LadderClimb> climb_;
+    f32 climbAt_ { 0.0f };
     // Swimming (decideMoveMode owns the transitions).
     gameplay::MoveMode moveMode_ { gameplay::MoveMode::Ground };
     f32 swimCostAccumulator { 0.0f };

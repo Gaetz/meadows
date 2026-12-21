@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 
 #include "DungeonFixtures.hpp"
@@ -116,6 +117,38 @@ TEST_CASE("dungeon bake: the exit door hugs the entrance's outer wall") {
     CHECK(std::abs(r.entrancePos.z - c.z) < 0.01f);
     CHECK(r.entrancePos.y < 2.0f);
     CHECK(r.entrancePos.y > -2.0f);
+}
+
+TEST_CASE("dungeon bake: ladders get a mesh of their height and an anchor") {
+    u32 ladders = 0;
+    for (u32 seed = 1; seed <= 6 && ladders == 0; ++seed) {
+        DungeonParams p = mineParams(seed);
+        p.space.ladders = true;
+        const DungeonBakeResult r = bakeDungeon(p);
+        CAPTURE(seed);
+        REQUIRE_FALSE(r.empty());
+        for (const auto& anchor : r.anchorsOf(AnchorKind::Ladder)) {
+            ++ladders;
+            REQUIRE(anchor.piece >= 0);
+            REQUIRE(static_cast<size_t>(anchor.piece) < r.pieces.size());
+            const render::MeshData& mesh =
+                r.pieces[static_cast<size_t>(anchor.piece)].mesh;
+            CHECK_FALSE(mesh.vertices.empty());
+            CHECK(mesh.indices.size() % 3 == 0);
+            // About a floor high, and the mesh stands a little past it.
+            const f32 height = anchor.halfExtents.y;
+            CHECK(height > 8.0f);
+            CHECK(height < 14.0f);
+            f32 top = 0.0f;
+            for (const render::MeshVertex& v : mesh.vertices) {
+                top = std::max(top, v.position.y);
+                CHECK(v.position.y >= 0.0f);
+            }
+            CHECK(top >= height);
+            CHECK(top < height + 1.6f);
+        }
+    }
+    CHECK(ladders >= 1);
 }
 
 // The comparison bench of the generator: the readings a redesign is judged

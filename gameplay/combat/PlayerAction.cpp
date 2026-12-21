@@ -18,7 +18,10 @@ BodyControl decideBodyControl(const BodyControlInputs& in) {
     if (in.prostrate) {
         return BodyControl::Prostrate;
     }
-    return in.staggered ? BodyControl::Staggered : BodyControl::Free;
+    if (in.staggered) {
+        return BodyControl::Staggered;
+    }
+    return in.climbing ? BodyControl::Climbing : BodyControl::Free;
 }
 
 PlayerAction decidePlayerAction(const PlayerActionInputs& in) {

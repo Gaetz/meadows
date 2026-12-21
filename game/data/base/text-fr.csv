@@ -266,3 +266,5 @@ prompt.grabHold, — [E maintenu] Saisir
 prompt.grab,[E maintenu] Saisir {}
 prompt.grab.name,l'objet
 prompt.throwHold, — [F] Lancer (maintenu : plus loin)
+prompt.climb,[E] Grimper {}
+prompt.climb.name,l'échelle

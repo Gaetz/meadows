@@ -84,6 +84,9 @@ struct DungeonStageInputs {
     const core::Guid& navAsset;
     const vector<DungeonAnchor>& anchors;
     const DungeonPalette& palette;
+    // The registered `.cmesh` asset of a mesh the bake made
+    // (bake.pieces[i]). Null = the bake has no pieces to place.
+    const std::function<core::Guid(i32 piece)>* pieceMeshAsset { nullptr };
     const core::Guid& doorModel;
     const core::Guid& doorMaterial;
 };

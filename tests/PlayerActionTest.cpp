@@ -132,3 +132,21 @@ TEST_CASE("body control: what each state allows") {
     CHECK(traitsOf(BodyControl::Grabbing).canSprint);
     CHECK(traitsOf(BodyControl::Grabbing).canJump);
 }
+
+TEST_CASE("player action: only an unshaken body stays on a ladder") {
+    using gameplay::BodyControl;
+    using gameplay::decideBodyControl;
+    using gameplay::traitsOf;
+    gameplay::BodyControlInputs in;
+    in.climbing = true;
+    CHECK(decideBodyControl(in) == BodyControl::Climbing);
+    // Hands on the rungs: no weapon, no dodge, the ladder moves him.
+    CHECK(traitsOf(BodyControl::Climbing).handsBusy);
+    CHECK_FALSE(traitsOf(BodyControl::Climbing).canMove);
+    CHECK_FALSE(traitsOf(BodyControl::Climbing).canDodge);
+    in.staggered = true;
+    CHECK(decideBodyControl(in) == BodyControl::Staggered);
+    in.staggered = false;
+    in.prostrate = true;
+    CHECK(decideBodyControl(in) == BodyControl::Prostrate);
+}

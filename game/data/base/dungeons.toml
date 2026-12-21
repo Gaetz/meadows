@@ -339,6 +339,7 @@ chamberShare = 0.2
 spaceHeadroom = 9.0
 waterShare = 0.3
 waterDepth = 2.0
+ladders = true
 tunnelRadius = 2.1
 roomHeight = 6.5
 noiseAmplitude = 0.55

@@ -10,6 +10,7 @@
 #include "data/plugins/RecordStager.hpp"
 #include "engine/core/DetMath.hpp"
 #include "engine/core/Log.hpp"
+#include "gameplay/interaction/FurnitureForms.hpp"
 #include "world/worldspace/WorldForms.hpp"
 
 namespace world {
@@ -51,6 +52,9 @@ constexpr u64 kPatrolRefBase = 0x150000; // NPC wander anchors
 constexpr u64 kPropRefBase = 0x160000;
 constexpr u64 kWaterRefBase = 0x170000;
 constexpr u64 kWaterFormBase = 0x180000; // one WaterVolumeForm per body
+constexpr u64 kLadderRefBase = 0x190000;
+constexpr u64 kLadderFormBase = 0x1A0000; // one FurnitureForm per ladder
+constexpr u64 kTimberMaterial = 0x07;     // what the made pieces wear
 
 // How each anchor family becomes references, one row per AnchorKind in
 // enum order (pinned by static_assert) — also the STAGING order, which
@@ -75,6 +79,7 @@ constexpr AnchorEmit kAnchorEmits[] = {
     { AnchorKind::PatrolPoint, kPatrolRefBase, "patrol", true },
     { AnchorKind::Prop, kPropRefBase, "prop", true },
     { AnchorKind::Water, kWaterRefBase, "water", true },
+    { AnchorKind::Ladder, kLadderRefBase, "ladder", true },
 };
 static_assert(sizeof(kAnchorEmits) / sizeof(kAnchorEmits[0]) ==
               static_cast<size_t>(AnchorKind::Count));
@@ -507,6 +512,40 @@ core::Guid stageWaterForm(Staging& st, const BakeAnchor& anchor, size_t i) {
     return water.id;
 }
 
+// A ladder: its own FurnitureForm — the height is the form's — over the
+// mesh the bake made for it, in the wood of the building materials.
+core::Guid stageLadderForm(Staging& st, const BakeAnchor& anchor, size_t i) {
+    const DungeonStageInputs& in = st.in;
+    if (!in.pieceMeshAsset || anchor.piece < 0) {
+        return {};
+    }
+    data::MaterialForm wood;
+    wood.id = derived(in.dungeonId, kTimberMaterial);
+    wood.editorId = in.dungeonName + "_timber";
+    wood.building = true; // building material layers in the vertices
+    st.stage.ensure(data::MaterialForm::staticTypeInfo(), wood.id,
+                    wood.editorId);
+    st.stage.live(in.forms, wood);
+    st.stage.setAll(wood);
+
+    gameplay::FurnitureForm ladder;
+    ladder.id = derived(in.dungeonId, kLadderFormBase + i);
+    std::snprintf(st.editorId, sizeof(st.editorId), "%s_ladder_form_%zu",
+                  in.dungeonName.c_str(), i);
+    ladder.editorId = st.editorId;
+    ladder.displayName = "Echelle";
+    ladder.category = "ladder";
+    ladder.interaction = "ladder";
+    ladder.model = (*in.pieceMeshAsset)(anchor.piece);
+    ladder.material = wood.id;
+    ladder.climbHeight = anchor.halfExtents.y;
+    st.stage.ensure(gameplay::FurnitureForm::staticTypeInfo(), ladder.id,
+                    ladder.editorId);
+    st.stage.live(in.forms, ladder);
+    st.stage.setAll(ladder);
+    return ladder.id;
+}
+
 // The indexed anchor families (bake.populateAnchors), instantiated from
 // the palette per kAnchorEmits in table (= enum) order. An anchor whose
 // slot resolves to no form is skipped, and whatever an earlier Accept
@@ -531,6 +570,8 @@ void stageIndexedAnchors(Staging& st) {
             } else if (row.kind == AnchorKind::Water) {
                 base = stageWaterForm(st, anchor, i);
                 anchor.position.y -= anchor.halfExtents.y;
+            } else if (row.kind == AnchorKind::Ladder) {
+                base = stageLadderForm(st, anchor, i);
             } else {
                 base = in.palette.at(anchor.slot);
             }
@@ -644,7 +685,7 @@ DungeonStageResult stageDungeonRecords(
     const DungeonPalette palette = paletteOf(kit);
     return stageDungeonRecords(DungeonStageInputs {
         session, forms, model, bake, dungeonId, dungeonName, cellMeshAsset,
-        navAsset, anchors, palette, doorModel, doorMaterial });
+        navAsset, anchors, palette, nullptr, doorModel, doorMaterial });
 }
 
 } // namespace world

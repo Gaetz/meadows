@@ -547,17 +547,18 @@ bool findFreeSlot(const Grid& grid, const GridPos& anchor, i32 wantFloor,
 // --- Routing the tunnels --------------------------------------------------
 
 // Routes a tunnel from station `a` to station `b` through FREE cells only.
-// Moves: flat XZ steps, ramp steps (XZ + floor, walkable both ways), and —
-// only for one-way edges — pure vertical drops. Cheapest path, an already
+// Moves: flat XZ steps, ramp steps (XZ + floor, walkable both ways), pure
+// vertical drops on one-way edges, and ladders where the layout has them. Cheapest path, an already
 // dug shareable tunnel costing less than fresh rock so plain tunnels merge;
 // ties break on the cell index, so the route replays.
-bool routeTunnel(Grid& grid, i32 a, i32 b, bool allowDrop, bool shareable,
-                 vector<GridPos>& outPath) {
+bool routeTunnel(Grid& grid, i32 a, i32 b, bool allowDrop, bool allowLadder,
+                 bool shareable, vector<GridPos>& outPath) {
     constexpr i32 kUnvisited = -1;
     constexpr i32 kFlat = 10;
     constexpr i32 kReuse = 7;
     constexpr i32 kRamp = 16;
     constexpr i32 kDrop = 12;
+    constexpr i32 kLadder = 14;
     const size_t total = grid.cells.size();
     vector<i32> prev(total, kUnvisited);
     vector<i32> cost(total, 0);
@@ -578,7 +579,8 @@ bool routeTunnel(Grid& grid, i32 a, i32 b, bool allowDrop, bool shareable,
         { 1, 0, 0 },  { -1, 0, 0 },  { 0, 1, 0 },   { 0, -1, 0 },
         { 1, 0, 1 },  { -1, 0, 1 },  { 0, 1, 1 },   { 0, -1, 1 },
         { 1, 0, -1 }, { -1, 0, -1 }, { 0, 1, -1 },  { 0, -1, -1 },
-        { 0, 0, 1 }, // pure drop, gated below
+        { 0, 0, 1 },  // straight down: a drop or a ladder, gated below
+        { 0, 0, -1 }, // straight up: a ladder
     };
     const auto traversable = [&](const GridPos& g) {
         if (!grid.inside(g)) {
@@ -617,11 +619,20 @@ bool routeTunnel(Grid& grid, i32 a, i32 b, bool allowDrop, bool shareable,
             // A drop opens in a tunnel's floor, never in a station's: the
             // middle of a station is where its content stands. Landing in
             // one from above is the one-way point.
-            if (drop && (!allowDrop || grid.at(cur) >= 0)) {
-                continue;
-            }
             const GridPos next { cur.x + s[0], cur.z + s[1],
                                  cur.floor + s[2] };
+            if (drop) {
+                if (!grid.inside(next) || grid.at(cur) >= 0) {
+                    continue;
+                }
+                // Down a one-way: a drop, wherever it lands. Either way on
+                // a two-way: a ladder, tunnel to tunnel.
+                const bool falls = allowDrop && s[2] > 0;
+                const bool climbs = allowLadder && grid.at(next) < 0;
+                if (!falls && !climbs) {
+                    continue;
+                }
+            }
             if (!grid.inside(next) ||
                 !(s[2] != 0 ? traversableStrict(next) : traversable(next))) {
                 continue;
@@ -660,7 +671,7 @@ bool routeTunnel(Grid& grid, i32 a, i32 b, bool allowDrop, bool shareable,
                     continue;
                 }
             }
-            const i32 step = drop ? kDrop
+            const i32 step = drop ? (allowDrop ? kDrop : kLadder)
                              : s[2] != 0 ? kRamp
                              : grid.at(next) == kCorridorShared ? kReuse
                                                                 : kFlat;
@@ -1003,7 +1014,8 @@ bool tryEmbed(const MissionGraph& mission, const SpaceParams& params,
         const bool shareable =
             !e.oneWay && e.lockId == 0 && edgeTraits(e.kind).shareable;
         if (!routeTunnel(grid, static_cast<i32>(e.a), static_cast<i32>(e.b),
-                         e.oneWay, shareable, link.cells)) {
+                         e.oneWay, !e.oneWay && params.ladders, shareable,
+                         link.cells)) {
             return false;
         }
         link.via = LinkKind::Tunnel;

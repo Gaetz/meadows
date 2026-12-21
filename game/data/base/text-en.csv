@@ -265,3 +265,5 @@ prompt.grabHold, — [Hold E] Grab
 prompt.grab,[Hold E] Grab {}
 prompt.grab.name,the object
 prompt.throwHold, — [F] Throw (hold to throw farther)
+prompt.climb,[E] Climb {}
+prompt.climb.name,the ladder

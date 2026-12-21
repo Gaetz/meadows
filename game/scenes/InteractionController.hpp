@@ -77,6 +77,9 @@ struct InteractionContext {
     // [E] on a lever (dungeon locks): the scene opens the paired barrier
     // (world::barrierForLever inverts lever reference -> barrier).
     std::function<void(ecs::Entity lever)> pullLever;
+    // [E] on a ladder: the scene hands it to the player controller
+    // (PlayerController::beginClimb), which climbs it.
+    std::function<void(ecs::Entity ladder)> climbLadder;
     // Sleep in a bed, fired at the black of the fade: the scene runs
     // gameplay::sleepCharacter over the player (clock, needs, regen,
     // injury recovery — the time-skip path).
@@ -176,7 +179,8 @@ private:
                                  Grave,      // homage [E] / deposit [F]
                                  Mount,      // ride it
                                  Container,  // loot it (mine chest)
-                                 Lever };    // pull it (dungeon locks)
+                                 Lever,      // pull it (dungeon locks)
+                                 Ladder };   // climb it
     // The frame's prompt, in order: the aim scan (the nearest
     // interactable in front of the eye sets promptEntity / promptKind),
     // its label, then what [E] and [F] do on it.

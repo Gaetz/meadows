@@ -51,6 +51,7 @@ struct DungeonThemeForm : Form {
     f32 spaceHeadroom { 9.0f };
     f32 waterShare { 0.0f };
     f32 waterDepth { 2.2f };
+    bool ladders { false }; // two-way tunnels may climb a shaft by ladder
 
     // Carving.
     f32 tunnelRadius { 2.2f };
@@ -107,6 +108,7 @@ struct DungeonThemeForm : Form {
         REFLECT_FIELD(spaceHeadroom)
         REFLECT_FIELD(waterShare)
         REFLECT_FIELD(waterDepth)
+        REFLECT_FIELD(ladders)
         REFLECT_FIELD(tunnelRadius)
         REFLECT_FIELD(roomHeight)
         REFLECT_FIELD(noiseAmplitude)

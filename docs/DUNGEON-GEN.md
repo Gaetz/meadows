@@ -1053,6 +1053,33 @@ erreur. **Non vérifié : l'image.** Personne n'a encore regardé un donjon
 v2 à l'écran — matières, échelle des tuiles, lisibilité des vides,
 coût image sur le M1 Air restent à juger en jeu.
 
+**Brique 8 — échelles (2026-12-21).**
+
+- **Génération** : avec `ladders` (thème), un tunnel à double sens peut
+  monter droit d'un étage par un puits, de cellule de tunnel à cellule de
+  tunnel (jamais dans une station). `laddersOf` en tire une échelle par
+  saut vertical : posée contre la paroi du puits du côté d'où le tunnel
+  du haut arrive, le grimpeur sort par là.
+- **Pièces fabriquées** (`DungeonBakeResult::pieces`) : le bake produit
+  lui-même des maillages et les pose par ancre (`Anchor::piece`).
+  L'échelle est la première ; c'est le socle du kit de maçonnerie de la
+  brique 11. Les pièces suivent le contrat de sommet du bâti et portent
+  ses matières (bois de charpente).
+- **Validation** : une échelle relie son pied et son sommet dans la
+  marche de la nav (les deux doivent avoir un sol). Les PNJ ne grimpent
+  pas : `InteriorNavigator` ignore les échelles, ils restent à leur
+  niveau.
+- **Enregistrements** : un `FurnitureForm` par échelle (interaction
+  `ladder`, `climbHeight`) sur le maillage écrit par l'outil.
+- **Joueur** : `gameplay/actors/Climbing` (le patron de `Swimming` : une
+  fonction pure décide, le contrôleur exécute) ; `BodyControl::Climbing`
+  (mains prises, pas d'esquive) ; [E] sur l'échelle, avant/arrière pour
+  monter et descendre, saut pour lâcher ; un coup qui ébranle fait
+  lâcher ; aucun dégât de chute dû pour la hauteur grimpée.
+
+Non vérifié en jeu : la sensation de la grimpe, la position de la
+caméra sur l'échelle, la sortie en haut du puits.
+
 ### 8.6 ter Évaluation du code v1 (2026-12-21)
 
 Demandée par le dev avant la suite. Lecture complète de

@@ -36,6 +36,7 @@ enum class AnchorKind : u8 {
     PatrolPoint, // plain stations: NPC wander anchors
     Prop,        // set dressing placed by a set piece
     Water,       // a body of still water (halfExtents set)
+    Ladder,      // up a shaft (piece set; halfExtents.y = its height)
     Count,
 };
 
@@ -150,6 +151,17 @@ struct DungeonBakeResult {
 
     NavGrid navGrid; // stage D5, baked from the same field as the meshes
 
+    // Meshes the bake itself made, placed by anchors (Anchor::piece): a
+    // ladder of the height its shaft asked for, the pieces of a masonry
+    // kit. Local frame: origin on the floor, +Z forward. Their vertices
+    // follow the BUILDING vertex contract (building::BuildingLayer in the
+    // uv, baked channels in the colour).
+    struct Piece {
+        str name;
+        render::MeshData mesh;
+    };
+    vector<Piece> pieces;
+
     DungeonMetrics metrics; // structure and openness readings of this bake
 
     struct Torch {
@@ -170,6 +182,7 @@ struct DungeonBakeResult {
         f32 width { 1.0f };
         u32 slot { 0 };              // palette slot, 0 = none
         Vec3 halfExtents { 0.0f };   // Water: the box, centred on position
+        i32 piece { -1 };            // index into pieces, -1 = none
     };
     // All kinds interleaved in populate order. Within one kind the order
     // is the family's index order: the records emitter keys reference ids

@@ -2,7 +2,9 @@
 
 #include <cmath>
 #include <optional>
+#include <string>
 
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Rng.hpp"
 #include "engine/dungeon/DungeonStages.hpp"
 #include "engine/dungeon/MeshExtract.hpp"
@@ -56,8 +58,9 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
         const bool viewsOk =
             navAttempt >= 8 ||
             clearSights(result.space, *field) == result.space.sights.size();
-        navOk = viewsOk && navValidates(result.space, result.navGrid,
-                                        result.entrancePos);
+        navOk = viewsOk &&
+                navValidates(result.space, result.navGrid, result.entrancePos,
+                             laddersOf(result.space, carve));
     }
     if (!navOk) {
         return DungeonBakeResult {}; // caller retunes params
@@ -66,6 +69,31 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
     core::Rng populateRng(params.seed ^ 0xE11E31E5u);
     populateAnchors(result, params, populateRng, *field);
     placeTorches(result, params, *field);
+
+    // Ladders: one mesh per distinct height (to the quarter meter), one
+    // anchor per ladder.
+    for (const Ladder& ladder : laddersOf(result.space, carve)) {
+        const f32 height = std::ceil(ladder.height * 4.0f) * 0.25f;
+        const str name = "ladder_" + std::to_string(
+                                          static_cast<i32>(height * 100.0f));
+        i32 piece = -1;
+        for (size_t i = 0; i < result.pieces.size(); ++i) {
+            piece = result.pieces[i].name == name ? static_cast<i32>(i)
+                                                  : piece;
+        }
+        if (piece < 0) {
+            piece = static_cast<i32>(result.pieces.size());
+            result.pieces.push_back({ name, ladderMesh(height) });
+        }
+        DungeonBakeResult::Anchor anchor;
+        anchor.kind = AnchorKind::Ladder;
+        anchor.position = ladder.foot;
+        anchor.yawDeg = glm::degrees(
+            dmath::atan2(ladder.facing.x, ladder.facing.z));
+        anchor.halfExtents = { 0.0f, ladder.height, 0.0f };
+        anchor.piece = piece;
+        result.anchors.push_back(anchor);
+    }
 
     const DensityFn densityFn = [&field](const Vec3& p) {
         return field->sample(p);

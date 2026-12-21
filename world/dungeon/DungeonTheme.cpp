@@ -83,6 +83,7 @@ DungeonThemeBuild buildDungeonTheme(const data::FormDatabase& database,
     p.space.spaceHeadroom = theme.spaceHeadroom;
     p.space.waterShare = theme.waterShare;
     p.space.waterDepth = theme.waterDepth;
+    p.space.ladders = theme.ladders;
 
     p.carve.tunnelRadius = theme.tunnelRadius;
     p.carve.roomHeight = theme.roomHeight;
