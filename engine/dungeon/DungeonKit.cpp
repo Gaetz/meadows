@@ -325,14 +325,14 @@ struct Standing {
 
 // The piece named `name`, made by `make` the first time it is asked for.
 template <typename Make>
-i32 pieceOf(DungeonBakeResult& result, const str& name, bool rock,
-            bool collides, Make&& make) {
+i32 pieceOf(DungeonBakeResult& result, const str& name, bool collides,
+            Make&& make) {
     for (size_t i = 0; i < result.pieces.size(); ++i) {
         if (result.pieces[i].name == name) {
             return static_cast<i32>(i);
         }
     }
-    result.pieces.push_back({ name, make(), rock, collides });
+    result.pieces.push_back({ name, make(), collides });
     return static_cast<i32>(result.pieces.size() - 1);
 }
 
@@ -366,7 +366,7 @@ i32 doorwayPiece(Standing& ctx, const KitRule& rule, f32 width, f32 height) {
     const bool arch = rule.piece == KitPiece::Arch;
     const KitLook look { rule.layers, ctx.params.seed ^ 0xA2C4u };
     return pieceOf(ctx.result, sized(arch ? "arch" : "lintel", rule, width, height),
-                   false, false, [&] {
+                   false, [&] {
                        return arch ? archMesh(width, height, 0.7f, look)
                                    : lintelMesh(width, height, 0.7f, look);
                    });
@@ -470,7 +470,7 @@ void standBridges(Standing& ctx, const KitRule& rule) {
                          (link.kind == EdgeKind::Dangerous ? 0.6f : 1.0f) *
                          0.78f;
         const i32 piece = pieceOf(ctx.result, sized("parapet", rule, length, 0.0f),
-                                  false, false,
+                                  false,
                                   [&] { return parapetMesh(length, look); });
         // The level run each side of the slope, and a level span whole.
         for (size_t i = 2; i + 1 < link.points.size(); ++i) {
@@ -578,7 +578,7 @@ void standRing(Standing& ctx, const KitRule& rule, u32 index) {
         const f32 girth = column ? 0.36f : 0.8f;
         const i32 piece = pieceOf(
             ctx.result, sized(column ? "column" : "pier", rule, height, girth),
-            false, true, [&] {
+            true, [&] {
                 return column ? columnMesh(height, girth, look)
                               : pierMesh(height, girth, look);
             });
@@ -616,7 +616,7 @@ void standInStation(Standing& ctx, const KitRule& rule, u32 index) {
     const auto fixed = [&](const char* name, bool collides, auto make) {
         return pieceOf(ctx.result,
                        sized(name, rule, static_cast<f32>(index % 3), 0.0f),
-                       false, collides, make);
+                       collides, make);
     };
     if (rule.site == KitSite::Centre) {
         const i32 piece =
@@ -643,7 +643,7 @@ void standInStation(Standing& ctx, const KitRule& rule, u32 index) {
             const KitLook rockLook { rule.layers,
                                      ctx.params.seed ^ (variant * 0x51u) };
             piece = pieceOf(ctx.result, sized("boulder", rule, radius, 0.0f),
-                            true, true,
+                            true,
                             [&] { return boulderMesh(radius, rockLook); });
         } else if (rule.piece == KitPiece::Sarcophagus) {
             piece = fixed("sarcophagus", true,
@@ -656,7 +656,7 @@ void standInStation(Standing& ctx, const KitRule& rule, u32 index) {
             piece = pieceOf(ctx.result,
                             sized("rubble", rule, static_cast<f32>(variant),
                                   0.0f),
-                            false, false,
+                            false,
                             [&] { return rubbleMesh(rubbleLook); });
         }
         // Backed onto the wall, facing the room.

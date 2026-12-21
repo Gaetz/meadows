@@ -63,13 +63,12 @@ struct DungeonThemeForm : Form {
     f32 bridgeRadius { 2.0f };
     i32 chamberPillars { 3 };
     // Built: square rooms and corridors, columns in ranks, masonry. Set
-    // the noise amplitudes and corridorWobble to 0 with it; wallLayer and
-    // the three other layers then index the BUILDING material library.
+    // the noise amplitudes and corridorWobble to 0 with it.
     bool built { false };
     f32 corridorWidth { 2.6f };
     f32 corridorHeight { 3.0f };
-    i32 footLayer { 2 };     // built: the lowest meter of a wall
-    i32 ceilingLayer { 1 };  // built
+    i32 footLayer { 18 };    // built: the lowest meter of a wall
+    i32 ceilingLayer { 16 }; // built
     f32 wear { 0.05f };      // built: m a corner is off true
     f32 concretions { 0.0f };  // 0..1: stalagmites, stalactites
     i32 chamberBenches { 0 };  // benches of rock up a chamber wall
@@ -220,8 +219,8 @@ struct DungeonSetpieceFeatureForm : Form {
 // `spacing` meters), "bridge" (along a level bridge's edges), "ring"
 // (four round a station's middle, floor to roof), "centre", "wall".
 // station (ring, centre, wall): which stations, a set piece site name.
-// layerA / layerB: the piece's material layers — of the building library,
-// of the dungeon library for a boulder.
+// layerA / layerB: the piece's material layers (dungeons/materials.toml):
+// its own and what it is patched with.
 struct DungeonKitForm : Form {
     core::Guid parent; // DungeonThemeForm
     str piece { "arch" };
@@ -231,8 +230,8 @@ struct DungeonKitForm : Form {
     f32 spacing { 8.0f };
     i32 countMin { 1 };
     i32 countMax { 1 };
-    i32 layerA { 3 };
-    i32 layerB { 0 };
+    i32 layerA { 19 };
+    i32 layerB { 16 };
 
     REFLECT_BEGIN(DungeonKitForm, Form)
         REFLECT_FIELD(parent)

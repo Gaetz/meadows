@@ -1,3 +1,5 @@
+#include "engine/building/BuildingLayers.hpp"
+#include "engine/dungeon/DungeonLayers.hpp"
 #include "engine/render/WorldRenderer.hpp"
 
 #include "engine/core/Clock.hpp"
@@ -175,8 +177,10 @@ const WorldRenderer::SystemEntry WorldRenderer::kSystems[] = {
           r.terrainLightMap.create(d, j);
           r.terrainShadeMap.create(d, j);
           r.terrainPathMap.create(d, j);
-          r.buildingMaterials.create(d, r.cfg.buildingMaterialPaths);
-          r.dungeonMaterials.create(d, r.cfg.dungeonMaterialPaths);
+          r.buildingMaterials.create(d, r.cfg.buildingMaterialPaths,
+                                     building::Layer_Count);
+          r.dungeonMaterials.create(d, r.cfg.dungeonMaterialPaths,
+                                    dungeon::Layer_Count);
           r.fireScorch.create(d);
       },
       [](WorldRenderer& r, rhi::Device& d) {

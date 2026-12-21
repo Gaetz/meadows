@@ -24,9 +24,18 @@ enum DungeonLayer : u32 {
     Layer_SnowCrust,
     Layer_Ice,
     Layer_Calcite,
-    Layer_Ore,
+    Layer_OreRock,
     Layer_Boulders,
     Layer_Moss, // the shader's damp deposit: keeps index 15
+    // What was built or left: the kit's and the masonry's.
+    Layer_Brick,
+    Layer_Flagstone,
+    Layer_Megalith,
+    Layer_Sandstone,
+    Layer_Iron,
+    Layer_Planks,    // sawn, put up not long ago
+    Layer_TimberOld, // rough, generations old
+    Layer_Roots,
     Layer_Count,
 };
 

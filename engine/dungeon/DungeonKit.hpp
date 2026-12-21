@@ -18,10 +18,10 @@
 namespace dungeon {
 
 // One mesh builder each. Sizes are the caller's: the kit fits the place.
-// `layers` are two material layers of the building library (the piece's
-// stone and what it is patched with); `seed` varies the wear.
+// `layers` are two DungeonLayers (the piece's stone and what it is patched
+// with); `seed` varies the wear.
 struct KitLook {
-    Vec2 layers { 3.0f, 0.0f };
+    Vec2 layers { 19.0f, 16.0f };
     u32 seed { 1 };
 };
 
@@ -41,8 +41,7 @@ render::MeshData sarcophagusMesh(const KitLook& look);
 render::MeshData altarMesh(const KitLook& look);
 // Fallen masonry: a few blocks where they came to rest.
 render::MeshData rubbleMesh(const KitLook& look);
-// A block the rock itself shed (engine/rock), wearing dungeon layers
-// `layers` instead: it belongs to the cave's own rock.
+// A block the rock itself shed (engine/rock).
 render::MeshData boulderMesh(f32 radius, const KitLook& look);
 
 // Stands the kit of `params.kit` in the baked dungeon: pieces into

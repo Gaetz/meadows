@@ -1,24 +1,23 @@
 #include "engine/render/landscape/BuildingMaterials.hpp"
 
 #include "engine/assets/CookedTexture.hpp"
-#include "engine/building/BuildingLayers.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/rhi/Device.hpp"
 
 namespace render {
 
-void BuildingMaterials::create(rhi::Device& device, const Paths& paths) {
+void BuildingMaterials::create(rhi::Device& device, const Paths& paths,
+                               u32 layers) {
     destroy();
     if (!device.caps().textureCompressionBC || paths.albedo.empty()) {
         return;
     }
     const auto load = [&](const str& path, rhi::TextureFormat expected) {
         const auto tex = assets::loadCookedTexture(path);
-        if (!tex || tex->format != expected ||
-            tex->arrayLayers != building::Layer_Count) {
+        if (!tex || tex->format != expected || tex->arrayLayers != layers) {
             LOG_WARN("BuildingMaterials: '{}' missing, of the wrong format "
-                     "or not {} layers — buildings draw unlit of texture",
-                     path, static_cast<u32>(building::Layer_Count));
+                     "or not {} layers — its surfaces draw without texture",
+                     path, layers);
             return rhi::TextureHandle {};
         }
         return device.createTexture(tex->desc(), tex->payload.data());
@@ -51,8 +50,7 @@ void BuildingMaterials::create(rhi::Device& device, const Paths& paths) {
                                  { .binding = 9,
                                    .texture = orm,
                                    .sampler = sampler } } }) };
-    LOG_INFO("BuildingMaterials: cooked arrays loaded ({} layers)",
-             static_cast<u32>(building::Layer_Count));
+    LOG_INFO("BuildingMaterials: cooked arrays loaded ({} layers)", layers);
 }
 
 void BuildingMaterials::destroy() {

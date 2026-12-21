@@ -126,8 +126,6 @@ TEST_CASE("dungeon kit: a theme's rules stand their pieces in the dungeon") {
         for (u32 n = 0; n < 5; ++n) {
             counts[n] += piece.name.rfind(names[n], 0) == 0 ? 1 : 0;
         }
-        // The dungeon's own rock for a boulder, masonry for the rest.
-        CHECK(piece.rock == (piece.name.rfind("boulder", 0) == 0));
         // Inside the carved bounds.
         CHECK(anchor.position.x > r.boundsMin.x);
         CHECK(anchor.position.x < r.boundsMax.x);

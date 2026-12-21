@@ -1284,6 +1284,31 @@ la nav ne les connaît pas ; toutes portent encore les matières du bâti ;
 ni voûtes, ni niches, ni portes ; aucun objet de la vie médiévale ni
 plante — ce sont des modèles à sourcer, liste soumise au dev.
 
+**Matières sourcées (2026-12-21, liste validée par le dev).** Treize
+jeux CC0 téléchargés dans `assets-src/dungeons` (hors dépôt) : Poly
+Haven `castle_brick_01`, `monastery_stone_floor`, `medieval_blocks_03`,
+`old_sandstone_02`, `marble_cliff_03`, `dark_rock_02`, `rusty_metal_04`,
+`dark_wooden_planks` (bois neuf), `rough_wood` (bois ancien), `roots`,
+`brown_mud_03` ; ambientCG `Moss002`, `Ice003`. La bibliothèque des
+donjons passe à **24 couches** (`dungeon::DungeonLayer`) : les 16
+premières pour la roche, les 8 suivantes pour ce qui est bâti ou laissé
+(brique, dalles, grands blocs, grès taillé, fer, planches, vieux bois,
+terre à racines). Les doublures (glace, calcite, minerai, boue, mousse)
+sont remplacées.
+
+Conséquence : **toute surface de donjon porte désormais la bibliothèque
+des donjons** — roche, maçonnerie du mailleur en blocs, pièces du kit,
+échelles et boisage. Celle du bâti n'y sert plus.
+`BuildingMaterials::create` reçoit le nombre de couches de sa
+bibliothèque (elle exigeait 16 : les tableaux à 24 étaient refusés et
+les surfaces sortaient en couleurs brutes — vu sur capture).
+
+Vu sur captures : crypte en brique sur dalles d'ardoise, tertre en
+grands blocs sur sol à racines. `Ice003` est une glace de lac presque
+noire : en paroi entière elle éteint la grotte ; le thème la porte en
+veines dans une paroi de neige croûtée. Un vrai bleu de glacier
+demandera une teinte au shader.
+
 ### 8.6 quinquies État du chantier (2026-12-21)
 
 | Brique | État |

@@ -29,12 +29,12 @@ struct BlockParams {
     // sharing a corner moves it the same way and the mesh stays closed.
     f32 wear { 0.05f };
     u32 seed { 1337 };
-    // Material layers by what a face is (the vertex contract of the
-    // building shader: two layers in the uv).
-    Vec2 wallLayers { 0.0f, 1.0f };
-    Vec2 footLayers { 2.0f, 0.0f }; // the lowest meter of a wall
-    Vec2 floorLayers { 3.0f, 1.0f };
-    Vec2 ceilingLayers { 1.0f, 0.0f };
+    // Material layers by what a face is (two DungeonLayers in the uv: the
+    // face's own and its patch).
+    Vec2 wallLayers { 16.0f, 18.0f };
+    Vec2 footLayers { 18.0f, 16.0f }; // the lowest meter of a wall
+    Vec2 floorLayers { 17.0f, 6.0f };
+    Vec2 ceilingLayers { 16.0f, 18.0f };
 };
 
 // The faces of the field's air inside [chunkMin, chunkMax). Vertices in

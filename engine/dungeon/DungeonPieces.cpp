@@ -3,7 +3,6 @@
 #include <cmath>
 #include <string>
 
-#include "engine/building/BuildingLayers.hpp"
 #include "engine/core/DetMath.hpp"
 
 namespace dungeon {
@@ -97,8 +96,8 @@ vector<Ladder> laddersOf(const SpaceGraph& space, const CarveParams& carve) {
 
 render::MeshData ladderMesh(f32 height) {
     render::MeshData mesh;
-    const Vec2 wood { static_cast<f32>(building::Layer_Timber),
-                      static_cast<f32>(building::Layer_Planks) };
+    const Vec2 wood { static_cast<f32>(Layer_TimberOld),
+                      static_cast<f32>(Layer_Planks) };
     const Vec3 channels { 0.9f, 0.3f, 0.25f };
     const f32 half = 0.3f;  // half the width between the rails
     const f32 rail = 0.045f;
@@ -116,8 +115,8 @@ render::MeshData ladderMesh(f32 height) {
 
 render::MeshData timberSetMesh(f32 radius) {
     render::MeshData mesh;
-    const Vec2 wood { static_cast<f32>(building::Layer_Timber),
-                      static_cast<f32>(building::Layer_PlanksDark) };
+    const Vec2 wood { static_cast<f32>(Layer_TimberOld),
+                      static_cast<f32>(Layer_Planks) };
     const Vec3 channels { 0.85f, 0.4f, 0.45f };
     // The posts stand in from the walls and lean in a little at the top;
     // the cap sits on them, a hand's breadth proud each side.

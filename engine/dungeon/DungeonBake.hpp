@@ -158,7 +158,8 @@ struct KitRule {
     f32 spacing { 8.0f }; // Rib: meters between two
     i32 countMin { 1 };   // Wall: how many per station
     i32 countMax { 1 };
-    Vec2 layers { 3.0f, 0.0f }; // material layers (the piece's library)
+    // The piece's material layers (DungeonLayer): its own and its patch.
+    Vec2 layers { 19.0f, 16.0f };
 };
 
 struct DungeonParams {
@@ -199,16 +200,13 @@ struct DungeonBakeResult {
     NavGrid navGrid; // stage D5, baked from the same field as the meshes
 
     // Meshes the bake itself made, placed by anchors (Anchor::piece): a
-    // ladder of the height its shaft asked for, the pieces of a masonry
-    // kit. Local frame: origin on the floor, +Z forward. Their vertices
-    // follow the BUILDING vertex contract (building::BuildingLayer in the
-    // uv, baked channels in the colour).
+    // ladder of the height its shaft asked for, the pieces of the kit.
+    // Local frame: origin on the floor, +Z forward. Their vertices follow
+    // the rock's own contract (two DungeonLayers in the uv, baked channels
+    // in the colour).
     struct Piece {
         str name;
         render::MeshData mesh;
-        // The mesh wears the dungeon library's layers (a fallen block of
-        // the place's own rock) instead of the building library's.
-        bool rock { false };
         bool collides { false };
     };
     vector<Piece> pieces;
@@ -265,8 +263,7 @@ struct DungeonBakeResult {
         return nullptr;
     }
 
-    // The cell meshes are masonry (the block mesher): their vertices carry
-    // BUILDING material layers, where rock carries dungeon layers.
+    // The cell meshes are masonry (the block mesher), not rock.
     bool built { false };
 
     Vec3 entrancePos { 0.0f }; // floor point of the entrance station
