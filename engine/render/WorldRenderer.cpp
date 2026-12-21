@@ -950,10 +950,10 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
             uniforms.model = instance.transform;
             uniforms.tint = instance.tint;
             uniforms.info.x = instance.emissive;
-            // y: project the materials from world space (dungeon rock
-            // runs unbroken across cells); z: meters per tile, 0 = the
-            // library's own.
-            uniforms.info.y = dungeon ? 1.0f : 0.0f;
+            // y: project the materials from world space (a surface cut
+            // into one mesh per cell runs unbroken across them); z:
+            // meters per tile, 0 = the library's own.
+            uniforms.info.y = instance.worldProjected ? 1.0f : 0.0f;
             uniforms.info.z = instance.surfaceTile;
             MeshDraw& draw = meshDraws[i];
             if (draw.ubo.id() == 0) {

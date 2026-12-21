@@ -33,6 +33,9 @@ struct MaterialForm : Form {
     // meters one texture tile covers (0 = the renderer's default).
     bool dungeon { false };
     f32 surfaceTile { 0.0f };
+    // A building-contract mesh cut into several (generated masonry, one
+    // mesh per cell): project its materials from world space too.
+    bool worldProjected { false };
 
     REFLECT_BEGIN(MaterialForm, Form)
         REFLECT_FIELD(albedoTexture)
@@ -43,6 +46,7 @@ struct MaterialForm : Form {
         REFLECT_FIELD(building)
         REFLECT_FIELD(dungeon)
         REFLECT_FIELD(surfaceTile)
+        REFLECT_FIELD(worldProjected)
     REFLECT_END()
 };
 

@@ -115,12 +115,20 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
             const Vec3 hi { static_cast<f32>(cx + 1) * cell,
                             field->boundsMax().y + 2.0f,
                             static_cast<f32>(cz + 1) * cell };
-            render::MeshData mesh =
-                extractChunkMesh(densityFn, lo, hi, params.voxelSize);
+            render::MeshData mesh;
+            if (params.carve.built) {
+                BlockParams block = params.block;
+                block.seed = params.seed;
+                mesh = extractBlockMesh(densityFn, lo, hi, block);
+                occludeMesh(mesh, *field);
+            } else {
+                mesh = extractChunkMesh(densityFn, lo, hi, params.voxelSize);
+                shadeMesh(mesh, *field, result.space, params.shade,
+                          params.seed);
+            }
             if (mesh.vertices.empty()) {
                 continue;
             }
-            shadeMesh(mesh, *field, result.space, params.shade, params.seed);
             // Re-base on the cell corner: the emitted reference carries the
             // corner as its position, so the mesh loads as an ordinary
             // static prop.
@@ -133,6 +141,7 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
         }
     }
     result.cellSize = params.cellSize;
+    result.built = params.carve.built;
 
     result.metrics = measureMission(result.mission);
     measureSpace(result.metrics, result.navGrid, densityFn, field->margin());

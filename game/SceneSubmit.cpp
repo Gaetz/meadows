@@ -181,6 +181,8 @@ void resolveMeshMaterials(const data::FormDatabase& forms,
             mesh.building = material->building;
             mesh.dungeon = material->dungeon;
             mesh.surfaceTile = material->surfaceTile;
+            mesh.worldProjected =
+                material->worldProjected || material->dungeon;
         }
     }
 }

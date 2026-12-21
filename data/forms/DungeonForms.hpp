@@ -62,6 +62,15 @@ struct DungeonThemeForm : Form {
     f32 voidNoise { 2.2f };
     f32 bridgeRadius { 2.0f };
     i32 chamberPillars { 3 };
+    // Built: square rooms and corridors, columns in ranks, masonry. Set
+    // the noise amplitudes and corridorWobble to 0 with it; wallLayer and
+    // the three other layers then index the BUILDING material library.
+    bool built { false };
+    f32 corridorWidth { 2.6f };
+    f32 corridorHeight { 3.0f };
+    i32 footLayer { 2 };     // built: the lowest meter of a wall
+    i32 ceilingLayer { 1 };  // built
+    f32 wear { 0.05f };      // built: m a corner is off true
     f32 concretions { 0.0f };  // 0..1: stalagmites, stalactites
     i32 chamberBenches { 0 };  // benches of rock up a chamber wall
 
@@ -120,6 +129,12 @@ struct DungeonThemeForm : Form {
         REFLECT_FIELD(voidNoise)
         REFLECT_FIELD(bridgeRadius)
         REFLECT_FIELD(chamberPillars)
+        REFLECT_FIELD(built)
+        REFLECT_FIELD(corridorWidth)
+        REFLECT_FIELD(corridorHeight)
+        REFLECT_FIELD(footLayer)
+        REFLECT_FIELD(ceilingLayer)
+        REFLECT_FIELD(wear)
         REFLECT_FIELD(concretions)
         REFLECT_FIELD(chamberBenches)
         REFLECT_FIELD(torchSpacing)

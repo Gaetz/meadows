@@ -41,6 +41,15 @@ void carveStation(const SpaceGraph& graph, u32 index,
                   const CarveParams& params, CarvePlan& plan) {
     const Station& station = graph.stations[index];
     const f32 halfHeight = params.roomHeight * 0.5f;
+    if (params.built) {
+        // A square room: its floor on the plane, its walls plumb.
+        plan.shapes.push_back(carveBox(
+            { station.floor.x, station.floor.y + halfHeight - 0.5f,
+              station.floor.z },
+            { station.radius, halfHeight + 0.5f, station.radius }, 0.0f,
+            station.floor.y, 0.0f));
+        return;
+    }
     Shape pocket = carveEllipsoid(
         { station.floor.x, station.floor.y + halfHeight * kLift,
           station.floor.z },
@@ -109,8 +118,9 @@ void carveSpace(const SpaceGraph& graph, u32 index, const CarveParams& params,
     const Vec3 hi = space.boxMax + Vec3 { kVoidGrow, 0.0f, kVoidGrow };
     const Vec3 centre = (lo + hi) * 0.5f;
     const Vec3 half = (hi - lo) * 0.5f;
-    Shape air = carveBox(centre, half, std::min(half.x, half.z) * 0.7f,
-                         space.floorY, params.voidNoise);
+    Shape air = carveBox(centre, half,
+                         params.built ? 0.0f : std::min(half.x, half.z) * 0.7f,
+                         space.floorY, params.built ? 0.0f : params.voidNoise);
     air.expand = kVoidExpand;
     air.intrude = params.voidNoise;
     plan.shapes.push_back(air);
@@ -119,6 +129,19 @@ void carveSpace(const SpaceGraph& graph, u32 index, const CarveParams& params,
     const f32 reach = graph.params.cellSpacing * 0.5f + 2.0f;
     for (const u32 s : space.stations) {
         const Station& station = graph.stations[s];
+        if (params.built) {
+            // A doorway the width of a corridor, room to hall.
+            const Vec3 end = station.floor + station.mouth * reach;
+            const Vec3 mid = (station.floor + end) * 0.5f;
+            const f32 w = params.corridorWidth * 0.5f;
+            const f32 h = params.corridorHeight * 0.5f;
+            plan.shapes.push_back(carveBox(
+                { mid.x, station.floor.y + h - 0.5f, mid.z },
+                { std::abs(end.x - station.floor.x) * 0.5f + w, h + 0.5f,
+                  std::abs(end.z - station.floor.z) * 0.5f + w },
+                0.0f, station.floor.y, 0.0f));
+            continue;
+        }
         const Vec3 lift { 0.0f, 2.8f * kLift, 0.0f };
         Shape throat = carveCapsule(station.floor + lift,
                                     station.floor + station.mouth * reach + lift,
@@ -222,6 +245,32 @@ void carveSpace(const SpaceGraph& graph, u32 index, const CarveParams& params,
     if (half.x <= inset || half.z <= inset) {
         return;
     }
+    if (params.built) {
+        // Columns in ranks, square, floor to roof; none in a line a
+        // member walks to the middle of the hall.
+        const f32 pitch = 7.0f;
+        for (f32 x = centre.x - half.x + pitch; x < centre.x + half.x - 3.0f;
+             x += pitch) {
+            for (f32 z = centre.z - half.z + pitch;
+                 z < centre.z + half.z - 3.0f; z += pitch) {
+                const Vec3 at { x, space.floorY, z };
+                bool clear = true;
+                for (const u32 member : space.stations) {
+                    clear = clear &&
+                            distanceToSegmentXZ(at,
+                                                graph.stations[member].floor,
+                                                centre) > 2.4f;
+                }
+                if (clear) {
+                    const f32 tall = (space.boxMax.y - space.floorY) * 0.5f;
+                    plan.shapes.push_back(solidBox(
+                        { x, space.floorY + tall, z },
+                        { 0.6f, tall + 2.0f, 0.6f }, 0.0f, 0.0f));
+                }
+            }
+        }
+        return;
+    }
     vector<Vec3> placed;
     for (i32 i = 0; i < params.chamberPillars; ++i) {
         const u32 h = core::hashU32(params.seed ^ (index * 0x9E3779B9u) ^
@@ -270,13 +319,27 @@ void carveTunnel(const Link& link, const CarveParams& params, u32& hopIndex,
         // straight: their two hinged floor planes would crease at the bend
         // into a step. Shafts stay straight too.
         Vec3 mid = (a + b) * 0.5f;
-        if (sameFloor && hasRun) {
+        if (sameFloor && hasRun && !params.built) {
             const Vec3 side = glm::normalize(
                 glm::cross(glm::normalize(flat), Vec3 { 0.0f, 1.0f, 0.0f }));
             const f32 t01 = core::roll01(params.seed, hopIndex);
             mid += side * params.corridorWobble * (2.0f * t01 - 1.0f);
         }
         ++hopIndex;
+        if (params.built && sameFloor && hasRun) {
+            // A square corridor between two cell centres.
+            const f32 w =
+                params.corridorWidth * 0.5f * edgeTraits(link.kind).radiusScale;
+            const f32 h = params.corridorHeight * 0.5f;
+            const Vec3 centre = (a + b) * 0.5f;
+            const f32 floorY = std::min(a.y, b.y);
+            plan.shapes.push_back(carveBox(
+                { centre.x, floorY + h - 0.5f, centre.z },
+                { std::abs(b.x - a.x) * 0.5f + w, h + 0.5f,
+                  std::abs(b.z - a.z) * 0.5f + w },
+                0.0f, floorY, 0.0f));
+            continue;
+        }
         const f32 midFloor = (a.y + b.y) * 0.5f;
         Shape first = carveCapsule(a + liftV, mid + liftV, radius, a.y,
                                    midFloor, params.noiseAmplitude);

@@ -36,6 +36,10 @@ vector<Ladder> laddersOf(const SpaceGraph& space, const CarveParams& carve);
 // meter past the top so there is something to hold stepping off.
 render::MeshData ladderMesh(f32 height);
 
+// Masonry (the block mesher's output): the occlusion alone, into colour.r —
+// its layers and its other channels are the mesher's.
+void occludeMesh(render::MeshData& mesh, const DensityField& field);
+
 // A timber set fitting a tunnel of `radius`: two posts and their cap.
 render::MeshData timberSetMesh(f32 radius);
 

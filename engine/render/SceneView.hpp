@@ -86,6 +86,7 @@ struct RenderSnapshot {
         // meters per texture tile, 0 = the default.
         bool dungeon { false };
         f32 surfaceTile { 0.0f };
+        bool worldProjected { false }; // either library, projected from world
     };
     vector<MeshInstance> meshes;
 

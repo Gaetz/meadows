@@ -1122,6 +1122,53 @@ Reportés, avec leur raison :
   bougent par le bruit seulement.
 - *Créatures de thème* — les trois thèmes partagent les bandits.
 
+**Briques 11 et 12 — bâti : cave/crypte et tombeau à tertre
+(2026-12-21).**
+
+- **Même plan, autre lecture.** Un thème `built` creuse des volumes à
+  angles droits et sans bruit : stations carrées, couloirs carrés
+  (`corridorWidth` × `corridorHeight`), salle à piliers carrés en rangs
+  à la place de la chambre. Le champ, la nav, la validation et le
+  peuplement sont ceux de la roche.
+- **Maillage en blocs** (`engine/dungeon/BlockMesh`) : le champ lu sur
+  un réseau de cellules de 0,5 × 0,25 × 0,5 m ; une face plane partout
+  où l'air touche le plein. Murs d'aplomb fusionnés sur leur hauteur,
+  sols de niveau, angles vifs ; un sol en pente sort en **volée de
+  marches de 25 cm**, que le marcheur prend sans sauter. Même contrat
+  de couture que le surface nets (réseau global, une face appartient au
+  chunk de sa cellule d'air).
+- **Vieillissement** : chaque coin est poussé hors de son point de
+  réseau de quelques centimètres (`wear`), par une fonction de la seule
+  position — toutes les faces qui partagent un coin le déplacent de la
+  même façon, le maillage reste fermé.
+- **Matières** : les faces portent les couches de la bibliothèque du
+  BÂTI (moellons, pierre de taille, pied de mur moussu), projetées
+  depuis l'espace monde (`MaterialForm.worldProjected`).
+- Pente imposée aux thèmes bâtis : `floorSpacing` = `cellSpacing` / 2
+  (12 m et 6 m), pour que chaque demi-mètre de course monte d'une
+  marche exactement.
+- **Thèmes** : `DungeonCrypt` (archétype Hub, salle à piliers, grilles
+  et leviers, mises en scène de cellier et de réfectoire) et
+  `DungeonBarrow` (archétype Gauntlet : un seul chemin gardé, la clé
+  cachée à mi-parcours ; bas, étroit, grandes dalles, sans torche).
+
+Mesuré : un donjon bâti fait 56 000 à 63 000 faces ; 1 à 1,5 tracé tiré
+par donjon. Torches ramenées à une tous les 18 m (mine) et 22 m
+(crypte) : à 12 m une crypte en portait 187.
+
+Écarts au plan, assumés :
+- Le « générateur de kit » est le mailleur en blocs : il produit la
+  maçonnerie entière d'un donjon, pas des pièces détachées à
+  assembler. Les constructeurs de `engine/building/Building.cpp` ne
+  sont pas réutilisés (les extraire d'un fichier de 163 Ko était un
+  chantier en soi) ; seules ses matières le sont.
+- Pas encore de pièces d'architecture : arcs de porte, voûtes, niches,
+  colonnes rondes, sarcophages. Les plafonds sont des dalles plates —
+  juste pour un tombeau mégalithique, pauvre pour une crypte.
+- Pas de brèche vers une poche de grotte (donjon à deux zones).
+- La butte et la porte d'entrée du tertre viennent avec le placement
+  sur la carte.
+
 ### 8.6 ter Évaluation du code v1 (2026-12-21)
 
 Demandée par le dev avant la suite. Lecture complète de

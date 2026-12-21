@@ -4,6 +4,7 @@
 
 #include "engine/assets/MeshData.hpp"
 #include "engine/core/Defines.hpp"
+#include "engine/dungeon/BlockMesh.hpp"
 #include "engine/dungeon/DensityField.hpp"
 #include "engine/dungeon/DungeonLayers.hpp"
 #include "engine/dungeon/DungeonMetrics.hpp"
@@ -129,6 +130,9 @@ struct DungeonParams {
     CarveParams carve;
     PopulateParams populate;
     ShadeParams shade;
+    // The built backend (carve.built): the lattice and the masonry layers
+    // of its faces. Unused for rock.
+    BlockParams block;
     f32 cellSize { 64.0f }; // must match the interior WorldspaceForm
     f32 voxelSize { 0.8f };
     f32 torchSpacing { 13.0f }; // meters along a lit tunnel; <= 0: no torch
@@ -217,6 +221,10 @@ struct DungeonBakeResult {
         }
         return nullptr;
     }
+
+    // The cell meshes are masonry (the block mesher): their vertices carry
+    // BUILDING material layers, where rock carries dungeon layers.
+    bool built { false };
 
     Vec3 entrancePos { 0.0f }; // floor point of the entrance station
     Vec3 entranceDir { -1.0f, 0.0f, 0.0f }; // toward the outside door

@@ -350,7 +350,7 @@ voidNoise = 1.6
 bridgeRadius = 1.8
 chamberPillars = 2
 chamberBenches = 3
-torchSpacing = 13.0
+torchSpacing = 18.0
 timberSpacing = 9.0
 enemiesPerStation = 1.5
 bonusResourceChance = 0.35
@@ -866,6 +866,511 @@ editorId = "DungeonIceCave_rubble_1"
 parent = "d0d6e000-0000-4000-8000-00000000030d"
 form = "2b5e7d10-0000-4000-8000-0000000000c4"
 countMin = 1
+countMax = 3
+place = "wall"
+actor = false
+
+# --- Cellar and crypt: built. Square rooms, a pillared hall, doors and keys. ---
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000400"
+type = "DungeonThemeForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt"
+displayName = "Cave et crypte"
+built = true
+noiseAmplitude = 0.0
+voidNoise = 0.0
+corridorWobble = 0.0
+slotHeightJitter = 0.0
+cellSpacing = 12.0
+floorSpacing = 6.0
+chamberPillars = 0
+concretions = 0.0
+waterShare = 0.0
+foreshadow = false
+archetype = 1
+patternMask = 1023
+approachRooms = 1
+arcRoomsMin = 1
+arcRoomsMax = 2
+nestedCycles = 1
+maxDepth = 2
+sideBranches = 3
+serviceExit = true
+vaultLocked = true
+floors = 3
+grid = 10
+roomRadiusMin = 3.5
+roomRadiusMax = 5.0
+spaces = 1
+spaceStationsMin = 2
+spaceStationsMax = 4
+chamberShare = 1.0
+spaceHeadroom = 6.0
+tunnelRadius = 1.6
+roomHeight = 4.2
+noiseWavelength = 7.0
+bridgeRadius = 2.0
+corridorWidth = 2.6
+corridorHeight = 3.0
+torchSpacing = 22.0
+enemiesPerStation = 1.3
+bonusResourceChance = 0.2
+setpieceChance = 0.7
+wallLayer = 0
+wallPatchLayer = 1
+footLayer = 2
+floorLayer = 3
+floorPatchLayer = 1
+ceilingLayer = 1
+damp = 0.5
+rockTile = 2.4
+wear = 0.05
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000401"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_barrier_1"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+role = "barrier"
+form = "9d0c4a50-0000-4000-8000-000000000010"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000402"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_lever_2"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+role = "lever"
+form = "9d0c4a50-0000-4000-8000-000000000011"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000403"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_chest_3"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+role = "chest"
+form = "b6f00000-0000-4000-8000-000000000018"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000404"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_resource_4"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+role = "resource"
+form = "5e8bac40-0000-4000-8000-000000000010"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000405"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_enemy_5"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+role = "enemy"
+form = "4d7a9b30-0000-4000-8000-000000000092"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 0.8
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000406"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_enemy_6"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+role = "enemy"
+form = "4d7a9b30-0000-4000-8000-000000000220"
+weight = 0.8
+minIntensity = 0.35
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000407"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_guardian_7"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+role = "guardian"
+form = "4d7a9b30-0000-4000-8000-000000000092"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+# A cellar: what was stored, against the walls.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000408"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_cellar"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+site = "deadend"
+weight = 1.2
+maxPerDungeon = 4
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000409"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_cellar_1"
+parent = "d0d6e000-0000-4000-8000-000000000408"
+form = "4d7a9b30-0000-4000-8000-000000000017"
+countMin = 2
+countMax = 4
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000040a"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_cellar_2"
+parent = "d0d6e000-0000-4000-8000-000000000408"
+form = "b6f00000-0000-4000-8000-000000000013"
+countMin = 0
+countMax = 1
+place = "scatter"
+actor = false
+
+# A table, its benches.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000040b"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_refectory"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+site = "any"
+weight = 1.0
+maxPerDungeon = 3
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000040c"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_refectory_1"
+parent = "d0d6e000-0000-4000-8000-00000000040b"
+form = "b6f00000-0000-4000-8000-000000000013"
+countMin = 1
+countMax = 1
+place = "centre"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000040d"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_refectory_2"
+parent = "d0d6e000-0000-4000-8000-00000000040b"
+form = "b6f00000-0000-4000-8000-000000000014"
+countMin = 1
+countMax = 2
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000040e"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_refectory_3"
+parent = "d0d6e000-0000-4000-8000-00000000040b"
+form = "b6f00000-0000-4000-8000-000000000016"
+countMin = 0
+countMax = 2
+place = "scatter"
+actor = false
+
+# The pillared hall: someone made it theirs.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000040f"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_squatters"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+site = "heart"
+weight = 1.0
+maxPerDungeon = 1
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000410"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_squatters_1"
+parent = "d0d6e000-0000-4000-8000-00000000040f"
+form = "b6f00000-0000-4000-8000-000000000013"
+countMin = 1
+countMax = 1
+place = "farend"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000411"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_squatters_2"
+parent = "d0d6e000-0000-4000-8000-00000000040f"
+form = "4d7a9b30-0000-4000-8000-000000000017"
+countMin = 1
+countMax = 3
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000412"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_squatters_3"
+parent = "d0d6e000-0000-4000-8000-00000000040f"
+form = "4d7a9b30-0000-4000-8000-000000000220"
+countMin = 1
+countMax = 1
+place = "farend"
+actor = true
+
+# --- Barrow: built of great slabs, low and narrow, one guarded way in. ---
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000500"
+type = "DungeonThemeForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow"
+displayName = "Tombeau a tertre"
+built = true
+noiseAmplitude = 0.0
+voidNoise = 0.0
+corridorWobble = 0.0
+slotHeightJitter = 0.0
+cellSpacing = 12.0
+floorSpacing = 6.0
+chamberPillars = 0
+concretions = 0.0
+waterShare = 0.0
+foreshadow = false
+archetype = 2
+patternMask = 1023
+approachRooms = 1
+arcRoomsMin = 1
+arcRoomsMax = 1
+nestedCycles = 0
+maxDepth = 1
+sideBranches = 3
+serviceExit = true
+vaultLocked = true
+floors = 2
+grid = 10
+roomRadiusMin = 2.5
+roomRadiusMax = 3.5
+spaces = 1
+spaceStationsMin = 2
+spaceStationsMax = 3
+chamberShare = 1.0
+spaceHeadroom = 4.5
+tunnelRadius = 1.4
+roomHeight = 3.0
+noiseWavelength = 7.0
+bridgeRadius = 2.0
+corridorWidth = 1.8
+corridorHeight = 2.4
+torchSpacing = 0.0
+enemiesPerStation = 0.8
+bonusResourceChance = 0.3
+setpieceChance = 0.5
+wallLayer = 3
+wallPatchLayer = 2
+footLayer = 2
+floorLayer = 1
+floorPatchLayer = 2
+ceilingLayer = 3
+damp = 0.75
+rockTile = 3.2
+wear = 0.09
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000501"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_barrier_1"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+role = "barrier"
+form = "9d0c4a50-0000-4000-8000-000000000010"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000502"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_lever_2"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+role = "lever"
+form = "9d0c4a50-0000-4000-8000-000000000011"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000503"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_chest_3"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+role = "chest"
+form = "b6f00000-0000-4000-8000-000000000018"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000504"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_resource_4"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+role = "resource"
+form = "5e8bac40-0000-4000-8000-000000000010"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000505"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_enemy_5"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+role = "enemy"
+form = "4d7a9b30-0000-4000-8000-000000000092"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000506"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_guardian_6"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+role = "guardian"
+form = "4d7a9b30-0000-4000-8000-000000000220"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+# A side chamber: what was left with the dead.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000507"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_offerings"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+site = "deadend"
+weight = 1.0
+maxPerDungeon = 4
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000508"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_offerings_1"
+parent = "d0d6e000-0000-4000-8000-000000000507"
+form = "b6f00000-0000-4000-8000-000000000018"
+countMin = 0
+countMax = 1
+place = "farend"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000509"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_offerings_2"
+parent = "d0d6e000-0000-4000-8000-000000000507"
+form = "2b5e7d10-0000-4000-8000-0000000000c4"
+countMin = 1
+countMax = 2
+place = "wall"
+actor = false
+
+# Slabs come down from the roof.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000050a"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_fall"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+site = "any"
+weight = 1.0
+maxPerDungeon = 4
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000050b"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_fall_1"
+parent = "d0d6e000-0000-4000-8000-00000000050a"
+form = "2b5e7d10-0000-4000-8000-0000000000c4"
+countMin = 2
 countMax = 3
 place = "wall"
 actor = false

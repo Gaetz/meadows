@@ -32,6 +32,7 @@
     DialogueTest.cpp
     DrugsTest.cpp
     DungeonBakeTest.cpp
+    DungeonBlockTest.cpp
     DungeonDensityTest.cpp
     DungeonMeshTest.cpp
     DungeonMetricsTest.cpp

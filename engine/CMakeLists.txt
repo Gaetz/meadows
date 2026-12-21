@@ -26,6 +26,7 @@ add_library(meadows STATIC
     core/Guid.cpp
     core/Jobs.cpp
     core/Log.cpp
+    dungeon/BlockMesh.cpp
     dungeon/CarvePlan.cpp
     dungeon/DensityField.cpp
     building/Building.cpp

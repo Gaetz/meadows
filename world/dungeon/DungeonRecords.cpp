@@ -199,8 +199,11 @@ void stageCaverns(Staging& st, DungeonStageResult& result) {
     data::MaterialForm rock;
     rock.id = derived(in.dungeonId, kMaterial);
     rock.editorId = in.dungeonName + "_rock";
-    // The chunk vertices carry dungeon material layers, not colours.
-    rock.dungeon = true;
+    // The chunk vertices carry material layers, not colours: the
+    // dungeon library's for rock, the building library's for masonry.
+    rock.dungeon = !in.bake.built;
+    rock.building = in.bake.built;
+    rock.worldProjected = true;
     rock.surfaceTile = in.palette.rockTile;
     st.stage.ensure(data::MaterialForm::staticTypeInfo(), rock.id,
                     rock.editorId);

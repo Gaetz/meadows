@@ -111,6 +111,19 @@ DungeonThemeBuild buildDungeonTheme(const data::FormDatabase& database,
     p.shade.floor = layer(theme.floorLayer);
     p.shade.floorPatch = layer(theme.floorPatchLayer);
     p.shade.damp = theme.damp;
+    p.carve.built = theme.built;
+    p.carve.corridorWidth = theme.corridorWidth;
+    p.carve.corridorHeight = theme.corridorHeight;
+    if (theme.built) {
+        const auto pair = [](i32 base, i32 patch) {
+            return Vec2 { static_cast<f32>(base), static_cast<f32>(patch) };
+        };
+        p.block.wallLayers = pair(theme.wallLayer, theme.wallPatchLayer);
+        p.block.footLayers = pair(theme.footLayer, theme.wallLayer);
+        p.block.floorLayers = pair(theme.floorLayer, theme.floorPatchLayer);
+        p.block.ceilingLayers = pair(theme.ceilingLayer, theme.wallLayer);
+        p.block.wear = theme.wear;
+    }
     out.palette.rockTile = theme.rockTile;
     out.palette.waterTint = theme.waterTint;
     out.palette.waterChop = theme.waterChop;

@@ -95,9 +95,11 @@ TEST_CASE("dungeon theme: the shipped themes parse and carry their children") {
                 });
             CHECK(pieces >= 2);
         });
-    CHECK(themes >= 3);
-    CHECK(data::findByEditorId<data::DungeonThemeForm>(shipped.db,
-                                                       "DungeonIceCave"));
+    CHECK(themes >= 5);
+    for (const char* name : { "DungeonIceCave", "DungeonCrypt",
+                              "DungeonBarrow" }) {
+        CHECK(data::findByEditorId<data::DungeonThemeForm>(shipped.db, name));
+    }
     CHECK(data::findByEditorId<data::DungeonThemeForm>(shipped.db,
                                                        "DungeonCave"));
     CHECK(data::findByEditorId<data::DungeonThemeForm>(shipped.db,
@@ -315,6 +317,7 @@ TEST_CASE("dungeon theme: every shipped theme bakes on the first layouts") {
             torches += static_cast<u32>(r.torches.size());
             sight += r.metrics.sightP90;
             CHECK(r.metrics.criticalPath >= 6);
+            CHECK(r.built == theme->built);
             // A made piece is only ever placed by index.
             for (const auto& anchor : r.anchors) {
                 if (anchor.kind == dungeon::AnchorKind::Ladder ||
@@ -330,16 +333,15 @@ TEST_CASE("dungeon theme: every shipped theme bakes on the first layouts") {
         // Concretions, benches and shafts must not cost the layout its
         // first tries.
         CHECK(layouts <= 10);
-        if (theme->editorId == "DungeonMine") {
-            CHECK(pieces >= 8);
-            CHECK(torches > 0);
-        } else {
-            CHECK(torches == 0);
-            CHECK(pieces == 0);
+        const bool mine = theme->editorId == "DungeonMine";
+        const bool lit = mine || theme->editorId == "DungeonCrypt";
+        CHECK((pieces >= 8) == mine); // timber sets: the mine alone
+        CHECK((torches > 0) == lit);
+        if (!mine) {
             CHECK(ladders == 0);
         }
     }
-    CHECK(themes.size() == 3);
+    CHECK(themes.size() == 5);
 }
 
 TEST_SUITE_END();

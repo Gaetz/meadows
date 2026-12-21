@@ -44,6 +44,15 @@ f32 fieldOcclusion(const DensityField& field, const Vec3& pos,
 
 } // namespace
 
+void occludeMesh(render::MeshData& mesh, const DensityField& field) {
+    Vec3 dirs[kProbeCount];
+    probeDirections(dirs);
+    for (render::MeshVertex& v : mesh.vertices) {
+        v.color.r = 0.3f + 0.7f * fieldOcclusion(field, v.position, v.normal,
+                                                 dirs);
+    }
+}
+
 void shadeMesh(render::MeshData& mesh, const DensityField& field,
                const SpaceGraph& space, const ShadeParams& shade, u32 seed) {
     Vec3 dirs[kProbeCount];

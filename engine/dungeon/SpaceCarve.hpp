@@ -27,6 +27,13 @@ struct CarveParams {
     // Concretions, 0..1: stalagmites on the floors of stations, stalactites
     // under their roofs and under the roofs of the voids. 0 = bare rock.
     f32 concretions { 0.0f };
+    // BUILT: the place was made, not worn. Stations are square rooms,
+    // level tunnels square corridors of corridorWidth x corridorHeight, a
+    // chamber's columns stand in ranks; nothing is noised. Set the noise
+    // amplitudes and the tunnel bends to zero with it.
+    bool built { false };
+    f32 corridorWidth { 2.6f };
+    f32 corridorHeight { 3.0f };
     // Benches of rock stepping up one wall of a chamber: what an
     // extraction chamber leaves. 0 = none.
     i32 chamberBenches { 0 };
