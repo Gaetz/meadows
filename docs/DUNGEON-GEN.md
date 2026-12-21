@@ -1309,6 +1309,33 @@ noire : en paroi entière elle éteint la grotte ; le thème la porte en
 veines dans une paroi de neige croûtée. Un vrai bleu de glacier
 demandera une teinte au shader.
 
+**Objets sourcés (2026-12-21, source validée par le dev : Poly Haven).**
+21 photoscans CC0 (tonneau, barrique, caisse, seau, coffre, table,
+tabouret, banc, lanterne, chandelier, cruche, pot, pioche, bêche, masse,
+échelle de bois, grille de fer, porte de chêne, statue, racines,
+cailloux), sources dans `assets-src/dungeons/models` (hors dépôt).
+`cooker cook-prop <in.gltf> <out.cmesh> <triangles> [lay]` les aplatit en
+un maillage, les allège (`assets::simplifyMesh` : 225 000 → 4 000
+triangles pour les racines, 213 000 → 600 pour le chandelier) et pose
+leur base sur y = 0 ; `lay` couche au sol un outil modelé debout. Seuls
+le `.cmesh` et l'albedo 1K sont livrés (`models/dungeon`,
+`textures/props` : 14 Mo). Ce sont des `StaticForm` ordinaires
+(`game/data/base/dungeon-props.toml`), posés par les mises en scène
+existantes (`DungeonSetpieceForm`) : aucun mécanisme nouveau. Onze
+scènes ajoutées aux cinq thèmes (outils laissés, réserve, réfectoire de
+la mine ; cellier à vin, chapelle, pièce habitée de la crypte ; offrandes
+et racines du tertre ; cache et racines de la grotte).
+
+Vu sur captures (`dungeonview prop <n>`, ajouté au banc) : les objets
+portent leur texture et sont à l'échelle. Corrigé : pioche, bêche et
+masse tenaient debout seules au milieu du passage → cuites couchées.
+Limites : albedo seul (ni normale ni rugosité du scan), d'où un rendu
+plus mat et plus sombre que la roche ; le banc peint, rouge sombre, sort
+presque noir à contre-jour. Non posés par une scène : coffre, grille,
+porte (ils attendent les portes et les seuils). Non pris : `fern_02`
+(feuilles en découpe alpha, que le matériau des statiques ne sait pas
+dessiner) et `rock_moss_set_01`.
+
 ### 8.6 quinquies État du chantier (2026-12-21)
 
 | Brique | État |

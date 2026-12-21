@@ -28,6 +28,9 @@
 #include <unordered_set>
 
 #include "TextureCook.hpp"
+#include "engine/assets/MeshSimplify.hpp"
+#include "engine/assets/GltfMesh.hpp"
+#include "engine/assets/CookedMesh.hpp"
 #include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "data/plugins/BinaryFormat.hpp"
@@ -75,6 +78,10 @@ int usage() {
         "     orphan patches, dependency violations, dangling guid refs,\n"
         "     unknown event names (warning) and field conflicts\n"
         "     (informational). Exit 1 on errors\n"
+        "  cooker cook-prop <in.gltf> <out.cmesh> <triangles> [lay]\n"
+        "     a static glTF model -> one .cmesh: flattened, simplified to\n"
+        "     about <triangles> (0 = as authored), its base set on y = 0;\n"
+        "     lay: laid flat on the ground (a tool authored standing)\n"
         "  cooker cook-terrain-materials <manifest.toml> <outDir> [prefix]\n"
         "     PNG material maps -> the four terrain .mtex arrays\n"
         "     (albedo BC7, normal BC5, ORM BC7, height R16), 512^2,\n"
@@ -125,6 +132,46 @@ int usage() {
 // levels a rectangle of the DEMO terrain (default TerrainParams — matches
 // landscape.toml) to a target height, feathered over 3 m. The output .ter
 // ships as a plugin asset referenced by a TerrainPatchForm.
+// A sourced prop (a photoscan, thousands of triangles too many) made the
+// game's: one mesh, light enough, standing on its base. uv and vertex
+// colour are kept: the game draws it under its albedo texture.
+int cookProp(const char* inPath, const char* outPath, int triangles,
+             bool lay) {
+    auto mesh = assets::loadGltfMesh(inPath);
+    if (!mesh) {
+        LOG_ERROR("cook-prop: cannot load {}", inPath);
+        return 1;
+    }
+    const size_t before = mesh->indices.size() / 3;
+    if (triangles > 0 && before > static_cast<size_t>(triangles)) {
+        assets::simplifyMesh(*mesh, static_cast<u32>(triangles));
+    }
+    if (lay) {
+        // What stood along +Y lies along +Z: nothing holds a tool upright
+        // where a scene drops it.
+        for (render::MeshVertex& v : mesh->vertices) {
+            v.position = { v.position.x, -v.position.z, v.position.y };
+            v.normal = { v.normal.x, -v.normal.z, v.normal.y };
+        }
+    }
+    assets::groundMesh(*mesh);
+    if (!assets::saveCookedMesh(outPath, *mesh, 1)) {
+        LOG_ERROR("cook-prop: cannot write {}", outPath);
+        return 1;
+    }
+    Vec3 lo { 1e9f };
+    Vec3 hi { -1e9f };
+    for (const render::MeshVertex& v : mesh->vertices) {
+        lo = glm::min(lo, v.position);
+        hi = glm::max(hi, v.position);
+    }
+    LOG_INFO("cook-prop: {} -> {} ({} -> {} triangles, {:.2f} x {:.2f} x "
+             "{:.2f} m)",
+             inPath, outPath, before, mesh->indices.size() / 3, hi.x - lo.x,
+             hi.y - lo.y, hi.z - lo.z);
+    return 0;
+}
+
 int terrainPad(char** argv) {
     const i32 cx = std::atoi(argv[2]);
     const i32 cz = std::atoi(argv[3]);
@@ -576,6 +623,10 @@ int main(int argc, char** argv) {
     }
     if (command == "terrain-pad" && argc == 10) {
         return terrainPad(argv);
+    }
+    if (command == "cook-prop" && (argc == 5 || argc == 6)) {
+        return cookProp(argv[2], argv[3], std::atoi(argv[4]),
+                        argc == 6 && str { argv[5] } == "lay");
     }
     if (command == "cook-terrain-materials" && (argc == 4 || argc == 5)) {
         return cooker::cookTerrainMaterials(argv[2], argv[3],

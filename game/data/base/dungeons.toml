@@ -356,7 +356,7 @@ enemiesPerStation = 1.5
 bonusResourceChance = 0.35
 setpieceChance = 0.65
 wallLayer = 2
-wallPatchLayer = 13
+wallPatchLayer = 3
 floorLayer = 6
 floorPatchLayer = 7
 damp = 0.35
@@ -1730,3 +1730,599 @@ countMin = 1
 countMax = 2
 layerA = 18
 layerB = 23
+
+# --- Scenes of everyday things (dungeon-props.toml) ---------------------------
+
+# Roots come down through the roof.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000140"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_roots"
+parent = "d0d6e000-0000-4000-8000-000000000100"
+site = "any"
+weight = 1.2
+maxPerDungeon = 5
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000141"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_roots_1"
+parent = "d0d6e000-0000-4000-8000-000000000140"
+form = "d0d6f000-0000-4000-8000-00000000d013"
+countMin = 1
+countMax = 1
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000142"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_roots_2"
+parent = "d0d6e000-0000-4000-8000-000000000140"
+form = "d0d6f000-0000-4000-8000-00000000d014"
+countMin = 1
+countMax = 2
+place = "scatter"
+actor = false
+
+# Somebody hid a few things here.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000148"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_cache"
+parent = "d0d6e000-0000-4000-8000-000000000100"
+site = "deadend"
+weight = 1.0
+maxPerDungeon = 2
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000149"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_cache_1"
+parent = "d0d6e000-0000-4000-8000-000000000148"
+form = "d0d6f000-0000-4000-8000-00000000d000"
+countMin = 1
+countMax = 2
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000014a"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_cache_2"
+parent = "d0d6e000-0000-4000-8000-000000000148"
+form = "d0d6f000-0000-4000-8000-00000000d003"
+countMin = 0
+countMax = 1
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000014b"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_cache_3"
+parent = "d0d6e000-0000-4000-8000-000000000148"
+form = "d0d6f000-0000-4000-8000-00000000d008"
+countMin = 1
+countMax = 1
+place = "scatter"
+actor = false
+
+# Tools left against the rock when the work stopped.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000240"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_tools"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+site = "any"
+weight = 1.4
+maxPerDungeon = 6
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000241"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_tools_1"
+parent = "d0d6e000-0000-4000-8000-000000000240"
+form = "d0d6f000-0000-4000-8000-00000000d00c"
+countMin = 1
+countMax = 2
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000242"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_tools_2"
+parent = "d0d6e000-0000-4000-8000-000000000240"
+form = "d0d6f000-0000-4000-8000-00000000d00d"
+countMin = 0
+countMax = 1
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000243"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_tools_3"
+parent = "d0d6e000-0000-4000-8000-000000000240"
+form = "d0d6f000-0000-4000-8000-00000000d00e"
+countMin = 0
+countMax = 1
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000244"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_tools_4"
+parent = "d0d6e000-0000-4000-8000-000000000240"
+form = "d0d6f000-0000-4000-8000-00000000d003"
+countMin = 0
+countMax = 1
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000245"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_tools_5"
+parent = "d0d6e000-0000-4000-8000-000000000240"
+form = "d0d6f000-0000-4000-8000-00000000d008"
+countMin = 0
+countMax = 1
+place = "scatter"
+actor = false
+
+# The stores of a level.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000248"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_stores"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+site = "deadend"
+weight = 1.3
+maxPerDungeon = 3
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000249"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_stores_1"
+parent = "d0d6e000-0000-4000-8000-000000000248"
+form = "d0d6f000-0000-4000-8000-00000000d000"
+countMin = 1
+countMax = 3
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000024a"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_stores_2"
+parent = "d0d6e000-0000-4000-8000-000000000248"
+form = "d0d6f000-0000-4000-8000-00000000d002"
+countMin = 1
+countMax = 2
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000024b"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_stores_3"
+parent = "d0d6e000-0000-4000-8000-000000000248"
+form = "d0d6f000-0000-4000-8000-00000000d00f"
+countMin = 0
+countMax = 1
+place = "wall"
+actor = false
+
+# Where the shift ate.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000250"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_mess"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+site = "heart"
+weight = 1.0
+maxPerDungeon = 1
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000251"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_mess_1"
+parent = "d0d6e000-0000-4000-8000-000000000250"
+form = "d0d6f000-0000-4000-8000-00000000d005"
+countMin = 1
+countMax = 1
+place = "centre"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000252"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_mess_2"
+parent = "d0d6e000-0000-4000-8000-000000000250"
+form = "d0d6f000-0000-4000-8000-00000000d007"
+countMin = 1
+countMax = 2
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000253"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_mess_3"
+parent = "d0d6e000-0000-4000-8000-000000000250"
+form = "d0d6f000-0000-4000-8000-00000000d00a"
+countMin = 1
+countMax = 1
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000254"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_mess_4"
+parent = "d0d6e000-0000-4000-8000-000000000250"
+form = "d0d6f000-0000-4000-8000-00000000d008"
+countMin = 1
+countMax = 1
+place = "scatter"
+actor = false
+
+# What a climber left in the ice.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000340"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_cache"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+site = "deadend"
+weight = 1.0
+maxPerDungeon = 1
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000341"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_cache_1"
+parent = "d0d6e000-0000-4000-8000-000000000340"
+form = "d0d6f000-0000-4000-8000-00000000d002"
+countMin = 1
+countMax = 1
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000342"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_cache_2"
+parent = "d0d6e000-0000-4000-8000-000000000340"
+form = "d0d6f000-0000-4000-8000-00000000d008"
+countMin = 1
+countMax = 1
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000343"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_cache_3"
+parent = "d0d6e000-0000-4000-8000-000000000340"
+form = "d0d6f000-0000-4000-8000-00000000d00c"
+countMin = 0
+countMax = 1
+place = "wall"
+actor = false
+
+# A wine cellar.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000440"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_winecellar"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+site = "deadend"
+weight = 1.5
+maxPerDungeon = 3
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000441"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_winecellar_1"
+parent = "d0d6e000-0000-4000-8000-000000000440"
+form = "d0d6f000-0000-4000-8000-00000000d001"
+countMin = 2
+countMax = 4
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000442"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_winecellar_2"
+parent = "d0d6e000-0000-4000-8000-000000000440"
+form = "d0d6f000-0000-4000-8000-00000000d00a"
+countMin = 1
+countMax = 2
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000443"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_winecellar_3"
+parent = "d0d6e000-0000-4000-8000-000000000440"
+form = "d0d6f000-0000-4000-8000-00000000d003"
+countMin = 0
+countMax = 1
+place = "scatter"
+actor = false
+
+# The chapel before the crypt.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000448"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_chapel"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+site = "antechamber"
+weight = 1.0
+maxPerDungeon = 1
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000449"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_chapel_1"
+parent = "d0d6e000-0000-4000-8000-000000000448"
+form = "d0d6f000-0000-4000-8000-00000000d012"
+countMin = 1
+countMax = 1
+place = "farend"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000044a"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_chapel_2"
+parent = "d0d6e000-0000-4000-8000-000000000448"
+form = "d0d6f000-0000-4000-8000-00000000d009"
+countMin = 2
+countMax = 4
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000044b"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_chapel_3"
+parent = "d0d6e000-0000-4000-8000-000000000448"
+form = "d0d6f000-0000-4000-8000-00000000d007"
+countMin = 1
+countMax = 2
+place = "scatter"
+actor = false
+
+# A room somebody lived in.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000450"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_pantry"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+site = "any"
+weight = 1.0
+maxPerDungeon = 4
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000451"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_pantry_1"
+parent = "d0d6e000-0000-4000-8000-000000000450"
+form = "d0d6f000-0000-4000-8000-00000000d005"
+countMin = 1
+countMax = 1
+place = "centre"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000452"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_pantry_2"
+parent = "d0d6e000-0000-4000-8000-000000000450"
+form = "d0d6f000-0000-4000-8000-00000000d006"
+countMin = 1
+countMax = 3
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000453"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_pantry_3"
+parent = "d0d6e000-0000-4000-8000-000000000450"
+form = "d0d6f000-0000-4000-8000-00000000d00b"
+countMin = 1
+countMax = 2
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000454"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_pantry_4"
+parent = "d0d6e000-0000-4000-8000-000000000450"
+form = "d0d6f000-0000-4000-8000-00000000d009"
+countMin = 0
+countMax = 1
+place = "scatter"
+actor = false
+
+# What was given to the dead.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000540"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_gifts"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+site = "reward"
+weight = 1.0
+maxPerDungeon = 4
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000541"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_gifts_1"
+parent = "d0d6e000-0000-4000-8000-000000000540"
+form = "d0d6f000-0000-4000-8000-00000000d00b"
+countMin = 1
+countMax = 3
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000542"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_gifts_2"
+parent = "d0d6e000-0000-4000-8000-000000000540"
+form = "d0d6f000-0000-4000-8000-00000000d00a"
+countMin = 1
+countMax = 2
+place = "scatter"
+actor = false
+
+# The trees of the mound have found the chambers.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000548"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_roots"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+site = "any"
+weight = 1.2
+maxPerDungeon = 5
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000549"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_roots_1"
+parent = "d0d6e000-0000-4000-8000-000000000548"
+form = "d0d6f000-0000-4000-8000-00000000d013"
+countMin = 1
+countMax = 1
+place = "wall"
+actor = false

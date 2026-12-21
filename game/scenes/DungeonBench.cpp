@@ -117,9 +117,34 @@ str DungeonBench::view(const DungeonBenchContext& ctx, const str& place) {
         eye = station.floor + Vec3 { 0.0f, kEye, 0.0f } +
               station.mouth * (bake->space.params.cellSpacing * 0.5f - 1.0f);
         target = (space.boxMin + space.boxMax) * 0.5f;
+    } else if (word == "prop") {
+        u32 index = 0;
+        in >> index;
+        const auto props = bake->anchorsOf(dungeon::AnchorKind::Prop);
+        if (index >= props.size()) {
+            return props.empty() ? "this dungeon has no prop"
+                                 : "props: 0.." +
+                                       std::to_string(props.size() - 1);
+        }
+        // From the side of the station the prop stands in, a few steps off.
+        const Vec3 at = props[index].position;
+        Vec3 from { 1.0f, 0.0f, 0.0f };
+        f32 nearest = 1e9f;
+        for (const dungeon::Station& station : bake->space.stations) {
+            const Vec3 off = station.floor - at;
+            const f32 d = glm::dot(off, off);
+            if (d < nearest) {
+                nearest = d;
+                const Vec3 flat { off.x, 0.0f, off.z };
+                from = glm::length(flat) > 0.5f ? glm::normalize(flat)
+                                                : Vec3 { 1.0f, 0.0f, 0.0f };
+            }
+        }
+        eye = at + from * 3.2f + Vec3 { 0.0f, kEye * 0.8f, 0.0f };
+        target = at + Vec3 { 0.0f, 0.4f, 0.0f };
     } else {
         return "usage: entrance | antechamber | heart | goal | station <n> | "
-               "void <n> [member]";
+               "void <n> [member] | prop <n>";
     }
     ctx.lookFrom(eye, target);
     return "at " + place;

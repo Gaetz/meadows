@@ -34,7 +34,19 @@ theme and a seed, **Generate and enter**, then:
 The same from the console: `dungeon <theme> [seed]`, `dungeonview
 <place>`, `dungeonlight <0..1>`. Starting the game with
 `MEADOWS_BOOT=dungeon` (and `MEADOWS_DUNGEON="DungeonMine 4"`) opens it
-straight on a dungeon.
+straight on a dungeon. `dungeonview prop <n>` looks at the n-th thing a
+scene placed.
+
+## Everyday things
+
+`game/data/base/dungeon-props.toml` declares the barrels, crates, tools,
+tables, lanterns, roots and the like that scenes place (`PropBarrel`,
+`PropPickaxe`, `PropTable`…): ordinary statics, each with a model and an
+albedo texture. A scene (`DungeonSetpieceForm`) lists them as features,
+so a mod adds a scene, swaps a model or retextures one in data. To make
+a sourced glTF model the game's: `cooker cook-prop in.gltf out.cmesh
+<triangles> [lay]` (one light mesh standing on its base; `lay` lays a
+tool flat).
 
 ## The shipped themes
 
