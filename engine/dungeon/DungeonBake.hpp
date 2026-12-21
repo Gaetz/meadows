@@ -37,6 +37,7 @@ enum class AnchorKind : u8 {
     Prop,        // set dressing placed by a set piece
     Water,       // a body of still water (halfExtents set)
     Ladder,      // up a shaft (piece set; halfExtents.y = its height)
+    Piece,       // a mesh the bake made, standing where it is put
     Count,
 };
 
@@ -131,6 +132,9 @@ struct DungeonParams {
     f32 cellSize { 64.0f }; // must match the interior WorldspaceForm
     f32 voxelSize { 0.8f };
     f32 torchSpacing { 13.0f }; // meters along a lit tunnel; <= 0: no torch
+    // Timber sets — two posts and a cap — every so many meters of level
+    // tunnel: a gallery that was shored. <= 0: bare rock.
+    f32 timberSpacing { 0.0f };
     f32 navCellSize { 0.5f };
     f32 navMinClearance { 1.8f };
     // No per-chunk decimation: assets::simplifyMesh does not lock borders,

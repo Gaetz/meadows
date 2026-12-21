@@ -80,6 +80,9 @@ Shape solidBeam(const Vec3& a, const Vec3& b, f32 radius, f32 topA, f32 topB,
                 f32 noise);
 Shape solidCapsule(const Vec3& a, const Vec3& b, f32 radius, f32 noise);
 Shape solidEllipsoid(const Vec3& centre, const Vec3& radii, f32 noise);
+// A block whose top is the exact plane y = centre.y + halfExtents.y.
+Shape solidBox(const Vec3& centre, const Vec3& halfExtents, f32 round,
+               f32 noise);
 
 // Signed distance to the bare shape (no noise, no plane): negative inside.
 // A lower bound of the true distance everywhere — the field's sphere

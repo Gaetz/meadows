@@ -1,8 +1,10 @@
 #include "engine/dungeon/DungeonStages.hpp"
 
 #include <cmath>
+#include <string>
 
 #include "engine/building/BuildingLayers.hpp"
+#include "engine/core/DetMath.hpp"
 
 namespace dungeon {
 
@@ -110,6 +112,76 @@ render::MeshData ladderMesh(f32 height) {
                   { half, y + 0.025f, 0.025f }, wood, channels);
     }
     return mesh;
+}
+
+render::MeshData timberSetMesh(f32 radius) {
+    render::MeshData mesh;
+    const Vec2 wood { static_cast<f32>(building::Layer_Timber),
+                      static_cast<f32>(building::Layer_PlanksDark) };
+    const Vec3 channels { 0.85f, 0.4f, 0.45f };
+    // The posts stand in from the walls and lean in a little at the top;
+    // the cap sits on them, a hand's breadth proud each side.
+    const f32 spread = radius * 0.72f;
+    const f32 height = radius * 1.05f;
+    const f32 post = 0.11f;
+    for (const f32 side : { -spread, spread }) {
+        appendBox(mesh, { side - post, -0.2f, -post },
+                  { side + post, height, post }, wood, channels);
+    }
+    appendBox(mesh, { -spread - 0.3f, height, -post * 1.2f },
+              { spread + 0.3f, height + 0.24f, post * 1.2f }, wood, channels);
+    return mesh;
+}
+
+void placeTimber(DungeonBakeResult& result, const DungeonParams& params) {
+    if (params.timberSpacing <= 0.0f) {
+        return;
+    }
+    for (const Link& link : result.space.links) {
+        if (link.via != LinkKind::Tunnel || !edgeTraits(link.kind).lit) {
+            continue;
+        }
+        const f32 radius =
+            params.carve.tunnelRadius * edgeTraits(link.kind).radiusScale;
+        const str name = "timber_" + std::to_string(
+                                          static_cast<i32>(radius * 100.0f));
+        i32 piece = -1;
+        f32 left = params.timberSpacing * 0.5f;
+        for (size_t i = 1; i < link.points.size(); ++i) {
+            const Vec3& a = link.points[i - 1];
+            const Vec3 seg = link.points[i] - a;
+            const f32 run = std::sqrt(seg.x * seg.x + seg.z * seg.z);
+            // Level stretches only: a set on a ramp would stand askew.
+            if (run < 0.5f || std::abs(seg.y) > 1.5f) {
+                continue;
+            }
+            const Vec3 dir = seg / glm::length(seg);
+            f32 travelled = 0.0f;
+            while (travelled + left < run) {
+                travelled += left;
+                left = params.timberSpacing;
+                if (piece < 0) {
+                    for (size_t p = 0; p < result.pieces.size(); ++p) {
+                        piece = result.pieces[p].name == name
+                                    ? static_cast<i32>(p)
+                                    : piece;
+                    }
+                    if (piece < 0) {
+                        piece = static_cast<i32>(result.pieces.size());
+                        result.pieces.push_back(
+                            { name, timberSetMesh(radius) });
+                    }
+                }
+                DungeonBakeResult::Anchor anchor;
+                anchor.kind = AnchorKind::Piece;
+                anchor.position = a + dir * travelled;
+                anchor.yawDeg = glm::degrees(dmath::atan2(dir.x, dir.z));
+                anchor.piece = piece;
+                result.anchors.push_back(anchor);
+            }
+            left -= run - travelled;
+        }
+    }
 }
 
 } // namespace dungeon

@@ -36,6 +36,13 @@ vector<Ladder> laddersOf(const SpaceGraph& space, const CarveParams& carve);
 // meter past the top so there is something to hold stepping off.
 render::MeshData ladderMesh(f32 height);
 
+// A timber set fitting a tunnel of `radius`: two posts and their cap.
+render::MeshData timberSetMesh(f32 radius);
+
+// Timber sets along the level stretches of the tunnels (params.
+// timberSpacing): pieces and their anchors.
+void placeTimber(DungeonBakeResult& result, const DungeonParams& params);
+
 // Walkability as a GENERATION INVARIANT, checked on the baked nav grid
 // before the expensive mesh pass:
 //   - every station is reachable from the entrance, falls allowed;

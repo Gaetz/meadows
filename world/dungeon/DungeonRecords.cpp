@@ -55,6 +55,8 @@ constexpr u64 kWaterFormBase = 0x180000; // one WaterVolumeForm per body
 constexpr u64 kLadderRefBase = 0x190000;
 constexpr u64 kLadderFormBase = 0x1A0000; // one FurnitureForm per ladder
 constexpr u64 kTimberMaterial = 0x07;     // what the made pieces wear
+constexpr u64 kPieceRefBase = 0x1B0000;
+constexpr u64 kPieceFormBase = 0x1C0000;  // one StaticForm per made piece
 
 // How each anchor family becomes references, one row per AnchorKind in
 // enum order (pinned by static_assert) — also the STAGING order, which
@@ -80,6 +82,7 @@ constexpr AnchorEmit kAnchorEmits[] = {
     { AnchorKind::Prop, kPropRefBase, "prop", true },
     { AnchorKind::Water, kWaterRefBase, "water", true },
     { AnchorKind::Ladder, kLadderRefBase, "ladder", true },
+    { AnchorKind::Piece, kPieceRefBase, "piece", true },
 };
 static_assert(sizeof(kAnchorEmits) / sizeof(kAnchorEmits[0]) ==
               static_cast<size_t>(AnchorKind::Count));
@@ -512,21 +515,55 @@ core::Guid stageWaterForm(Staging& st, const BakeAnchor& anchor, size_t i) {
     return water.id;
 }
 
+// The material of the pieces the bake made: their vertices carry building
+// material layers.
+core::Guid stagePieceMaterial(Staging& st) {
+    const DungeonStageInputs& in = st.in;
+    data::MaterialForm wood;
+    wood.id = derived(in.dungeonId, kTimberMaterial);
+    wood.editorId = in.dungeonName + "_timber";
+    wood.building = true;
+    st.stage.ensure(data::MaterialForm::staticTypeInfo(), wood.id,
+                    wood.editorId);
+    st.stage.live(in.forms, wood);
+    st.stage.setAll(wood);
+    return wood.id;
+}
+
+// A made piece standing as plain scenery: one StaticForm per piece, shared
+// by every place it is put.
+core::Guid stagePieceForm(Staging& st, const BakeAnchor& anchor) {
+    const DungeonStageInputs& in = st.in;
+    if (!in.pieceMeshAsset || anchor.piece < 0 ||
+        static_cast<size_t>(anchor.piece) >= in.bake.pieces.size()) {
+        return {};
+    }
+    data::StaticForm piece;
+    piece.id = derived(in.dungeonId,
+                       kPieceFormBase + static_cast<u64>(anchor.piece));
+    piece.editorId =
+        in.dungeonName + "_" +
+        in.bake.pieces[static_cast<size_t>(anchor.piece)].name;
+    piece.displayName = piece.editorId;
+    piece.model = (*in.pieceMeshAsset)(anchor.piece);
+    piece.material = stagePieceMaterial(st);
+    piece.collides = false;
+    piece.snapToGround = false;
+    st.stage.ensure(data::StaticForm::staticTypeInfo(), piece.id,
+                    piece.editorId);
+    st.stage.live(in.forms, piece);
+    st.stage.setAll(piece);
+    return piece.id;
+}
+
 // A ladder: its own FurnitureForm — the height is the form's — over the
-// mesh the bake made for it, in the wood of the building materials.
+// mesh the bake made for it.
 core::Guid stageLadderForm(Staging& st, const BakeAnchor& anchor, size_t i) {
     const DungeonStageInputs& in = st.in;
     if (!in.pieceMeshAsset || anchor.piece < 0) {
         return {};
     }
-    data::MaterialForm wood;
-    wood.id = derived(in.dungeonId, kTimberMaterial);
-    wood.editorId = in.dungeonName + "_timber";
-    wood.building = true; // building material layers in the vertices
-    st.stage.ensure(data::MaterialForm::staticTypeInfo(), wood.id,
-                    wood.editorId);
-    st.stage.live(in.forms, wood);
-    st.stage.setAll(wood);
+    const core::Guid wood = stagePieceMaterial(st);
 
     gameplay::FurnitureForm ladder;
     ladder.id = derived(in.dungeonId, kLadderFormBase + i);
@@ -537,7 +574,7 @@ core::Guid stageLadderForm(Staging& st, const BakeAnchor& anchor, size_t i) {
     ladder.category = "ladder";
     ladder.interaction = "ladder";
     ladder.model = (*in.pieceMeshAsset)(anchor.piece);
-    ladder.material = wood.id;
+    ladder.material = wood;
     ladder.climbHeight = anchor.halfExtents.y;
     st.stage.ensure(gameplay::FurnitureForm::staticTypeInfo(), ladder.id,
                     ladder.editorId);
@@ -572,6 +609,8 @@ void stageIndexedAnchors(Staging& st) {
                 anchor.position.y -= anchor.halfExtents.y;
             } else if (row.kind == AnchorKind::Ladder) {
                 base = stageLadderForm(st, anchor, i);
+            } else if (row.kind == AnchorKind::Piece) {
+                base = stagePieceForm(st, anchor);
             } else {
                 base = in.palette.at(anchor.slot);
             }

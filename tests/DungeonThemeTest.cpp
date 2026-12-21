@@ -95,7 +95,9 @@ TEST_CASE("dungeon theme: the shipped themes parse and carry their children") {
                 });
             CHECK(pieces >= 2);
         });
-    CHECK(themes >= 2);
+    CHECK(themes >= 3);
+    CHECK(data::findByEditorId<data::DungeonThemeForm>(shipped.db,
+                                                       "DungeonIceCave"));
     CHECK(data::findByEditorId<data::DungeonThemeForm>(shipped.db,
                                                        "DungeonCave"));
     CHECK(data::findByEditorId<data::DungeonThemeForm>(shipped.db,
@@ -267,6 +269,77 @@ TEST_CASE("dungeon theme: the shipped cave bakes dark, doorless and wet") {
     }
     CHECK(flooded >= 1);
     CHECK(props >= 4);
+}
+
+TEST_CASE("dungeon theme: every shipped theme bakes on the first layouts") {
+    ShippedThemes shipped;
+    REQUIRE(shipped.plugin.has_value());
+    data::resolve({ &*shipped.plugin }, shipped.types, shipped.db);
+    vector<core::Guid> wanted;
+    data::forEach<data::DungeonSpawnForm>(
+        shipped.db,
+        [&](const data::DungeonSpawnForm& s) { wanted.push_back(s.form); });
+    data::forEach<data::DungeonSetpieceFeatureForm>(
+        shipped.db, [&](const data::DungeonSetpieceFeatureForm& f) {
+            wanted.push_back(f.form);
+        });
+    for (const core::Guid& id : wanted) {
+        if (!shipped.db.handleOf(id).isValid()) {
+            auto stub = std::make_unique<data::StaticForm>();
+            stub->id = id;
+            shipped.db.add(std::move(stub), data::StaticForm::staticTypeInfo());
+        }
+    }
+    vector<const data::DungeonThemeForm*> themes;
+    data::forEach<data::DungeonThemeForm>(
+        shipped.db,
+        [&](const data::DungeonThemeForm& t) { themes.push_back(&t); });
+    for (const data::DungeonThemeForm* theme : themes) {
+        u32 layouts = 0;
+        u32 ladders = 0;
+        u32 pieces = 0;
+        u32 torches = 0;
+        f32 sight = 0.0f;
+        for (u32 seed = 1; seed <= 4; ++seed) {
+            DungeonThemeBuild build =
+                buildDungeonTheme(shipped.db, *theme, seed);
+            build.params.voxelSize = 1.8f;
+            const dungeon::DungeonBakeResult r =
+                dungeon::bakeDungeon(build.params);
+            CAPTURE(theme->editorId);
+            CAPTURE(seed);
+            REQUIRE_FALSE(r.empty());
+            layouts += r.metrics.layouts;
+            ladders += static_cast<u32>(r.countOf(dungeon::AnchorKind::Ladder));
+            pieces += static_cast<u32>(r.countOf(dungeon::AnchorKind::Piece));
+            torches += static_cast<u32>(r.torches.size());
+            sight += r.metrics.sightP90;
+            CHECK(r.metrics.criticalPath >= 6);
+            // A made piece is only ever placed by index.
+            for (const auto& anchor : r.anchors) {
+                if (anchor.kind == dungeon::AnchorKind::Ladder ||
+                    anchor.kind == dungeon::AnchorKind::Piece) {
+                    REQUIRE(anchor.piece >= 0);
+                    CHECK(static_cast<size_t>(anchor.piece) < r.pieces.size());
+                }
+            }
+        }
+        MESSAGE(theme->editorId, ": ", layouts, " layouts for 4 dungeons, ",
+                ladders, " ladders, ", pieces, " timber sets, ", torches,
+                " torches, sight p90 ", sight / 4.0f, " m");
+        // Concretions, benches and shafts must not cost the layout its
+        // first tries.
+        CHECK(layouts <= 10);
+        if (theme->editorId == "DungeonMine") {
+            CHECK(pieces >= 8);
+            CHECK(torches > 0);
+        } else {
+            CHECK(torches == 0);
+            CHECK(pieces == 0);
+            CHECK(ladders == 0);
+        }
+    }
+    CHECK(themes.size() == 3);
 }
 
 TEST_SUITE_END();

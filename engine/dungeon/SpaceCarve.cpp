@@ -20,6 +20,11 @@ constexpr f32 kVoidGrow = 1.5f;
 // lifts its bottom above the plane and the flat floor breaks into bumps
 // taller than the nav step. The flat disc left is r * sqrt(1 - lift^2).
 constexpr f32 kLift = 0.45f;
+// A shore: how far past the void's edge it leaves the station, how far it
+// runs level, and its slope into the water.
+constexpr f32 kShoreOut = 3.5f;
+constexpr f32 kShoreLevel = 4.5f;
+constexpr f32 kShoreSlope = 0.4f;
 // Half the width a tunnel keeps clear of wall noise.
 constexpr f32 kTunnelClear = 1.25f;
 
@@ -32,8 +37,9 @@ f32 distanceToSegmentXZ(const Vec3& p, const Vec3& a, const Vec3& b) {
     return glm::length(ap - ab * t);
 }
 
-void carveStation(const Station& station, const CarveParams& params,
-                  CarvePlan& plan) {
+void carveStation(const SpaceGraph& graph, u32 index,
+                  const CarveParams& params, CarvePlan& plan) {
+    const Station& station = graph.stations[index];
     const f32 halfHeight = params.roomHeight * 0.5f;
     Shape pocket = carveEllipsoid(
         { station.floor.x, station.floor.y + halfHeight * kLift,
@@ -41,7 +47,60 @@ void carveStation(const Station& station, const CarveParams& params,
         { station.radius, halfHeight, station.radius }, station.floor.y,
         params.noiseAmplitude);
     plan.shapes.push_back(pocket);
+    if (params.concretions <= 0.0f) {
+        return;
+    }
+    // Concretions: stalagmites off every way in and out of the station,
+    // stalactites wherever — nobody walks the roof.
+    vector<Vec3> ways;
+    for (const Link& link : graph.links) {
+        if (link.a == index) {
+            ways.push_back(link.points[1]);
+        }
+        if (link.b == index) {
+            ways.push_back(link.points[link.points.size() - 2]);
+        }
+    }
+    const f32 roof = station.floor.y + halfHeight * (1.0f + kLift);
+    const i32 tries = static_cast<i32>(params.concretions * 6.0f + 0.5f);
+    for (i32 i = 0; i < tries; ++i) {
+        const u32 h = core::hashU32(params.seed ^ (index * 0x9E3779B9u) ^
+                                    (static_cast<u32>(i) * 0xC2B2AE35u));
+        const Vec3 at {
+            station.floor.x +
+                (core::roll01(h, 1) * 2.0f - 1.0f) * station.radius * 0.8f,
+            station.floor.y,
+            station.floor.z +
+                (core::roll01(h, 2) * 2.0f - 1.0f) * station.radius * 0.8f,
+        };
+        const f32 girth = 0.35f + core::roll01(h, 3) * 0.5f;
+        const f32 length = 1.2f + core::roll01(h, 4) * 2.4f;
+        if (i % 2 == 0) {
+            plan.shapes.push_back(solidEllipsoid(
+                { at.x, roof, at.z }, { girth, length, girth }, 0.15f));
+            continue;
+        }
+        bool clear = glm::length(at - station.floor) > 2.5f;
+        for (const Vec3& way : ways) {
+            clear = clear && distanceToSegmentXZ(at, station.floor, way) >
+                                 girth + 2.2f;
+        }
+        if (station.space >= 0) {
+            clear = clear &&
+                    distanceToSegmentXZ(
+                        at, station.floor,
+                        station.floor + station.mouth * station.radius * 2.0f) >
+                        girth + 2.6f;
+        }
+        if (clear) {
+            plan.shapes.push_back(solidEllipsoid(
+                { at.x, station.floor.y - 0.2f, at.z },
+                { girth, length, girth }, 0.15f));
+        }
+    }
 }
+
+void appendDeck(const vector<Vec3>& points, f32 radius, CarvePlan& plan);
 
 void carveSpace(const SpaceGraph& graph, u32 index, const CarveParams& params,
                 CarvePlan& plan) {
@@ -69,35 +128,93 @@ void carveSpace(const SpaceGraph& graph, u32 index, const CarveParams& params,
     }
 
     // A flooded void: a shore from the water up to each of its lowest
-    // stations, along the wall toward the middle of the void — whoever
-    // falls in swims to one and walks out.
+    // stations — whoever falls in swims to one and walks out. Out of the
+    // station past the wall's relief, level a few meters along the void
+    // (the bridge leaving the same landing must have parted from it), then
+    // down into the water.
     if (space.flooded()) {
         for (const u32 s : space.stations) {
             const Station& station = graph.stations[s];
             if (station.floor.y > space.waterY + 1.0f) {
                 continue;
             }
-            const Vec3 toMiddle { centre.x - station.floor.x, 0.0f,
-                                  centre.z - station.floor.z };
-            Vec3 along = toMiddle - station.mouth * glm::dot(toMiddle, station.mouth);
-            const f32 span = glm::length(along);
-            along = span > 0.5f ? along / span
-                                : Vec3 { station.mouth.z, 0.0f,
-                                         -station.mouth.x };
-            const Vec3 top = station.floor + station.mouth * (reach - 2.5f);
+            // Along the void, on the side its bridges do not take: a
+            // bridge running over the shore would wall it in.
+            Vec3 along { station.mouth.z, 0.0f, -station.mouth.x };
+            f32 crowding = 0.0f;
+            for (const Link& link : graph.links) {
+                if (link.via != LinkKind::Bridge ||
+                    (link.a != s && link.b != s)) {
+                    continue;
+                }
+                const Vec3& other =
+                    graph.stations[link.a == s ? link.b : link.a].floor;
+                crowding += glm::dot(along, other - station.floor);
+            }
+            if (crowding > 0.0f) {
+                along = -along;
+            }
+            const Vec3 out =
+                station.floor +
+                station.mouth * (graph.params.cellSpacing * 0.5f + kShoreOut);
+            const Vec3 level = out + along * kShoreLevel;
             const f32 drop = station.floor.y - space.floorY;
-            const Vec3 foot = top + along * (drop / 0.4f);
-            const Vec3 sink { 0.0f, -0.5f, 0.0f };
-            plan.shapes.push_back(solidBeam(top + sink,
-                                            { foot.x, space.floorY - 0.5f,
-                                              foot.z },
-                                            2.2f, station.floor.y,
-                                            space.floorY, 0.3f));
+            Vec3 foot = level + along * (drop / kShoreSlope);
+            foot.y = space.floorY;
+            appendDeck({ station.floor, out, level, foot }, 2.2f, plan);
         }
+    }
+
+    // Stalactites under the void's roof: big ones, the void can take it.
+    const i32 hanging = static_cast<i32>(params.concretions * 10.0f + 0.5f);
+    for (i32 i = 0; i < hanging; ++i) {
+        const u32 h = core::hashU32(params.seed ^ (index * 0x7FEB352Du) ^
+                                    (static_cast<u32>(i) * 0x846CA68Bu));
+        const f32 girth = 0.6f + core::roll01(h, 3) * 1.1f;
+        const f32 length = 2.0f + core::roll01(h, 4) * 4.0f;
+        plan.shapes.push_back(solidEllipsoid(
+            { centre.x + (core::roll01(h, 1) * 2.0f - 1.0f) * half.x * 0.8f,
+              space.boxMax.y + 0.5f,
+              centre.z + (core::roll01(h, 2) * 2.0f - 1.0f) * half.z * 0.8f },
+            { girth, length, girth }, 0.25f));
     }
 
     if (space.family != SpaceFamily::Chamber) {
         return;
+    }
+    // Benches stepping up a wall no station opens through: the widest at
+    // the bottom, each higher one set back.
+    if (params.chamberBenches > 0) {
+        static constexpr f32 kSides[4][2] = {
+            { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
+        for (const auto& side : kSides) {
+            const Vec3 out { side[0], 0.0f, side[1] };
+            bool taken = false;
+            for (const u32 s : space.stations) {
+                // A station on this side has its mouth pointing back in.
+                taken = taken ||
+                        glm::dot(graph.stations[s].mouth, out) < -0.7f;
+            }
+            if (taken) {
+                continue;
+            }
+            const f32 reachOut = std::abs(side[0]) > 0.5f ? half.x : half.z;
+            const f32 width = (std::abs(side[0]) > 0.5f ? half.z : half.x) * 0.6f;
+            for (i32 b = 0; b < params.chamberBenches; ++b) {
+                const f32 depth = 3.0f + 3.0f * static_cast<f32>(
+                                             params.chamberBenches - b);
+                const f32 top = 2.0f * static_cast<f32>(b + 1);
+                const Vec3 at = centre + out * (reachOut - depth * 0.5f);
+                const Vec3 halfBox =
+                    std::abs(side[0]) > 0.5f
+                        ? Vec3 { depth * 0.5f + 2.0f, top * 0.5f + 1.0f, width }
+                        : Vec3 { width, top * 0.5f + 1.0f, depth * 0.5f + 2.0f };
+                plan.shapes.push_back(solidBox(
+                    { at.x, space.floorY + top * 0.5f - 1.0f, at.z }, halfBox,
+                    0.6f, 0.35f));
+            }
+            break; // one wall
+        }
     }
     // Rock columns from floor to roof: a cavern that wide needs something
     // to stand in it. Kept clear of every line a member walks to another.
@@ -175,34 +292,46 @@ void carveTunnel(const Link& link, const CarveParams& params, u32& hopIndex,
     }
 }
 
-void buildBridge(const Link& link, const CarveParams& params,
-                 CarvePlan& plan) {
-    // A dangerous crossing is a narrow one.
-    const f32 radius = params.bridgeRadius *
-                       (link.kind == EdgeKind::Dangerous ? 0.6f : 1.0f);
+// A walkable deck along a line of floor points: one beam per segment, its
+// top following the points' heights. A level segment stops square where a
+// sloped one takes over — its rounded end would overhang the slope in a
+// step.
+void appendDeck(const vector<Vec3>& points, f32 radius, CarvePlan& plan) {
     const Vec3 sink { 0.0f, -0.5f, 0.0f }; // the axis rides under the deck
-    // points: station, void edge, end of the level run, start of the
-    // level run, void edge, station — only the middle segment slopes. The
-    // level parts stop square where the slope begins, or their rounded
-    // ends would overhang it in a step.
-    const size_t slope = link.points.size() / 2;
-    const Vec3 run { link.points[slope].x - link.points[slope - 1].x, 0.0f,
-                     link.points[slope].z - link.points[slope - 1].z };
-    const f32 runLength = glm::length(run);
-    const Vec3 along = runLength > 0.001f ? run / runLength : Vec3 { 0.0f };
-    for (size_t i = 1; i < link.points.size(); ++i) {
-        Shape beam =
-            solidBeam(link.points[i - 1] + sink, link.points[i] + sink,
-                      radius, link.points[i - 1].y, link.points[i].y, 0.35f);
-        if (i != slope && runLength > 0.001f &&
-            (i == slope - 1 || i == slope + 1)) {
-            beam.clipped = true;
-            beam.clipPoint =
-                i < slope ? link.points[slope - 1] : link.points[slope];
-            beam.clipNormal = i < slope ? along : -along;
+    const auto level = [&](size_t i) {
+        return points[i - 1].y == points[i].y;
+    };
+    const auto heading = [&](size_t i) {
+        const Vec3 run { points[i].x - points[i - 1].x, 0.0f,
+                         points[i].z - points[i - 1].z };
+        const f32 length = glm::length(run);
+        return length > 0.001f ? run / length : Vec3 { 0.0f };
+    };
+    for (size_t i = 1; i < points.size(); ++i) {
+        Shape beam = solidBeam(points[i - 1] + sink, points[i] + sink, radius,
+                               points[i - 1].y, points[i].y, 0.35f);
+        if (level(i)) {
+            if (i + 1 < points.size() && !level(i + 1)) {
+                beam.clipped = true;
+                beam.clipPoint = points[i];
+                beam.clipNormal = heading(i + 1);
+            } else if (i >= 2 && !level(i - 1)) {
+                beam.clipped = true;
+                beam.clipPoint = points[i - 1];
+                beam.clipNormal = -heading(i - 1);
+            }
         }
         plan.shapes.push_back(beam);
     }
+}
+
+void buildBridge(const Link& link, const CarveParams& params,
+                 CarvePlan& plan) {
+    // A dangerous crossing is a narrow one.
+    appendDeck(link.points,
+               params.bridgeRadius *
+                   (link.kind == EdgeKind::Dangerous ? 0.6f : 1.0f),
+               plan);
 }
 
 } // namespace
@@ -211,8 +340,8 @@ CarvePlan buildCarvePlan(const SpaceGraph& graph, const CarveParams& params) {
     CarvePlan plan;
     plan.seed = params.seed;
     plan.noiseWavelength = params.noiseWavelength;
-    for (const Station& station : graph.stations) {
-        carveStation(station, params, plan);
+    for (u32 s = 0; s < graph.stations.size(); ++s) {
+        carveStation(graph, s, params, plan);
     }
     for (u32 s = 0; s < graph.spaces.size(); ++s) {
         carveSpace(graph, s, params, plan);

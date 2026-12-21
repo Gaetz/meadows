@@ -54,6 +54,7 @@ corridorWobble = 2.2
 voidNoise = 2.6
 bridgeRadius = 2.2
 chamberPillars = 4
+concretions = 0.6
 torchSpacing = 0.0
 enemiesPerStation = 1.2
 bonusResourceChance = 0.2
@@ -348,7 +349,9 @@ corridorWobble = 0.8
 voidNoise = 1.6
 bridgeRadius = 1.8
 chamberPillars = 2
+chamberBenches = 3
 torchSpacing = 13.0
+timberSpacing = 9.0
 enemiesPerStation = 1.5
 bonusResourceChance = 0.35
 setpieceChance = 0.65
@@ -624,5 +627,245 @@ parent = "d0d6e000-0000-4000-8000-000000000212"
 form = "2b5e7d10-0000-4000-8000-0000000000c4"
 countMin = 1
 countMax = 2
+place = "wall"
+actor = false
+
+# --- Ice cave: a tall meandering gorge, snow underfoot, ice overhead. ---
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000300"
+type = "DungeonThemeForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave"
+displayName = "Grotte de glace"
+archetype = 0
+patternMask = 925
+approachRooms = 1
+arcRoomsMin = 1
+arcRoomsMax = 2
+nestedCycles = 1
+maxDepth = 2
+sideBranches = 2
+serviceExit = false
+foreshadow = true
+vaultLocked = false
+floors = 3
+grid = 10
+roomRadiusMin = 5.5
+roomRadiusMax = 8.0
+slotHeightJitter = 2.2
+spaces = 2
+spaceStationsMin = 3
+spaceStationsMax = 5
+chamberShare = 0.15
+spaceHeadroom = 14.0
+waterShare = 0.3
+waterDepth = 1.8
+tunnelRadius = 2.3
+roomHeight = 8.5
+noiseAmplitude = 1.2
+noiseWavelength = 11.0
+corridorWobble = 2.2
+voidNoise = 3.0
+bridgeRadius = 2.0
+chamberPillars = 2
+concretions = 0.9
+torchSpacing = 0.0
+enemiesPerStation = 1.0
+bonusResourceChance = 0.15
+setpieceChance = 0.4
+wallLayer = 11
+wallPatchLayer = 10
+floorLayer = 9
+floorPatchLayer = 4
+damp = 0.15
+rockTile = 4.0
+waterTint = [0.1, 0.3, 0.36]
+waterChop = 0.05
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000301"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_chest_1"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+role = "chest"
+form = "9d0c4a50-0000-4000-8000-000000000012"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000302"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_resource_2"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+role = "resource"
+form = "9d0c4a50-0000-4000-8000-000000000015"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000303"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_resource_3"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+role = "resource"
+form = "5e8bac40-0000-4000-8000-000000000010"
+weight = 0.5
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000304"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_enemy_4"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+role = "enemy"
+form = "4d7a9b30-0000-4000-8000-000000000092"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 0.75
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000305"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_enemy_5"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+role = "enemy"
+form = "4d7a9b30-0000-4000-8000-000000000220"
+weight = 1.0
+minIntensity = 0.4
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000306"
+type = "DungeonSpawnForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_guardian_6"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+role = "guardian"
+form = "4d7a9b30-0000-4000-8000-000000000092"
+weight = 1.0
+minIntensity = 0.0
+maxIntensity = 1.0
+
+# Those who took shelter here: a fire in a dead end.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000307"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_camp"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+site = "deadend"
+weight = 1.0
+maxPerDungeon = 1
+minIntensity = 0.2
+maxIntensity = 0.9
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000308"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_camp_1"
+parent = "d0d6e000-0000-4000-8000-000000000307"
+form = "5b1e1700-0000-4000-8000-000000000105"
+countMin = 1
+countMax = 1
+place = "centre"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000309"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_camp_2"
+parent = "d0d6e000-0000-4000-8000-000000000307"
+form = "5b1e1700-0000-4000-8000-000000000100"
+countMin = 1
+countMax = 1
+place = "centre"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000030a"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_camp_3"
+parent = "d0d6e000-0000-4000-8000-000000000307"
+form = "4d7a9b30-0000-4000-8000-000000000083"
+countMin = 1
+countMax = 2
+place = "scatter"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000030b"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_camp_4"
+parent = "d0d6e000-0000-4000-8000-000000000307"
+form = "4d7a9b30-0000-4000-8000-000000000095"
+countMin = 0
+countMax = 1
+place = "wall"
+actor = false
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000030c"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_camp_5"
+parent = "d0d6e000-0000-4000-8000-000000000307"
+form = "4d7a9b30-0000-4000-8000-000000000092"
+countMin = 1
+countMax = 2
+place = "scatter"
+actor = true
+
+# Blocks the ice carried in.
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000030d"
+type = "DungeonSetpieceForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_rubble"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+site = "any"
+weight = 1.0
+maxPerDungeon = 4
+minIntensity = 0.0
+maxIntensity = 1.0
+
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000030e"
+type = "DungeonSetpieceFeatureForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_rubble_1"
+parent = "d0d6e000-0000-4000-8000-00000000030d"
+form = "2b5e7d10-0000-4000-8000-0000000000c4"
+countMin = 1
+countMax = 3
 place = "wall"
 actor = false

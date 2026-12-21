@@ -62,9 +62,12 @@ struct DungeonThemeForm : Form {
     f32 voidNoise { 2.2f };
     f32 bridgeRadius { 2.0f };
     i32 chamberPillars { 3 };
+    f32 concretions { 0.0f };  // 0..1: stalagmites, stalactites
+    i32 chamberBenches { 0 };  // benches of rock up a chamber wall
 
     // Population. torchSpacing <= 0: nobody lit the place.
     f32 torchSpacing { 13.0f };
+    f32 timberSpacing { 0.0f }; // m between timber sets; <= 0: none
     f32 enemiesPerStation { 1.4f };
     f32 bonusResourceChance { 0.25f };
     f32 setpieceChance { 0.6f };
@@ -117,7 +120,10 @@ struct DungeonThemeForm : Form {
         REFLECT_FIELD(voidNoise)
         REFLECT_FIELD(bridgeRadius)
         REFLECT_FIELD(chamberPillars)
+        REFLECT_FIELD(concretions)
+        REFLECT_FIELD(chamberBenches)
         REFLECT_FIELD(torchSpacing)
+        REFLECT_FIELD(timberSpacing)
         REFLECT_FIELD(enemiesPerStation)
         REFLECT_FIELD(bonusResourceChance)
         REFLECT_FIELD(setpieceChance)

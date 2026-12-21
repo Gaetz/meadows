@@ -111,6 +111,19 @@ Shape solidEllipsoid(const Vec3& centre, const Vec3& radii, f32 noise) {
     return s;
 }
 
+Shape solidBox(const Vec3& centre, const Vec3& halfExtents, f32 round,
+               f32 noise) {
+    Shape s = make(ShapeKind::Box, true);
+    s.a = centre;
+    s.radii = halfExtents;
+    s.round = std::min(
+        round, std::min(halfExtents.x, std::min(halfExtents.y, halfExtents.z)));
+    s.hasPlane = true;
+    s.planeA = s.planeB = centre.y + halfExtents.y;
+    s.noise = noise;
+    return s;
+}
+
 f32 shapeDistance(const Shape& shape, const Vec3& p) {
     switch (shape.kind) {
     case ShapeKind::Ellipsoid:

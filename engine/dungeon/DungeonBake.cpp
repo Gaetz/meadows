@@ -69,6 +69,7 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
     core::Rng populateRng(params.seed ^ 0xE11E31E5u);
     populateAnchors(result, params, populateRng, *field);
     placeTorches(result, params, *field);
+    placeTimber(result, params);
 
     // Ladders: one mesh per distinct height (to the quarter meter), one
     // anchor per ladder.

@@ -93,8 +93,11 @@ DungeonThemeBuild buildDungeonTheme(const data::FormDatabase& database,
     p.carve.voidNoise = theme.voidNoise;
     p.carve.bridgeRadius = theme.bridgeRadius;
     p.carve.chamberPillars = theme.chamberPillars;
+    p.carve.concretions = theme.concretions;
+    p.carve.chamberBenches = theme.chamberBenches;
 
     p.torchSpacing = theme.torchSpacing;
+    p.timberSpacing = theme.timberSpacing;
     p.populate.enemiesPerStation = theme.enemiesPerStation;
     p.populate.bonusResourceChance = theme.bonusResourceChance;
     p.populate.setpieceChance = theme.setpieceChance;

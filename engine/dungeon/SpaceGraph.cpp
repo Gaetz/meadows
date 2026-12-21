@@ -75,6 +75,7 @@ struct SpacePick {
     vector<u32> nodes; // chasm: in chain order, shallow end first
     vector<i32> drop;  // floors below the first member, per member
     i32 guest { -1 };  // a node shown across the void, not bridged to it
+    bool flooded { false }; // water on its floor (a chasm only)
 };
 
 bool plainEdge(const MissionEdge& e) {
@@ -331,6 +332,8 @@ vector<SpacePick> pickSpaces(const MissionGraph& mission,
                 pick.drop[i] = pick.drop[i - 1] + (down ? 1 : 0);
             }
         }
+        pick.flooded = pick.family == SpaceFamily::Chasm &&
+                       rng.chance(params.waterShare);
         // The guest only if no member is linked to it otherwise than by
         // a tunnel the lock rules: it is there to be seen, not reached.
         pick.guest = guest;
@@ -438,8 +441,11 @@ Layout layoutOf(const SpacePick& pick, const GridPos& anchor, i32 orient) {
         out.mouths.push_back(alongX ? Vec3 { 0.0f, 0.0f, toward }
                                     : Vec3 { toward, 0.0f, 0.0f });
     }
+    // A flooded gorge runs a slot further at each end: the shores up from
+    // the water need the room.
+    const i32 slack = pick.flooded ? 2 : 1;
     for (i32 f = anchor.floor - 1; f <= anchor.floor + deepest; ++f) {
-        for (i32 along = -1; along <= lastRow + shift + 1; ++along) {
+        for (i32 along = -slack; along <= lastRow + shift + slack; ++along) {
             out.blocked.push_back(cell(1, along, f));
         }
     }
@@ -896,8 +902,7 @@ bool tryEmbed(const MissionGraph& mission, const SpaceParams& params,
                                         Vec3 { c.x + half, 0.0f, c.z + half });
             }
             space.floorY = lowest;
-            if (pick.family == SpaceFamily::Chasm &&
-                rng.chance(params.waterShare)) {
+            if (pick.flooded) {
                 // The surface stays a step under the lowest stations.
                 space.waterY = lowest - kWaterFreeboard;
                 space.floorY = space.waterY - params.waterDepth;

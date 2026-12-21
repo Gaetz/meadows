@@ -24,6 +24,12 @@ struct CarveParams {
     f32 voidNoise { 2.2f };   // meters of wall wobble on a void
     f32 bridgeRadius { 2.0f }; // half-width of a bridge deck, about
     i32 chamberPillars { 3 };  // rock columns tried per chamber
+    // Concretions, 0..1: stalagmites on the floors of stations, stalactites
+    // under their roofs and under the roofs of the voids. 0 = bare rock.
+    f32 concretions { 0.0f };
+    // Benches of rock stepping up one wall of a chamber: what an
+    // extraction chamber leaves. 0 = none.
+    i32 chamberBenches { 0 };
 };
 
 // Deterministic for (graph, params).

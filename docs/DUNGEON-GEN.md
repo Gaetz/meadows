@@ -1080,6 +1080,48 @@ coût image sur le M1 Air restent à juger en jeu.
 Non vérifié en jeu : la sensation de la grimpe, la position de la
 caméra sur l'échelle, la sortie en haut du puits.
 
+**Briques 9 et 10 — mine et grotte de glace (2026-12-21).**
+
+- **Concrétions** (`concretions`, 0..1) : stalactites sous le toit des
+  stations et des vides, stalagmites au sol des stations, écartées de
+  tout passage. Ce sont des solides du champ : même roche, même
+  matière, aucune pièce à poser.
+- **Gradins** (`chamberBenches`) : des bancs de roche en escalier contre
+  une paroi de chambre où aucune station ne débouche — ce qu'une chambre
+  d'extraction laisse. Décor : leurs dessus ne se rejoignent pas à pied.
+- **Boisage** (`timberSpacing`) : un cadre (deux poteaux, un chapeau) à
+  la mesure du tunnel, posé sur les tronçons de niveau. Pièce fabriquée
+  par le bake, `AnchorKind::Piece` → un `StaticForm` par pièce.
+- **Mine** : échelles, boisage tous les 9 m, gradins, torches, grilles
+  et leviers, roche sombre sur terre battue, peu de relief.
+- **Grotte de glace** (`DungeonIceCave`) : failles longues et hautes
+  (14 m d'air, relief de paroi 3 m), glace aux parois et neige tassée au
+  sol, concrétions denses (glaçons), flaques d'eau de fonte, ni torche
+  ni serrure.
+- **Berges** : refaites comme les ponts (palier, départ à plat, pente),
+  à 3,5 m de la paroi, et du côté de la faille que les ponts ne prennent
+  pas ; une faille noyée s'allonge d'un slot à chaque bout.
+
+Leçon : une berge qui descendait vers le milieu de la faille passait
+SOUS le pont diagonal arrivant à la même station ; le corps du pont lui
+bouchait le haut, le fond du lac devenait un puits sans retour et la
+validation rejetait deux tracés sur trois. La vérification « aucun
+puits » a fait son travail ; la cause était dans la géométrie.
+
+Tirages par donjon, 4 graines par thème : grotte 1,25, mine 1,25,
+glace 1,5.
+
+Reportés, avec leur raison :
+- *Niveau noyé et pompe* (mine) — demande un verrou d'eau dans la
+  mission (une arête que la pompe ouvre), pas seulement un levier.
+- *Sol glissant* (glace) — les déclencheurs de zone n'émettent qu'un
+  événement à l'entrée ; il faut un effet tenu tant qu'on est dedans.
+- *Mur de glace fondant au feu* — les esprits sont coupés en intérieur
+  (`allowsSpirits` faux).
+- *Canyon à méandres et à marches* — la faille reste droite ; ses parois
+  bougent par le bruit seulement.
+- *Créatures de thème* — les trois thèmes partagent les bandits.
+
 ### 8.6 ter Évaluation du code v1 (2026-12-21)
 
 Demandée par le dev avant la suite. Lecture complète de
