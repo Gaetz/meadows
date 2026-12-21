@@ -99,6 +99,9 @@ struct DungeonThemeForm : Form {
     // ground outside — "outcrop" (a doorway under a block of rock), "adit"
     // (under a heap of earth), "stair" (a doorway of masonry alone),
     // "mound" (under a great round barrow); and its material layers.
+    // door: the leaf that closes it, made to its measure — "planks"
+    // (boards strapped with iron), "grille" (iron bars), "slab" (a stone
+    // stood across the way) — and the layers it wears.
     str mapSite;
     i32 perMap { 0 };
     str entrance { "outcrop" };
@@ -106,6 +109,9 @@ struct DungeonThemeForm : Form {
     i32 entranceFramePatch { 15 };
     i32 entranceMoundLayer { 0 };
     i32 entranceMoundPatch { 15 };
+    str door { "planks" };
+    i32 doorLayer { 21 };
+    i32 doorPatch { 22 };
 
     REFLECT_BEGIN(DungeonThemeForm, Form)
         REFLECT_FIELD(displayName)
@@ -169,6 +175,9 @@ struct DungeonThemeForm : Form {
         REFLECT_FIELD(entranceFramePatch)
         REFLECT_FIELD(entranceMoundLayer)
         REFLECT_FIELD(entranceMoundPatch)
+        REFLECT_FIELD(door)
+        REFLECT_FIELD(doorLayer)
+        REFLECT_FIELD(doorPatch)
         REFLECT_FIELD(waterTint)
         REFLECT_FIELD(waterChop)
     REFLECT_END()

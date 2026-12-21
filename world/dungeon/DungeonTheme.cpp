@@ -224,6 +224,16 @@ DungeonThemeBuild buildDungeonTheme(const data::FormDatabase& database,
                       static_cast<f32>(theme.entranceFramePatch) };
     e.moundLayers = { static_cast<f32>(theme.entranceMoundLayer),
                       static_cast<f32>(theme.entranceMoundPatch) };
+    e.doorLayers = { static_cast<f32>(theme.doorLayer),
+                     static_cast<f32>(theme.doorPatch) };
+    if (theme.door == "grille") {
+        e.door = dungeon::DoorStyle::Grille;
+    } else if (theme.door == "slab") {
+        e.door = dungeon::DoorStyle::Slab;
+    } else if (theme.door != "planks") {
+        LOG_WARN("Dungeon theme '{}': unknown door '{}', planks stand in",
+                 theme.editorId, theme.door);
+    }
     if (theme.entrance == "adit") {
         e.rock = false;
         e.mound = 4.0f;

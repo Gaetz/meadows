@@ -61,6 +61,20 @@ render::MeshData iciclesMesh(const KitLook& look);
 // The drums of a column where they fell, and its capital.
 render::MeshData drumsMesh(f32 radius, const KitLook& look);
 
+// The leaf that closes a doorway `width` x `height` clear, at its measure:
+// boards strapped with iron, a grille of iron bars, or a slab of stone
+// stood across it. `arch`: its head follows the round of an arch of that
+// opening. Origin at its foot, +z the way it faces.
+enum class DoorStyle : u8 { Planks, Grille, Slab, Count };
+struct DoorParams {
+    DoorStyle style { DoorStyle::Planks };
+    f32 width { 1.7f };
+    f32 height { 2.4f };
+    bool arch { false };
+    Vec2 layers { 21.0f, 22.0f };
+};
+render::MeshData doorMesh(const DoorParams& params, u32 seed);
+
 // What stands on the ground OUTSIDE over the way in: the doorway and
 // what it leads under. Origin at the door's foot, +z out of the dungeon;
 // sunk below y = 0 so that sloping ground still meets it.
@@ -72,6 +86,13 @@ struct EntranceParams {
     bool rock { true };        // a block of rock, else a round heap
     Vec2 frameLayers { 18.0f, 15.0f };
     Vec2 moundLayers { 0.0f, 15.0f };
+    // The leaf in the doorway, here and at the foot of the way out inside.
+    DoorStyle door { DoorStyle::Planks };
+    Vec2 doorLayers { 21.0f, 22.0f };
+
+    DoorParams doorParams() const {
+        return { door, width, height, arch, doorLayers };
+    }
 };
 render::MeshData entranceMesh(const EntranceParams& params, u32 seed);
 

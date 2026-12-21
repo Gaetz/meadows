@@ -4663,8 +4663,8 @@ void LandscapeScene::createConsole() {
         door.y = render::terrain::height(terrainParams, door.x, door.z);
         const Vec3 facing = mapDungeons.doorFacing(index);
         const Vec3 side { facing.z, 0.0f, -facing.x };
-        const Vec3 eye = door + facing * 11.0f + side * 5.0f +
-                         Vec3 { 0.0f, 3.5f, 0.0f };
+        const Vec3 eye = door + facing * 7.0f + side * 2.5f +
+                         Vec3 { 0.0f, 2.4f, 0.0f };
         const Vec3 look = glm::normalize(door + Vec3 { 0.0f, 1.5f, 0.0f } - eye);
         flyCamera.camera.position = eye;
         flyCamera.camera.yaw = std::atan2(look.x, -look.z);

@@ -302,17 +302,21 @@ void stageNav(Staging& st, DungeonStageResult& result) {
 
 // One door leaf, dressed from the kit's door model/material, leading to the
 // OTHER side's arrival marker reference.
+core::Guid stagePieceMaterial(Staging& st);
+
 void stageDoorForm(Staging& st, const core::Guid& guid, const str& name,
                    const str& display, const core::Guid& target,
                    bool onGround = false) {
     const DungeonStageInputs& in = st.in;
+    const core::Guid material =
+        in.doorOfKit ? stagePieceMaterial(st) : in.doorMaterial;
     const reflect::TypeInfo& doorType = DoorForm::staticTypeInfo();
     DoorForm door;
     door.id = guid;
     door.editorId = name;
     door.displayName = display;
     door.model = in.doorModel;
-    door.material = in.doorMaterial;
+    door.material = material;
     door.targetMarker = target;
     door.snapToGround = onGround;
     st.stage.ensure(doorType, guid, name);
@@ -320,7 +324,7 @@ void stageDoorForm(Staging& st, const core::Guid& guid, const str& name,
     st.stage.set(doorType, guid, "snapToGround", onGround);
     st.stage.set(doorType, guid, "displayName", display);
     st.stage.set(doorType, guid, "model", in.doorModel);
-    st.stage.set(doorType, guid, "material", in.doorMaterial);
+    st.stage.set(doorType, guid, "material", material);
     st.stage.set(doorType, guid, "targetMarker", target);
 }
 
@@ -750,6 +754,11 @@ core::Guid dungeonPieceMeshGuid(const core::Guid& dungeonId, i32 piece) {
 core::Guid dungeonNavGuid(const core::Guid& dungeonId) {
     return core::Guid::combine(dungeonId,
                                core::Guid { 1, 0x6E76676173736574ull });
+}
+
+core::Guid dungeonDoorMeshGuid(const core::Guid& dungeonId) {
+    return core::Guid::combine(dungeonId,
+                               core::Guid { 3, 0x646F6F726C656166ull });
 }
 
 core::Guid dungeonEntranceMeshGuid(const core::Guid& dungeonId) {

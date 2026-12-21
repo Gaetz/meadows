@@ -1437,9 +1437,7 @@ entrée dans un étang, porte avalée par son propre tertre.
 - Une sauvegarde chargée dedans pose l'entrée à l'endroit PRÉVU, sans
   calage (le terrain extérieur n'est pas résident) : elle peut différer
   de celle d'une session normale.
-- La porte est le vantail de maison du village, trop petit pour son
-  encadrement ; la roche des entrées (brun-rouge) jure avec le gris du
-  terrain ; arbres et herbe ne sont pas écartés de l'entrée ; un tertre
+- La roche des entrées (brun-rouge) jure avec le gris du terrain ; arbres et herbe ne sont pas écartés de l'entrée ; un tertre
   peut se retrouver au-dessus de la ligne de neige.
 - La crypte se dresse au centre de son village, pas dans une ruine
   précise (la trappe dans une coque du plan n'est pas faite).
@@ -1448,6 +1446,21 @@ entrée dans un étang, porte avalée par son propre tertre.
   la carte du joueur.
 - Les donjons d'une carte quittée restent en mémoire (records et
   maillages).
+
+**Portes à la mesure du thème (2026-12-22, demande du dev : les portes
+étaient des placeholders).** Le vantail n'est plus la porte de maison du
+village mais une pièce du kit, `dungeon::doorMesh`, faite aux mesures de
+l'encadrement : `planks` (planches inégales, deux pentures et un anneau
+de fer), `grille` (barreaux et plats de fer), `slab` (une dalle dressée
+en travers, calée de pierres). Sous un arc, la tête des planches et des
+barreaux suit le cintre. Le thème choisit (`door`, `doorLayer`,
+`doorPatch`) : planches pour la grotte, la mine et la glace, grille pour
+la crypte, dalle pour le tertre. La même porte sert dehors et au pied de
+la sortie, dedans ; elle porte les matières du donjon
+(`DungeonStageInputs.doorOfKit`). L'outil de génération écrit
+`door.cmesh` avec les autres fichiers ; `MapDungeons` l'injecte. Vu sur
+captures (tertre, grotte, crypte). La porte ne s'ouvre pas : on la
+traverse par l'interaction, comme avant.
 
 ### 8.6 quinquies État du chantier (2026-12-21)
 

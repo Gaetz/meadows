@@ -5,6 +5,7 @@
 #include <imgui.h>
 
 #include "data/forms/DungeonForms.hpp"
+#include "data/forms/FormQuery.hpp"
 #include "data/plugins/EditSession.hpp"
 #include "engine/assets/AssetDatabase.hpp"
 #include "engine/core/Clock.hpp"
@@ -247,15 +248,9 @@ data::FormHandle MapDungeons::stage(const Context& ctx, Done&& done) {
                  (ctx.cacheDir / navName).string(), dungeon.name);
     }
 
-    // The door leaf the data ships, as the generation tool picks it.
-    core::Guid doorModel;
-    core::Guid doorMaterial;
-    data::forEach<world::DoorForm>(ctx.forms, [&](const world::DoorForm& d) {
-        if (!doorModel.isValid() && d.model.isValid()) {
-            doorModel = d.model;
-            doorMaterial = d.material;
-        }
-    });
+    // The leaf of both doors: the kit's, at the measure of the doorway.
+    const core::Guid doorModel = world::dungeonDoorMeshGuid(dungeon.id);
+    const core::Guid doorMaterial;
     const std::function<core::Guid(i32, i32)> cellAsset = [&](i32 cx, i32 cz) {
         return world::dungeonCellMeshGuid(dungeon.id, cx, cz);
     };
@@ -269,7 +264,8 @@ data::FormHandle MapDungeons::stage(const Context& ctx, Done&& done) {
         world::stageDungeonRecords(world::DungeonStageInputs {
             scratch, ctx.forms, ctx.model, done.result, dungeon.id,
             dungeon.name, cellAsset, world::dungeonNavGuid(dungeon.id),
-            anchors, done.palette, &pieceAsset, doorModel, doorMaterial });
+            anchors, done.palette, &pieceAsset, doorModel, doorMaterial,
+            /*doorOfKit=*/true });
 
     // The meshes last: the stage read the bake, the cache takes it.
     entry.triangles = 0;
@@ -286,6 +282,8 @@ data::FormHandle MapDungeons::stage(const Context& ctx, Done&& done) {
     }
     ctx.meshCache.injectProcedural(
         anchor.dressing, dungeon::entranceMesh(done.entrance, site.seed));
+    ctx.meshCache.injectProcedural(
+        doorModel, dungeon::doorMesh(done.entrance.doorParams(), site.seed));
 
     entry.state = State::Staged;
     entry.door = anchor.doorPos;

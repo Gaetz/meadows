@@ -8,6 +8,7 @@
 #include "engine/core/ConcurrentQueue.hpp"
 #include "engine/core/Jobs.hpp"
 #include "engine/dungeon/DungeonBake.hpp"
+#include "engine/dungeon/DungeonKit.hpp"
 #include "game/LevelEditor.hpp"
 #include "world/dungeon/DungeonRecords.hpp"
 #include "world/worldspace/WorldModel.hpp"
@@ -67,6 +68,7 @@ private:
     struct Baked {
         dungeon::DungeonBakeResult result;
         world::DungeonPalette palette;
+        dungeon::EntranceParams entrance; // the measure and kind of its doors
         core::Guid theme;
         str themeName;
         u32 seed { 0 };

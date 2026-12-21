@@ -390,6 +390,13 @@ TEST_CASE("dungeon theme: the shipped themes people a map") {
             buildDungeonTheme(shipped.db, *theme, plan.dungeons[i].site.seed);
         CHECK(build.entrance.arch == (theme->entrance == "stair"));
         CHECK(build.entrance.rock == (theme->entrance == "outcrop"));
+        // And its door: bars for the crypt, a stone for the barrow, boards
+        // for whoever dug.
+        static constexpr dungeon::DoorStyle kDoors[] = {
+            dungeon::DoorStyle::Planks, dungeon::DoorStyle::Planks,
+            dungeon::DoorStyle::Planks, dungeon::DoorStyle::Grille,
+            dungeon::DoorStyle::Slab };
+        CHECK(build.entrance.door == kDoors[i]);
     }
     CHECK(plan.dungeons[5].name == "map_0_0_DungeonCave_1");
     // One identity each; the same map brings the same ones back, another

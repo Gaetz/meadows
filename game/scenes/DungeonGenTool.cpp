@@ -101,6 +101,7 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
                 return; // abandonable at shutdown
             }
             queue->push({ dungeon::bakeDungeon(build.params), build.palette,
+                          build.entrance,
                           themeId, themeName, bakeSeed });
         };
         if (ctx.jobs) {
@@ -142,6 +143,7 @@ core::Guid DungeonGenTool::generateNow(const DungeonGenContext& ctx,
     world::DungeonThemeBuild build =
         world::buildDungeonTheme(ctx.forms, *form, newSeed);
     baked = Baked { dungeon::bakeDungeon(build.params), build.palette,
+                    build.entrance,
                     form->id, form->editorId, newSeed };
     seed = newSeed;
     if (baked->result.empty()) {
@@ -197,7 +199,7 @@ core::Guid DungeonGenTool::accept(const DungeonGenContext& ctx) {
 
     vector<std::pair<core::Guid, str>> writtenAssets;
     writtenAssets.reserve(result->cellMeshes.size() +
-                          result->pieces.size() + 1);
+                          result->pieces.size() + 2);
     for (const auto& cellMesh : result->cellMeshes) {
         char name[64];
         std::snprintf(name, sizeof(name), "cell_%d_%d.cmesh", cellMesh.cx,
@@ -226,6 +228,18 @@ core::Guid DungeonGenTool::accept(const DungeonGenContext& ctx) {
             world::dungeonPieceMeshGuid(dungeonId, static_cast<i32>(i)),
             str { "dungeons/" } + dirName + "/" + name);
     }
+    // The door leaf, the kit's, at the measure of the theme's doorway.
+    if (!assets::saveCookedMesh(
+            dir / "door.cmesh",
+            dungeon::doorMesh(baked->entrance.doorParams(), bakedSeed),
+            dungeon::kDungeonBakeVersion)) {
+        LOG_ERROR("Dungeon gen: writing {} failed — accept aborted, "
+                  "nothing registered (retry Accept)",
+                  (dir / "door.cmesh").string());
+        return {};
+    }
+    writtenAssets.emplace_back(world::dungeonDoorMeshGuid(dungeonId),
+                               str { "dungeons/" } + dirName + "/door.cmesh");
     if (!dungeon::writeNvgFile(dir / "nav.nvg", result->navGrid,
                                dungeon::kDungeonBakeVersion)) {
         LOG_ERROR("Dungeon gen: writing {} failed — accept aborted, "
@@ -256,17 +270,8 @@ core::Guid DungeonGenTool::accept(const DungeonGenContext& ctx) {
     anchor.doorPos = ctx.cameraPos;
     anchor.yawDeg = ctx.cameraYawDeg;
 
-    // Dress the doors with whatever door leaf the data already ships
-    // (first DoorForm with a model): no asset guid hardcoded, and a
-    // data-less session degrades to the placeholder box.
-    core::Guid doorModel;
-    core::Guid doorMaterial;
-    data::forEach<world::DoorForm>(ctx.forms, [&](const world::DoorForm& d) {
-        if (!doorModel.isValid() && d.model.isValid()) {
-            doorModel = d.model;
-            doorMaterial = d.material;
-        }
-    });
+    const core::Guid doorModel = world::dungeonDoorMeshGuid(dungeonId);
+    const core::Guid doorMaterial;
 
     char dungeonName[96];
     std::snprintf(dungeonName, sizeof(dungeonName), "%s_%u",
@@ -283,7 +288,7 @@ core::Guid DungeonGenTool::accept(const DungeonGenContext& ctx) {
         world::stageDungeonRecords(world::DungeonStageInputs {
             ctx.levelEditor.editSession(), ctx.forms, ctx.worldModel, *result,
             dungeonId, name, cellAsset, navAsset, anchors, baked->palette,
-            &pieceAsset, doorModel, doorMaterial });
+            &pieceAsset, doorModel, doorMaterial, /*doorOfKit=*/true });
     LOG_INFO("Dungeon gen: '{}' staged ({} cells, {} torches) — door at "
              "({:.1f}, {:.1f}, {:.1f}); Export writes the mod",
              dungeonName, staged.cellCount, staged.torchCount,

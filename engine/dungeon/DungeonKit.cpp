@@ -642,6 +642,85 @@ render::MeshData boulderMesh(f32 radius, const KitLook& look) {
     return mesh;
 }
 
+render::MeshData doorMesh(const DoorParams& params, u32 seed) {
+    render::MeshData mesh;
+    const Vec2 iron { static_cast<f32>(Layer_Iron),
+                      static_cast<f32>(Layer_Iron) };
+    const f32 half = params.width * 0.5f;
+    // How high the opening is at x: flat, or under the round of its arch.
+    const f32 spring = std::max(0.4f, params.height - half);
+    const auto headAt = [&](f32 x) {
+        if (!params.arch) {
+            return params.height;
+        }
+        const f32 in = std::min(std::abs(x), half * 0.999f);
+        return spring + std::sqrt(half * half - in * in);
+    };
+    if (params.style == DoorStyle::Slab) {
+        // One great stone stood across the way, leaning back a little, and
+        // the stones that chock its foot.
+        Frame lean = turnedY({ 0.0f, -0.05f, 0.0f },
+                             (core::roll01(seed, 1) - 0.5f) * 0.08f);
+        lean.y = glm::normalize(lean.y - lean.z * 0.06f);
+        lean.z = glm::normalize(glm::cross(lean.x, lean.y));
+        appendBlock(mesh, lean, { -half - 0.12f, 0.0f, -0.13f },
+                    { half + 0.12f, params.height + 0.1f, 0.13f },
+                    params.layers, channelsOf(seed, 1300u));
+        for (u32 i = 0; i < 3; ++i) {
+            const u32 h = core::hashU32(seed ^ (i * 0x9E3779B9u));
+            const f32 x = (core::roll01(h, 1) - 0.5f) * params.width * 0.8f;
+            const f32 size = 0.16f + core::roll01(h, 2) * 0.14f;
+            appendBlock(mesh, turnedY({ x, 0.0f, 0.22f }, core::roll01(h, 3)),
+                        { -size, -0.05f, -size * 0.7f },
+                        { size, size * 1.1f, size * 0.7f }, params.layers,
+                        channelsOf(seed, 1301u + i));
+        }
+        return mesh;
+    }
+    if (params.style == DoorStyle::Grille) {
+        // Upright bars to the head of the opening, flats across them.
+        const f32 bar = 0.02f;
+        const i32 bars = std::max(3, static_cast<i32>(params.width / 0.15f));
+        for (i32 i = 0; i < bars; ++i) {
+            const f32 x = -half + params.width * (static_cast<f32>(i) + 0.5f) /
+                                      static_cast<f32>(bars);
+            appendBlock(mesh, Frame {}, { x - bar, 0.0f, -bar },
+                        { x + bar, headAt(x) - 0.03f, bar }, iron,
+                        { 0.85f, 0.4f, 0.4f });
+        }
+        for (const f32 y : { 0.18f, spring * 0.55f, spring - 0.05f }) {
+            appendBlock(mesh, Frame {}, { -half, y - 0.03f, -0.012f - bar },
+                        { half, y + 0.03f, -bar }, iron, { 0.8f, 0.4f, 0.4f });
+        }
+        return mesh;
+    }
+    // Boards, none quite the width or the shade of its neighbour, held by
+    // two iron straps and their hinges' side.
+    const i32 boards = std::max(3, static_cast<i32>(params.width / 0.24f));
+    const f32 each = params.width / static_cast<f32>(boards);
+    for (i32 i = 0; i < boards; ++i) {
+        const u32 h = core::hashU32(seed ^ (static_cast<u32>(i) * 0x85EBCA6Bu));
+        const f32 x0 = -half + each * static_cast<f32>(i) + 0.006f;
+        const f32 x1 = x0 + each - 0.012f;
+        // The lower of its two corners under an arch: a board is sawn square.
+        const f32 top = std::min(headAt(x0), headAt(x1)) - 0.02f -
+                        core::roll01(h, 1) * 0.025f;
+        appendBlock(mesh, Frame {}, { x0, 0.02f, -0.03f },
+                    { x1, top, 0.03f + core::roll01(h, 2) * 0.008f },
+                    params.layers, channelsOf(seed, 1320u + static_cast<u32>(i)));
+    }
+    for (const f32 y : { spring * 0.22f, spring * 0.82f }) {
+        appendBlock(mesh, Frame {}, { -half + 0.02f, y - 0.05f, 0.03f },
+                    { half - 0.02f, y + 0.05f, 0.052f }, iron,
+                    { 0.8f, 0.4f, 0.4f });
+    }
+    // The ring to pull it by.
+    appendBlock(mesh, Frame {}, { half - 0.26f, spring * 0.5f - 0.07f, 0.03f },
+                { half - 0.16f, spring * 0.5f + 0.07f, 0.075f }, iron,
+                { 0.75f, 0.4f, 0.4f });
+    return mesh;
+}
+
 render::MeshData entranceMesh(const EntranceParams& params, u32 seed) {
     const KitLook frameLook { params.frameLayers, seed ^ 0xE27Au };
     const f32 depth = 1.0f;

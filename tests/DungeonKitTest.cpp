@@ -185,6 +185,51 @@ TEST_CASE("dungeon kit: the way in stands proud of what it leads under") {
     CHECK(extentOf(entranceMesh(bare, 3)).lo.z > -3.0f);
 }
 
+TEST_CASE("dungeon kit: a door leaf closes its doorway and no more") {
+    for (const DoorStyle style :
+         { DoorStyle::Planks, DoorStyle::Grille, DoorStyle::Slab }) {
+        for (const bool arch : { false, true }) {
+            DoorParams params;
+            params.style = style;
+            params.width = 1.7f;
+            params.height = 2.4f;
+            params.arch = arch && style != DoorStyle::Slab;
+            const render::MeshData leaf = doorMesh(params, 5);
+            CAPTURE(static_cast<int>(style));
+            CAPTURE(arch);
+            CHECK(woundOutward(leaf));
+            const Extent e = extentOf(leaf);
+            CHECK(e.lo.y < 0.1f);
+            if (style == DoorStyle::Slab) {
+                CHECK(e.hi.x > 0.85f); // wider than the way it bars
+                CHECK(e.hi.y > 2.3f);
+                CHECK(e.hi.z - e.lo.z < 1.0f); // with the stones at its foot
+                continue;
+            }
+            CHECK(e.hi.z - e.lo.z < 0.2f); // a leaf, not a block
+            // Inside the opening: its width, and its head — the round of
+            // the arch where there is one.
+            CHECK(e.hi.x <= 0.851f);
+            CHECK(e.lo.x >= -0.851f);
+            CHECK(e.hi.y <= 2.4f);
+            CHECK(e.hi.y > 2.2f);
+            if (params.arch) {
+                for (const render::MeshVertex& v : leaf.vertices) {
+                    if (v.position.y > 1.55f) {
+                        CHECK(glm::length(Vec2 { v.position.x,
+                                                 v.position.y - 1.55f }) <
+                              0.86f);
+                    }
+                }
+            }
+        }
+    }
+    // The same doorway, the same leaf.
+    DoorParams params;
+    CHECK(doorMesh(params, 9).vertices[20].position ==
+          doorMesh(params, 9).vertices[20].position);
+}
+
 TEST_CASE("dungeon kit: a theme's rules stand their pieces in the dungeon") {
     DungeonParams p = dungeon_test::bakeParams(4);
     p.kit = {

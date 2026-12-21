@@ -148,6 +148,10 @@ A generated map places its own dungeons. Three fields of a theme decide:
   rock), `adit` (under a heap of earth), `stair` (masonry alone), `mound`
   (under a round barrow) — with `entranceFrameLayer`,
   `entranceFramePatch`, `entranceMoundLayer`, `entranceMoundPatch`.
+- `door`: the leaf that closes the doorway, made to its measure —
+  `planks` (boards strapped with iron), `grille` (iron bars), `slab` (a
+  stone stood across the way) — with `doorLayer` and `doorPatch`. The
+  same door stands at the foot of the way out, inside.
 
 A dungeon is made when the traveler comes within a few hundred meters of
 it, and is the same every time: its place, its layout and its records

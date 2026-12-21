@@ -66,6 +66,7 @@ core::Guid dungeonCellMeshGuid(const core::Guid& dungeonId, i32 cx, i32 cz);
 core::Guid dungeonPieceMeshGuid(const core::Guid& dungeonId, i32 piece);
 core::Guid dungeonNavGuid(const core::Guid& dungeonId);
 core::Guid dungeonEntranceMeshGuid(const core::Guid& dungeonId);
+core::Guid dungeonDoorMeshGuid(const core::Guid& dungeonId);
 
 // The barrier a lever opens, derived from the lever's REFERENCE guid — the
 // scene inverts the pairing at pull time with zero stored state.
@@ -106,6 +107,9 @@ struct DungeonStageInputs {
     const std::function<core::Guid(i32 piece)>* pieceMeshAsset { nullptr };
     const core::Guid& doorModel;
     const core::Guid& doorMaterial;
+    // The door leaf is a mesh the dungeon's kit made (dungeon::doorMesh):
+    // it wears the dungeon's own materials, `doorMaterial` is not read.
+    bool doorOfKit { false };
 };
 
 DungeonStageResult stageDungeonRecords(const DungeonStageInputs& inputs);

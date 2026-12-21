@@ -385,3 +385,28 @@ TEST_CASE("dungeon records: a way in on open ground is seated where it spawns") 
     CHECK(dungeonPieceMeshGuid(kDungeonId, 0) !=
           dungeonCellMeshGuid(kDungeonId, 0, 0));
 }
+
+TEST_CASE("dungeon records: a door of the kit wears the dungeon's materials") {
+    Fixture fx;
+    REQUIRE_FALSE(fx.bake.empty());
+    data::EditSession session { fx.db, fx.types };
+    const core::Guid leaf = dungeonDoorMeshGuid(kDungeonId);
+    const core::Guid none;
+    const std::function<core::Guid(i32, i32)> cellAsset = meshAssetFor;
+    const DungeonPalette palette = paletteOf(testKit());
+    const DungeonStageResult staged =
+        stageDungeonRecords(DungeonStageInputs {
+            session, fx.db, fx.model, fx.bake, kDungeonId, "TestMine",
+            cellAsset, kNavAsset, fx.anchors, palette, nullptr, leaf, none,
+            /*doorOfKit=*/true });
+    REQUIRE(staged.outsideDoorRefs.size() == 1);
+    i32 doors = 0;
+    data::forEach<DoorForm>(fx.db, [&](const DoorForm& door) {
+        ++doors;
+        CHECK(door.model == leaf);
+        const auto* material = fx.db.find<data::MaterialForm>(door.material);
+        REQUIRE(material != nullptr);
+        CHECK(material->dungeon);
+    });
+    CHECK(doors == 2); // the way in and the way out
+}
