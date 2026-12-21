@@ -152,6 +152,39 @@ TEST_CASE("dungeon kit: left and grown things are sound, and lie as they should"
           bonesMesh(look).vertices[30].position);
 }
 
+TEST_CASE("dungeon kit: the way in stands proud of what it leads under") {
+    for (const bool rock : { true, false }) {
+        for (const bool arch : { true, false }) {
+            EntranceParams params;
+            params.rock = rock;
+            params.arch = arch;
+            params.mound = rock ? 3.6f : 7.5f;
+            const render::MeshData mesh = entranceMesh(params, 11);
+            CHECK(woundOutward(mesh));
+            const Extent e = extentOf(mesh);
+            CHECK(e.lo.y < -1.0f);              // sunk: meets sloping ground
+            CHECK(e.hi.y > params.height);      // roofed over
+            CHECK(e.lo.z < -params.mound);      // the heap, behind
+            CHECK(e.hi.z < 1.2f);               // nothing far before the door
+        }
+    }
+    // The doorway of a round heap is not inside it: no heap vertex before
+    // the door plane above the sill.
+    EntranceParams barrow;
+    barrow.rock = false;
+    barrow.mound = 7.5f;
+    barrow.moundLayers = { 23.0f, 6.0f };
+    for (const render::MeshVertex& v : entranceMesh(barrow, 3).vertices) {
+        if (v.uv.x == 23.0f && v.position.y > 0.3f) {
+            CHECK(v.position.z < 0.6f);
+        }
+    }
+    // No mound at all: the doorway and its passage alone.
+    EntranceParams bare;
+    bare.mound = 0.0f;
+    CHECK(extentOf(entranceMesh(bare, 3)).lo.z > -3.0f);
+}
+
 TEST_CASE("dungeon kit: a theme's rules stand their pieces in the dungeon") {
     DungeonParams p = dungeon_test::bakeParams(4);
     p.kit = {

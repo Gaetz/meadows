@@ -12,6 +12,7 @@
 #include "data/forms/VisualForms.hpp"
 #include "data/plugins/PluginLoader.hpp"
 #include "data/plugins/Resolver.hpp"
+#include "world/dungeon/DungeonMapSites.hpp"
 #include "world/dungeon/DungeonTheme.hpp"
 
 // Seconds-to-minutes cases (bakes, sims): the "slow" suite, skipped by
@@ -343,6 +344,75 @@ TEST_CASE("dungeon theme: every shipped theme bakes on the first layouts") {
         }
     }
     CHECK(themes.size() == 5);
+}
+
+TEST_CASE("dungeon theme: the shipped themes people a map") {
+    using render::terraingen::DungeonKind;
+    using render::terraingen::DungeonSite;
+    ShippedThemes shipped;
+    REQUIRE(shipped.plugin.has_value());
+    data::resolve({ &*shipped.plugin }, shipped.types, shipped.db);
+
+    // The quotas are the themes': every kind has its theme.
+    const auto params = dungeonSiteParams(shipped.db, 1250.0f);
+    CHECK(params.snowLine == 1250.0f);
+    CHECK(params.perMap[static_cast<size_t>(DungeonKind::Cave)] == 3);
+    CHECK(params.perMap[static_cast<size_t>(DungeonKind::Mine)] == 2);
+    CHECK(params.perMap[static_cast<size_t>(DungeonKind::IceCave)] == 2);
+    CHECK(params.perMap[static_cast<size_t>(DungeonKind::Crypt)] == 3);
+    CHECK(params.perMap[static_cast<size_t>(DungeonKind::Barrow)] == 2);
+
+    vector<DungeonSite> sites;
+    for (u32 i = 0; i < 5; ++i) {
+        DungeonSite site;
+        site.kind = static_cast<DungeonKind>(i);
+        site.x = 100.0f * static_cast<f32>(i);
+        site.seed = 1000u + i;
+        sites.push_back(site);
+    }
+    sites.push_back(sites[0]);
+    sites.back().seed = 2000u; // a second cave
+    const core::Guid mapA { 1, 0xAAAA };
+    const core::Guid mapB { 2, 0xAAAA };
+    const MapDungeonPlan plan = planMapDungeons(shipped.db, mapA, "map_0_0", sites);
+    REQUIRE(plan.dungeons.size() == sites.size());
+    static constexpr const char* kThemes[] = { "DungeonCave", "DungeonMine",
+                                               "DungeonIceCave", "DungeonCrypt",
+                                               "DungeonBarrow" };
+    for (size_t i = 0; i < 5; ++i) {
+        const auto* theme =
+            shipped.db.find<data::DungeonThemeForm>(plan.dungeons[i].theme);
+        REQUIRE(theme != nullptr);
+        CHECK(theme->editorId == kThemes[i]);
+        CHECK(plan.dungeons[i].name == str { "map_0_0_" } + kThemes[i] + "_0");
+        // Its doorway is the theme's.
+        const DungeonThemeBuild build =
+            buildDungeonTheme(shipped.db, *theme, plan.dungeons[i].site.seed);
+        CHECK(build.entrance.arch == (theme->entrance == "stair"));
+        CHECK(build.entrance.rock == (theme->entrance == "outcrop"));
+    }
+    CHECK(plan.dungeons[5].name == "map_0_0_DungeonCave_1");
+    // One identity each; the same map brings the same ones back, another
+    // map other ones.
+    for (size_t i = 0; i < plan.dungeons.size(); ++i) {
+        for (size_t j = i + 1; j < plan.dungeons.size(); ++j) {
+            CHECK(plan.dungeons[i].id != plan.dungeons[j].id);
+        }
+    }
+    const MapDungeonPlan again = planMapDungeons(shipped.db, mapA, "map_0_0", sites);
+    const MapDungeonPlan other = planMapDungeons(shipped.db, mapB, "map_1_0", sites);
+    for (size_t i = 0; i < plan.dungeons.size(); ++i) {
+        CHECK(again.dungeons[i].id == plan.dungeons[i].id);
+        CHECK(other.dungeons[i].id != plan.dungeons[i].id);
+    }
+
+    // No theme asks for a map: no quota, no dungeon.
+    data::FormDatabase empty;
+    const auto none = dungeonSiteParams(empty, 1250.0f);
+    for (const i32 quota : none.perMap) {
+        CHECK(quota == 0);
+    }
+    CHECK(planMapDungeons(empty, mapA, "map_0_0", sites).dungeons.empty());
 }
 
 TEST_SUITE_END();

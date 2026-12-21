@@ -642,6 +642,82 @@ render::MeshData boulderMesh(f32 radius, const KitLook& look) {
     return mesh;
 }
 
+render::MeshData entranceMesh(const EntranceParams& params, u32 seed) {
+    const KitLook frameLook { params.frameLayers, seed ^ 0xE27Au };
+    const f32 depth = 1.0f;
+    render::MeshData mesh =
+        params.arch ? archMesh(params.width, params.height, depth, frameLook)
+                    : lintelMesh(params.width, params.height, depth, frameLook);
+    const auto append = [&](const render::MeshData& part, const Vec3& offset) {
+        const u32 base = static_cast<u32>(mesh.vertices.size());
+        for (render::MeshVertex v : part.vertices) {
+            v.position += offset;
+            mesh.vertices.push_back(v);
+        }
+        for (const u32 index : part.indices) {
+            mesh.indices.push_back(base + index);
+        }
+    };
+    // The passage behind the doorway, walled and roofed, running back
+    // under whatever covers it — and down, for ground that falls away.
+    const f32 thick = 0.45f;
+    const f32 back = std::max(2.2f, params.mound * 0.9f);
+    const f32 half = params.width * 0.5f;
+    const f32 top = params.height + (params.arch ? 0.2f : 0.1f);
+    u32 block = 1200u;
+    for (const f32 side : { -1.0f, 1.0f }) {
+        const f32 inner = side * half;
+        const f32 outer = side * (half + thick);
+        appendBlock(mesh, Frame {},
+                    { std::min(inner, outer), -1.5f, -back },
+                    { std::max(inner, outer), top, -depth * 0.5f },
+                    params.frameLayers, channelsOf(seed, block++));
+    }
+    appendBlock(mesh, Frame {}, { -half - thick, top, -back },
+                { half + thick, top + thick, -depth * 0.5f },
+                params.frameLayers, channelsOf(seed, block++));
+    appendBlock(mesh, Frame {}, { -half - thick, -1.5f, -back - thick },
+                { half + thick, top + thick, -back }, params.frameLayers,
+                channelsOf(seed, block++));
+    // The sill, so the doorway has a foot on a slope.
+    appendBlock(mesh, Frame {}, { -half - thick, -1.5f, -depth * 0.5f },
+                { half + thick, 0.0f, depth * 0.5f + 0.4f }, params.frameLayers,
+                channelsOf(seed, block++));
+    if (params.mound <= 0.0f) {
+        return mesh;
+    }
+    // Behind the doorway, its near edge at the frame: the door stands
+    // proud of what it leads under.
+    const Vec3 centre { 0.0f, 0.0f, -params.mound * 0.93f };
+    if (params.rock) {
+        // Blocks of the place's rock over and beside the passage.
+        const KitLook rockLook { params.moundLayers, seed ^ 0x0C7Bu };
+        append(boulderMesh(params.mound, rockLook),
+               centre - Vec3 { 0.0f, params.mound * 0.25f, 0.0f });
+        for (const f32 side : { -1.0f, 1.0f }) {
+            const KitLook wing { params.moundLayers,
+                                 seed ^ (side > 0.0f ? 0x51DEu : 0x1EF7u) };
+            append(boulderMesh(params.mound * 0.5f, wing),
+                   { side * (half + thick + params.mound * 0.3f),
+                     -params.mound * 0.12f, -back * 0.35f });
+        }
+        return mesh;
+    }
+    // A round heap: steep at the foot, flat on top, sunk a good way.
+    const f32 r = params.mound;
+    const f32 h = std::max(top + thick + 0.5f, r * 0.62f);
+    appendLathe(mesh, Frame { centre },
+                { { r * 1.08f, -2.0f },
+                  { r, 0.0f },
+                  { r * 0.93f, h * 0.38f },
+                  { r * 0.78f, h * 0.68f },
+                  { r * 0.52f, h * 0.9f },
+                  { r * 0.24f, h * 0.99f },
+                  { 0.0f, h } },
+                16, params.moundLayers, { 0.92f, 0.45f, 0.55f });
+    return mesh;
+}
+
 // --- Standing the kit ------------------------------------------------------
 
 namespace {

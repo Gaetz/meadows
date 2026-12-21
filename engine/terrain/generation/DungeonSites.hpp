@@ -23,7 +23,8 @@ struct DungeonSite {
     DungeonKind kind { DungeonKind::Cave };
     f32 x { 0.0f };
     f32 z { 0.0f };
-    f32 theta { 0.0f }; // the way the entrance faces (radians)
+    // The way the entrance faces: out along (sin theta, cos theta).
+    f32 theta { 0.0f };
     u32 seed { 0 };     // the dungeon's own seed
     i32 village { -1 }; // Crypt, Mine: the village it belongs to
 };
@@ -48,5 +49,18 @@ vector<DungeonSite> planDungeonSites(
     const vector<f32>& villageDecay,
     const std::function<f32(f32 x, f32 z)>& heightAt, f32 minX, f32 minZ,
     f32 size, const DungeonSiteParams& params);
+
+// Moves a planned site onto the gentle ground nearest to it, on the fine
+// terrain: steep ground is clad in cliff stone, and a doorway needs a few
+// steps of floor before it. `heightAt` is the BAKED ground (the same every
+// session); `wetAt` says where water stands — a lake bed is the flattest
+// ground there is and must never win. The site then faces down whatever
+// slope it stands on. False when nothing dry within `reach` is gentle
+// enough: the least steep dry spot is taken (the site itself when all of
+// it is wet).
+bool settleDungeonSite(DungeonSite& site,
+                       const std::function<f32(f32 x, f32 z)>& heightAt,
+                       const std::function<bool(f32 x, f32 z)>& wetAt,
+                       f32 reach = 120.0f, f32 clear = 9.0f);
 
 } // namespace render::terraingen

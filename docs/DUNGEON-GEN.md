@@ -1361,6 +1361,94 @@ pans se lisent comme des blocs ; les glaçons sont gris tant que la glace
 n'a pas sa teinte. Non faits : chaînes, cages, appliques, herse, treuil,
 lianes, niches, portes et grilles posées dans les seuils.
 
+**Brique 13, seconde moitié — les donjons sur la carte (2026-12-21).**
+
+*Chaîne.* `SandboxWorldController::applyMap` calcule le plan des donjons
+de la carte à côté de celui des villages (`planDungeons`) : lieux
+analytiques de la carte (`poiSitesNear`), villages et abandon du
+sidecar, altitudes de l'aperçu à 64 m → `planDungeonSites` → sites sous
+l'eau déplacés ou retirés (eau lointaine de la carte) →
+`world::planMapDungeons` (`world/dungeon/DungeonMapSites`). Le thème
+porte trois données nouvelles : `mapSite` (le type de site auquel il
+répond), `perMap` (combien une carte peut en tenir — les quotas ne sont
+plus en C++) et `entrance` (ce qui se dresse dehors). L'identité d'un
+donjon = (carte, graine du site, thème) : la même carte ramène les mêmes
+donjons, et ce qu'une sauvegarde en retient retombe sur les mêmes
+records.
+
+`game/scenes/MapDungeons` (frère de `VillageBuildings`) suit le plan :
+à moins de 450 m du voyageur, le donjon le plus proche dont le terrain
+est résident est cuit sur un worker (un seul à la fois), puis posé
+l'image où il arrive : maillages injectés dans le cache
+(`injectProcedural`, aucun fichier), records par
+`stageDungeonRecords` sur une `EditSession` jetable (joués, jamais
+exportés), grille de nav écrite dans `dungeon-cache/` à côté de
+l'exécutable (le voyage la lit par l'`AssetDatabase`), cellule
+extérieure rechargée. Rien d'autre n'est écrit : un donjon est re-cuit à
+chaque session.
+
+*Entrée.* `DungeonAnchor` gagne `onGround` (porte et habillage assis sur
+le terrain là où ils apparaissent, comme tout statique `snapToGround`)
+et `dressing` (un maillage dressé avec la porte). `dungeon::entranceMesh`
+fait l'habillage : encadrement (arc ou linteau), couloir muré derrière,
+et ce sous quoi il mène — blocs de roche (grotte, glace), tas de terre
+(mine), maçonnerie seule (crypte), grand tertre rond (tombeau) —, le
+tout enfoncé de 1,5 à 2 m pour rejoindre un sol en pente.
+
+*Où exactement.* Trois règles, trouvées sur captures :
+1. le site est au **pied** de son relief, tourné vers l'extérieur
+   (`planDungeonSites`) : le centre d'un relief est sa roche, son eau ou
+   son sommet ;
+2. l'entrée se **cale sur le terrain fin** (`settleDungeonSite`) : le
+   sol le moins raide à 120 m à la ronde, jugé à l'échelle du pas
+   (gradient à 2 m sur un disque de 9 m) et non à la pente du versant —
+   une porte se creuse DANS une pente — ; au-delà d'environ 1,2 de
+   pente le sol est habillé de pierre de falaise
+   (`rock::CliffParams::slopeMin`), le seuil est 0,8 ; l'eau est refusée
+   avec une marge (un fond d'étang est le sol le plus plat qui soit) ;
+   la porte regarde vers le bas de la pente ;
+3. ce calage n'a lieu que sur le terrain **cuit et résident**
+   (`TerrainBakeStreamer::publishedAt`) : l'aperçu à 64 m donne une
+   autre réponse, et l'entrée doit être au même endroit à chaque
+   session.
+
+*Sauvegarde.* Une sauvegarde faite DANS un donjon de la carte le fait
+cuire au chargement, avant que son worldspace soit cherché
+(`MapDungeons::ensure`, bloquant). `performTravel` ne pose plus jamais
+le voyageur sous le sol en extérieur (max de la hauteur du marqueur et
+du terrain).
+
+*Mesuré (M1, carte 0,0 de la graine 1337).* 12 donjons sur la carte
+(3 cryptes, 2 mines, 2 grottes de glace, 3 grottes, 2 tertres). Cuisson
+1 à 4 s seule, 6 à 17 s quand le terrain se charge en même temps (même
+file de workers). Pose : 60 à 120 ms sur l'image où elle arrive
+(225 ms une fois) — **un à-coup visible**, à étaler si le jeu le montre.
+
+*Vu sur captures* (`mapdungeons`, `mapdungeon <n> [enter]`) : tertre à
+porte de grands blocs sur un versant, bouche de grotte au pied d'une
+falaise, galerie boisée sous les arbres, édicule de crypte dans un
+village en ruine ; entrée dans une grotte par la console. Corrigés en
+chemin : entrées englouties par les falaises (site au centre du relief),
+entrée dans un étang, porte avalée par son propre tertre.
+
+*Limites connues.*
+- **Non joué** : marcher jusqu'à une porte, l'ouvrir, ressortir ; le
+  chargement d'une sauvegarde faite dedans (écrit, jamais exécuté).
+- Une sauvegarde chargée dedans pose l'entrée à l'endroit PRÉVU, sans
+  calage (le terrain extérieur n'est pas résident) : elle peut différer
+  de celle d'une session normale.
+- La porte est le vantail de maison du village, trop petit pour son
+  encadrement ; la roche des entrées (brun-rouge) jure avec le gris du
+  terrain ; arbres et herbe ne sont pas écartés de l'entrée ; un tertre
+  peut se retrouver au-dessus de la ligne de neige.
+- La crypte se dresse au centre de son village, pas dans une ruine
+  précise (la trappe dans une coque du plan n'est pas faite).
+- Pas d'export en records avec la carte (`exportVillageBuildings` a son
+  pendant à écrire), pas de chemin vers les entrées, pas de repère sur
+  la carte du joueur.
+- Les donjons d'une carte quittée restent en mémoire (records et
+  maillages).
+
 ### 8.6 quinquies État du chantier (2026-12-21)
 
 | Brique | État |
@@ -1377,7 +1465,7 @@ lianes, niches, portes et grilles posées dans les seuils.
 | 10 grotte de glace | faite (sol glissant, mur fondant reportés) |
 | 11 bâti : cave/crypte | faite (sans pièces d'architecture) |
 | 12 tombeau à tertre | thème fait ; butte d'entrée avec la brique 13 |
-| 13 placement sur la carte | **moitié** : choix des sites fait, orchestration non faite |
+| 13 placement sur la carte | faite, entrées vues sur captures ; **parcours non joué** (voir le journal ci-dessous) |
 | 14 clôture | non faite : le chantier reste ouvert |
 
 Vérifié sans le jeu : 78 cas de test donjon (dont le bake de chacun des

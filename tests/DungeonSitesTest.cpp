@@ -197,3 +197,63 @@ TEST_CASE("dungeon sites: a map without snow has no ice cave") {
                            0.0f, 0.0f, 8192.0f, {})
               .empty());
 }
+
+TEST_CASE("dungeon sites: a way in is at the foot of its landform, facing out") {
+    // One butte, far from any village: the barrow it earns stands off its
+    // footprint, on the low side, looking away from it.
+    vector<PoiSite> pois { poi(PoiType::Butte, 4000.0f, 4000.0f, 9) };
+    pois[0].radius = 60.0f;
+    const auto tilted = [](f32 x, f32) { return 900.0f - 0.1f * x; };
+    const vector<DungeonSite> sites = planDungeonSites(
+        7, pois, {}, {}, tilted, 0.0f, 0.0f, 8192.0f, {});
+    REQUIRE(sites.size() == 1);
+    const DungeonSite& s = sites[0];
+    CHECK(s.kind == DungeonKind::Barrow);
+    const f32 off = std::hypot(s.x - 4000.0f, s.z - 4000.0f);
+    CHECK(off == doctest::Approx(75.0f).epsilon(0.01));
+    CHECK(s.x > 4040.0f); // the ground falls toward +x
+    // Out along (sin theta, cos theta): away from the butte.
+    CHECK((s.x - 4000.0f) * std::sin(s.theta) +
+              (s.z - 4000.0f) * std::cos(s.theta) >
+          70.0f);
+}
+
+TEST_CASE("dungeon sites: a way in settles on gentle, dry ground") {
+    // A cliff band along x = 0 (50 m high over 10 m), a hillside east of
+    // it, a pond on the flat west of it.
+    const auto ground = [](f32 x, f32) {
+        if (x < -5.0f) {
+            return 0.0f;
+        }
+        if (x < 5.0f) {
+            return (x + 5.0f) * 5.0f;
+        }
+        return 50.0f + (x - 5.0f) * 0.25f;
+    };
+    const auto wet = [](f32 x, f32) { return x < -20.0f; };
+    DungeonSite site;
+    site.x = 0.0f; // planned in the middle of the cliff
+    site.z = 100.0f;
+    CHECK(settleDungeonSite(site, ground, wet));
+    CHECK(std::abs(site.x) > 14.0f); // off the cliff, disc and all
+    CHECK(site.x > -20.0f + 13.0f);  // and clear of the pond's shore
+    CHECK_FALSE(wet(site.x, site.z));
+    if (site.x > 0.0f) {
+        // On the hillside: facing down it, toward -x.
+        CHECK(std::sin(site.theta) < -0.9f);
+    }
+    // The same ground, the same spot.
+    DungeonSite again;
+    again.x = 0.0f;
+    again.z = 100.0f;
+    settleDungeonSite(again, ground, wet);
+    CHECK(again.x == site.x);
+    CHECK(again.z == site.z);
+    CHECK(again.theta == site.theta);
+
+    // Nothing but cliff and water: the least steep dry spot, and it says so.
+    const auto wall = [](f32 x, f32) { return x * 3.0f; };
+    DungeonSite stuck;
+    CHECK_FALSE(settleDungeonSite(stuck, wall, wet));
+    CHECK_FALSE(wet(stuck.x, stuck.z));
+}

@@ -31,6 +31,7 @@
 #include "game/scenes/LooseProps.hpp"
 #include "game/scenes/SpiritDirector.hpp"
 #include "game/scenes/BuildingGenTool.hpp"
+#include "game/scenes/MapDungeons.hpp"
 #include "game/scenes/VillageBuildings.hpp"
 #include "game/scenes/MiniMapPanel.hpp"
 #include "game/scenes/OptionsController.hpp"
@@ -420,6 +421,11 @@ private:
     MiniMapPanel miniMap; // Spectator/Edit dev minimap
     BuildingGenTool buildingGen; // the building generator's preview bench
     VillageBuildings villageBuildings; // the active map's villages
+    MapDungeons mapDungeons;           // the active map's dungeons
+    MapDungeons::Context makeMapDungeonContext();
+    // The cells that gained placed records reloaded where resident, the
+    // post-spawn fixups run after them.
+    void reloadStagedCells(const vector<data::FormHandle>& cells);
     // The `enter` command, asked before the villages were staged.
     bool enterPending { false };
     // Through the first door of the building nearest the focus that has

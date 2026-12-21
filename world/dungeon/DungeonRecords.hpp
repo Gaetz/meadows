@@ -24,6 +24,12 @@ struct DungeonAnchor {
     core::Guid cell;   // the cell record holding the outside door
     Vec3 doorPos {};   // outside door position (that worldspace's frame)
     f32 yawDeg { 0.0f };
+    // The door stands on open terrain: it and its dressing are seated on
+    // the ground where they spawn (doorPos.y is where one arrives).
+    bool onGround { false };
+    // A mesh asset standing with the door, in its frame (the doorway and
+    // what it leads under — dungeon::entranceMesh). Null = the door alone.
+    core::Guid dressing;
 };
 
 // What the bake's opaque slots stand for: the form each one is instantiated
@@ -52,6 +58,14 @@ struct DungeonKit {
     core::Guid npc;     // ActorForm flavor character
 };
 DungeonPalette paletteOf(const DungeonKit& kit);
+
+// The asset identities of a dungeon's baked files, derived from its own:
+// a cell's mesh, a made piece's mesh, the nav grid, what stands outside
+// over its way in.
+core::Guid dungeonCellMeshGuid(const core::Guid& dungeonId, i32 cx, i32 cz);
+core::Guid dungeonPieceMeshGuid(const core::Guid& dungeonId, i32 piece);
+core::Guid dungeonNavGuid(const core::Guid& dungeonId);
+core::Guid dungeonEntranceMeshGuid(const core::Guid& dungeonId);
 
 // The barrier a lever opens, derived from the lever's REFERENCE guid — the
 // scene inverts the pairing at pull time with zero stored state.

@@ -41,6 +41,8 @@ constexpr u64 kDoorInBase = 0x4200;  // outside -> dungeon
 constexpr u64 kDoorOutBase = 0x4300; // dungeon -> outside
 constexpr u64 kDoorInRefBase = 0x4400;
 constexpr u64 kDoorOutRefBase = 0x4500;
+constexpr u64 kDressFormBase = 0x4600; // what stands with an outside door
+constexpr u64 kDressRefBase = 0x4700;
 constexpr u64 kPatrolMarker = 0x06; // the shared "patrol" MarkerForm
 // Anchor families: 65 536 references each, so no family runs into the next.
 constexpr u64 kLeverRefBase = 0x100000; // + lockId (unique per dungeon)
@@ -301,7 +303,8 @@ void stageNav(Staging& st, DungeonStageResult& result) {
 // One door leaf, dressed from the kit's door model/material, leading to the
 // OTHER side's arrival marker reference.
 void stageDoorForm(Staging& st, const core::Guid& guid, const str& name,
-                   const str& display, const core::Guid& target) {
+                   const str& display, const core::Guid& target,
+                   bool onGround = false) {
     const DungeonStageInputs& in = st.in;
     const reflect::TypeInfo& doorType = DoorForm::staticTypeInfo();
     DoorForm door;
@@ -311,8 +314,10 @@ void stageDoorForm(Staging& st, const core::Guid& guid, const str& name,
     door.model = in.doorModel;
     door.material = in.doorMaterial;
     door.targetMarker = target;
+    door.snapToGround = onGround;
     st.stage.ensure(doorType, guid, name);
     st.stage.live(in.forms, door);
+    st.stage.set(doorType, guid, "snapToGround", onGround);
     st.stage.set(doorType, guid, "displayName", display);
     st.stage.set(doorType, guid, "model", in.doorModel);
     st.stage.set(doorType, guid, "material", in.doorMaterial);
@@ -373,7 +378,8 @@ void stageDoors(Staging& st, DungeonStageResult& result) {
         std::snprintf(st.editorId, sizeof(st.editorId), "%s_entrance_%zu",
                       in.dungeonName.c_str(), i);
         stageDoorForm(st, derived(in.dungeonId, kDoorInBase + i), st.editorId,
-                      in.dungeonName + " entrance", arriveIn.id);
+                      in.dungeonName + " entrance", arriveIn.id,
+                      anchor.onGround);
         std::snprintf(st.editorId, sizeof(st.editorId), "%s_exit_%zu",
                       in.dungeonName.c_str(), i);
         stageDoorForm(st, derived(in.dungeonId, kDoorOutBase + i),
@@ -386,7 +392,11 @@ void stageDoors(Staging& st, DungeonStageResult& result) {
         doorInRef.editorId = st.editorId;
         doorInRef.baseForm = derived(in.dungeonId, kDoorInBase + i);
         doorInRef.cell = anchor.cell;
-        doorInRef.position = anchor.doorPos;
+        // Seated on the ground: the reference's y is then an offset.
+        doorInRef.position = anchor.onGround
+                                 ? Vec3 { anchor.doorPos.x, 0.0f,
+                                          anchor.doorPos.z }
+                                 : anchor.doorPos;
         doorInRef.rotation = yawRotation(anchor.yawDeg);
         stageReference(st, doorInRef);
         result.outsideDoorRefs.push_back(doorInRef.id);
@@ -530,6 +540,45 @@ core::Guid stagePieceMaterial(Staging& st) {
     st.stage.live(in.forms, wood);
     st.stage.setAll(wood);
     return wood.id;
+}
+
+// What stands with each outside door: a StaticForm over the anchor's
+// dressing mesh, in the door's own frame.
+void stageEntranceDressing(Staging& st) {
+    const DungeonStageInputs& in = st.in;
+    for (size_t i = 0; i < in.anchors.size(); ++i) {
+        const DungeonAnchor& anchor = in.anchors[i];
+        if (!anchor.dressing.isValid()) {
+            continue;
+        }
+        data::StaticForm dress;
+        dress.id = derived(in.dungeonId, kDressFormBase + i);
+        std::snprintf(st.editorId, sizeof(st.editorId), "%s_way_in_%zu",
+                      in.dungeonName.c_str(), i);
+        dress.editorId = st.editorId;
+        dress.displayName = dress.editorId;
+        dress.model = anchor.dressing;
+        dress.material = stagePieceMaterial(st);
+        dress.collides = true;
+        dress.snapToGround = anchor.onGround;
+        st.stage.ensure(data::StaticForm::staticTypeInfo(), dress.id,
+                        dress.editorId);
+        st.stage.live(in.forms, dress);
+        st.stage.setAll(dress);
+
+        ReferenceForm ref;
+        ref.id = derived(in.dungeonId, kDressRefBase + i);
+        std::snprintf(st.editorId, sizeof(st.editorId), "%s_way_in_ref_%zu",
+                      in.dungeonName.c_str(), i);
+        ref.editorId = st.editorId;
+        ref.baseForm = dress.id;
+        ref.cell = anchor.cell;
+        ref.position = anchor.onGround ? Vec3 { anchor.doorPos.x, 0.0f,
+                                                anchor.doorPos.z }
+                                       : anchor.doorPos;
+        ref.rotation = yawRotation(anchor.yawDeg);
+        stageReference(st, ref);
+    }
 }
 
 // A made piece standing as plain scenery: one StaticForm per piece, shared
@@ -685,6 +734,29 @@ core::Guid barrierForLever(const core::Guid& leverReference) {
                                core::Guid { 1, 0x6261727269657231ull });
 }
 
+core::Guid dungeonCellMeshGuid(const core::Guid& dungeonId, i32 cx, i32 cz) {
+    const u64 key = (static_cast<u64>(static_cast<u32>(cx)) << 32) |
+                    static_cast<u64>(static_cast<u32>(cz));
+    return core::Guid::combine(dungeonId,
+                               core::Guid { key, 0x636D657368617373ull });
+}
+
+core::Guid dungeonPieceMeshGuid(const core::Guid& dungeonId, i32 piece) {
+    return core::Guid::combine(
+        dungeonId,
+        core::Guid { static_cast<u64>(piece), 0x7069656365617373ull });
+}
+
+core::Guid dungeonNavGuid(const core::Guid& dungeonId) {
+    return core::Guid::combine(dungeonId,
+                               core::Guid { 1, 0x6E76676173736574ull });
+}
+
+core::Guid dungeonEntranceMeshGuid(const core::Guid& dungeonId) {
+    return core::Guid::combine(dungeonId,
+                               core::Guid { 2, 0x656E7472616E6365ull });
+}
+
 DungeonStageResult stageDungeonRecords(const DungeonStageInputs& in) {
     DungeonStageResult result;
     if (in.bake.empty()) {
@@ -698,6 +770,7 @@ DungeonStageResult stageDungeonRecords(const DungeonStageInputs& in) {
     stageTorches(st, result);
     stageNav(st, result);
     stageDoors(st, result);
+    stageEntranceDressing(st);
     const vector<BakeAnchor> levers = in.bake.anchorsOf(AnchorKind::Lever);
     stageLocks(st, levers);
     stageIndexedAnchors(st);

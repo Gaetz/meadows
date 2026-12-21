@@ -33,24 +33,6 @@ core::Guid dungeonGuidFor(u32 seed) {
     return *core::Guid::fromString(text);
 }
 
-core::Guid cellMeshAssetGuid(const core::Guid& dungeonId, i32 cx, i32 cz) {
-    const u64 key = (static_cast<u64>(static_cast<u32>(cx)) << 32) |
-                    static_cast<u64>(static_cast<u32>(cz));
-    return core::Guid::combine(dungeonId,
-                               core::Guid { key, 0x636D657368617373ull });
-}
-
-core::Guid pieceMeshAssetGuid(const core::Guid& dungeonId, i32 piece) {
-    return core::Guid::combine(
-        dungeonId,
-        core::Guid { static_cast<u64>(piece), 0x7069656365617373ull });
-}
-
-core::Guid navAssetGuid(const core::Guid& dungeonId) {
-    return core::Guid::combine(dungeonId,
-                               core::Guid { 1, 0x6E76676173736574ull });
-}
-
 } // namespace
 
 void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
@@ -228,7 +210,7 @@ core::Guid DungeonGenTool::accept(const DungeonGenContext& ctx) {
             return {};
         }
         writtenAssets.emplace_back(
-            cellMeshAssetGuid(dungeonId, cellMesh.cx, cellMesh.cz),
+            world::dungeonCellMeshGuid(dungeonId, cellMesh.cx, cellMesh.cz),
             str { "dungeons/" } + dirName + "/" + name);
     }
     for (size_t i = 0; i < result->pieces.size(); ++i) {
@@ -241,7 +223,7 @@ core::Guid DungeonGenTool::accept(const DungeonGenContext& ctx) {
             return {};
         }
         writtenAssets.emplace_back(
-            pieceMeshAssetGuid(dungeonId, static_cast<i32>(i)),
+            world::dungeonPieceMeshGuid(dungeonId, static_cast<i32>(i)),
             str { "dungeons/" } + dirName + "/" + name);
     }
     if (!dungeon::writeNvgFile(dir / "nav.nvg", result->navGrid,
@@ -251,7 +233,7 @@ core::Guid DungeonGenTool::accept(const DungeonGenContext& ctx) {
                   (dir / "nav.nvg").string());
         return {};
     }
-    writtenAssets.emplace_back(navAssetGuid(dungeonId),
+    writtenAssets.emplace_back(world::dungeonNavGuid(dungeonId),
                                str { "dungeons/" } + dirName + "/nav.nvg");
 
     if (!acceptedBefore) {
@@ -261,7 +243,7 @@ core::Guid DungeonGenTool::accept(const DungeonGenContext& ctx) {
         ctx.assetDb.add(asset, modsDir, relative);
         ctx.levelEditor.addExportAsset(asset, relative);
     }
-    const core::Guid navAsset = navAssetGuid(dungeonId);
+    const core::Guid navAsset = world::dungeonNavGuid(dungeonId);
 
     // The outside door: at the camera, in the active worldspace's cell
     // (materialized live + shipped, the ensureCell pattern).
@@ -291,10 +273,10 @@ core::Guid DungeonGenTool::accept(const DungeonGenContext& ctx) {
                   baked->themeName.c_str(), bakedSeed);
     const str name = dungeonName;
     const std::function<core::Guid(i32, i32)> cellAsset = [&](i32 cx, i32 cz) {
-        return cellMeshAssetGuid(dungeonId, cx, cz);
+        return world::dungeonCellMeshGuid(dungeonId, cx, cz);
     };
     const std::function<core::Guid(i32)> pieceAsset = [&](i32 piece) {
-        return pieceMeshAssetGuid(dungeonId, piece);
+        return world::dungeonPieceMeshGuid(dungeonId, piece);
     };
     const vector<world::DungeonAnchor> anchors { anchor };
     const world::DungeonStageResult staged =

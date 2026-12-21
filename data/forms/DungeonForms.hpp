@@ -92,6 +92,21 @@ struct DungeonThemeForm : Form {
     Vec3 waterTint { 0.06f, 0.20f, 0.22f };
     f32 waterChop { 0.15f };
 
+    // On the map. mapSite: the kind of place a generated map puts this
+    // theme at — "cave", "mine", "icecave", "crypt", "barrow"; empty: never
+    // placed by a map. perMap: how many a map may hold (themes of one kind
+    // add up, each site draws one of them). entrance: what stands on the
+    // ground outside — "outcrop" (a doorway under a block of rock), "adit"
+    // (under a heap of earth), "stair" (a doorway of masonry alone),
+    // "mound" (under a great round barrow); and its material layers.
+    str mapSite;
+    i32 perMap { 0 };
+    str entrance { "outcrop" };
+    i32 entranceFrameLayer { 18 };
+    i32 entranceFramePatch { 15 };
+    i32 entranceMoundLayer { 0 };
+    i32 entranceMoundPatch { 15 };
+
     REFLECT_BEGIN(DungeonThemeForm, Form)
         REFLECT_FIELD(displayName)
         REFLECT_FIELD(archetype)
@@ -147,6 +162,13 @@ struct DungeonThemeForm : Form {
         REFLECT_FIELD(floorPatchLayer)
         REFLECT_FIELD(damp)
         REFLECT_FIELD(rockTile)
+        REFLECT_FIELD(mapSite)
+        REFLECT_FIELD(perMap)
+        REFLECT_FIELD(entrance)
+        REFLECT_FIELD(entranceFrameLayer)
+        REFLECT_FIELD(entranceFramePatch)
+        REFLECT_FIELD(entranceMoundLayer)
+        REFLECT_FIELD(entranceMoundPatch)
         REFLECT_FIELD(waterTint)
         REFLECT_FIELD(waterChop)
     REFLECT_END()

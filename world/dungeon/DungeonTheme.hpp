@@ -3,6 +3,7 @@
 #include "data/forms/DungeonForms.hpp"
 #include "data/forms/FormDatabase.hpp"
 #include "engine/dungeon/DungeonBake.hpp"
+#include "engine/dungeon/DungeonKit.hpp"
 #include "world/dungeon/DungeonRecords.hpp"
 
 // A dungeon theme turned into what the generator and the records stage
@@ -15,6 +16,8 @@ namespace world {
 struct DungeonThemeBuild {
     dungeon::DungeonParams params;
     DungeonPalette palette;
+    // What stands outside over the way in (DungeonThemeForm.entrance).
+    dungeon::EntranceParams entrance;
 };
 
 // `seed` becomes params.seed. Spawn and feature records whose form does not

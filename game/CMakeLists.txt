@@ -64,6 +64,7 @@ add_executable(true-adventurer
     scenes/RockCreationScene.cpp
     scenes/RockGenTool.cpp
     scenes/VillageBuildings.cpp
+    scenes/MapDungeons.cpp
     scenes/MiniMapPanel.cpp
     scenes/NpcCombatController.cpp
     scenes/NpcDirector.cpp

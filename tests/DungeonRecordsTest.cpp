@@ -338,3 +338,50 @@ TEST_CASE("dungeon records: re-Accept updates live records and disables "
 }
 
 TEST_SUITE_END();
+
+TEST_CASE("dungeon records: a way in on open ground is seated where it spawns") {
+    Fixture fx;
+    REQUIRE_FALSE(fx.bake.empty());
+    data::EditSession session { fx.db, fx.types };
+    fx.anchors[0].onGround = true;
+    fx.anchors[0].dressing = dungeonEntranceMeshGuid(kDungeonId);
+    const DungeonStageResult staged = stageDungeonRecords(
+        session, fx.db, fx.model, fx.bake, kDungeonId, "TestMine",
+        meshAssetFor, kNavAsset, fx.anchors, testKit());
+    REQUIRE(staged.outsideDoorRefs.size() == 1);
+
+    // The door: its reference carries an offset from the ground, its form
+    // asks to be seated.
+    const auto* doorRef =
+        fx.db.find<ReferenceForm>(staged.outsideDoorRefs[0]);
+    REQUIRE(doorRef != nullptr);
+    CHECK(doorRef->position.x == 645.0f);
+    CHECK(doorRef->position.y == 0.0f);
+    const auto* door = fx.db.find<DoorForm>(doorRef->baseForm);
+    REQUIRE(door != nullptr);
+    CHECK(door->snapToGround);
+
+    // What stands with it: one static over the dressing mesh, in the same
+    // cell, at the same spot, turned the same way.
+    i32 dressings = 0;
+    data::forEach<ReferenceForm>(fx.db, [&](const ReferenceForm& ref) {
+        const auto* form = fx.db.find<data::StaticForm>(ref.baseForm);
+        if (!form || form->model != fx.anchors[0].dressing) {
+            return;
+        }
+        ++dressings;
+        CHECK(form->snapToGround);
+        CHECK(form->collides);
+        CHECK(ref.cell == doorRef->cell);
+        CHECK(ref.position == doorRef->position);
+        CHECK(ref.rotation == doorRef->rotation);
+    });
+    CHECK(dressings == 1);
+
+    // The asset identities of one dungeon never collide.
+    CHECK(dungeonEntranceMeshGuid(kDungeonId) != dungeonNavGuid(kDungeonId));
+    CHECK(dungeonCellMeshGuid(kDungeonId, 0, 1) !=
+          dungeonCellMeshGuid(kDungeonId, 1, 0));
+    CHECK(dungeonPieceMeshGuid(kDungeonId, 0) !=
+          dungeonCellMeshGuid(kDungeonId, 0, 0));
+}

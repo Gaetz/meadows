@@ -61,6 +61,20 @@ render::MeshData iciclesMesh(const KitLook& look);
 // The drums of a column where they fell, and its capital.
 render::MeshData drumsMesh(f32 radius, const KitLook& look);
 
+// What stands on the ground OUTSIDE over the way in: the doorway and
+// what it leads under. Origin at the door's foot, +z out of the dungeon;
+// sunk below y = 0 so that sloping ground still meets it.
+struct EntranceParams {
+    bool arch { false };       // an arch, else a lintel on jambs
+    f32 width { 1.7f };        // the doorway, clear
+    f32 height { 2.4f };
+    f32 mound { 4.5f };        // radius of what it leads under; 0: nothing
+    bool rock { true };        // a block of rock, else a round heap
+    Vec2 frameLayers { 18.0f, 15.0f };
+    Vec2 moundLayers { 0.0f, 15.0f };
+};
+render::MeshData entranceMesh(const EntranceParams& params, u32 seed);
+
 // Stands the kit of `params.kit` in the baked dungeon: pieces into
 // result.pieces, one Piece anchor per standing.
 void placeKit(DungeonBakeResult& result, const DungeonParams& params,

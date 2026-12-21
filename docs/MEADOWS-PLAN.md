@@ -298,6 +298,10 @@ Journal : `docs/CHANTIER-5.md` ; doc moddeur : `userdoc/saving.md`.
    terrain de départ, générateur de bases de donjons par règles — sortie
    toujours = records/prefabs retouchables), jamais comme système runtime
    du monde canonique.
+   *Dérogation (2026-12-20, chantier DONJONS v2, décision du dev) :* dans
+   le bac à sable, les donjons d'une carte sont posés et générés
+   automatiquement, comme ses bâtiments (`BATI.md`) — fonction pure de
+   la carte, sortie = records ordinaires (`DUNGEON-GEN.md` §8).
 7. **Le jeu est à la PREMIÈRE personne** (2026-07-06) : le joueur est un
    contrôleur FPS (capsule + caméra aux yeux, pas de mesh visible en v1) ;
    le rendu/anim 3e personne sert aux PNJ. Et le joueur EST un personnage

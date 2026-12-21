@@ -12,6 +12,7 @@ add_library(meadows-world STATIC
     rock/RockTypes.cpp
     dungeon/DungeonRecords.cpp
     dungeon/DungeonTheme.cpp
+    dungeon/DungeonMapSites.cpp
     scene/AnimBridge.cpp
     scene/Components.cpp
     scene/Spawner.cpp

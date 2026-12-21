@@ -133,9 +133,31 @@ planks, old timber, root-laced earth).
 An arch is as wide as its tunnel and a column as tall as its room: the
 same rule dresses a cave and a crypt.
 
+## Dungeons on the map
+
+A generated map places its own dungeons. Three fields of a theme decide:
+
+- `mapSite`: the kind of place it answers — `cave` (where water or a
+  fault opened the rock), `mine` (rock within a walk of a village),
+  `icecave` (above the snow line), `crypt` (under a village left to
+  ruin), `barrow` (a rise apart from the living). Empty: the theme is
+  never placed by a map.
+- `perMap`: how many a map may hold. Themes of one kind add up, and each
+  site draws one of them, the likelier the larger its share.
+- `entrance`: what stands outside — `outcrop` (a doorway under blocks of
+  rock), `adit` (under a heap of earth), `stair` (masonry alone), `mound`
+  (under a round barrow) — with `entranceFrameLayer`,
+  `entranceFramePatch`, `entranceMoundLayer`, `entranceMoundPatch`.
+
+A dungeon is made when the traveler comes within a few hundred meters of
+it, and is the same every time: its place, its layout and its records
+depend only on the map and the theme. In the console, `mapdungeons` lists
+those of the map, `mapdungeon <n>` stands the free camera before the n-th
+way in, `mapdungeon <n> enter` goes in. The "Dungeons" button of the dev
+bar shows the same list.
+
 ## What is not there yet
 
-Dungeons are not yet placed on the map by themselves: the door goes where
-the camera is. Enemies of every theme are the bandits. The ice is a dark
+Enemies of every theme are the bandits. The ice is a dark
 lake ice, waiting for its tint. Doors and grilles are not yet stood in
 the doorways.

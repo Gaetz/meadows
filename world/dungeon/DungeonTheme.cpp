@@ -218,6 +218,33 @@ DungeonThemeBuild buildDungeonTheme(const data::FormDatabase& database,
                             static_cast<f32>(record.layerB) };
             p.kit.push_back(rule);
         });
+    // The doorway outside, at the measure of the theme's own passages.
+    dungeon::EntranceParams& e = out.entrance;
+    e.frameLayers = { static_cast<f32>(theme.entranceFrameLayer),
+                      static_cast<f32>(theme.entranceFramePatch) };
+    e.moundLayers = { static_cast<f32>(theme.entranceMoundLayer),
+                      static_cast<f32>(theme.entranceMoundPatch) };
+    if (theme.entrance == "adit") {
+        e.rock = false;
+        e.mound = 4.0f;
+    } else if (theme.entrance == "stair") {
+        e.arch = true;
+        e.rock = false;
+        e.mound = 0.0f;
+    } else if (theme.entrance == "mound") {
+        e.rock = false;
+        e.mound = 7.5f;
+        e.width = 1.4f;
+        e.height = 2.1f;
+    } else {
+        if (theme.entrance != "outcrop") {
+            LOG_WARN("Dungeon theme '{}': unknown entrance '{}', an outcrop "
+                     "stands in",
+                     theme.editorId, theme.entrance);
+        }
+        e.rock = true;
+        e.mound = 3.6f;
+    }
     return out;
 }
 
