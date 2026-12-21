@@ -15,6 +15,7 @@ void registerWorldFormTypes(data::FormTypeRegistry& registry) {
     registry.registerFormType<TerrainPatchForm>();
     registry.registerFormType<SpiritSourceForm>();
     registry.registerFormType<FireStateForm>();
+    registry.registerFormType<VisitedPlaceForm>();
     registry.registerFormType<TerrainRegionForm>();
     registry.registerFormType<WaterMaterialForm>();
     registry.registerFormType<WaterBodyForm>();

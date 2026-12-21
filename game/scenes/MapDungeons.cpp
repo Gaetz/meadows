@@ -299,7 +299,8 @@ data::FormHandle MapDungeons::stage(const Context& ctx, Done&& done) {
     return cell;
 }
 
-vector<MapDungeons::Mark> MapDungeons::marks() const {
+vector<MapDungeons::Mark> MapDungeons::marks(
+    const std::set<core::Guid>& visited) const {
     vector<Mark> out;
     if (!plan_) {
         return out;
@@ -308,13 +309,15 @@ vector<MapDungeons::Mark> MapDungeons::marks() const {
         const world::MapDungeon& dungeon = plan_->dungeons[i];
         const Entry& entry = entries_[i];
         const bool ready = entry.state == State::Staged;
+        const bool been = visited.contains(dungeon.id);
         out.push_back(
             { ready ? entry.door.x : dungeon.site.x,
               ready ? entry.door.z : dungeon.site.z,
               std::to_string(i) + "  " +
                   kKindNames[static_cast<size_t>(dungeon.site.kind)] + ", " +
-                  kStateNames[static_cast<size_t>(entry.state)],
-              ready });
+                  (been ? "visited"
+                        : kStateNames[static_cast<size_t>(entry.state)]),
+              been });
     }
     return out;
 }

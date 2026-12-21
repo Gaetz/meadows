@@ -159,8 +159,9 @@ depend only on the map and the theme. In the console, `mapdungeons` lists
 those of the map, `mapdungeon <n>` stands the free camera before the n-th
 way in, `mapdungeon <n> enter` goes in. The "Dungeons" button of the dev
 bar shows the same list, and the spectator minimap ("Map", or `minimap`
-in the console) marks every way in with a diamond: pale while it is only
-planned, dark once it stands, numbered as in `mapdungeon <n>`.
+in the console) marks every way in with a diamond: pale until the player has gone in,
+dark after, numbered as in `mapdungeon <n>`. What has been visited is
+kept by the save (one `VisitedPlaceForm` record per interior entered).
 
 ## What is not there yet
 

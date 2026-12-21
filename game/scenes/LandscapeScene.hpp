@@ -2,6 +2,7 @@
 
 // Subsystem map: docs/AUDIT/U4-landscapescene.md
 
+#include <set>
 #include <deque>
 #include <unordered_set>
 #include <optional>
@@ -422,6 +423,10 @@ private:
     BuildingGenTool buildingGen; // the building generator's preview bench
     VillageBuildings villageBuildings; // the active map's villages
     MapDungeons mapDungeons;           // the active map's dungeons
+    // The interior worldspaces the player has been into: saved as
+    // VisitedPlaceForm records, read by the maps' marks. Ordered: the save
+    // writes them in this order.
+    std::set<core::Guid> visitedPlaces;
     MapDungeons::Context makeMapDungeonContext();
     // The cells that gained placed records reloaded where resident, the
     // post-spawn fixups run after them.

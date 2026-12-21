@@ -278,6 +278,18 @@ struct FireStateForm : data::Form {
     REFLECT_END()
 };
 
+// A place the player has been into, in a save (§2.4: one more record of
+// the save layer, like the fire's): `place` is the interior worldspace
+// entered. One record per place; what shows it (a map's marks) reads the
+// set, nothing else depends on it.
+struct VisitedPlaceForm : data::Form {
+    core::Guid place;
+
+    REFLECT_BEGIN(VisitedPlaceForm, data::Form)
+        REFLECT_FIELD(place)
+    REFLECT_END()
+};
+
 // A baked terrain REGION: an absolute height grid (.trg asset) replacing
 // the procedural base inside its rectangle — the generated-terrain layer
 // under the sculpt deltas above. Geometry (origin/size/texel) lives in the

@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <set>
 
 #include "data/forms/FormDatabase.hpp"
 #include "data/forms/FormTypeRegistry.hpp"
@@ -85,14 +86,15 @@ public:
         return entries_[index].arrival;
     }
     // Where each way in is — the settled spot once staged, the planned
-    // one before — with its kind and state: the minimap's marks.
+    // one before — with its kind and state, and whether the player has
+    // been in (its identity is among `visited`): the minimap's marks.
     struct Mark {
         f32 x { 0.0f };
         f32 z { 0.0f };
         str label;
-        bool ready { false };
+        bool visited { false };
     };
-    vector<Mark> marks() const;
+    vector<Mark> marks(const std::set<core::Guid>& visited) const;
     // One line per dungeon: kind, theme, distance, state.
     str describe(const Vec3& focus) const;
     void drawPanelSection(const Vec3& focus);

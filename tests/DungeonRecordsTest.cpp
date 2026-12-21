@@ -5,6 +5,9 @@
 #include <memory>
 #include <sstream>
 
+#include <algorithm>
+#include "data/plugins/TomlWriter.hpp"
+#include "gameplay/save/SaveState.hpp"
 #include "data/forms/CoreForms.hpp"
 #include "data/forms/FormQuery.hpp"
 #include "data/forms/FormTypeRegistry.hpp"
@@ -409,4 +412,35 @@ TEST_CASE("dungeon records: a door of the kit wears the dungeon's materials") {
         CHECK(material->dungeon);
     });
     CHECK(doors == 2); // the way in and the way out
+}
+
+TEST_CASE("visited places: a save's records bring the set back") {
+    // Written as the scene writes them (one record per interior entered),
+    // through the save's own path: plugin text, parser, resolver.
+    data::FormTypeRegistry types;
+    data::registerCoreFormTypes(types);
+    registerWorldFormTypes(types);
+    const core::Guid places[] = { { 7, 0xD06E }, { 9, 0xD06E } };
+    data::Plugin save;
+    save.id = core::Guid { 1, 0x5A5E };
+    save.name = "save-test";
+    for (const core::Guid& place : places) {
+        VisitedPlaceForm visited;
+        visited.place = place;
+        save.records.push_back(gameplay::createRecord(
+            visited, core::Guid::combine(place, core::Guid { 1, 0x76 })));
+    }
+    const str text = data::writePluginToml(save, types);
+    auto parsed = data::parsePluginToml(text, types, "save-test");
+    REQUIRE(parsed.has_value());
+    data::FormDatabase db;
+    data::resolve({ &*parsed }, types, db);
+    vector<core::Guid> back;
+    data::forEach<VisitedPlaceForm>(db, [&](const VisitedPlaceForm& visited) {
+        back.push_back(visited.place);
+    });
+    std::sort(back.begin(), back.end());
+    REQUIRE(back.size() == 2);
+    CHECK(back[0] == places[0]);
+    CHECK(back[1] == places[1]);
 }

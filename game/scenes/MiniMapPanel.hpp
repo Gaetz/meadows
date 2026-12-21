@@ -28,12 +28,13 @@ struct MapOverlay;
 // overlay (MapRaster's MapOverlay: paths and crossings painted into the
 // raster, settlements as markers) rides the same bake.
 // A place the caller wants pointed out on the minimap, over the raster: a
-// dark diamond, filled once `ready`, named under the cursor.
+// diamond, pale until the player has been there (`visited`), dark after,
+// named under the cursor.
 struct MiniMapMark {
     f32 x { 0.0f };
     f32 z { 0.0f };
     str label;
-    bool ready { false };
+    bool visited { false };
 };
 
 class MiniMapPanel {

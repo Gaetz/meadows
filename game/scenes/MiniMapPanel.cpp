@@ -179,10 +179,10 @@ void MiniMapPanel::draw(rhi::Device& device, core::JobSystem& jobs,
             const ImVec2 bottom { c.x, c.y + r };
             const ImVec2 left { c.x - r, c.y };
             draw->AddQuadFilled(top, right, bottom, left,
-                                mark.ready ? IM_COL32(46, 30, 58, 255)
+                                mark.visited ? IM_COL32(46, 30, 58, 255)
                                            : IM_COL32(240, 237, 228, 255));
             draw->AddQuad(top, right, bottom, left,
-                          mark.ready ? IM_COL32(240, 237, 228, 255)
+                          mark.visited ? IM_COL32(240, 237, 228, 255)
                                      : IM_COL32(46, 30, 58, 255),
                           1.5f);
             if (ImGui::IsMouseHoveringRect(ImVec2(c.x - 7.0f, c.y - 7.0f),

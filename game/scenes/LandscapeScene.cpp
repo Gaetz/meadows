@@ -83,6 +83,7 @@
 #include "data/forms/CoreForms.hpp"
 #include "data/forms/UiForms.hpp"
 #include "engine/rhi/Device.hpp"
+#include "gameplay/save/SaveState.hpp"
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/GameplayAbility.hpp"
 #include "gameplay/actors/ActorKit.hpp"  // lifeStateOf
@@ -1167,7 +1168,12 @@ void LandscapeScene::setupWorldAndStreaming() {
     // fresh-game defaults (clock, worldspace; the camera is restored at
     // the end of onEnter, after the start-spot heuristic).
     loadedWorldState.reset();
+    visitedPlaces.clear();
     if (saveController.loadedFromSave()) {
+        data::forEach<world::VisitedPlaceForm>(
+            forms, [&](const world::VisitedPlaceForm& visited) {
+                visitedPlaces.insert(visited.place);
+            });
         data::forEach<gameplay::WorldStateForm>(
             forms, [&](const gameplay::WorldStateForm& form) {
                 loadedWorldState = form;
@@ -2930,6 +2936,9 @@ void LandscapeScene::performTravel(const core::Guid& targetReference) {
     cellStreamer->unloadAll();
     activeWorldspace = space;
     interiorMode = cellForm->interior;
+    if (cellForm->interior && mode == SceneMode::Play) {
+        visitedPlaces.insert(cellForm->worldspace);
+    }
     decideWorldKind(); // the travel path's verdict
     interiorArrival = marker->position;
     // A terrain warmup caught mid-travel would wait forever on tiles the
@@ -3632,7 +3641,19 @@ SaveContext LandscapeScene::makeSaveContext() {
             });
         },
         [this](const str& msg) { interaction.say(msg, 3.0f); },
-        [this] { return spiritDirector.capture(activeWorldspaceGuid()); },
+        [this] {
+            vector<data::Record> records =
+                spiritDirector.capture(activeWorldspaceGuid());
+            for (const core::Guid& place : visitedPlaces) {
+                world::VisitedPlaceForm visited;
+                visited.place = place;
+                records.push_back(gameplay::createRecord(
+                    visited,
+                    core::Guid::combine(
+                        place, core::Guid { 1, 0x76697369746564ull })));
+            }
+            return records;
+        },
         // The reshaped ground rides with the save: saves/<slot>/terrain/.
         [this](const str& slot, vector<data::Record>& records,
                vector<data::AssetEntry>& assets) {
@@ -5933,9 +5954,9 @@ void LandscapeScene::drawUi() {
     if (uiMapOpen) {
         // The ways into the map's dungeons, where they stand right now.
         vector<MiniMapMark> marks;
-        for (MapDungeons::Mark& mark : mapDungeons.marks()) {
+        for (MapDungeons::Mark& mark : mapDungeons.marks(visitedPlaces)) {
             marks.push_back(
-                { mark.x, mark.z, std::move(mark.label), mark.ready });
+                { mark.x, mark.z, std::move(mark.label), mark.visited });
         }
         miniMap.draw(engine->getDevice(), engine->getJobSystem(),
                      terrainParams, flyCamera.camera.position,

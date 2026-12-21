@@ -1466,10 +1466,21 @@ traverse par l'interaction, comme avant.
 mini-carte du mode spectateur (`MiniMapPanel`, bouton « Map ») montre
 les entrées des donjons de la carte : un losange par donjon
 (`MiniMapMark`, dessiné chaque image par-dessus le raster, sans
-re-cuisson), clair tant qu'il n'est que prévu, sombre une fois posé — il
-saute alors du site prévu à l'endroit où l'entrée s'est calée ; le
-survol donne son numéro (celui de `mapdungeon <n>`), son type et son
-état. Console : `minimap` ouvre ou ferme la mini-carte. **Non vu** : la
+re-cuisson), **clair tant que le joueur n'y est pas entré, sombre
+ensuite** (correction du dev le jour même : sombre voulait d'abord dire
+« posé ») ; une fois le donjon posé le losange saute du site prévu à
+l'endroit où l'entrée s'est calée ; le survol donne son numéro (celui de
+`mapdungeon <n>`), son type et son état.
+
+« Visité » = le joueur, en mode jeu, a voyagé dans le worldspace
+intérieur (`performTravel`) ; la console `mapdungeon <n> enter` depuis
+le spectateur ne compte pas. La scène tient l'ensemble
+(`visitedPlaces`) et la sauvegarde l'emporte : un record
+`VisitedPlaceForm` par lieu, ajouté aux records de la couche de
+sauvegarde par le même crochet que l'état du feu (`extraRecords`), relu
+au chargement — aucun mécanisme nouveau (§2.4). L'ensemble vaut pour
+tout intérieur, maisons de village comprises ; seule la mini-carte le
+lit pour l'instant. Console : `minimap` ouvre ou ferme la mini-carte. **Non vu** : la
 capture d'image ne prend pas les fenêtres ImGui. La carte du joueur
 (touche M) n'est pas touchée.
 
