@@ -1,5 +1,6 @@
 #include "engine/dungeon/DungeonStages.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "engine/core/DetMath.hpp"
@@ -43,17 +44,37 @@ f32 fieldOcclusion(const DensityField& field, const Vec3& pos,
 
 } // namespace
 
-void bakeVertexColors(render::MeshData& mesh, const DensityField& field,
-                      u32 seed) {
+void shadeMesh(render::MeshData& mesh, const DensityField& field,
+               const SpaceGraph& space, const ShadeParams& shade, u32 seed) {
     Vec3 dirs[kProbeCount];
     probeDirections(dirs);
-    const Vec3 baseRock { 0.44f, 0.40f, 0.36f };
-    const Vec3 paleRock { 0.55f, 0.52f, 0.46f };
     for (render::MeshVertex& v : mesh.vertices) {
-        const f32 strata = render::noise::fbm3(
-            seed ^ 0xC0104u, v.position * 0.12f, 1.0f, 2, 2.0f, 0.5f);
+        const bool floor = v.normal.y > 0.65f;
+        v.uv = floor ? Vec2 { static_cast<f32>(shade.floor),
+                              static_cast<f32>(shade.floorPatch) }
+                     : Vec2 { static_cast<f32>(shade.wall),
+                              static_cast<f32>(shade.wallPatch) };
         const f32 ao = fieldOcclusion(field, v.position, v.normal, dirs);
-        v.color = glm::mix(baseRock, paleRock, strata) * (0.35f + 0.65f * ao);
+        // Patches follow slow bands through the rock: strata.
+        const f32 strata = render::noise::fbm3(
+            seed ^ 0xC0104u, v.position * Vec3 { 0.05f, 0.22f, 0.05f }, 1.0f,
+            2, 2.0f, 0.5f);
+        f32 damp = shade.damp *
+                   (0.4f + 0.6f * render::noise::fbm3(seed ^ 0xDA3Bu,
+                                                      v.position * 0.09f,
+                                                      1.0f, 2, 2.0f, 0.5f));
+        for (const Space& flooded : space.spaces) {
+            if (flooded.flooded() && v.position.x > flooded.boxMin.x - 4.0f &&
+                v.position.x < flooded.boxMax.x + 4.0f &&
+                v.position.z > flooded.boxMin.z - 4.0f &&
+                v.position.z < flooded.boxMax.z + 4.0f) {
+                // Soaked at the water line, drying over three meters up.
+                const f32 above = v.position.y - flooded.waterY;
+                damp = std::max(damp, 1.0f - glm::clamp(above / 3.0f, 0.0f,
+                                                        1.0f));
+            }
+        }
+        v.color = { 0.3f + 0.7f * ao, strata, glm::clamp(damp, 0.0f, 1.0f) };
     }
 }
 

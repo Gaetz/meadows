@@ -91,7 +91,7 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
             if (mesh.vertices.empty()) {
                 continue;
             }
-            bakeVertexColors(mesh, *field, params.seed);
+            shadeMesh(mesh, *field, result.space, params.shade, params.seed);
             // Re-base on the cell corner: the emitted reference carries the
             // corner as its position, so the mesh loads as an ordinary
             // static prop.

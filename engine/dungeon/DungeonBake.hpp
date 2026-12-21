@@ -5,6 +5,7 @@
 #include "engine/assets/MeshData.hpp"
 #include "engine/core/Defines.hpp"
 #include "engine/dungeon/DensityField.hpp"
+#include "engine/dungeon/DungeonLayers.hpp"
 #include "engine/dungeon/DungeonMetrics.hpp"
 #include "engine/dungeon/MissionGraph.hpp"
 #include "engine/dungeon/NavGrid.hpp"
@@ -125,6 +126,7 @@ struct DungeonParams {
     SpaceParams space;
     CarveParams carve;
     PopulateParams populate;
+    ShadeParams shade;
     f32 cellSize { 64.0f }; // must match the interior WorldspaceForm
     f32 voxelSize { 0.8f };
     f32 torchSpacing { 13.0f }; // meters along a lit tunnel; <= 0: no torch

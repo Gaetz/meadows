@@ -20,6 +20,10 @@ name = "true-adventurer-landscape"
 "7d942f7e-4fc0-46c1-a03f-913ad8e6df10" = "textures/buildings/building_normal.mtex"
 "56e8fd04-3348-477c-8d5c-d8eb3557201c" = "textures/buildings/building_orm.mtex"
 "df557c84-f114-4bee-b174-db7bf2abc823" = "textures/buildings/building_height.mtex"
+"d0d6e000-0000-4000-8000-0000000000a1" = "textures/dungeons/dungeon_albedo.mtex"
+"d0d6e000-0000-4000-8000-0000000000a2" = "textures/dungeons/dungeon_normal.mtex"
+"d0d6e000-0000-4000-8000-0000000000a3" = "textures/dungeons/dungeon_orm.mtex"
+"d0d6e000-0000-4000-8000-0000000000a4" = "textures/dungeons/dungeon_height.mtex"
 # Scanned props (Poly Haven CC0, docs/PAYSAGE.md §1.7 palier 1): override the
 # vegetation rock/debris variants; decimated + normalized at load.
 "4f018fc5-80ee-4601-a74d-d1bff315ee76" = "models/scans/stone_01/stone_01.gltf"
@@ -118,6 +122,10 @@ buildingAlbedoArray = "9b949c75-042b-4aa3-8fc7-a1534c9e6549"
 buildingNormalArray = "7d942f7e-4fc0-46c1-a03f-913ad8e6df10"
 buildingOrmArray = "56e8fd04-3348-477c-8d5c-d8eb3557201c"
 buildingHeightArray = "df557c84-f114-4bee-b174-db7bf2abc823"
+dungeonAlbedoArray = "d0d6e000-0000-4000-8000-0000000000a1"
+dungeonNormalArray = "d0d6e000-0000-4000-8000-0000000000a2"
+dungeonOrmArray = "d0d6e000-0000-4000-8000-0000000000a3"
+dungeonHeightArray = "d0d6e000-0000-4000-8000-0000000000a4"
 
 # --- Fog / atmosphere ----------------------------------------------------
 fogDensity = 0.0010          # thinner: the 2-3 km ring must be visible

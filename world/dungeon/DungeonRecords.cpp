@@ -1,5 +1,6 @@
 #include "world/dungeon/DungeonRecords.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -161,6 +162,14 @@ void stageWorldspace(Staging& st, DungeonStageResult& result) {
     ws.interior = true;
     ws.killZ = in.bake.boundsMin.y - 50.0f;
     ws.buriedBelowY = in.bake.boundsMax.y + 10.0f;
+    // Lights carry across the longest void: its torches must show from
+    // its far end. Without a void the interior default stands.
+    for (const dungeon::Space& space : in.bake.space.spaces) {
+        const Vec3 span = space.boxMax - space.boxMin;
+        ws.interiorReach = std::max(
+            ws.interiorReach,
+            std::min(160.0f, glm::length(span) + 16.0f));
+    }
     const reflect::TypeInfo& wsType = WorldspaceForm::staticTypeInfo();
     st.stage.ensure(wsType, in.dungeonId, in.dungeonName);
     st.stage.live(in.forms, ws);
@@ -168,6 +177,7 @@ void stageWorldspace(Staging& st, DungeonStageResult& result) {
     st.stage.set(wsType, in.dungeonId, "interior", true);
     st.stage.set(wsType, in.dungeonId, "killZ", ws.killZ);
     st.stage.set(wsType, in.dungeonId, "buriedBelowY", ws.buriedBelowY);
+    st.stage.set(wsType, in.dungeonId, "interiorReach", ws.interiorReach);
     result.worldspace = in.dungeonId;
     st.wsHandle = in.forms.handleOf(in.dungeonId);
 }
@@ -181,9 +191,13 @@ void stageCaverns(Staging& st, DungeonStageResult& result) {
     data::MaterialForm rock;
     rock.id = derived(in.dungeonId, kMaterial);
     rock.editorId = in.dungeonName + "_rock";
+    // The chunk vertices carry dungeon material layers, not colours.
+    rock.dungeon = true;
+    rock.surfaceTile = in.palette.rockTile;
     st.stage.ensure(data::MaterialForm::staticTypeInfo(), rock.id,
                     rock.editorId);
     st.stage.live(in.forms, rock);
+    st.stage.setAll(rock);
 
     const reflect::TypeInfo& staticType = data::StaticForm::staticTypeInfo();
     for (size_t i = 0; i < in.bake.cellMeshes.size(); ++i) {

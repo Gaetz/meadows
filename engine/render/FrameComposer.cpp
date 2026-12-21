@@ -240,7 +240,8 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
         // reach shrinks to the room scale: all 64 depth slices concentrate
         // inside — ~2.5x finer dust where it is actually seen.
         resolved.fogSunInfo.z =
-            volumetricReach(in.interiorMode, in.atmos.fogStart);
+            volumetricReach(in.interiorMode, in.atmos.fogStart,
+                            in.interiorReach);
         if (in.interiorMode) {
             resolved.fogSunInfo.w = in.interiorDustDensity;
         }
@@ -304,7 +305,8 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
     // construction.
     resolved.clusterInfo = { in.clusteredLights ? 1.0f : 0.0f,
                              volumetricReach(in.interiorMode,
-                                             in.atmos.fogStart),
+                                             in.atmos.fogStart,
+                                             in.interiorReach),
                              0.0f, 0.0f };
     resolved.keyShadowAtlasViewProj = in.keyShadowAtlasViewProj;
     // The player's feet part the grass (off in Fly).

@@ -37,6 +37,7 @@ struct FrameComposerInputs {
     // Atmosphere + interior reshape.
     AtmosphereParams atmos {};
     bool interiorMode { false };
+    f32 interiorReach { 0.0f }; // m, 0 = kInteriorReach
     Vec3 interiorAmbient { 0.0f };
     // H1 (docs/RENDERING.md): how much the interior ambient follows the
     // OUTSIDE (sun elevation x the weather's ambientIntensity) — the
@@ -246,8 +247,15 @@ struct FrameComposerInputs {
 // weather's fog start so a far-fog look (high start) pushes the froxel
 // band — and its cloud-shadow ray curtains — into the distance instead of
 // spending ~90% of the slices on clear air.
-inline f32 volumetricReach(bool interiorMode, f32 fogStart) {
-    return interiorMode ? 48.0f
+// Interior: the room scale by default — all the depth slices concentrate
+// where the dust is seen — or what the worldspace asks for when it has
+// voids to see across (`interiorReach`, 0 = the default).
+inline constexpr f32 kInteriorReach = 48.0f;
+inline f32 volumetricReach(bool interiorMode, f32 fogStart,
+                           f32 interiorReach = 0.0f) {
+    return interiorMode ? (interiorReach > 0.0f
+                               ? glm::clamp(interiorReach, 24.0f, 240.0f)
+                               : kInteriorReach)
                         : glm::clamp(fogStart * 3.0f, 800.0f, 2400.0f);
 }
 

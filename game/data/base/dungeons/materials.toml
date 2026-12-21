@@ -1,0 +1,138 @@
+# Dungeon material library — cook manifest (docs/DUNGEON-GEN.md §8).
+#
+#   cooker cook-terrain-materials game/data/base/dungeons/materials.toml \
+#          game/data/base/textures/dungeons dungeon
+#
+# Material order IS the layer order of the dungeon arrays
+# (dungeon::DungeonLayer, engine/dungeon/DungeonLayers.hpp). Sources are
+# the CC0 sets of assets-src/terrain (gitignored); only the cooked .mtex
+# arrays ship. The arrays are drawn by the building shader, which takes
+# its moss deposit from layer 15.
+
+[[material]]
+name = "rock-face"             # layer 0 — cave walls
+albedo = "../../../../assets-src/terrain/rock_face/rock_face_Color.png"
+normal = "../../../../assets-src/terrain/rock_face/rock_face_NormalGL.png"
+ao = "../../../../assets-src/terrain/rock_face/rock_face_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rock_face/rock_face_Roughness.png"
+height = "../../../../assets-src/terrain/rock_face/rock_face_Displacement.png"
+
+[[material]]
+name = "rock-fractured"        # layer 1 — cave walls, the fractured patches
+albedo = "../../../../assets-src/terrain/rock_face_03/rock_face_03_Color.png"
+normal = "../../../../assets-src/terrain/rock_face_03/rock_face_03_NormalGL.png"
+ao = "../../../../assets-src/terrain/rock_face_03/rock_face_03_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rock_face_03/rock_face_03_Roughness.png"
+height = "../../../../assets-src/terrain/rock_face_03/rock_face_03_Displacement.png"
+
+[[material]]
+name = "rock-dark"             # layer 2 — mine walls: cut rock
+albedo = "../../../../assets-src/terrain/rock_05/rock_05_Color.png"
+normal = "../../../../assets-src/terrain/rock_05/rock_05_NormalGL.png"
+ao = "../../../../assets-src/terrain/rock_05/rock_05_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rock_05/rock_05_Roughness.png"
+height = "../../../../assets-src/terrain/rock_05/rock_05_Displacement.png"
+
+[[material]]
+name = "rock-dark-rough"       # layer 3 — mine walls, the rough patches
+albedo = "../../../../assets-src/terrain/rock_06/rock_06_Color.png"
+normal = "../../../../assets-src/terrain/rock_06/rock_06_NormalGL.png"
+ao = "../../../../assets-src/terrain/rock_06/rock_06_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rock_06/rock_06_Roughness.png"
+height = "../../../../assets-src/terrain/rock_06/rock_06_Displacement.png"
+
+[[material]]
+name = "rubble"                # layer 4 — cave floors: fallen stone
+albedo = "../../../../assets-src/terrain/rocks_ground_06/rocks_ground_06_Color.png"
+normal = "../../../../assets-src/terrain/rocks_ground_06/rocks_ground_06_NormalGL.png"
+ao = "../../../../assets-src/terrain/rocks_ground_06/rocks_ground_06_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rocks_ground_06/rocks_ground_06_Roughness.png"
+height = "../../../../assets-src/terrain/rocks_ground_06/rocks_ground_06_Displacement.png"
+
+[[material]]
+name = "gravel"                # layer 5 — floors, the finer patches
+albedo = "../../../../assets-src/terrain/sandy_gravel/sandy_gravel_Color.png"
+normal = "../../../../assets-src/terrain/sandy_gravel/sandy_gravel_NormalGL.png"
+ao = "../../../../assets-src/terrain/sandy_gravel/sandy_gravel_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/sandy_gravel/sandy_gravel_Roughness.png"
+height = "../../../../assets-src/terrain/sandy_gravel/sandy_gravel_Displacement.png"
+
+[[material]]
+name = "earth"                 # layer 6 — mine floors: beaten earth
+albedo = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Color.png"
+normal = "../../../../assets-src/terrain/rocky_trail/rocky_trail_NormalGL.png"
+ao = "../../../../assets-src/terrain/rocky_trail/rocky_trail_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Roughness.png"
+height = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Displacement.png"
+
+[[material]]
+name = "earth-stony"           # layer 7 — mine floors, the stony patches
+albedo = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_Color.png"
+normal = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_NormalGL.png"
+ao = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_Roughness.png"
+height = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_Displacement.png"
+
+[[material]]
+name = "mud"                   # layer 8 — at the water
+albedo = "../../../../assets-src/terrain/Ground013/Ground013_1K-PNG_Color.png"
+normal = "../../../../assets-src/terrain/Ground013/Ground013_1K-PNG_NormalGL.png"
+ao = "../../../../assets-src/terrain/Ground013/Ground013_1K-PNG_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/Ground013/Ground013_1K-PNG_Roughness.png"
+height = "../../../../assets-src/terrain/Ground013/Ground013_1K-PNG_Displacement.png"
+
+[[material]]
+name = "snow-packed"           # layer 9 — ice cave floors
+albedo = "../../../../assets-src/terrain/Snow010A/Snow010A_1K-PNG_Color.png"
+normal = "../../../../assets-src/terrain/Snow010A/Snow010A_1K-PNG_NormalGL.png"
+ao = "../../../../assets-src/terrain/Snow010A/Snow010A_1K-PNG_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/Snow010A/Snow010A_1K-PNG_Roughness.png"
+height = "../../../../assets-src/terrain/Snow010A/Snow010A_1K-PNG_Displacement.png"
+
+[[material]]
+name = "snow-crust"            # layer 10 — ice cave floors, the crusted patches
+albedo = "../../../../assets-src/terrain/snow_02/snow_02_Color.png"
+normal = "../../../../assets-src/terrain/snow_02/snow_02_NormalGL.png"
+ao = "../../../../assets-src/terrain/snow_02/snow_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/snow_02/snow_02_Roughness.png"
+height = "../../../../assets-src/terrain/snow_02/snow_02_Displacement.png"
+
+[[material]]
+name = "ice"                   # layer 11 — ice walls — STAND-IN, a real ice set is to be sourced
+albedo = "../../../../assets-src/terrain/Snow009A/Snow009A_1K-PNG_Color.png"
+normal = "../../../../assets-src/terrain/Snow009A/Snow009A_1K-PNG_NormalGL.png"
+ao = "../../../../assets-src/terrain/Snow009A/Snow009A_1K-PNG_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/Snow009A/Snow009A_1K-PNG_Roughness.png"
+height = "../../../../assets-src/terrain/Snow009A/Snow009A_1K-PNG_Displacement.png"
+
+[[material]]
+name = "calcite"               # layer 12 — flowstone and concretions — STAND-IN, to be sourced
+albedo = "../../../../assets-src/terrain/Rock058/Rock058_1K-PNG_Color.png"
+normal = "../../../../assets-src/terrain/Rock058/Rock058_1K-PNG_NormalGL.png"
+ao = "../../../../assets-src/terrain/Rock058/Rock058_1K-PNG_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/Rock058/Rock058_1K-PNG_Roughness.png"
+height = "../../../../assets-src/terrain/Rock058/Rock058_1K-PNG_Displacement.png"
+
+[[material]]
+name = "ore"                   # layer 13 — ore veins — STAND-IN, to be sourced
+albedo = "../../../../assets-src/terrain/Rock051/Rock051_1K-PNG_Color.png"
+normal = "../../../../assets-src/terrain/Rock051/Rock051_1K-PNG_NormalGL.png"
+ao = "../../../../assets-src/terrain/Rock051/Rock051_1K-PNG_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/Rock051/Rock051_1K-PNG_Roughness.png"
+height = "../../../../assets-src/terrain/Rock051/Rock051_1K-PNG_Displacement.png"
+
+[[material]]
+name = "boulders"              # layer 14 — breakdown piles
+albedo = "../../../../assets-src/terrain/aerial_rocks_02/aerial_rocks_02_Color.png"
+normal = "../../../../assets-src/terrain/aerial_rocks_02/aerial_rocks_02_NormalGL.png"
+ao = "../../../../assets-src/terrain/aerial_rocks_02/aerial_rocks_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/aerial_rocks_02/aerial_rocks_02_Roughness.png"
+height = "../../../../assets-src/terrain/aerial_rocks_02/aerial_rocks_02_Displacement.png"
+
+[[material]]
+name = "moss"                  # layer 15 — moss (the per-pixel damp deposit: must stay layer 15)
+albedo = "../../../../assets-src/terrain/mossy_rock/mossy_rock_Color.png"
+normal = "../../../../assets-src/terrain/mossy_rock/mossy_rock_NormalGL.png"
+ao = "../../../../assets-src/terrain/mossy_rock/mossy_rock_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/mossy_rock/mossy_rock_Roughness.png"
+height = "../../../../assets-src/terrain/mossy_rock/mossy_rock_Displacement.png"

@@ -33,6 +33,7 @@ struct DungeonAnchor {
 // barer.
 struct DungeonPalette {
     vector<core::Guid> forms; // index = slot; slot 0 is "nothing"
+    f32 rockTile { 3.5f }; // meters of rock one texture tile covers
     Vec3 waterTint { 0.06f, 0.20f, 0.22f };
     f32 waterChop { 0.15f };
 

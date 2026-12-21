@@ -58,6 +58,12 @@ torchSpacing = 0.0
 enemiesPerStation = 1.2
 bonusResourceChance = 0.2
 setpieceChance = 0.55
+wallLayer = 0
+wallPatchLayer = 1
+floorLayer = 4
+floorPatchLayer = 5
+damp = 0.7
+rockTile = 3.5
 waterTint = [0.05, 0.19, 0.2]
 waterChop = 0.1
 
@@ -345,6 +351,12 @@ torchSpacing = 13.0
 enemiesPerStation = 1.5
 bonusResourceChance = 0.35
 setpieceChance = 0.65
+wallLayer = 2
+wallPatchLayer = 3
+floorLayer = 6
+floorPatchLayer = 7
+damp = 0.35
+rockTile = 3.0
 waterTint = [0.07, 0.16, 0.14]
 waterChop = 0.05
 

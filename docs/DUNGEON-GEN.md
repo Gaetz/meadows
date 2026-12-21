@@ -1020,6 +1020,39 @@ serrures ; les mises en scène n'ont que les props du dépôt (feu de camp,
 caisses, wagon, blocs, lit, siège) ; les PNJ ne savent pas que l'eau est
 de l'eau.
 
+**Brique 7 — matière, éclairage, performance (2026-12-21).**
+
+- **Bibliothèque de matières des donjons** : 16 couches cuites depuis
+  les sources déjà présentes (`assets-src/terrain`) —
+  `game/data/base/dungeons/materials.toml` →
+  `textures/dungeons/dungeon_*.mtex`, ordre = `dungeon::DungeonLayer`.
+  Trois couches sont des DOUBLURES à remplacer par de vraies sources :
+  glace, calcite, minerai.
+- **La roche passe par le shader du bâti** sur ce second jeu de tableaux
+  (`MaterialForm.dungeon`). Un sommet porte ses deux couches (sol ou
+  paroi selon la normale, chacune avec sa couche de reprise) et trois
+  canaux cuits : occlusion sondée dans le champ, bandes de strates où se
+  rassemblent les reprises, humidité (trempé à la ligne d'eau d'une
+  faille noyée, sec trois mètres plus haut). Les matières sont projetées
+  depuis l'espace MONDE : la roche est découpée en un maillage par
+  cellule et ne doit pas repartir de zéro à chaque couture.
+- Le thème choisit ses couches (`wallLayer`, `floorLayer`, leurs
+  reprises, `damp`, `rockTile`) : grotte en roche fissurée sur éboulis,
+  mine en roche sombre taillée sur terre battue.
+- **Portée des lumières par worldspace** (`WorldspaceForm.
+  interiorReach`) : les records écrivent la diagonale du plus grand vide
+  + 16 m. Contrat complet consigné dans `RENDERING.md` §3.3.
+- **Performance du bake mesurée** à la résolution de l'outil (voxel
+  0,8 m, graine 3, 20 nœuds, 2 vides) : **2,8 s** au total — nav 0,85 s,
+  extraction 0,35 s, ombrage 0,49 s, 321 formes, 57 ns par échantillon du
+  champ, 160 000 triangles. Rien à optimiser ; ni décimation ni portals.
+
+Vérifié sans le jeu : le corpus de shaders compile entièrement en SPIR-V
+(`vksmoke`), le jeu démarre et charge les plugins et les tableaux sans
+erreur. **Non vérifié : l'image.** Personne n'a encore regardé un donjon
+v2 à l'écran — matières, échelle des tuiles, lisibilité des vides,
+coût image sur le M1 Air restent à juger en jeu.
+
 ### 8.6 ter Évaluation du code v1 (2026-12-21)
 
 Demandée par le dev avant la suite. Lecture complète de

@@ -179,6 +179,8 @@ void resolveMeshMaterials(const data::FormDatabase& forms,
             mesh.emissive = material->emissive;
             mesh.albedoTexture = material->albedoTexture;
             mesh.building = material->building;
+            mesh.dungeon = material->dungeon;
+            mesh.surfaceTile = material->surfaceTile;
         }
     }
 }

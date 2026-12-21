@@ -27,6 +27,12 @@ struct MaterialForm : Form {
     // carry material layers and baked channels, drawn by the building
     // shader instead of albedo x tint.
     bool building { false };
+    // Generated dungeon rock (engine/dungeon): the same vertex contract,
+    // on the dungeon material arrays, projected from world space so the
+    // rock runs unbroken from one cell's mesh to the next. surfaceTile:
+    // meters one texture tile covers (0 = the renderer's default).
+    bool dungeon { false };
+    f32 surfaceTile { 0.0f };
 
     REFLECT_BEGIN(MaterialForm, Form)
         REFLECT_FIELD(albedoTexture)
@@ -35,6 +41,8 @@ struct MaterialForm : Form {
         REFLECT_FIELD(doubleSided)
         REFLECT_FIELD(alphaCutout)
         REFLECT_FIELD(building)
+        REFLECT_FIELD(dungeon)
+        REFLECT_FIELD(surfaceTile)
     REFLECT_END()
 };
 

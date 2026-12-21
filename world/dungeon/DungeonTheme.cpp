@@ -98,6 +98,16 @@ DungeonThemeBuild buildDungeonTheme(const data::FormDatabase& database,
     p.populate.bonusResourceChance = theme.bonusResourceChance;
     p.populate.setpieceChance = theme.setpieceChance;
 
+    const auto layer = [](i32 index) {
+        return static_cast<u32>(
+            std::clamp(index, 0, static_cast<i32>(dungeon::Layer_Count) - 1));
+    };
+    p.shade.wall = layer(theme.wallLayer);
+    p.shade.wallPatch = layer(theme.wallPatchLayer);
+    p.shade.floor = layer(theme.floorLayer);
+    p.shade.floorPatch = layer(theme.floorPatchLayer);
+    p.shade.damp = theme.damp;
+    out.palette.rockTile = theme.rockTile;
     out.palette.waterTint = theme.waterTint;
     out.palette.waterChop = theme.waterChop;
     out.palette.forms = { core::Guid {} }; // slot 0: nothing

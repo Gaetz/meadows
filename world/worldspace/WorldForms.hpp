@@ -26,6 +26,10 @@ struct WorldspaceForm : data::Form {
     // out per POSITION (a cellar under a windowed house settles itself).
     // Default: far below everything = the rule is off.
     f32 buriedBelowY { -1.0e9f };
+    // Interiors: how far local lights and the lit dust carry, m. The
+    // default suits rooms; a space with voids to see across asks for more
+    // (docs/RENDERING.md, interior reach). 0 = the default.
+    f32 interiorReach { 0.0f };
     // Bounded map (chantier CARTES, docs/PAYSAGE.md §1.1): one map =
     // one worldspace, terrain eroded globally per map. false = legacy
     // unbounded exterior or interior.
@@ -50,6 +54,7 @@ struct WorldspaceForm : data::Form {
         REFLECT_FIELD(interior)
         REFLECT_FIELD(killZ)
         REFLECT_FIELD(buriedBelowY)
+        REFLECT_FIELD(interiorReach)
         REFLECT_FIELD(bounded)
         REFLECT_FIELD(mapX)
         REFLECT_FIELD(mapZ)

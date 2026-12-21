@@ -5348,9 +5348,11 @@ void LandscapeScene::render(engine::FrameContext& frame) {
     const phys::CharacterBody* playerBody = playerController.body();
     // The active worldspace's buried threshold rides the view.
     f32 buriedBelowY = -1.0e9f;
+    f32 interiorReach = 0.0f;
     if (const auto* space = static_cast<const world::WorldspaceForm*>(
             forms.get(activeWorldspace))) {
         buriedBelowY = space->buriedBelowY;
+        interiorReach = space->interiorReach;
     }
     // Overview flight no longer thins the fog: the optical-tail
     // compression (applyFog) keeps the horizon readable from altitude
@@ -5359,6 +5361,7 @@ void LandscapeScene::render(engine::FrameContext& frame) {
         .camera = flyCamera.camera,
         .atmos = atmos,
         .interiorMode = worldKind() == WorldKind::Interior,
+        .interiorReach = interiorReach,
         .timeSeconds = timeSeconds,
         .windTime = windTime,
         .windDrift = windDrift,

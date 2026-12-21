@@ -11,10 +11,13 @@
 
 namespace dungeon {
 
-// Rock tint, strata and ambient occlusion into the vertex colors, probed in
-// the field itself (never rays against triangles).
-void bakeVertexColors(render::MeshData& mesh, const DensityField& field,
-                      u32 seed);
+// What the rock wears, per vertex (engine/dungeon/DungeonLayers.hpp): its
+// two material layers in the uv — floor or wall by the normal — and in the
+// colour its occlusion (probed in the field itself, never rays against
+// triangles), where the patches gather, how damp it is (wetter down at the
+// water of a flooded void).
+void shadeMesh(render::MeshData& mesh, const DensityField& field,
+               const SpaceGraph& space, const ShadeParams& shade, u32 seed);
 
 // Walkability as a GENERATION INVARIANT, checked on the baked nav grid
 // before the expensive mesh pass:

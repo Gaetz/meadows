@@ -68,7 +68,15 @@ struct DungeonThemeForm : Form {
     f32 bonusResourceChance { 0.25f };
     f32 setpieceChance { 0.6f };
 
-    // Look.
+    // Look. The rock's material layers (dungeon::DungeonLayer, the order
+    // of dungeons/materials.toml): walls and floors, each with the layer
+    // it is patched with; how damp the place is; meters per texture tile.
+    i32 wallLayer { 0 };
+    i32 wallPatchLayer { 1 };
+    i32 floorLayer { 4 };
+    i32 floorPatchLayer { 5 };
+    f32 damp { 0.5f };
+    f32 rockTile { 3.5f };
     Vec3 waterTint { 0.06f, 0.20f, 0.22f };
     f32 waterChop { 0.15f };
 
@@ -111,6 +119,12 @@ struct DungeonThemeForm : Form {
         REFLECT_FIELD(enemiesPerStation)
         REFLECT_FIELD(bonusResourceChance)
         REFLECT_FIELD(setpieceChance)
+        REFLECT_FIELD(wallLayer)
+        REFLECT_FIELD(wallPatchLayer)
+        REFLECT_FIELD(floorLayer)
+        REFLECT_FIELD(floorPatchLayer)
+        REFLECT_FIELD(damp)
+        REFLECT_FIELD(rockTile)
         REFLECT_FIELD(waterTint)
         REFLECT_FIELD(waterChop)
     REFLECT_END()
