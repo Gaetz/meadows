@@ -299,6 +299,26 @@ data::FormHandle MapDungeons::stage(const Context& ctx, Done&& done) {
     return cell;
 }
 
+vector<MapDungeons::Mark> MapDungeons::marks() const {
+    vector<Mark> out;
+    if (!plan_) {
+        return out;
+    }
+    for (size_t i = 0; i < plan_->dungeons.size(); ++i) {
+        const world::MapDungeon& dungeon = plan_->dungeons[i];
+        const Entry& entry = entries_[i];
+        const bool ready = entry.state == State::Staged;
+        out.push_back(
+            { ready ? entry.door.x : dungeon.site.x,
+              ready ? entry.door.z : dungeon.site.z,
+              std::to_string(i) + "  " +
+                  kKindNames[static_cast<size_t>(dungeon.site.kind)] + ", " +
+                  kStateNames[static_cast<size_t>(entry.state)],
+              ready });
+    }
+    return out;
+}
+
 str MapDungeons::describe(const Vec3& focus) const {
     if (!plan_) {
         return "no dungeon on this map (not baked, or no theme asks for one)";

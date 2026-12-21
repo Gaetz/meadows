@@ -84,6 +84,15 @@ public:
     const core::Guid& arrival(u32 index) const {
         return entries_[index].arrival;
     }
+    // Where each way in is — the settled spot once staged, the planned
+    // one before — with its kind and state: the minimap's marks.
+    struct Mark {
+        f32 x { 0.0f };
+        f32 z { 0.0f };
+        str label;
+        bool ready { false };
+    };
+    vector<Mark> marks() const;
     // One line per dungeon: kind, theme, distance, state.
     str describe(const Vec3& focus) const;
     void drawPanelSection(const Vec3& focus);

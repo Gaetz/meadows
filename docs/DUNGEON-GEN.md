@@ -1443,7 +1443,7 @@ entrée dans un étang, porte avalée par son propre tertre.
   précise (la trappe dans une coque du plan n'est pas faite).
 - Pas d'export en records avec la carte (`exportVillageBuildings` a son
   pendant à écrire), pas de chemin vers les entrées, pas de repère sur
-  la carte du joueur.
+  la carte du joueur (la mini-carte du spectateur les montre).
 - Les donjons d'une carte quittée restent en mémoire (records et
   maillages).
 
@@ -1461,6 +1461,17 @@ la sortie, dedans ; elle porte les matières du donjon
 `door.cmesh` avec les autres fichiers ; `MapDungeons` l'injecte. Vu sur
 captures (tertre, grotte, crypte). La porte ne s'ouvre pas : on la
 traverse par l'interaction, comme avant.
+
+**Entrées sur la mini-carte (2026-12-22, demande du dev).** La
+mini-carte du mode spectateur (`MiniMapPanel`, bouton « Map ») montre
+les entrées des donjons de la carte : un losange par donjon
+(`MiniMapMark`, dessiné chaque image par-dessus le raster, sans
+re-cuisson), clair tant qu'il n'est que prévu, sombre une fois posé — il
+saute alors du site prévu à l'endroit où l'entrée s'est calée ; le
+survol donne son numéro (celui de `mapdungeon <n>`), son type et son
+état. Console : `minimap` ouvre ou ferme la mini-carte. **Non vu** : la
+capture d'image ne prend pas les fenêtres ImGui. La carte du joueur
+(touche M) n'est pas touchée.
 
 ### 8.6 quinquies État du chantier (2026-12-21)
 

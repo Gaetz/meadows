@@ -158,7 +158,9 @@ it, and is the same every time: its place, its layout and its records
 depend only on the map and the theme. In the console, `mapdungeons` lists
 those of the map, `mapdungeon <n>` stands the free camera before the n-th
 way in, `mapdungeon <n> enter` goes in. The "Dungeons" button of the dev
-bar shows the same list.
+bar shows the same list, and the spectator minimap ("Map", or `minimap`
+in the console) marks every way in with a diamond: pale while it is only
+planned, dark once it stands, numbered as in `mapdungeon <n>`.
 
 ## What is not there yet
 

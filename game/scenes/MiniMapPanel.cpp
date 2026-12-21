@@ -40,7 +40,8 @@ void MiniMapPanel::draw(rhi::Device& device, core::JobSystem& jobs,
                         const Vec3& cameraPos, u64 contentStamp,
                         bool* open,
                         sptr<const render::HeightField::Snapshot> field,
-                        const MapOverlay* overlay) {
+                        const MapOverlay* overlay,
+                        const vector<MiniMapMark>& marks) {
     // Publish a finished bake (main thread owns the GPU).
     if (pending && pending->done.load(std::memory_order_acquire)) {
         if (hasTexture) {
@@ -163,6 +164,31 @@ void MiniMapPanel::draw(rhi::Device& device, core::JobSystem& jobs,
                     ImGui::SetTooltip("%s (%.0f, %.0f)", site.name.c_str(),
                                       site.x, site.z);
                 }
+            }
+        }
+        for (const MiniMapMark& mark : marks) {
+            const f32 mu = 0.5f + (mark.x - bakedCenterX) / bakedSpan;
+            const f32 mv = 0.5f + (mark.z - bakedCenterZ) / bakedSpan;
+            if (mu < 0.0f || mu > 1.0f || mv < 0.0f || mv > 1.0f) {
+                continue;
+            }
+            const ImVec2 c { corner.x + mu * side, corner.y + mv * side };
+            const f32 r = 5.5f;
+            const ImVec2 top { c.x, c.y - r };
+            const ImVec2 right { c.x + r, c.y };
+            const ImVec2 bottom { c.x, c.y + r };
+            const ImVec2 left { c.x - r, c.y };
+            draw->AddQuadFilled(top, right, bottom, left,
+                                mark.ready ? IM_COL32(46, 30, 58, 255)
+                                           : IM_COL32(240, 237, 228, 255));
+            draw->AddQuad(top, right, bottom, left,
+                          mark.ready ? IM_COL32(240, 237, 228, 255)
+                                     : IM_COL32(46, 30, 58, 255),
+                          1.5f);
+            if (ImGui::IsMouseHoveringRect(ImVec2(c.x - 7.0f, c.y - 7.0f),
+                                           ImVec2(c.x + 7.0f, c.y + 7.0f))) {
+                ImGui::SetTooltip("%s (%.0f, %.0f)", mark.label.c_str(),
+                                  mark.x, mark.z);
             }
         }
         const ImVec2 at { corner.x + u * side, corner.y + v * side };

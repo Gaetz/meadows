@@ -4629,6 +4629,11 @@ void LandscapeScene::createConsole() {
     // `mapdungeons` lists the dungeons of the map; `mapdungeon <n>` makes
     // the n-th ready now and stands the free camera before its way in;
     // `mapdungeon <n> enter` goes in.
+    // `minimap` opens or closes the dev minimap (the "Map" button).
+    panel.addCommand("minimap", [this](const str&) -> str {
+        uiMapOpen = !uiMapOpen;
+        return uiMapOpen ? "minimap open" : "minimap closed";
+    });
     panel.addCommand("mapdungeons", [this](const str&) -> str {
         return mapDungeons.describe(flyCamera.camera.position);
     });
@@ -5926,11 +5931,17 @@ void LandscapeScene::drawUi() {
         dungeonBench.drawPanel(makeDungeonBenchContext(), &uiDungeonBenchOpen);
     }
     if (uiMapOpen) {
+        // The ways into the map's dungeons, where they stand right now.
+        vector<MiniMapMark> marks;
+        for (MapDungeons::Mark& mark : mapDungeons.marks()) {
+            marks.push_back(
+                { mark.x, mark.z, std::move(mark.label), mark.ready });
+        }
         miniMap.draw(engine->getDevice(), engine->getJobSystem(),
                      terrainParams, flyCamera.camera.position,
                      terrainParams.contentStamp, &uiMapOpen,
                      renderer.heightFieldSnapshot(),
-                     mapController.overlayOf(makeMapContext()));
+                     mapController.overlayOf(makeMapContext()), marks);
     }
     if (renderer.consumeSaveTuningRequest()) {
         saveRenderTuning();
