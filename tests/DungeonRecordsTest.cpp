@@ -43,6 +43,39 @@ core::Guid meshAssetFor(i32 cx, i32 cz) {
     return core::Guid::combine(kDungeonId, core::Guid { key, 0xA55E7 });
 }
 
+// One form per role, on the slots of the bake's default pools (slot = 1 +
+// the SpawnRole's index): the palette these tests stage with.
+struct DungeonKit {
+    core::Guid barrier;
+    core::Guid lever;
+    core::Guid chest;
+    core::Guid oreItem;
+    core::Guid enemy;
+    core::Guid npc;
+};
+
+DungeonPalette paletteOf(const DungeonKit& kit) {
+    DungeonPalette palette;
+    palette.forms = { core::Guid {}, kit.barrier, kit.lever, kit.chest,
+                      kit.oreItem,   kit.enemy,   kit.enemy, kit.npc };
+    return palette;
+}
+
+DungeonKit testKit();
+
+DungeonStageResult stageWithKit(
+    data::EditSession& session, data::FormDatabase& forms, WorldModel& model,
+    const dungeon::DungeonBakeResult& bake, const core::Guid& dungeonId,
+    const str& dungeonName,
+    const std::function<core::Guid(i32 cx, i32 cz)>& cellMeshAsset,
+    const core::Guid& navAsset, const vector<DungeonAnchor>& anchors) {
+    const DungeonPalette palette = paletteOf(testKit());
+    const core::Guid none;
+    return stageDungeonRecords(DungeonStageInputs {
+        session, forms, model, bake, dungeonId, dungeonName, cellMeshAsset,
+        navAsset, anchors, palette, nullptr, none, none });
+}
+
 DungeonKit testKit() {
     DungeonKit kit;
     kit.barrier = core::Guid::combine(kDungeonId, { 1, 0x517 });
@@ -97,9 +130,9 @@ TEST_CASE("dungeon records: staging emits worldspace, cells, meshes, nav, doors"
     REQUIRE_FALSE(fx.bake.empty());
     data::EditSession session { fx.db, fx.types };
 
-    const DungeonStageResult staged = stageDungeonRecords(
+    const DungeonStageResult staged = stageWithKit(
         session, fx.db, fx.model, fx.bake, kDungeonId, "TestMine",
-        meshAssetFor, kNavAsset, fx.anchors, testKit());
+        meshAssetFor, kNavAsset, fx.anchors);
 
     CHECK(staged.worldspace == kDungeonId);
     CHECK(staged.cellCount == fx.bake.cellMeshes.size());
@@ -190,8 +223,9 @@ TEST_CASE("dungeon records: staging emits worldspace, cells, meshes, nav, doors"
 }
 
 // The SHIPPED kit file, through the real parser and resolver: a typo in
-// mine-kit.toml silently strips the mine of its gameplay (the tool skips
-// unresolved kit families) — this is the tripwire.
+// The themes of dungeons.toml instantiate these forms: renaming one in
+// mine-kit.toml silently strips the dungeons of their gameplay (a slot
+// whose form does not resolve skips its anchors) — this is the tripwire.
 TEST_CASE("dungeon records: the shipped mine-kit resolves every kit form") {
     const auto kitPath = std::filesystem::path(__FILE__)
                              .parent_path()
@@ -245,14 +279,14 @@ TEST_CASE("dungeon records: re-Accept patches the same records, no duplicates") 
     REQUIRE_FALSE(fx.bake.empty());
     data::EditSession session { fx.db, fx.types };
 
-    const DungeonStageResult first = stageDungeonRecords(
+    const DungeonStageResult first = stageWithKit(
         session, fx.db, fx.model, fx.bake, kDungeonId, "TestMine",
-        meshAssetFor, kNavAsset, fx.anchors, testKit());
+        meshAssetFor, kNavAsset, fx.anchors);
     const u32 dirtyAfterFirst = session.dirtyCount();
 
-    const DungeonStageResult second = stageDungeonRecords(
+    const DungeonStageResult second = stageWithKit(
         session, fx.db, fx.model, fx.bake, kDungeonId, "TestMine",
-        meshAssetFor, kNavAsset, fx.anchors, testKit());
+        meshAssetFor, kNavAsset, fx.anchors);
 
     CHECK(second.worldspace == first.worldspace);
     CHECK(second.navGridRecord == first.navGridRecord);
@@ -274,9 +308,8 @@ TEST_CASE("dungeon records: re-Accept updates live records and disables "
     REQUIRE(fx.bake.countOf(AnchorKind::EnemySpawn) > 0);
     data::EditSession session { fx.db, fx.types };
 
-    stageDungeonRecords(session, fx.db, fx.model, fx.bake, kDungeonId,
-                        "TestMine", meshAssetFor, kNavAsset, fx.anchors,
-                        testKit());
+    stageWithKit(session, fx.db, fx.model, fx.bake, kDungeonId,
+                        "TestMine", meshAssetFor, kNavAsset, fx.anchors);
 
     // A layout change with the same identities: every anchor moves, and
     // the enemy family shrinks by one (the shrunk index must not linger
@@ -302,9 +335,8 @@ TEST_CASE("dungeon records: re-Accept updates live records and disables "
             break;
         }
     }
-    stageDungeonRecords(session, fx.db, fx.model, moved, kDungeonId,
-                        "TestMine", meshAssetFor, kNavAsset, fx.anchors,
-                        testKit());
+    stageWithKit(session, fx.db, fx.model, moved, kDungeonId,
+                        "TestMine", meshAssetFor, kNavAsset, fx.anchors);
 
     // The LIVE records now serve the new layout (same guids, new fields).
     REQUIRE_FALSE(moved.torches.empty());
@@ -348,9 +380,9 @@ TEST_CASE("dungeon records: a way in on open ground is seated where it spawns") 
     data::EditSession session { fx.db, fx.types };
     fx.anchors[0].onGround = true;
     fx.anchors[0].dressing = dungeonEntranceMeshGuid(kDungeonId);
-    const DungeonStageResult staged = stageDungeonRecords(
+    const DungeonStageResult staged = stageWithKit(
         session, fx.db, fx.model, fx.bake, kDungeonId, "TestMine",
-        meshAssetFor, kNavAsset, fx.anchors, testKit());
+        meshAssetFor, kNavAsset, fx.anchors);
     REQUIRE(staged.outsideDoorRefs.size() == 1);
 
     // The door: its reference carries an offset from the ground, its form

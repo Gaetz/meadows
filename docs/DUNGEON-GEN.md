@@ -1484,7 +1484,7 @@ lit pour l'instant. Console : `minimap` ouvre ou ferme la mini-carte. **Non vu**
 capture d'image ne prend pas les fenêtres ImGui. La carte du joueur
 (touche M) n'est pas touchée.
 
-### 8.6 quinquies État du chantier (2026-12-21)
+### 8.6 quinquies État du chantier (2026-12-22, passe close)
 
 | Brique | État |
 |---|---|
@@ -1494,14 +1494,14 @@ capture d'image ne prend pas les fenêtres ImGui. La carte du joueur
 | 4 vues | faite |
 | 5 mission v2 | faite |
 | 6 thèmes, mises en scène, eau | faite (verrous naturels de grotte reportés) |
-| 7 matière, éclairage, performance | faite, image vue sur captures (4 thèmes) ; coût par image non mesuré |
+| 7 matière, éclairage, performance | faite, image vue sur captures (4 thèmes) ; coût par image mesuré à la clôture (§8.9) |
 | 8 échelles | faite, **grimpe non vérifiée en jeu** |
 | 9 mine | faite (pompe reportée) |
 | 10 grotte de glace | faite (sol glissant, mur fondant reportés) |
 | 11 bâti : cave/crypte | faite (sans pièces d'architecture) |
 | 12 tombeau à tertre | thème fait ; butte d'entrée avec la brique 13 |
 | 13 placement sur la carte | faite, entrées vues sur captures ; **parcours non joué** (voir le journal ci-dessous) |
-| 14 clôture | non faite : le chantier reste ouvert |
+| 14 clôture | faite le 2026-12-22 (§8.9) : passe close, améliorations ouvertes |
 
 Vérifié sans le jeu : 78 cas de test donjon (dont le bake de chacun des
 cinq thèmes), la suite rapide entière, l'audit de déterminisme, la
@@ -1600,7 +1600,12 @@ intérieur existant (cave, brique 10), les lacs et rivières souterrains
 (brique 11), et les portals d'occlusion si la mesure de la brique 8 le
 demande. Les autres différés gardent leur déclencheur.
 
-### 8.8 Questions ouvertes (au dev)
+### 8.8 Questions ouvertes (au dev) — toutes répondues le 2026-12-20
+
+Réponses : échelles et escaliers praticables (mécanique programmée à la
+brique 8) ; pas de kit existant, un générateur le fabrique ; eau en
+intérieur dans le chantier ; les mines v1 sont re-générées, aucune
+compatibilité. Les questions d'origine :
 
 - Les échelles et l'escalade : mécanique joueur disponible, ou
   seulement escaliers, rampes et sauts vers le bas ?
@@ -1609,3 +1614,86 @@ demande. Les autres différés gardent leur déclencheur.
 - Compatibilité : les mines v1 déjà exportées restent-elles
   régénérables à l'identique (ancien chemin gardé derrière
   `kDungeonBakeVersion`), ou accepte-t-on de les re-générer ?
+
+### 8.9 Clôture de la passe (2026-12-22)
+
+Le dev clôt la passe : « un bon début, encore largement améliorable ».
+Branche `chantier-donjons-v2` fusionnée dans `develop`. Ce qui suit est
+l'état laissé et la liste de reprise.
+
+**Ce que la passe livre.** Cinq thèmes de donjon en données (grotte,
+mine, grotte de glace, crypte, tertre) sur un pipeline mission → espaces
+→ plan de creusement → roche (surface nets) ou maçonnerie (blocs) → nav
+validée → peuplement → records ordinaires ; de vrais vides (gorges,
+chambres, ponts, vues vérifiées, lacs) ; échelles grimpables ; kit de
+pièces fait à la mesure (24 sortes, portes comprises) ; 24 matières et
+21 objets sourcés CC0 ; banc de donjon ; placement automatique sur la
+carte du bac à sable avec entrées, mini-carte et lieux visités
+sauvegardés.
+
+**Vérifié, et comment.** Tests headless (82 cas donjon, suite rapide
+entière), audits de déterminisme et de couches, validation de la pile de
+plugins, captures par démarrage scripté de chaque thème, de chaque
+famille de pièces, de quatre entrées sur la carte et d'une entrée par la
+console. **La suite de tests complète (lente) n'a pas été relancée à la
+clôture** (décision du dev) : à faire avant un push.
+
+**Jamais exécuté.** Une partie jouée (aller à une porte, entrer,
+grimper, nager, combattre sur un pont, ressortir) ; le chargement d'une
+sauvegarde faite dans un donjon ; la mini-carte à l'écran (la capture ne
+prend pas ImGui) ; la persistance des lieux visités de bout en bout.
+
+**Coût par image (M1, Release, fenêtre du démarrage scripté, vue du
+cœur du donjon).**
+
+| Donjon | GPU moy. / max | Image CPU moy. | Passes les plus chères |
+|---|---|---|---|
+| grotte, graine 2 | 17,2 / 22,7 ms | 20,6 ms | mainPass 7,0 · ssdm 3,3 · rcBuild 3,1 · rcMerge 2,9 |
+| crypte, graine 2 | 14,9 / 17,0 ms | 21,7 ms | rcInject 7,3 · mainPass 6,2 · rcMerge 3,9 · rcBuild 3,5 |
+| mine, graine 2 | 18,3 / 23,8 ms | 23,5 ms | mainPass 7,6 · rcInject 5,9 · rcBuild 3,3 · ssdm 3,2 |
+
+Soit 43 à 49 images par seconde. Deux constats pour la reprise :
+- **la végétation extérieure est dessinée depuis l'intérieur** : 3 à
+  4 millions de triangles et 35 000 à 109 000 brins d'herbe comptés par
+  `gpuperf` dans un donjon (le terrain de la carte est toujours là, sous
+  les coordonnées de l'intérieur). C'est le premier gain à aller
+  chercher, et il vaut pour tout intérieur ;
+- `rcInject` monte à 6-7 ms dès que le lieu est éclairé (crypte, mine :
+  torches) contre 1,1 ms dans la grotte sans lumière.
+
+**Revue des différés.** Par ordre d'effet sur le jeu.
+
+| Différé | Pourquoi reporté | Ce qu'il faut |
+|---|---|---|
+| Végétation et herbe dessinées en intérieur | trouvé à la mesure de clôture | couper le scatter extérieur quand le worldspace actif est un intérieur (contrat à consigner dans `RENDERING.md`) |
+| À-coup de 60 à 225 ms à la pose d'un donjon | mesuré à la brique 13, non traité | étaler `stageDungeonRecords` et l'injection des maillages sur plusieurs images |
+| Re-cuisson à chaque session (1 à 17 s en fond) | simplicité | cache disque du bake (maillages `.cmesh` + ancres), clé = (identité, `kDungeonBakeVersion`, thème) |
+| Entrée d'une sauvegarde chargée dedans non calée | le terrain extérieur n'est pas résident | recaler l'entrée quand le terrain arrive (re-poser porte, habillage et marqueur) |
+| Créatures par thème | tous les ennemis sont des bandits | acteurs dédiés dans les pools de `DungeonSpawnForm` (données seules) |
+| Verrous naturels de grotte (siphon, étroiture) | la grotte se passe de verrous | arêtes noyées franchies à la nage, nav « noyé » pour les PNJ |
+| Pompe et niveau noyé de la mine | eau statique seulement | levier apparié à un volume d'eau (`barrierForLever`) |
+| Sol glissant, mur de glace à fondre | dépend des esprits (feu) et d'un tag de surface | tag `Surface.Ice` par trigger + GameplayEffect ; mur = barrière sensible au feu |
+| Teinte de la glace | `Ice003` est une glace de lac presque noire | teinte et translucidité dans `building.frag` pour la couche glace |
+| Portes et grilles dans les seuils intérieurs, niches, chaînes, cages, appliques, herse, treuil, lianes | le kit couvre le gros œuvre | nouvelles pièces de `DungeonKit` ; les modèles `PropIronGate`, `PropCastleDoor`, `PropTreasureChest` sont cuits mais posés nulle part |
+| Les PNJ ne contournent pas les pièces du kit | la nav est cuite avant le kit | marquer les colonnes de nav sous une pièce qui a une collision |
+| Premier tronçon de couloir sans voûte, tambours de colonne anguleux, bord sol/paroi en dents de scie sur les tabliers | finitions vues sur captures | pièces de `rib` jusqu'au seuil ; plus de pans ; reprise de `DungeonShade` |
+| Objets : albedo seul, pas de plantes à feuilles | le matériau des statiques n'a ni normale ni découpe alpha | cartes normale/rugosité et découpe dans le chemin des statiques |
+| Crypte au centre du village, pas dans une ruine | la trappe dans une coque du plan de village n'est pas faite | choisir un lot en ruine du `VillageBuildingPlan`, entrée dans son emprise |
+| Scatter non écarté des entrées, roche d'entrée brun-rouge, tertre possible dans la neige | finitions vues sur captures | trou de scatter autour du site ; couches d'entrée accordées au terrain ; test de la ligne de neige au site calé |
+| Pas d'export avec la carte, pas de chemin vers les entrées, pas de repère sur la carte du joueur | hors du périmètre de la passe | pendant de `exportVillageBuildings` ; `MapPath` vers le site ; marques dans `MapController` (la mini-carte du spectateur les a) |
+| Donjons d'une carte quittée gardés en mémoire | simplicité | retirer records et maillages au changement de carte |
+| Méandres de canyon de glace, gabarits de salles authorés (`DungeonRoomForm`), PNJ sur les échelles, courant souterrain, entrée depuis un intérieur intact, les cinq autres thèmes du §8.5 | plan initial, non atteints | inchangé |
+
+**Ménage fait à la clôture.** L'ancien kit fixe (`world::DungeonKit`,
+`paletteOf`, la surcharge de `stageDungeonRecords` qui le prenait) est
+sorti de l'API : il ne restait que dans les tests, où il vit désormais
+comme outillage. `mine-kit.toml` reste : cinq de ses forms (barrière,
+levier, coffre, minerai, ermite) sont instanciés par les thèmes.
+
+**Sources des matières et des objets.** `assets-src/dungeons` est hors
+dépôt. `python tools/scripts/fetch_dungeon_assets.py` les retélécharge
+(Poly Haven, ambientCG, CC0) ; `--cook` recuit les tableaux de matières
+et les 21 objets — vérifié : la recuisson reproduit les fichiers du
+dépôt à l'octet près. Les tableaux de matières lisent aussi
+`assets-src/terrain`.
+

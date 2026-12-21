@@ -107,8 +107,7 @@ struct Setpiece {
 };
 
 struct PopulateParams {
-    // The default pools give each role its own slot, 1 + the role's index
-    // (the legacy kit order of world::DungeonKit).
+    // The default pools give each role its own slot, 1 + the role's index.
     vector<SpawnEntry> pools[static_cast<size_t>(SpawnRole::Count)] {
         { { 1 } }, { { 2 } }, { { 3 } }, { { 4 } },
         { { 5 } }, { { 6 } }, { { 7 } },

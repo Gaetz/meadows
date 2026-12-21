@@ -725,14 +725,6 @@ void disableLeftovers(Staging& st, const vector<BakeAnchor>& levers) {
 
 } // namespace
 
-DungeonPalette paletteOf(const DungeonKit& kit) {
-    // Slot = 1 + the SpawnRole's index: the bake's default pools.
-    DungeonPalette palette;
-    palette.forms = { core::Guid {}, kit.barrier, kit.lever, kit.chest,
-                      kit.oreItem,   kit.enemy,   kit.enemy, kit.npc };
-    return palette;
-}
-
 core::Guid barrierForLever(const core::Guid& leverReference) {
     return core::Guid::combine(leverReference,
                                core::Guid { 1, 0x6261727269657231ull });
@@ -796,20 +788,6 @@ DungeonStageResult stageDungeonRecords(const DungeonStageInputs& in) {
              in.bake.countOf(AnchorKind::Water),
              in.bake.countOf(AnchorKind::PatrolPoint), st.leftovers);
     return result;
-}
-
-DungeonStageResult stageDungeonRecords(
-    data::EditSession& session, data::FormDatabase& forms, WorldModel& model,
-    const dungeon::DungeonBakeResult& bake, const core::Guid& dungeonId,
-    const str& dungeonName,
-    const std::function<core::Guid(i32 cx, i32 cz)>& cellMeshAsset,
-    const core::Guid& navAsset, const vector<DungeonAnchor>& anchors,
-    const DungeonKit& kit, const core::Guid& doorModel,
-    const core::Guid& doorMaterial) {
-    const DungeonPalette palette = paletteOf(kit);
-    return stageDungeonRecords(DungeonStageInputs {
-        session, forms, model, bake, dungeonId, dungeonName, cellMeshAsset,
-        navAsset, anchors, palette, nullptr, doorModel, doorMaterial });
 }
 
 } // namespace world

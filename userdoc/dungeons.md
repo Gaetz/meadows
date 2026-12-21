@@ -168,3 +168,11 @@ kept by the save (one `VisitedPlaceForm` record per interior entered).
 Enemies of every theme are the bandits. The ice is a dark
 lake ice, waiting for its tint. Doors and grilles are not yet stood in
 the doorways.
+
+## Rebuilding the shipped materials and props
+
+The textures and models the dungeons use are CC0 (Poly Haven, ambientCG);
+their sources are not in the repository. `python
+tools/scripts/fetch_dungeon_assets.py` downloads them into
+`assets-src/dungeons`, and with `--cook` rebuilds the material arrays and
+the props from them.

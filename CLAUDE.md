@@ -582,6 +582,14 @@ touching the corresponding systems.
 >    mêlées, disposition des villages, intérieurs). À lire avant de
 >    toucher `engine/building/` ou `game/scenes/BuildingGenTool`.
 >
+> 7. **`docs/DUNGEON-GEN.md`** — la référence et le journal des
+>    **donjons** (passe v2 close le 2026-12-22) : mission cyclique →
+>    espaces → plan de creusement → roche ou maçonnerie → nav → records ;
+>    thèmes en données, kit de pièces, placement sur la carte ; état
+>    laissé et revue des différés au §8.9. À lire avant de toucher
+>    `engine/dungeon/`, `world/dungeon/`, `game/scenes/MapDungeons`,
+>    `DungeonBench` ou `DungeonGenTool`.
+>
 > Doc utilisateur/moddeur : `userdoc/README.md` (hub) — à maintenir à
 > chaque verticale livrée. Entrée du dépôt : `README.md`.
 

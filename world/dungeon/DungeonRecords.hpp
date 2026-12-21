@@ -34,7 +34,7 @@ struct DungeonAnchor {
 
 // What the bake's opaque slots stand for: the form each one is instantiated
 // from, and the look of the place. Built from a DungeonThemeForm
-// (world/dungeon/DungeonTheme) or, for a bare kit, by paletteOf. A slot
+// (world/dungeon/DungeonTheme). A slot
 // without a valid form skips its anchor — the dungeon stays walkable, just
 // barer.
 struct DungeonPalette {
@@ -47,17 +47,6 @@ struct DungeonPalette {
         return slot < forms.size() ? forms[slot] : core::Guid {};
     }
 };
-
-// A fixed kit, one form per role, on the slots of the bake's default pools.
-struct DungeonKit {
-    core::Guid barrier; // StaticForm, across Locked tunnels
-    core::Guid lever;   // FurnitureForm category "lever"
-    core::Guid chest;   // FurnitureForm category "container" (+ loadout)
-    core::Guid oreItem; // what a dead end keeps: spawns as a pickable item
-    core::Guid enemy;   // ActorForm (hostile through its faction tag)
-    core::Guid npc;     // ActorForm flavor character
-};
-DungeonPalette paletteOf(const DungeonKit& kit);
 
 // The asset identities of a dungeon's baked files, derived from its own:
 // a cell's mesh, a made piece's mesh, the nav grid, what stands outside
@@ -113,15 +102,5 @@ struct DungeonStageInputs {
 };
 
 DungeonStageResult stageDungeonRecords(const DungeonStageInputs& inputs);
-
-// Parameter form of the above: builds the inputs and runs the sequence.
-DungeonStageResult stageDungeonRecords(
-    data::EditSession& session, data::FormDatabase& forms, WorldModel& model,
-    const dungeon::DungeonBakeResult& bake, const core::Guid& dungeonId,
-    const str& dungeonName,
-    const std::function<core::Guid(i32 cx, i32 cz)>& cellMeshAsset,
-    const core::Guid& navAsset, const vector<DungeonAnchor>& anchors,
-    const DungeonKit& kit = {}, const core::Guid& doorModel = {},
-    const core::Guid& doorMaterial = {});
 
 } // namespace world
