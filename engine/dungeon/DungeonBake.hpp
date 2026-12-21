@@ -134,6 +134,14 @@ enum class KitPiece : u8 {
     Altar,
     Rubble,
     Boulder,
+    Vault,     // Rib: a barrel vault, `spacing` long, end to end
+    Rails,     // Rib: a length of track, `spacing` long, end to end
+    Cart,
+    Urn,
+    Bones,
+    Mushrooms,
+    Icicles,   // Wall: hung from the roof above the spot
+    Drums,     // a column that fell
     Count,
 };
 

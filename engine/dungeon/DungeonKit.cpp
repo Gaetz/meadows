@@ -1,5 +1,7 @@
+#include "engine/dungeon/DungeonLayers.hpp"
 #include "engine/dungeon/DungeonKit.hpp"
 
+#include <initializer_list>
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -113,7 +115,335 @@ void appendJambs(render::MeshData& mesh, f32 width, f32 spring, f32 depth,
     }
 }
 
+// A surface of revolution about the frame's y: `profile` is (radius, y)
+// from one end to the other, a radius of 0 closing it. Flat facets.
+void appendLathe(render::MeshData& mesh, const Frame& frame,
+                 std::initializer_list<Vec2> profile, i32 sides,
+                 const Vec2& layers, const Vec3& channels) {
+    const auto place = [&](f32 radius, f32 y, f32 angle) {
+        return frame.origin + frame.x * (dmath::cos(angle) * radius) +
+               frame.y * y + frame.z * (dmath::sin(angle) * radius);
+    };
+    const Vec2* previous = nullptr;
+    for (const Vec2& point : profile) {
+        if (previous) {
+            const Vec2 from = *previous;
+            for (i32 s = 0; s < sides; ++s) {
+                const f32 a0 = 2.0f * kPi * static_cast<f32>(s) / sides;
+                const f32 a1 = 2.0f * kPi * static_cast<f32>(s + 1) / sides;
+                const Vec3 corners[4] = { place(from.x, from.y, a0),
+                                          place(point.x, point.y, a0),
+                                          place(point.x, point.y, a1),
+                                          place(from.x, from.y, a1) };
+                // Two edge pairs: one of them survives a closed end.
+                const Vec3 facet =
+                    glm::cross(corners[1] - corners[0], corners[3] - corners[0]) +
+                    glm::cross(corners[2] - corners[3], corners[2] - corners[1]);
+                const f32 size = glm::length(facet);
+                if (size < 1e-9f) {
+                    continue;
+                }
+                const u32 base = static_cast<u32>(mesh.vertices.size());
+                for (const Vec3& corner : corners) {
+                    render::MeshVertex v;
+                    v.position = corner;
+                    v.normal = facet / size;
+                    v.uv = layers;
+                    v.color = channels;
+                    mesh.vertices.push_back(v);
+                }
+                if (from.x > 1e-5f && point.x > 1e-5f) {
+                    mesh.indices.insert(mesh.indices.end(),
+                                        { base, base + 1, base + 2, base,
+                                          base + 2, base + 3 });
+                } else if (from.x > 1e-5f) {
+                    mesh.indices.insert(mesh.indices.end(),
+                                        { base, base + 1, base + 3 });
+                } else {
+                    mesh.indices.insert(mesh.indices.end(),
+                                        { base, base + 1, base + 2 });
+                }
+            }
+        }
+        previous = &point;
+    }
+}
+
+// A frame whose y (a lathe's axis) lies along the piece's x.
+Frame lyingX(const Vec3& origin) {
+    return { origin, { 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f },
+             { 0.0f, 1.0f, 0.0f } };
+}
+
+// A frame hanging down: y toward the floor.
+Frame hanging(const Vec3& origin) {
+    return { origin, { 1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f },
+             { 0.0f, 0.0f, -1.0f } };
+}
+
 } // namespace
+
+render::MeshData vaultMesh(f32 width, f32 height, f32 depth,
+                           const KitLook& look) {
+    render::MeshData mesh;
+    const f32 radius = width * 0.5f;
+    const f32 spring = std::max(0.4f, height - radius);
+    // Deep enough to fill the corners of the square passage it lines.
+    const f32 deep = radius * 0.42f;
+    const i32 stones = std::max(7, static_cast<i32>(kPi * radius / 0.5f) | 1);
+    const f32 step = kPi / static_cast<f32>(stones);
+    for (i32 i = 0; i < stones; ++i) {
+        const f32 angle = (static_cast<f32>(i) + 0.5f) * step;
+        const Vec3 at { dmath::cos(angle) * (radius + deep * 0.5f),
+                        spring + dmath::sin(angle) * (radius + deep * 0.5f),
+                        0.0f };
+        const Frame frame = turnedZ(at, angle + kPi * 0.5f);
+        const f32 along = (radius + deep * 0.5f) * step * 0.5f * 1.04f;
+        appendBlock(mesh, frame, { -along, -deep * 0.5f, -depth * 0.5f },
+                    { along, deep * 0.5f, depth * 0.5f }, look.layers,
+                    channelsOf(look.seed, 320u + static_cast<u32>(i)));
+    }
+    return mesh;
+}
+
+render::MeshData railsMesh(f32 length, const KitLook& look) {
+    render::MeshData mesh;
+    const Vec2 iron { static_cast<f32>(Layer_Iron),
+                      static_cast<f32>(Layer_Iron) };
+    const f32 half = length * 0.5f;
+    const i32 sleepers = std::max(2, static_cast<i32>(length / 0.55f));
+    for (i32 i = 0; i < sleepers; ++i) {
+        const u32 h = core::hashU32(look.seed ^ (static_cast<u32>(i) * 0x27D4EB2Fu));
+        const f32 z = -half + length * (static_cast<f32>(i) + 0.5f) /
+                                  static_cast<f32>(sleepers);
+        // Laid by hand: none quite square to the track.
+        const Frame frame =
+            turnedY({ 0.0f, 0.0f, z }, (core::roll01(h, 1) - 0.5f) * 0.12f);
+        appendBlock(mesh, frame, { -0.52f, 0.0f, -0.085f },
+                    { 0.52f, 0.09f, 0.085f }, look.layers,
+                    channelsOf(look.seed, 900u + static_cast<u32>(i)));
+    }
+    for (const f32 side : { -0.3f, 0.3f }) {
+        appendBlock(mesh, Frame {}, { side - 0.028f, 0.09f, -half },
+                    { side + 0.028f, 0.165f, half }, iron,
+                    { 0.9f, 0.3f, 0.3f });
+    }
+    return mesh;
+}
+
+render::MeshData cartMesh(const KitLook& look) {
+    render::MeshData mesh;
+    const Vec2 iron { static_cast<f32>(Layer_Iron),
+                      static_cast<f32>(Layer_Iron) };
+    const f32 floor = 0.3f;
+    const f32 top = 0.92f;
+    const f32 halfW = 0.36f;
+    const f32 halfL = 0.6f;
+    const f32 plank = 0.05f;
+    u32 block = 950u;
+    const auto wood = [&](const Vec3& lo, const Vec3& hi) {
+        appendBlock(mesh, Frame {}, lo, hi, look.layers,
+                    channelsOf(look.seed, block++));
+    };
+    wood({ -halfW, floor, -halfL }, { halfW, floor + plank, halfL });
+    wood({ -halfW, floor, -halfL }, { -halfW + plank, top, halfL });
+    wood({ halfW - plank, floor, -halfL }, { halfW, top, halfL });
+    wood({ -halfW, floor, -halfL }, { halfW, top, -halfL + plank });
+    wood({ -halfW, floor, halfL - plank }, { halfW, top, halfL });
+    // Straps round the body, and the frame it rides on.
+    for (const f32 z : { -0.34f, 0.34f }) {
+        appendBlock(mesh, Frame {}, { -halfW - 0.012f, floor, z - 0.03f },
+                    { halfW + 0.012f, top + 0.012f, z + 0.03f }, iron,
+                    { 0.85f, 0.3f, 0.3f });
+    }
+    appendBlock(mesh, Frame {}, { -0.3f, 0.17f, -halfL + 0.08f },
+                { 0.3f, floor, halfL - 0.08f }, iron, { 0.7f, 0.3f, 0.3f });
+    for (const f32 z : { -0.36f, 0.36f }) {
+        for (const f32 x : { -0.33f, 0.27f }) {
+            appendLathe(mesh, lyingX({ x, 0.17f, z }),
+                        { { 0.0f, 0.0f }, { 0.17f, 0.0f }, { 0.17f, 0.06f },
+                          { 0.0f, 0.06f } },
+                        10, iron, { 0.8f, 0.3f, 0.3f });
+        }
+    }
+    return mesh;
+}
+
+render::MeshData urnMesh(const KitLook& look) {
+    render::MeshData mesh;
+    const u32 h = core::hashU32(look.seed ^ 0x0A51u);
+    const i32 count = 1 + static_cast<i32>(core::roll01(h, 1) * 2.99f);
+    for (i32 i = 0; i < count; ++i) {
+        const u32 hi = core::hashU32(h ^ (static_cast<u32>(i) * 0x165667B1u));
+        const f32 size = 0.75f + core::roll01(hi, 1) * 0.7f;
+        const f32 fat = 0.85f + core::roll01(hi, 2) * 0.35f;
+        const f32 turn = core::roll01(hi, 3) * 2.0f * kPi;
+        const f32 out = i == 0 ? 0.0f : 0.32f + core::roll01(hi, 4) * 0.2f;
+        Frame frame = turnedY(
+            { dmath::cos(turn) * out, 0.0f, dmath::sin(turn) * out * 0.6f },
+            turn);
+        // One in four lies where it was knocked over.
+        const bool fallen = i > 0 && core::roll01(hi, 5) < 0.25f;
+        if (fallen) {
+            frame = lyingX(frame.origin + Vec3 { 0.0f, 0.24f * size * fat, 0.0f });
+        }
+        const f32 r = size * fat;
+        appendLathe(mesh, frame,
+                    { { 0.0f, 0.0f },
+                      { 0.1f * r, 0.0f },
+                      { 0.13f * r, 0.04f * size },
+                      { 0.24f * r, 0.26f * size },
+                      { 0.22f * r, 0.4f * size },
+                      { 0.1f * r, 0.52f * size },
+                      { 0.09f * r, 0.58f * size },
+                      { 0.14f * r, 0.62f * size },
+                      { 0.0f, 0.62f * size } },
+                    9, look.layers,
+                    channelsOf(look.seed, 1000u + static_cast<u32>(i)));
+    }
+    return mesh;
+}
+
+render::MeshData bonesMesh(const KitLook& look) {
+    render::MeshData mesh;
+    const u32 h = core::hashU32(look.seed ^ 0xB04Eu);
+    // The skull: a rounded lump, a narrower jaw before it.
+    const f32 skullTurn = core::roll01(h, 1) * 2.0f * kPi;
+    const Vec3 skullAt { (core::roll01(h, 2) - 0.5f) * 0.3f, 0.0f,
+                         (core::roll01(h, 3) - 0.5f) * 0.2f };
+    const Vec3 pale { 0.95f, 0.15f, 0.2f };
+    appendLathe(mesh, turnedY(skullAt, skullTurn),
+                { { 0.0f, 0.0f }, { 0.07f, 0.01f }, { 0.1f, 0.07f },
+                  { 0.095f, 0.14f }, { 0.055f, 0.19f }, { 0.0f, 0.2f } },
+                7, look.layers, pale);
+    appendBlock(mesh, turnedY(skullAt, skullTurn), { -0.045f, 0.0f, 0.07f },
+                { 0.045f, 0.07f, 0.15f }, look.layers, pale * 0.92f);
+    const i32 bones = 5 + static_cast<i32>(core::roll01(h, 4) * 4.99f);
+    for (i32 i = 0; i < bones; ++i) {
+        const u32 hi = core::hashU32(h ^ (static_cast<u32>(i + 1) * 0xC2B2AE35u));
+        const f32 length = 0.22f + core::roll01(hi, 1) * 0.26f;
+        const f32 thick = 0.018f + core::roll01(hi, 2) * 0.014f;
+        const Vec3 at { (core::roll01(hi, 3) - 0.5f) * 0.9f,
+                        core::roll01(hi, 4) * 0.03f,
+                        (core::roll01(hi, 5) - 0.5f) * 0.6f };
+        const Frame frame = turnedY(at, core::roll01(hi, 6) * 2.0f * kPi);
+        const Vec3 shade = pale * (0.85f + core::roll01(hi, 7) * 0.15f);
+        appendBlock(mesh, frame, { -length * 0.5f, 0.0f, -thick },
+                    { length * 0.5f, thick * 2.0f, thick }, look.layers, shade);
+        // The knuckle at each end.
+        for (const f32 end : { -1.0f, 1.0f }) {
+            appendBlock(mesh, frame,
+                        { end * length * 0.5f - thick * 1.4f, -0.002f,
+                          -thick * 1.5f },
+                        { end * length * 0.5f + thick * 1.4f, thick * 2.4f,
+                          thick * 1.5f },
+                        look.layers, shade);
+        }
+    }
+    // Ribs: a row of thin hoops half sunk.
+    if (core::roll01(h, 5) < 0.6f) {
+        const Frame spine = turnedY({ (core::roll01(h, 6) - 0.5f) * 0.4f, 0.04f,
+                                      0.18f },
+                                    core::roll01(h, 7) * 2.0f * kPi);
+        for (i32 i = 0; i < 5; ++i) {
+            const Frame rib { spine.origin + spine.x * (0.07f * static_cast<f32>(i)),
+                              spine.z, spine.x, spine.y };
+            appendLathe(mesh,
+                        { rib.origin, rib.x, rib.y, rib.z },
+                        { { 0.12f, 0.0f }, { 0.135f, 0.012f }, { 0.12f, 0.024f } },
+                        7, look.layers, pale * 0.9f);
+        }
+    }
+    return mesh;
+}
+
+render::MeshData mushroomsMesh(const KitLook& look) {
+    render::MeshData mesh;
+    const u32 h = core::hashU32(look.seed ^ 0x5407u);
+    const i32 count = 4 + static_cast<i32>(core::roll01(h, 1) * 5.99f);
+    for (i32 i = 0; i < count; ++i) {
+        const u32 hi = core::hashU32(h ^ (static_cast<u32>(i) * 0x85EBCA6Bu));
+        const f32 turn = core::roll01(hi, 1) * 2.0f * kPi;
+        const f32 out = core::roll01(hi, 2) * 0.45f;
+        const f32 tall = 0.08f + core::roll01(hi, 3) * 0.22f;
+        const f32 cap = 0.06f + core::roll01(hi, 4) * 0.11f;
+        const f32 stem = cap * 0.28f;
+        // Leaning out from the middle of the clump.
+        Frame frame = turnedY(
+            { dmath::cos(turn) * out, 0.0f, dmath::sin(turn) * out }, turn);
+        const f32 lean = 0.25f * core::roll01(hi, 5);
+        frame.y = glm::normalize(frame.y + frame.x * lean);
+        frame.x = glm::normalize(glm::cross(frame.y, frame.z));
+        const Vec3 channels { 0.8f + core::roll01(hi, 6) * 0.2f,
+                              core::roll01(hi, 7) * 0.5f, 0.6f };
+        appendLathe(mesh, frame,
+                    { { stem, -0.02f },
+                      { stem * 0.8f, tall },
+                      { cap, tall },
+                      { cap * 0.8f, tall + cap * 0.35f },
+                      { cap * 0.35f, tall + cap * 0.58f },
+                      { 0.0f, tall + cap * 0.62f } },
+                    7, look.layers, channels);
+    }
+    return mesh;
+}
+
+render::MeshData iciclesMesh(const KitLook& look) {
+    render::MeshData mesh;
+    const u32 h = core::hashU32(look.seed ^ 0x1C1Eu);
+    const i32 count = 5 + static_cast<i32>(core::roll01(h, 1) * 5.99f);
+    for (i32 i = 0; i < count; ++i) {
+        const u32 hi = core::hashU32(h ^ (static_cast<u32>(i) * 0x9E3779B9u));
+        const f32 turn = core::roll01(hi, 1) * 2.0f * kPi;
+        const f32 out = core::roll01(hi, 2) * 0.7f;
+        // The long ones in the middle of the cluster.
+        const f32 length = (0.3f + core::roll01(hi, 3) * 1.1f) *
+                           (1.0f - out * 0.6f);
+        const f32 root = 0.05f + length * 0.09f;
+        const Frame frame = hanging(
+            { dmath::cos(turn) * out, 0.3f, dmath::sin(turn) * out });
+        appendLathe(mesh, frame,
+                    { { root * 1.5f, 0.0f },
+                      { root, 0.3f },
+                      { root * 0.5f, 0.3f + length * 0.55f },
+                      { 0.0f, 0.3f + length } },
+                    6, look.layers,
+                    { 0.85f + core::roll01(hi, 4) * 0.15f,
+                      core::roll01(hi, 5) * 0.6f, 0.7f });
+    }
+    return mesh;
+}
+
+render::MeshData drumsMesh(f32 radius, const KitLook& look) {
+    render::MeshData mesh;
+    const u32 h = core::hashU32(look.seed ^ 0xD207u);
+    const i32 drums = 2 + static_cast<i32>(core::roll01(h, 1) * 1.99f);
+    f32 x = -0.55f * static_cast<f32>(drums);
+    for (i32 d = 0; d < drums; ++d) {
+        const u32 hd = core::hashU32(h ^ (static_cast<u32>(d + 1) * 0x27D4EB2Fu));
+        const f32 length = 0.85f + core::roll01(hd, 1) * 0.3f;
+        // Each rolled a little off the line of the fall.
+        Frame frame = lyingX({ x, radius, (core::roll01(hd, 2) - 0.5f) * 0.5f });
+        const f32 yaw = (core::roll01(hd, 3) - 0.5f) * 0.5f;
+        const Frame turned = turnedY(frame.origin, yaw);
+        frame.x = turned.z;
+        frame.y = turned.x;
+        appendLathe(mesh, frame,
+                    { { 0.0f, 0.0f }, { radius, 0.0f }, { radius, length },
+                      { 0.0f, length } },
+                    8, look.layers,
+                    channelsOf(look.seed, 1100u + static_cast<u32>(d)));
+        x += length + 0.12f + core::roll01(hd, 4) * 0.25f;
+    }
+    // The capital, landed on a corner.
+    Frame cap = turnedY({ x + 0.3f, 0.12f, 0.25f }, 0.6f);
+    cap.y = glm::normalize(cap.y + cap.x * 0.3f);
+    cap.x = glm::normalize(glm::cross(cap.y, cap.z));
+    const f32 foot = radius * 1.4f;
+    appendBlock(mesh, cap, { -foot, -0.05f, -foot }, { foot, 0.3f, foot },
+                look.layers, channelsOf(look.seed, 1110u));
+    return mesh;
+}
 
 render::MeshData archMesh(f32 width, f32 height, f32 depth,
                           const KitLook& look) {
@@ -420,7 +750,29 @@ void standMouths(Standing& ctx, const KitRule& rule) {
     }
 }
 
+// What a Rib rule stands across or along a passage `width` x `height`.
+i32 ribPiece(Standing& ctx, const KitRule& rule, f32 width, f32 height) {
+    if (rule.piece == KitPiece::Vault) {
+        const KitLook look { rule.layers, ctx.params.seed ^ 0x7A17u };
+        return pieceOf(ctx.result, sized("vault", rule, width, height), false,
+                       [&] {
+                           return vaultMesh(width, height, rule.spacing, look);
+                       });
+    }
+    if (rule.piece == KitPiece::Rails) {
+        const KitLook look { rule.layers, ctx.params.seed ^ 0x4A11u };
+        return pieceOf(ctx.result, sized("rails", rule, rule.spacing, 0.0f),
+                       false,
+                       [&] { return railsMesh(rule.spacing, look); });
+    }
+    return doorwayPiece(ctx, rule, width, height);
+}
+
 void standRibs(Standing& ctx, const KitRule& rule) {
+    // A vault lines a built passage: a tunnel in the rock has its own roof.
+    if (rule.piece == KitPiece::Vault && !ctx.params.carve.built) {
+        return;
+    }
     for (const Link& link : ctx.result.space.links) {
         if (link.via != LinkKind::Tunnel) {
             continue;
@@ -450,7 +802,18 @@ void standRibs(Standing& ctx, const KitRule& rule) {
                     continue;
                 }
                 if (ctx.rng.chance(rule.chance)) {
-                    stand(ctx, doorwayPiece(ctx, rule, width, height), at,
+                    Vec3 foot = at;
+                    if (rule.piece == KitPiece::Rails) {
+                        // Bedded in the floor the rock really has here.
+                        foot.y += 0.4f;
+                        for (i32 step = 0; step < 24 &&
+                                           ctx.field.sample(foot) < 0.0f;
+                             ++step) {
+                            foot.y -= 0.05f;
+                        }
+                        foot.y -= 0.04f;
+                    }
+                    stand(ctx, ribPiece(ctx, rule, width, height), foot,
                           yawOf(dir));
                 }
             }
@@ -650,6 +1013,48 @@ void standInStation(Standing& ctx, const KitRule& rule, u32 index) {
                           [&] { return sarcophagusMesh(look); });
         } else if (rule.piece == KitPiece::Altar) {
             piece = fixed("altar", true, [&] { return altarMesh(look); });
+        } else if (rule.piece == KitPiece::Cart || rule.piece == KitPiece::Urn ||
+                   rule.piece == KitPiece::Bones ||
+                   rule.piece == KitPiece::Mushrooms ||
+                   rule.piece == KitPiece::Icicles ||
+                   rule.piece == KitPiece::Drums) {
+            // A few of each to a dungeon, by the draw.
+            const KitLook drawn { rule.layers,
+                                  ctx.params.seed ^ (variant * 0x3Du + 7u) };
+            const f32 v = static_cast<f32>(variant);
+            switch (rule.piece) {
+            case KitPiece::Cart:
+                piece = pieceOf(ctx.result, sized("cart", rule, 0.0f, 0.0f),
+                                true, [&] { return cartMesh(drawn); });
+                break;
+            case KitPiece::Urn:
+                piece = pieceOf(ctx.result, sized("urn", rule, v, 0.0f), false,
+                                [&] { return urnMesh(drawn); });
+                break;
+            case KitPiece::Bones:
+                piece = pieceOf(ctx.result, sized("bones", rule, v, 0.0f),
+                                false, [&] { return bonesMesh(drawn); });
+                break;
+            case KitPiece::Mushrooms:
+                piece = pieceOf(ctx.result, sized("mushrooms", rule, v, 0.0f),
+                                false, [&] { return mushroomsMesh(drawn); });
+                break;
+            case KitPiece::Drums:
+                piece = pieceOf(ctx.result, sized("drums", rule, v, 0.0f), true,
+                                [&] { return drumsMesh(0.36f, drawn); });
+                break;
+            default: {
+                // From the roof: nothing where it would hang in a face.
+                const f32 roof = headroom(ctx.field, at);
+                if (roof < 2.6f) {
+                    continue;
+                }
+                at.y += roof;
+                piece = pieceOf(ctx.result, sized("icicles", rule, v, 0.0f),
+                                false, [&] { return iciclesMesh(drawn); });
+                break;
+            }
+            }
         } else {
             const KitLook rubbleLook { rule.layers,
                                        ctx.params.seed ^ (variant * 0x77u) };

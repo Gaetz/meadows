@@ -44,6 +44,23 @@ render::MeshData rubbleMesh(const KitLook& look);
 // A block the rock itself shed (engine/rock).
 render::MeshData boulderMesh(f32 radius, const KitLook& look);
 
+// A barrel vault over a passage `width` wide and `height` to the crown,
+// `depth` long: it springs from the walls, nothing of it in the way.
+render::MeshData vaultMesh(f32 width, f32 height, f32 depth, const KitLook& look);
+// A length of narrow track along z: iron rails on sleepers of the look's
+// layers.
+render::MeshData railsMesh(f32 length, const KitLook& look);
+// A mine cart: plank body in the look's layers, iron wheels.
+render::MeshData cartMesh(const KitLook& look);
+// Small things left or grown, a few to a piece; `seed` picks which.
+render::MeshData urnMesh(const KitLook& look);
+render::MeshData bonesMesh(const KitLook& look);
+render::MeshData mushroomsMesh(const KitLook& look);
+// Hangs DOWN from its origin (stood on a roof, not a floor).
+render::MeshData iciclesMesh(const KitLook& look);
+// The drums of a column where they fell, and its capital.
+render::MeshData drumsMesh(f32 radius, const KitLook& look);
+
 // Stands the kit of `params.kit` in the baked dungeon: pieces into
 // result.pieces, one Piece anchor per standing.
 void placeKit(DungeonBakeResult& result, const DungeonParams& params,

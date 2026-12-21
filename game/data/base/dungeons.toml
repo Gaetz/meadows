@@ -2326,3 +2326,239 @@ countMin = 1
 countMax = 1
 place = "wall"
 actor = false
+
+# --- Kit: shapes the bake makes that no sourced model gave ------------------
+
+# Pale mushrooms where the damp gathers.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000182"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_kit_mushrooms"
+parent = "d0d6e000-0000-4000-8000-000000000100"
+piece = "mushrooms"
+site = "wall"
+station = "any"
+chance = 0.45
+spacing = 8.0
+countMin = 1
+countMax = 2
+layerA = 12
+layerB = 8
+
+# What crawled in to die.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000183"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCave_kit_bones"
+parent = "d0d6e000-0000-4000-8000-000000000100"
+piece = "bones"
+site = "wall"
+station = "deadend"
+chance = 0.5
+spacing = 8.0
+countMin = 1
+countMax = 1
+layerA = 12
+layerB = 8
+
+# The track of the ore carts, gone in places.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000285"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_kit_rails"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+piece = "rails"
+site = "rib"
+station = "any"
+chance = 0.8
+spacing = 2.0
+countMin = 1
+countMax = 1
+layerA = 22
+layerB = 21
+
+# A cart left where the last shift stopped.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000286"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_kit_cart"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+piece = "cart"
+site = "wall"
+station = "any"
+chance = 0.3
+spacing = 8.0
+countMin = 1
+countMax = 1
+layerA = 22
+layerB = 21
+
+# Mushrooms on the rotting timber of a dead end.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000287"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonMine_kit_mushrooms"
+parent = "d0d6e000-0000-4000-8000-000000000200"
+piece = "mushrooms"
+site = "wall"
+station = "deadend"
+chance = 0.5
+spacing = 8.0
+countMin = 1
+countMax = 2
+layerA = 12
+layerB = 8
+
+# Icicles under the roof.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000381"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_kit_icicles"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+piece = "icicles"
+site = "wall"
+station = "any"
+chance = 0.85
+spacing = 8.0
+countMin = 2
+countMax = 4
+layerA = 10
+layerB = 11
+
+# Somebody the cold kept.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000382"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonIceCave_kit_bones"
+parent = "d0d6e000-0000-4000-8000-000000000300"
+piece = "bones"
+site = "wall"
+station = "deadend"
+chance = 0.4
+spacing = 8.0
+countMin = 1
+countMax = 1
+layerA = 12
+layerB = 10
+
+# Barrel vaults over the passages.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000487"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_vault"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "vault"
+site = "rib"
+station = "any"
+chance = 1.0
+spacing = 3.0
+countMin = 1
+countMax = 1
+layerA = 16
+layerB = 18
+
+# Urns along the walls.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000488"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_urns"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "urn"
+site = "wall"
+station = "any"
+chance = 0.5
+spacing = 8.0
+countMin = 1
+countMax = 3
+layerA = 19
+layerB = 8
+
+# The dead who had no tomb.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000489"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_bones"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "bones"
+site = "wall"
+station = "any"
+chance = 0.35
+spacing = 8.0
+countMin = 1
+countMax = 2
+layerA = 12
+layerB = 8
+
+# A column that came down.
+[[records]]
+form = "d0d6e000-0000-4000-8000-00000000048a"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonCrypt_kit_drums"
+parent = "d0d6e000-0000-4000-8000-000000000400"
+piece = "drums"
+site = "wall"
+station = "any"
+chance = 0.2
+spacing = 8.0
+countMin = 1
+countMax = 1
+layerA = 19
+layerB = 15
+
+# Clay urns of the burials.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000585"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_kit_urns"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+piece = "urn"
+site = "wall"
+station = "any"
+chance = 0.5
+spacing = 8.0
+countMin = 1
+countMax = 2
+layerA = 8
+layerB = 19
+
+# The dead of the mound.
+[[records]]
+form = "d0d6e000-0000-4000-8000-000000000586"
+type = "DungeonKitForm"
+new = true
+[records.fields]
+editorId = "DungeonBarrow_kit_bones"
+parent = "d0d6e000-0000-4000-8000-000000000500"
+piece = "bones"
+site = "wall"
+station = "any"
+chance = 0.6
+spacing = 8.0
+countMin = 1
+countMax = 3
+layerA = 12
+layerB = 23

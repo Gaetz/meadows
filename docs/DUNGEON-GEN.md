@@ -1336,6 +1336,31 @@ porte (ils attendent les portes et les seuils). Non pris : `fern_02`
 (feuilles en découpe alpha, que le matériau des statiques ne sait pas
 dessiner) et `rock_moss_set_01`.
 
+**Formes du générateur (2026-12-21).** Ce qu'aucune source n'offrait
+dans un style compatible est fabriqué par `DungeonKit`, huit pièces de
+plus : `vault` (berceau de voussoirs qui naît des murs d'un couloir bâti,
+long de `spacing`, posé bout à bout — le plafond plat du mailleur en
+blocs disparaît derrière), `rails` (voie étroite : rails de fer sur
+traverses, bout à bout, calée sur le sol réel lu dans le champ), `cart`
+(wagonnet de planches cerclé, roues de fer), `urn` (une à trois, une sur
+quatre renversée), `bones` (crâne, os longs, côtes), `mushrooms`,
+`icicles` (pendus au toit au-dessus du point de mur), `drums` (tambours
+d'une colonne tombée et son chapiteau). Un outil commun, `appendLathe`
+(surface de révolution à facettes), fait urnes, roues, champignons,
+glaçons, crânes. Treize règles ajoutées aux thèmes : voûtes, urnes,
+ossements et colonne tombée pour la crypte ; voie, wagonnet et
+champignons pour la mine ; glaçons pour la glace ; champignons et
+ossements pour la grotte ; urnes et ossements pour le tertre.
+
+Vu sur captures (`dungeonview piece <nom> [n]`, ajouté au banc) : voûte
+lisible dans les couloirs de la crypte, urne, ossements, wagonnet, voie.
+Corrigé : traverses flottant au-dessus du sol bruité du tunnel. Limites :
+le premier tronçon d'un couloir, contre une salle, garde son plafond plat
+(les pièces de `rib` s'arrêtent à 1,5 m des salles) ; les tambours à huit
+pans se lisent comme des blocs ; les glaçons sont gris tant que la glace
+n'a pas sa teinte. Non faits : chaînes, cages, appliques, herse, treuil,
+lianes, niches, portes et grilles posées dans les seuils.
+
 ### 8.6 quinquies État du chantier (2026-12-21)
 
 | Brique | État |

@@ -35,7 +35,8 @@ The same from the console: `dungeon <theme> [seed]`, `dungeonview
 <place>`, `dungeonlight <0..1>`. Starting the game with
 `MEADOWS_BOOT=dungeon` (and `MEADOWS_DUNGEON="DungeonMine 4"`) opens it
 straight on a dungeon. `dungeonview prop <n>` looks at the n-th thing a
-scene placed.
+scene placed, `dungeonview piece <name> [n]` at a kit piece (`vault`,
+`urn`, `rails`…).
 
 ## Everyday things
 
@@ -115,12 +116,19 @@ hostile.
 
 A `DungeonKitForm` is one rule of a theme's kit: a piece the generator
 makes to measure, and where it stands. `piece` is one of `arch`, `lintel`,
-`column`, `pier`, `parapet`, `sarcophagus`, `altar`, `rubble`, `boulder`.
-`site` is one of `mouth` (where a tunnel opens into a room), `rib` (across
-a level tunnel, every `spacing` meters), `bridge` (along a level bridge),
-`ring` (four round a room, floor to roof), `centre`, `wall`. `station`
-narrows ring, centre and wall to some rooms, by the same names as a set
-piece's `site`. `layerA` and `layerB` are the piece's material layers.
+`column`, `pier`, `parapet`, `sarcophagus`, `altar`, `rubble`, `boulder`,
+`vault`, `rails`, `cart`, `urn`, `bones`, `mushrooms`, `icicles`, `drums`
+(a fallen column). `site` is one of `mouth` (where a tunnel opens into a
+room), `rib` (across a level tunnel, every `spacing` meters — a `vault`
+or `rails` are `spacing` long and run end to end; a vault only lines a
+built theme's passages), `bridge` (along a level bridge), `ring` (four
+round a room, floor to roof), `centre`, `wall` (`icicles` hang from the
+roof above it). `station` narrows ring, centre and wall to some rooms, by
+the same names as a set piece's `site`. `layerA` and `layerB` are the
+piece's material layers, by their index in
+`game/data/base/dungeons/materials.toml` (24 layers: rock, floors, snow
+and ice, then brick, flagstone, great blocks, dressed sandstone, iron,
+planks, old timber, root-laced earth).
 
 An arch is as wide as its tunnel and a column as tall as its room: the
 same rule dresses a cave and a crypt.
@@ -128,5 +136,6 @@ same rule dresses a cave and a crypt.
 ## What is not there yet
 
 Dungeons are not yet placed on the map by themselves: the door goes where
-the camera is. Enemies of every theme are the bandits. Three material
-layers are stand-ins (ice, calcite, ore).
+the camera is. Enemies of every theme are the bandits. The ice is a dark
+lake ice, waiting for its tint. Doors and grilles are not yet stood in
+the doorways.

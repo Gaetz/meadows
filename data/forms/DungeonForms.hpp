@@ -214,10 +214,13 @@ struct DungeonSetpieceFeatureForm : Form {
 
 // One rule of a theme's KIT: a piece the bake makes to measure and where
 // it stands. piece: "arch", "lintel", "column", "pier", "parapet",
-// "sarcophagus", "altar", "rubble", "boulder". site: "mouth" (where a
+// "sarcophagus", "altar", "rubble", "boulder", "vault", "rails", "cart",
+// "urn", "bones", "mushrooms", "icicles", "drums". site: "mouth" (where a
 // tunnel opens into a station), "rib" (across a level tunnel, every
-// `spacing` meters), "bridge" (along a level bridge's edges), "ring"
-// (four round a station's middle, floor to roof), "centre", "wall".
+// `spacing` meters; a vault or rails are `spacing` long and run end to
+// end), "bridge" (along a level bridge's edges), "ring" (four round a
+// station's middle, floor to roof), "centre", "wall" (icicles hang from
+// the roof above it).
 // station (ring, centre, wall): which stations, a set piece site name.
 // layerA / layerB: the piece's material layers (dungeons/materials.toml):
 // its own and what it is patched with.

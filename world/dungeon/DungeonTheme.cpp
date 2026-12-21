@@ -17,7 +17,10 @@ constexpr const char* kSites[] = { "any",   "deadend",     "reward", "obstacle",
                                    "heart", "antechamber", "vault",  "rim" };
 constexpr const char* kKitPieces[] = { "arch",    "lintel",      "column",
                                        "pier",    "parapet",     "sarcophagus",
-                                       "altar",   "rubble",      "boulder" };
+                                       "altar",   "rubble",      "boulder",
+                                       "vault",   "rails",       "cart",
+                                       "urn",     "bones",       "mushrooms",
+                                       "icicles", "drums" };
 constexpr const char* kKitSites[] = { "mouth", "rib",    "bridge",
                                       "ring",  "centre", "wall" };
 static_assert(sizeof(kKitPieces) / sizeof(kKitPieces[0]) ==

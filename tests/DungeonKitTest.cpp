@@ -103,6 +103,55 @@ TEST_CASE("dungeon kit: every piece is a sound mesh standing on the floor") {
 
 TEST_SUITE_BEGIN("slow");
 
+TEST_CASE("dungeon kit: a vault springs from the walls, clear of the way") {
+    const KitLook look { { 16.0f, 18.0f }, 5 };
+    const render::MeshData vault = vaultMesh(2.6f, 3.0f, 3.0f, look);
+    CHECK(woundOutward(vault));
+    const Extent e = extentOf(vault);
+    CHECK(e.lo.z == doctest::Approx(-1.5f));
+    CHECK(e.hi.z == doctest::Approx(1.5f));
+    CHECK(e.hi.y > 3.0f); // into the roof it lines
+    // Nothing under the round, nothing below where it springs.
+    for (const render::MeshVertex& v : vault.vertices) {
+        CHECK(glm::length(Vec2 { v.position.x, v.position.y - 1.7f }) > 1.29f);
+        CHECK(v.position.y > 1.3f);
+    }
+}
+
+TEST_CASE("dungeon kit: left and grown things are sound, and lie as they should") {
+    const KitLook look { { 19.0f, 16.0f }, 11 };
+    const render::MeshData rails = railsMesh(2.0f, look);
+    CHECK(woundOutward(rails));
+    CHECK(extentOf(rails).lo.z == doctest::Approx(-1.0f));
+    CHECK(extentOf(rails).hi.z == doctest::Approx(1.0f));
+    CHECK(extentOf(rails).hi.y < 0.2f); // nothing to trip the walker
+    const render::MeshData cart = cartMesh(look);
+    CHECK(woundOutward(cart));
+    CHECK(extentOf(cart).lo.y == doctest::Approx(0.0f).epsilon(0.01));
+    for (u32 seed = 1; seed <= 6; ++seed) {
+        const KitLook drawn { { 12.0f, 8.0f }, seed };
+        for (const render::MeshData& mesh :
+             { urnMesh(drawn), bonesMesh(drawn), mushroomsMesh(drawn),
+               drumsMesh(0.36f, drawn) }) {
+            CHECK(woundOutward(mesh));
+            const Extent e = extentOf(mesh);
+            CHECK(e.lo.y > -0.12f); // on the floor, not under it
+            CHECK(e.lo.y < 0.05f);
+            CHECK(e.hi.y < 1.3f);
+        }
+        // Icicles hang: rooted a little into the roof, the rest below.
+        const render::MeshData ice = iciclesMesh(drawn);
+        CHECK(woundOutward(ice));
+        CHECK(extentOf(ice).hi.y == doctest::Approx(0.3f));
+        CHECK(extentOf(ice).lo.y < -0.3f);
+        CHECK(extentOf(ice).lo.y > -1.6f);
+    }
+    // The same draw, the same piece.
+    CHECK(urnMesh(look).vertices.size() == urnMesh(look).vertices.size());
+    CHECK(bonesMesh(look).vertices[30].position ==
+          bonesMesh(look).vertices[30].position);
+}
+
 TEST_CASE("dungeon kit: a theme's rules stand their pieces in the dungeon") {
     DungeonParams p = dungeon_test::bakeParams(4);
     p.kit = {
