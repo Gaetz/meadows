@@ -65,7 +65,7 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
     ImGui::SliderInt("Grid (size)", &gridXZ, 8, 14);
     ImGui::SliderInt("Voids (chasms, chambers)", &voids, 0, 3);
     ImGui::SliderInt("Arc rooms (length)", &arcRooms, 1, 4);
-    ImGui::SliderInt("Side cycles (complexity)", &subCycles, 0, 4);
+    ImGui::SliderInt("Nested cycles (complexity)", &subCycles, 0, 4);
     if (baking) {
         ImGui::TextDisabled("Baking (D1..D6 on a worker)...");
     } else if (ImGui::Button("Bake dungeon")) {
@@ -73,7 +73,7 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
         result.reset();
         dungeon::DungeonParams params;
         params.seed = seed;
-        params.mission.subCycles = subCycles;
+        params.mission.nestedCycles = subCycles;
         params.mission.arcRoomsMax = arcRooms;
         params.space.floors = floors;
         params.space.gridX = gridXZ;

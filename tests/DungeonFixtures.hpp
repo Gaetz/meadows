@@ -19,7 +19,7 @@ inline dungeon::SpaceParams spaceParams(u32 seed) {
 inline dungeon::MissionParams missionParams(u32 seed) {
     dungeon::MissionParams p;
     p.seed = seed;
-    p.subCycles = 2;
+    p.nestedCycles = 2;
     p.maxDepth = 2;
     return p;
 }

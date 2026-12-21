@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <set>
-#include <utility>
 
 namespace dungeon {
 
@@ -55,47 +53,8 @@ DungeonMetrics measureMission(const MissionGraph& g) {
             degree[n] == 1 && n != g.entrance && n != g.goal ? 1 : 0;
     }
 
-    // Breadth-first over play states (node, keys held), the same state
-    // space isSolvable walks: the first time the goal comes out is the
-    // critical path.
-    const auto keyBit = [&g](u32 node) -> u64 {
-        return g.nodes[node].kind == NodeKind::Key && g.nodes[node].lockId < 64
-                   ? 1ull << g.nodes[node].lockId
-                   : 0ull;
-    };
-    struct State {
-        u32 node;
-        u64 keys;
-        u32 steps;
-    };
-    std::set<std::pair<u32, u64>> seen;
-    vector<State> queue;
-    const auto push = [&](u32 node, u64 keys, u32 steps) {
-        keys |= keyBit(node);
-        if (seen.insert({ node, keys }).second) {
-            queue.push_back({ node, keys, steps });
-        }
-    };
-    push(g.entrance, 0, 0);
-    for (size_t head = 0; head < queue.size(); ++head) {
-        const State s = queue[head];
-        if (s.node == g.goal) {
-            m.criticalPath = s.steps;
-            break;
-        }
-        for (const MissionEdge& e : g.edges) {
-            if (e.kind == EdgeKind::Locked &&
-                (e.lockId >= 64 || (s.keys & (1ull << e.lockId)) == 0)) {
-                continue;
-            }
-            if (e.a == s.node) {
-                push(e.b, s.keys, s.steps + 1);
-            }
-            if (e.b == s.node && !e.oneWay) {
-                push(e.a, s.keys, s.steps + 1);
-            }
-        }
-    }
+    const vector<u32> route = criticalRoute(g);
+    m.criticalPath = route.empty() ? 0 : static_cast<u32>(route.size() - 1);
     return m;
 }
 
