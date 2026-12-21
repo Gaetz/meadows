@@ -27,7 +27,9 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
     // schedule).
     std::optional<DensityField> field;
     bool navOk = false;
+    u32 layouts = 0;
     for (u32 navAttempt = 0; navAttempt < 16 && !navOk; ++navAttempt) {
+        ++layouts;
         SpaceParams space = params.space;
         space.seed = (params.seed ^ 0x51A9E37Bu) + navAttempt * 0x9E3779B9u;
         result.space = buildSpaceGraph(result.mission, space);
@@ -48,7 +50,14 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
                              result.entranceDir * (entrance.radius - 1.2f) +
                              Vec3 { 0.0f, 0.3f, 0.0f };
 
-        navOk = navValidates(result.space, result.navGrid, result.entrancePos);
+        // A sight line is checked like the walkability: blocked, the
+        // layout is re-rolled — for the first half of the attempts; past
+        // that, a dungeon without its view beats no dungeon.
+        const bool viewsOk =
+            navAttempt >= 8 ||
+            clearSights(result.space, *field) == result.space.sights.size();
+        navOk = viewsOk && navValidates(result.space, result.navGrid,
+                                        result.entrancePos);
     }
     if (!navOk) {
         return DungeonBakeResult {}; // caller retunes params
@@ -98,7 +107,10 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
 
     result.metrics = measureMission(result.mission);
     measureSpace(result.metrics, result.navGrid, densityFn, field->margin());
+    result.metrics.layouts = layouts;
     result.metrics.spaces = static_cast<u32>(result.space.spaces.size());
+    result.metrics.sights = static_cast<u32>(result.space.sights.size());
+    result.metrics.sightsClear = clearSights(result.space, *field);
     for (const Link& link : result.space.links) {
         result.metrics.bridges += link.via == LinkKind::Bridge ? 1 : 0;
     }

@@ -126,6 +126,8 @@ TEST_CASE("dungeon bake: metrics sweep over seeds") {
     f32 sightP90 = 0.0f;
     f32 tallShare = 0.0f;
     u32 overlooks = 0;
+    u32 sights = 0;
+    u32 sightsClear = 0;
     u32 criticalPath = 0;
     u32 baked = 0;
     for (u32 seed = 1; seed <= 8; ++seed) {
@@ -139,6 +141,8 @@ TEST_CASE("dungeon bake: metrics sweep over seeds") {
         CHECK(m.criticalPath > 0);
         CHECK(m.walkableCells > 0);
         CHECK(m.triangles > 0);
+        sights += m.sights;
+        sightsClear += m.sightsClear;
         sightMean += m.sightMean;
         sightP90 += m.sightP90;
         tallShare += m.tallShare;
@@ -152,6 +156,11 @@ TEST_CASE("dungeon bake: metrics sweep over seeds") {
             " m, p90 ", sightP90 / n, " m, tall ", 100.0f * tallShare / n,
             " %, overlooks ", overlooks, ", critical path ",
             static_cast<f32>(criticalPath) / n);
+    MESSAGE("sight lines: ", sightsClear, " clear of ", sights, " built");
+    // Most dungeons show their prize from the antechamber, and what is
+    // built is seen.
+    CHECK(sights >= baked / 2);
+    CHECK(sightsClear * 10 >= sights * 8);
     // Replays bit for bit, readings included.
     const DungeonBakeResult a = bakeDungeon(mineParams(5));
     const DungeonBakeResult b = bakeDungeon(mineParams(5));

@@ -51,6 +51,13 @@ struct Shape {
     f32 noise { 0.0f };
     f32 expand { 1e9f };
     f32 intrude { 1e9f };
+    // Solids only: the shape stops at the vertical plane through
+    // `clipPoint`, on the side `clipNormal` (horizontal, unit) points to.
+    // A flat landing clipped where a sloped span takes over hands the deck
+    // on without the landing's end overhanging the slope.
+    bool clipped { false };
+    Vec3 clipPoint { 0.0f };
+    Vec3 clipNormal { 0.0f };
 };
 
 struct CarvePlan {

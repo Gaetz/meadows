@@ -42,7 +42,10 @@ struct DungeonMetrics {
 
     u32 spaces { 0 };  // voids shared by several stations
     u32 bridges { 0 }; // mission edges carried across a void
+    u32 sights { 0 };      // sight lines the layout built
+    u32 sightsClear { 0 }; // of those, lines of unbroken air
     u32 triangles { 0 }; // filled by bakeDungeon from the cell meshes
+    u32 layouts { 0 };   // layouts drawn before one passed every check
 };
 
 DungeonMetrics measureMission(const MissionGraph& mission);

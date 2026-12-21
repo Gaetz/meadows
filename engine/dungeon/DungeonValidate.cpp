@@ -162,6 +162,23 @@ bool linkWalkable(const Walk& walk, const Link& link) {
 
 } // namespace
 
+u32 clearSights(const SpaceGraph& space, const DensityField& field) {
+    u32 clear = 0;
+    for (const SightLine& sight : space.sights) {
+        Vec3 eye;
+        Vec3 target;
+        sightEnds(space, sight, eye, target);
+        const Vec3 line = target - eye;
+        const f32 length = glm::length(line);
+        bool open = length > 0.001f;
+        for (f32 t = 0.0f; open && t <= length; t += 0.5f) {
+            open = field.sample(eye + line * (t / length)) < 0.0f;
+        }
+        clear += open ? 1 : 0;
+    }
+    return clear;
+}
+
 bool navValidates(const SpaceGraph& space, const NavGrid& grid,
                   const Vec3& entrancePos) {
     if (grid.empty()) {

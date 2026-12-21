@@ -28,6 +28,10 @@ void bakeVertexColors(render::MeshData& mesh, const DensityField& field,
 bool navValidates(const SpaceGraph& space, const NavGrid& grid,
                   const Vec3& entrancePos);
 
+// How many of the layout's sight lines are clear: a straight line of air
+// from the eye to the thing shown.
+u32 clearSights(const SpaceGraph& space, const DensityField& field);
+
 // The mission semantics made concrete: barriers and levers, the prize, ore
 // veins, enemies, patrol points. Every anchor stands on a floor the nav grid
 // baked. Only the station pass draws from rng.

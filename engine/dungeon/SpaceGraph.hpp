@@ -57,7 +57,11 @@ enum class SpaceFamily : u8 {
 
 struct Space {
     SpaceFamily family { SpaceFamily::Chasm };
-    vector<u32> stations; // members, in the order the family laid them out
+    // Members, in the order the family laid them out. A GUEST comes last:
+    // a station that opens on the void without any way across it — seen
+    // from the others, reached another way.
+    vector<u32> stations;
+    i32 guest { -1 }; // station index, -1 = none
     // The air box, world coordinates. floorY is the void's own floor.
     Vec3 boxMin { 0.0f };
     Vec3 boxMax { 0.0f };
@@ -113,6 +117,9 @@ struct SpaceParams {
     i32 spaceStationsMax { 4 };
     f64 chamberShare { 0.35 };
     f32 spaceHeadroom { 9.0f }; // air above a void's highest station
+    // Build the mission's sight lines: a gorge from the seeing end, the
+    // seen end as its guest.
+    bool sights { true };
 };
 
 struct SpaceGraph {
@@ -122,6 +129,8 @@ struct SpaceGraph {
     // What the voids connect beyond the mission's own edges (falls, open
     // floors), as edges between STATIONS.
     vector<MissionEdge> implied;
+    // The mission's sight lines this layout built: both ends on one void.
+    vector<SightLine> sights;
     u32 entrance { 0 };
     u32 goal { 0 };
     Vec3 entranceDir { -1.0f, 0.0f, 0.0f }; // toward the outside door
@@ -142,6 +151,11 @@ Vec3 slotCenter(const SpaceParams& params, const GridPos& pos);
 // The D1 invariant re-asserted after embedding: locks, one-ways and keys as
 // embedded, plus the implied edges of the voids.
 bool isSolvable(const MissionGraph& mission, const SpaceGraph& graph);
+
+// The two ends of a built sight line: the eye at the mouth of `from`, the
+// thing seen at the mouth of `to`.
+void sightEnds(const SpaceGraph& graph, const SightLine& sight, Vec3& eye,
+               Vec3& target);
 
 // Top view, one map per floor — the debug view of stage D2.
 str toAscii(const SpaceGraph& graph);

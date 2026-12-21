@@ -132,12 +132,14 @@ str toText(const DungeonMetrics& m) {
         "nodes %u, edges %u, cycles %u, locks %u, decisions %u, "
         "dead ends %u, critical path %u\n"
         "walkable %u, sight mean %.1f m / p90 %.1f m, clearance max %.1f m, "
-        "tall %.0f %%, overlooks %u, spaces %u, bridges %u, triangles %u",
+        "tall %.0f %%, overlooks %u, spaces %u, bridges %u, sights %u/%u, "
+        "triangles %u, layouts %u",
         m.nodes, m.edges, m.cycles, m.locks, m.decisions, m.deadEnds,
         m.criticalPath, m.walkableCells, static_cast<f64>(m.sightMean),
         static_cast<f64>(m.sightP90), static_cast<f64>(m.clearanceMax),
         static_cast<f64>(m.tallShare * 100.0f), m.overlookCells, m.spaces,
-        m.bridges, m.triangles);
+        m.bridges, m.sightsClear, m.sights, m.triangles,
+        m.layouts);
     return line;
 }
 

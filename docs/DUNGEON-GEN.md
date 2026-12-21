@@ -915,6 +915,66 @@ Mesures (mêmes 8 graines, grille 10, 3 étages) :
 *chambre d'extraction* viennent avec leurs thèmes ; les tests donjon
 prennent 52 s au lieu de 13 (à reprendre en brique 7).
 
+**Briques 5 et 4 — mission v2 et vues (2026-12-21).** Faites dans cet
+ordre : les lignes de vue sont des données de la mission.
+
+- **Anatomie d'abord** (`Archetype`) : *Descent* (approche, antichambre,
+  un cycle vers le cœur, coffre-fort derrière une serrure dont la clé
+  est gardée), *Hub* (deux ailes finissant chacune sur une clé, deux
+  grilles en série), *Gauntlet* (un long chemin d'obstacles, la clé
+  cachée à mi-parcours). Rôles par nœud (`NodeRole`).
+- **Dix motifs** de cycle (+ LockedShortcut, TwoKeys, GuardedShortcut,
+  Gambit, AlteredReturn) ; **emboîtement par substitution** d'une arête
+  simple par un cycle (la sucette disparaît) ; branches latérales en
+  cul-de-sac fermées sur une récompense, parfois cachées ; nœuds
+  `Obstacle` ; **intensité** par nœud (rampe le long du chemin critique,
+  un creux après chaque serrure).
+- Un tirage non solvable est retiré sur la graine suivante d'un
+  calendrier fixe : l'invariant décide, pas le motif.
+- **Lignes de vue** (`SightLine`, antichambre → but) : le générateur
+  construit une faille depuis l'extrémité qui voit et y assoit l'autre
+  comme **invitée** — une station ouverte sur le vide sans aucun pont,
+  reliée par ses seuls tunnels (le balcon vu d'abord, atteint plus
+  tard). Vérifiée par un lancer dans le champ ; bloquée, le tracé est
+  re-tiré (pendant la première moitié des essais).
+
+Leçons :
+- L'invitée au bout de la faille était masquée par les ponts (5 vues
+  dégagées sur 7). À la TÊTE de la faille, deux slots avant le premier
+  membre sur la rive opposée, aucun pont ne passe entre les deux : 8 sur
+  8.
+- Un palier plat dont le bout arrondi déborde sur une travée en pente y
+  laisse une marche de 0,7 m : les paliers sont coupés droit là où la
+  pente commence (`Shape::clipped`).
+- Deux ponts quittent le même palier ; celui qui descend plongeait sous
+  l'autre avant que les deux tabliers se soient écartés. Chaque pont
+  court à plat 5 m le long de sa travée avant de descendre.
+- Sur le sol ouvert d'une chambre, la droite entre deux côtés voisins
+  coupe un angle que les parois arrondies ont gardé plein : le lien passe
+  par le milieu.
+- Un puits de chute s'ouvrait au centre du sol d'une station (là où se
+  pose son contenu) : une chute ne part plus que d'un tunnel.
+- Les tunnels cachés (rayon 1,5 m) étaient étranglés par le bruit : le
+  bruit ne peut plus entamer la largeur d'un marcheur.
+- Une épingle — deux rampes revenant l'une sur l'autre — bouche le haut
+  de la première par la dalle de la seconde : refusée par le routeur.
+
+Ces sept corrections ont fait passer le nombre de tracés tirés par
+donjon de 1 à 9 (une graine en échec) à **1 partout**, et la suite
+donjon de 138 s à 27 s.
+
+| Lecture (8 graines) | v1 | briques 2-3 | briques 4-5 |
+|---|---|---|---|
+| Nœuds | 11 à 15 | 11 à 15 | 17 à 21 |
+| Chemin critique | 2,75 | 2,75 | **11,5** |
+| Culs-de-sac récompensés | 0 à 1 | 0 à 1 | 2 à 3 |
+| Vue moyenne / p90 | 7,6 / 16,3 m | 12,1 / 30,7 m | 11,2 / 26,4 m |
+| Sols sous ≥ 6 m d'air | 5 % | 40 % | 29 % |
+| Lignes de vue dégagées | — | — | 8 sur 8 |
+
+(La part de sols ouverts baisse parce que le donjon a deux fois plus de
+tunnels pour le même nombre de vides.)
+
 ### 8.6 ter Évaluation du code v1 (2026-12-21)
 
 Demandée par le dev avant la suite. Lecture complète de

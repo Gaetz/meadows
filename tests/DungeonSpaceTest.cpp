@@ -84,11 +84,11 @@ TEST_CASE("dungeon space: voids gather stations and bridge them") {
                 continue;
             }
             ++bridges;
-            REQUIRE(link.points.size() == 4);
-            // Flat lead-ins, and a span a walker can take.
-            CHECK(link.points[0].y == link.points[1].y);
-            CHECK(link.points[2].y == link.points[3].y);
-            const Vec3 span = link.points[2] - link.points[1];
+            REQUIRE(link.points.size() == 6);
+            // Level landings, and a slope a walker can take.
+            CHECK(link.points[0].y == link.points[2].y);
+            CHECK(link.points[3].y == link.points[5].y);
+            const Vec3 span = link.points[3] - link.points[2];
             const f32 run = std::sqrt(span.x * span.x + span.z * span.z);
             CHECK(std::abs(span.y) / run < 0.6f);
             descending += std::abs(span.y) > 1.0f ? 1 : 0;
@@ -99,6 +99,54 @@ TEST_CASE("dungeon space: voids gather stations and bridge them") {
     CHECK(withVoid >= 30);
     CHECK(bridges >= 30);
     CHECK(descending >= 10);
+}
+
+TEST_CASE("dungeon space: a sight line seats its far end as a guest") {
+    u32 built = 0;
+    for (u32 seed = 1; seed <= 40; ++seed) {
+        const MissionGraph mission = buildMissionGraph(missionParams(seed));
+        REQUIRE(mission.sights.size() == 1);
+        const SpaceGraph g = buildSpaceGraph(mission, spaceParams(seed));
+        CAPTURE(seed);
+        REQUIRE_FALSE(g.empty());
+        for (const SightLine& sight : g.sights) {
+            ++built;
+            const Station& from = g.stations[sight.from];
+            const Station& to = g.stations[sight.to];
+            // Both ends open on one void; the far end is its guest, with
+            // no way across — every link it has is a tunnel.
+            REQUIRE(from.space >= 0);
+            CHECK(from.space == to.space);
+            const Space& space = g.spaces[static_cast<size_t>(from.space)];
+            CHECK(space.guest == static_cast<i32>(sight.to));
+            CHECK(space.stations.back() == sight.to);
+            for (const Link& link : g.links) {
+                if (link.a == sight.to || link.b == sight.to) {
+                    CHECK(link.via == LinkKind::Tunnel);
+                }
+            }
+            // The seeing end heads the chain; the guest stands above the
+            // gorge floor unless the gorge has no depth to spare.
+            CHECK(space.stations.front() == sight.from);
+            CHECK(to.floor.y <= from.floor.y + 0.001f);
+            Vec3 eye;
+            Vec3 target;
+            sightEnds(g, sight, eye, target);
+            CHECK(glm::length(target - eye) > 10.0f);
+        }
+        CHECK(isSolvable(mission, g));
+    }
+    CHECK(built >= 20);
+
+    // Switched off, no guest is seated.
+    const MissionGraph mission = buildMissionGraph(missionParams(2));
+    SpaceParams params = spaceParams(2);
+    params.sights = false;
+    const SpaceGraph plain = buildSpaceGraph(mission, params);
+    CHECK(plain.sights.empty());
+    for (const Space& space : plain.spaces) {
+        CHECK(space.guest == -1);
+    }
 }
 
 TEST_CASE("dungeon space: a layout without voids is all bubbles and tunnels") {

@@ -207,6 +207,10 @@ f32 DensityField::sample(const Vec3& p) const {
         if (shape.hasPlane) {
             rock = std::max(rock, p.y - shapePlane(shape, p));
         }
+        if (shape.clipped) {
+            rock = std::max(rock,
+                            glm::dot(p - shape.clipPoint, shape.clipNormal));
+        }
         d = std::max(d, -rock);
     }
     return d;

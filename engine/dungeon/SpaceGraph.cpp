@@ -21,6 +21,8 @@ constexpr i32 kCorridorExclusive = -3;
 // The air of a void and the rock kept clear around it: no tunnel, no
 // station.
 constexpr i32 kBlocked = -4;
+// How far a bridge runs level along its span before it may slope.
+constexpr f32 kBridgeFlat = 5.0f;
 
 struct Grid {
     i32 sx { 0 }, sz { 0 }, sf { 0 };
@@ -58,11 +60,19 @@ bool stationSlot(const Grid& grid, const GridPos& g) {
 i32 chasmRow(size_t member);
 bool chasmStepIsDiagonal(size_t member);
 
+// How many floors below the chain's first member a guest stands: one down
+// when the gorge is deep enough to leave it above the floor, level with
+// the first member otherwise.
+i32 guestDrop(i32 deepest) {
+    return deepest >= 2 ? 1 : 0;
+}
+
 // A void as decided on the mission graph, before any placement.
 struct SpacePick {
     SpaceFamily family { SpaceFamily::Chasm };
     vector<u32> nodes; // chasm: in chain order, shallow end first
     vector<i32> drop;  // floors below the first member, per member
+    i32 guest { -1 };  // a node shown across the void, not bridged to it
 };
 
 bool plainEdge(const MissionEdge& e) {
@@ -96,6 +106,17 @@ void appendImplied(const SpacePick& pick, vector<MissionEdge>& out) {
             if (pick.drop[j] == deepest) {
                 out.push_back({ pick.nodes[i], pick.nodes[j],
                                 EdgeKind::Passage, true, 0 });
+            }
+        }
+    }
+    // The guest stands above the gorge floor: it too can only jump —
+    // unless the gorge has no depth, and then it simply walks in.
+    if (pick.guest >= 0) {
+        for (size_t j = 0; j < pick.nodes.size(); ++j) {
+            if (pick.drop[j] == deepest) {
+                out.push_back({ static_cast<u32>(pick.guest), pick.nodes[j],
+                                EdgeKind::Passage,
+                                guestDrop(deepest) < deepest, 0 });
             }
         }
     }
@@ -197,16 +218,31 @@ vector<SpacePick> pickSpaces(const MissionGraph& mission,
         std::swap(starts[i], starts[j]);
     }
 
+    // A sight line wants a gorge of its own: its `from` end starts the
+    // chain, its `to` end is the guest shown across. Those go first.
+    vector<std::pair<u32, i32>> ordered; // start node, guest (-1 = none)
+    if (params.sights) {
+        for (const SightLine& sight : mission.sights) {
+            if (sight.from != mission.entrance && !linked(sight.from, sight.to)) {
+                ordered.push_back({ sight.from, static_cast<i32>(sight.to) });
+            }
+        }
+    }
     for (const u32 start : starts) {
+        ordered.push_back({ start, -1 });
+    }
+
+    for (const auto& [start, guest] : ordered) {
         if (static_cast<i32>(picks.size()) >= params.spaces) {
             break;
         }
-        if (taken[start]) {
+        if (taken[start] || (guest >= 0 && taken[static_cast<size_t>(guest)])) {
             continue;
         }
         SpacePick pick;
-        pick.family = rng.chance(params.chamberShare) ? SpaceFamily::Chamber
-                                                      : SpaceFamily::Chasm;
+        pick.family = guest < 0 && rng.chance(params.chamberShare)
+                          ? SpaceFamily::Chamber
+                          : SpaceFamily::Chasm;
         const i32 cap = pick.family == SpaceFamily::Chamber ? 4 : 6;
         const i32 want = std::min(
             cap, rng.range(params.spaceStationsMin, params.spaceStationsMax));
@@ -217,7 +253,7 @@ vector<SpacePick> pickSpaces(const MissionGraph& mission,
             // every link among its members plain.
             vector<std::pair<u32, bool>> candidates; // node, joins the front
             for (u32 n = 0; n < count; ++n) {
-                if (taken[n] ||
+                if (taken[n] || static_cast<i32>(n) == guest ||
                     std::find(pick.nodes.begin(), pick.nodes.end(), n) !=
                         pick.nodes.end()) {
                     continue;
@@ -237,6 +273,11 @@ vector<SpacePick> pickSpaces(const MissionGraph& mission,
                 for (const bool front : { false, true }) {
                     const u32 end =
                         front ? pick.nodes.front() : pick.nodes.back();
+                    // A gorge built for a view keeps its seeing end first
+                    // and runs on into the place, never back to the door.
+                    if (guest >= 0 && (front || depth[n] < depth[end])) {
+                        continue;
+                    }
                     if (!plainlyLinked(n, end)) {
                         continue;
                     }
@@ -272,7 +313,8 @@ vector<SpacePick> pickSpaces(const MissionGraph& mission,
             const auto goalAt = std::find(pick.nodes.begin(),
                                           pick.nodes.end(), mission.goal);
             const bool flip =
-                goalAt != pick.nodes.end()
+                guest >= 0 ? false
+                : goalAt != pick.nodes.end()
                     ? 2 * (goalAt - pick.nodes.begin()) <
                           static_cast<std::ptrdiff_t>(pick.nodes.size()) - 1
                     : depth[pick.nodes.front()] > depth[pick.nodes.back()];
@@ -287,13 +329,22 @@ vector<SpacePick> pickSpaces(const MissionGraph& mission,
                 pick.drop[i] = pick.drop[i - 1] + (down ? 1 : 0);
             }
         }
+        // The guest only if no member is linked to it otherwise than by
+        // a tunnel the lock rules: it is there to be seen, not reached.
+        pick.guest = guest;
         picks.push_back(pick);
         if (!affordable(mission, picks)) {
-            picks.pop_back();
-            continue;
+            picks.back().guest = -1;
+            if (!affordable(mission, picks)) {
+                picks.pop_back();
+                continue;
+            }
         }
         for (const u32 n : pick.nodes) {
             taken[n] = true;
+        }
+        if (picks.back().guest >= 0) {
+            taken[static_cast<size_t>(picks.back().guest)] = true;
         }
     }
     return picks;
@@ -365,17 +416,28 @@ Layout layoutOf(const SpacePick& pick, const GridPos& anchor, i32 orient) {
         return alongX ? GridPos { anchor.x + along, anchor.z + across, floor }
                       : GridPos { anchor.x + across, anchor.z + along, floor };
     };
+    // A guest takes the head of the gorge: two slots before the first
+    // member, on the bank across from it — the first thing seen from it,
+    // with no bridge in between. The members move two slots down.
+    const i32 shift = pick.guest >= 0 ? 2 : 0;
     for (size_t i = 0; i < pick.nodes.size(); ++i) {
         const bool far = ((i % 2) != 0) != flip;
-        const i32 row = chasmRow(i);
+        const i32 row = chasmRow(i) + shift;
         out.stations.push_back(
             cell(far ? 2 : 0, row, anchor.floor + pick.drop[i]));
         const f32 toward = far ? -1.0f : 1.0f;
         out.mouths.push_back(alongX ? Vec3 { 0.0f, 0.0f, toward }
                                     : Vec3 { toward, 0.0f, 0.0f });
     }
+    if (pick.guest >= 0) {
+        out.stations.push_back(
+            cell(flip ? 0 : 2, 0, anchor.floor + guestDrop(deepest)));
+        const f32 toward = flip ? 1.0f : -1.0f;
+        out.mouths.push_back(alongX ? Vec3 { 0.0f, 0.0f, toward }
+                                    : Vec3 { toward, 0.0f, 0.0f });
+    }
     for (i32 f = anchor.floor - 1; f <= anchor.floor + deepest; ++f) {
-        for (i32 along = -1; along <= lastRow + 1; ++along) {
+        for (i32 along = -1; along <= lastRow + shift + 1; ++along) {
             out.blocked.push_back(cell(1, along, f));
         }
     }
@@ -550,7 +612,10 @@ bool routeTunnel(Grid& grid, i32 a, i32 b, bool allowDrop, bool shareable,
         }
         for (const auto& s : kSteps) {
             const bool drop = s[0] == 0 && s[1] == 0;
-            if (drop && !allowDrop) {
+            // A drop opens in a tunnel's floor, never in a station's: the
+            // middle of a station is where its content stands. Landing in
+            // one from above is the one-way point.
+            if (drop && (!allowDrop || grid.at(cur) >= 0)) {
                 continue;
             }
             const GridPos next { cur.x + s[0], cur.z + s[1],
@@ -578,10 +643,18 @@ bool routeTunnel(Grid& grid, i32 a, i32 b, bool allowDrop, bool shareable,
                     !traversableStrict(prismB)) {
                     continue;
                 }
-                // The commonest self-crossing, refused on the spot: a
-                // ramp doubling back over or under the cell it came from.
-                // The rest is caught on the final path below.
-                if (grid.index(prismB) == prev[static_cast<size_t>(curIndex)]) {
+                // The commonest self-crossings, refused on the spot: a
+                // ramp doubling back over or under the cell it came from,
+                // and a hairpin — a ramp straight back over the ramp it
+                // follows, whose floor would close the first one's head
+                // room. The rest is caught on the final path below.
+                const i32 before = prev[static_cast<size_t>(curIndex)];
+                if (grid.index(prismB) == before) {
+                    continue;
+                }
+                const GridPos came = posOf(before);
+                if (came.floor != cur.floor && came.x == next.x &&
+                    came.z == next.z) {
                     continue;
                 }
             }
@@ -610,6 +683,7 @@ bool routeTunnel(Grid& grid, i32 a, i32 b, bool allowDrop, bool shareable,
         }
     }
     std::reverse(path.begin(), path.end());
+    vector<GridPos> rampPrisms;
     // Self-crossing check on the FINAL path only (checking during the
     // search would sterilize it): no cell of this path may sit in the
     // vertical prism of one of its own ramp hops — the ramp would pierce
@@ -628,7 +702,15 @@ bool routeTunnel(Grid& grid, i32 a, i32 b, bool allowDrop, bool shareable,
                     return false;
                 }
             }
+            // Nor may two ramps of the path share a prism cell: one would
+            // run over the other.
+            for (const GridPos& taken : rampPrisms) {
+                if (taken == prism) {
+                    return false;
+                }
+            }
         }
+        rampPrisms.insert(rampPrisms.end(), prisms, prisms + 2);
     }
     const auto claim = [&](const GridPos& g, bool exclusive) {
         i32& cell = grid.at(g);
@@ -686,6 +768,9 @@ bool tryEmbed(const MissionGraph& mission, const SpaceParams& params,
     for (size_t p = 0; p < picks.size(); ++p) {
         for (const u32 n : picks[p].nodes) {
             pickOf[n] = static_cast<i32>(p);
+        }
+        if (picks[p].guest >= 0) {
+            pickOf[static_cast<size_t>(picks[p].guest)] = static_cast<i32>(p);
         }
     }
 
@@ -747,6 +832,7 @@ bool tryEmbed(const MissionGraph& mission, const SpaceParams& params,
             const size_t p = static_cast<size_t>(pickOf[node]);
             const SpacePick& pick = picks[p];
             const bool holdsGoal =
+                static_cast<i32>(mission.goal) == pick.guest ||
                 std::find(pick.nodes.begin(), pick.nodes.end(),
                           mission.goal) != pick.nodes.end();
             const GridPos near =
@@ -760,6 +846,10 @@ bool tryEmbed(const MissionGraph& mission, const SpaceParams& params,
             Space& space = out.spaces[p];
             space.family = pick.family;
             space.stations = pick.nodes;
+            if (pick.guest >= 0) {
+                space.stations.push_back(static_cast<u32>(pick.guest));
+                space.guest = pick.guest;
+            }
             for (const GridPos& g : layout.blocked) {
                 if (g.floor >= 0) {
                     grid.at(g) = kBlocked;
@@ -770,9 +860,9 @@ bool tryEmbed(const MissionGraph& mission, const SpaceParams& params,
             const f32 jitter = heightJitter(params, anchor.x, anchor.z);
             f32 lowest = 1e9f;
             f32 highest = -1e9f;
-            for (size_t i = 0; i < pick.nodes.size(); ++i) {
-                setStation(pick.nodes[i], layout.stations[i]);
-                Station& station = out.stations[pick.nodes[i]];
+            for (size_t i = 0; i < space.stations.size(); ++i) {
+                setStation(space.stations[i], layout.stations[i]);
+                Station& station = out.stations[space.stations[i]];
                 station.space = static_cast<i32>(p);
                 station.mouth = layout.mouths[i];
                 station.floor.y = -static_cast<f32>(station.pos.floor) *
@@ -830,9 +920,14 @@ bool tryEmbed(const MissionGraph& mission, const SpaceParams& params,
     }
 
     for (const SpacePick& pick : picks) {
-        vector<MissionEdge> implied;
-        appendImplied(pick, implied);
-        out.implied.insert(out.implied.end(), implied.begin(), implied.end());
+        appendImplied(pick, out.implied);
+        for (const SightLine& sight : mission.sights) {
+            if (static_cast<i32>(sight.to) == pick.guest &&
+                std::find(pick.nodes.begin(), pick.nodes.end(), sight.from) !=
+                    pick.nodes.end()) {
+                out.sights.push_back(sight);
+            }
+        }
     }
 
     // Exclusive tunnels first: a locked, hidden or one-way tunnel cannot
@@ -860,19 +955,39 @@ bool tryEmbed(const MissionGraph& mission, const SpaceParams& params,
         link.lockId = e.lockId;
         const Station& from = out.stations[e.a];
         const Station& to = out.stations[e.b];
-        if (from.space >= 0 && from.space == to.space && plainEdge(e)) {
+        const bool sameVoid =
+            from.space >= 0 && from.space == to.space &&
+            out.spaces[static_cast<size_t>(from.space)].guest !=
+                static_cast<i32>(e.a) &&
+            out.spaces[static_cast<size_t>(from.space)].guest !=
+                static_cast<i32>(e.b);
+        if (sameVoid && plainEdge(e)) {
             const Space& space = out.spaces[static_cast<size_t>(from.space)];
             link.via = space.family == SpaceFamily::Chamber ? LinkKind::Open
                                                             : LinkKind::Bridge;
             if (link.via == LinkKind::Bridge) {
-                // Flat from each station to the void's edge, the span
-                // between: a deck that started sloping inside a station's
-                // pocket would part from its floor in a step.
+                // Flat from each station to the void's edge and a little
+                // way out along the span, the slope between: a deck that
+                // started sloping inside a station's pocket would part
+                // from its floor in a step, and one that sloped from the
+                // void's edge would dive under the other bridge leaving
+                // the same landing before the two decks have parted.
                 const f32 lead = params.cellSpacing * 0.5f + 0.5f;
-                link.points = { from.floor, from.floor + from.mouth * lead,
-                                to.floor + to.mouth * lead, to.floor };
+                const Vec3 edgeA = from.floor + from.mouth * lead;
+                const Vec3 edgeB = to.floor + to.mouth * lead;
+                const Vec3 run { edgeB.x - edgeA.x, 0.0f, edgeB.z - edgeA.z };
+                const f32 length = glm::length(run);
+                const f32 flat = std::min(kBridgeFlat, length * 0.25f);
+                const Vec3 along = length > 0.001f ? run / length : run;
+                link.points = { from.floor, edgeA, edgeA + along * flat,
+                                edgeB - along * flat, edgeB, to.floor };
             } else {
-                link.points = { from.floor, to.floor };
+                // Across the open floor by the middle of the chamber: the
+                // straight line between two of its sides cuts a corner
+                // the rounded walls have kept.
+                const Vec3 mid = (space.boxMin + space.boxMax) * 0.5f;
+                link.points = { from.floor,
+                                { mid.x, space.floorY, mid.z }, to.floor };
             }
             out.links[edgeIndex] = std::move(link);
             continue;
@@ -923,6 +1038,15 @@ Vec3 slotCenter(const SpaceParams& params, const GridPos& pos) {
              -static_cast<f32>(pos.floor) * params.floorSpacing +
                  heightJitter(params, pos.x, pos.z),
              (static_cast<f32>(pos.z) + 0.5f) * params.cellSpacing };
+}
+
+void sightEnds(const SpaceGraph& graph, const SightLine& sight, Vec3& eye,
+               Vec3& target) {
+    const Station& from = graph.stations[sight.from];
+    const Station& to = graph.stations[sight.to];
+    const f32 lead = graph.params.cellSpacing * 0.5f;
+    eye = from.floor + from.mouth * lead + Vec3 { 0.0f, 1.6f, 0.0f };
+    target = to.floor + to.mouth * (lead - 1.5f) + Vec3 { 0.0f, 1.4f, 0.0f };
 }
 
 bool isSolvable(const MissionGraph& mission, const SpaceGraph& graph) {

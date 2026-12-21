@@ -20,6 +20,8 @@ constexpr f32 kVoidGrow = 1.5f;
 // lifts its bottom above the plane and the flat floor breaks into bumps
 // taller than the nav step. The flat disc left is r * sqrt(1 - lift^2).
 constexpr f32 kLift = 0.45f;
+// Half the width a tunnel keeps clear of wall noise.
+constexpr f32 kTunnelClear = 1.25f;
 
 f32 distanceToSegmentXZ(const Vec3& p, const Vec3& a, const Vec3& b) {
     const Vec3 ab { b.x - a.x, 0.0f, b.z - a.z };
@@ -136,6 +138,10 @@ void carveTunnel(const Link& link, const CarveParams& params, u32& hopIndex,
         Shape second = carveCapsule(mid + liftV, b + liftV, radius, midFloor,
                                     b.y, params.noiseAmplitude);
         first.cutsBelow = second.cutsBelow = !sameFloor && hasRun;
+        // The noise may not close a tunnel: whatever its radius, a walker's
+        // width and height stay clear.
+        first.intrude = second.intrude =
+            std::clamp(radius - kTunnelClear, 0.0f, params.noiseAmplitude);
         plan.shapes.push_back(first);
         plan.shapes.push_back(second);
     }
@@ -147,10 +153,27 @@ void buildBridge(const Link& link, const CarveParams& params,
     const f32 radius = params.bridgeRadius *
                        (link.kind == EdgeKind::Dangerous ? 0.6f : 1.0f);
     const Vec3 sink { 0.0f, -0.5f, 0.0f }; // the axis rides under the deck
+    // points: station, void edge, end of the level run, start of the
+    // level run, void edge, station — only the middle segment slopes. The
+    // level parts stop square where the slope begins, or their rounded
+    // ends would overhang it in a step.
+    const size_t slope = link.points.size() / 2;
+    const Vec3 run { link.points[slope].x - link.points[slope - 1].x, 0.0f,
+                     link.points[slope].z - link.points[slope - 1].z };
+    const f32 runLength = glm::length(run);
+    const Vec3 along = runLength > 0.001f ? run / runLength : Vec3 { 0.0f };
     for (size_t i = 1; i < link.points.size(); ++i) {
-        plan.shapes.push_back(
+        Shape beam =
             solidBeam(link.points[i - 1] + sink, link.points[i] + sink,
-                      radius, link.points[i - 1].y, link.points[i].y, 0.35f));
+                      radius, link.points[i - 1].y, link.points[i].y, 0.35f);
+        if (i != slope && runLength > 0.001f &&
+            (i == slope - 1 || i == slope + 1)) {
+            beam.clipped = true;
+            beam.clipPoint =
+                i < slope ? link.points[slope - 1] : link.points[slope];
+            beam.clipNormal = i < slope ? along : -along;
+        }
+        plan.shapes.push_back(beam);
     }
 }
 
