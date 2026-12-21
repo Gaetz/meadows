@@ -852,6 +852,69 @@ le graphe) ; on ne voit presque jamais à plus de 16 m ; il n'y a aucun
 surplomb. Ce sont les trois nombres que les briques 3 à 5 doivent
 déplacer.
 
+**Briques 2 et 3 — socle géométrie et espaces (2026-12-21).**
+
+- `engine/dungeon/CarvePlan` : la seule vérité géométrique. Formes qui
+  CREUSENT (ellipsoïde, capsule, boîte arrondie), chacune avec son plan
+  de sol exact, et formes SOLIDES appliquées après tous les creusages
+  (poutre à dessus plan : tablier de pont, corniche ; pilier). Bruit par
+  forme, borné des deux côtés (`expand`, `intrude`).
+- `DensityField` n'évalue plus le graphe mais un plan, à travers une
+  grille d'accélération (cellules de 8 m, portée 6 m). Contrat écrit et
+  testé : la valeur minore la distance à la surface, à `margin()` près ;
+  la nav lit cette marge au lieu de supposer 1 m.
+- `SpaceGraph` v2 : un nœud de mission est une **station** ; une station
+  est une bulle fermée ou s'ouvre sur un **espace**. Deux familles :
+  *faille* (gorge d'un slot de large, stations alternées sur les deux
+  rives, ponts droits puis diagonaux, seuls les diagonaux descendent d'un
+  étage) et *chambre* (caverne de 3 × 3 slots, stations au sol sur ses
+  quatre côtés, piliers de roche). Les vides sont choisis sur le graphe
+  de mission (chaînes induites pour la faille), le but d'abord.
+- **Arêtes impliquées** : un vide relie ce que la mission ne reliait pas
+  (chute depuis un pont vers le fond, sol ouvert d'une chambre). Elles
+  entrent dans la vérification : un vide n'est construit que si la
+  mission reste sans piège ET si ce qu'on atteint sans clé ne change pas.
+- Tunnels : plus court chemin à coûts (réemploi d'un tunnel partageable
+  moins cher que la roche neuve), **tunnels exclusifs tracés d'abord**.
+- `DungeonBake.cpp` éclaté : `DungeonShade`, `DungeonValidate`,
+  `DungeonPopulate`, orchestrateur mince ; un seul champ par bake.
+- Validation de la nav refaite : composantes de marche, chutes modélisées
+  vers la colonne VOISINE (le sol où l'on atterrit en quittant un bord),
+  chaque lien marché le long de SA ligne dans une bande de 4 m (un détour
+  n'excuse plus un pont cassé), et aucun puits : tout endroit atteignable,
+  chutes comprises, a un retour.
+- Torches aux joues de chaque bouche de station sur un vide : de l'autre
+  rive, les lumières marquent où sont les passages.
+
+Leçons :
+- La v1 tirait les tunnels dans l'ordre de la mission ; les tunnels
+  partagés enfermaient les stations avant le passage des verrouillés.
+  Tracer les exclusifs d'abord supprime la plupart des échecs.
+- Un plus-court-chemin produit souvent une rampe qui repasse sous son
+  propre couloir ; le cas courant se refuse pendant la recherche (le
+  prisme de la rampe est la cellule d'où l'on vient), le reste sur le
+  chemin final.
+- Une faille demande des colonnes : sur une grille de 8, le sous-réseau
+  pair n'offre que 2 colonnes de stations. Défaut passé à 10, et le
+  nombre de vides ne baisse qu'après 32 essais (la grille grandit avant).
+- Hors du champ, « à au moins 6 m de toute surface » n'est vrai que si
+  la grille déborde des bornes de 6 m : le test de borne l'a trouvé.
+
+Mesures (mêmes 8 graines, grille 10, 3 étages) :
+
+| Lecture | v1 | après briques 2-3 |
+|---|---|---|
+| Portée de vue moyenne / p90 | 7,6 m / 16,3 m | 12,1 m / 30,7 m |
+| Sols sous ≥ 6 m d'air | 5 % | 40 % |
+| Cellules en surplomb | 20 | 9 695 |
+| Vides / ponts par donjon | 0 / 0 | 2 / 2 à 6 |
+| Chemin critique | 2,75 arêtes | 2,75 (inchangé : brique 5) |
+
+Écart au plan, assumé : le bruit est réglé par forme et non par surface
+(le sol est déjà exact par son plan) ; les familles *puits*, *canyon* et
+*chambre d'extraction* viennent avec leurs thèmes ; les tests donjon
+prennent 52 s au lieu de 13 (à reprendre en brique 7).
+
 ### 8.6 ter Évaluation du code v1 (2026-12-21)
 
 Demandée par le dev avant la suite. Lecture complète de

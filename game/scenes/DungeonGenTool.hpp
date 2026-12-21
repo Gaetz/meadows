@@ -41,8 +41,9 @@ private:
 
     u32 seed { 0 };
     bool seedInit { false };
-    i32 floors { 2 };
-    i32 gridXZ { 8 };
+    i32 floors { 3 };
+    i32 gridXZ { 10 };
+    i32 voids { 2 };
     i32 subCycles { 1 };
     i32 arcRooms { 2 };
     bool baking { false };

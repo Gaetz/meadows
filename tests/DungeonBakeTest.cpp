@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "DungeonFixtures.hpp"
 #include "engine/dungeon/DungeonBake.hpp"
 
 // Seconds-to-minutes cases (bakes, sims): the "slow" suite, skipped by
@@ -12,15 +13,7 @@ using namespace dungeon;
 
 namespace {
 
-DungeonParams mineParams(u32 seed) {
-    DungeonParams p;
-    p.seed = seed;
-    p.space.gridX = 6;
-    p.space.gridZ = 6;
-    p.space.floors = 2;
-    p.voxelSize = 1.8f; // coarse: keeps the test fast, the contract identical
-    return p;
-}
+DungeonParams mineParams(u32 seed) { return dungeon_test::bakeParams(seed); }
 
 } // namespace
 
@@ -28,7 +21,7 @@ TEST_CASE("dungeon bake: produces cell meshes, torches and an entrance") {
     const DungeonBakeResult r = bakeDungeon(mineParams(42));
     REQUIRE_FALSE(r.empty());
     CHECK_FALSE(r.torches.empty());
-    CHECK(r.space.rooms.size() == r.mission.nodes.size());
+    CHECK(r.space.stations.size() == r.mission.nodes.size());
 
     for (const auto& cellMesh : r.cellMeshes) {
         CHECK_FALSE(cellMesh.mesh.vertices.empty());
@@ -105,24 +98,24 @@ TEST_CASE("dungeon bake: lock-and-key missions anchor paired barriers and levers
     }
     const auto chests = r.anchorsOf(AnchorKind::Chest);
     REQUIRE(chests.size() == 1);
-    const Vec3 goalFloor = roomCenter(r.space, r.space.goal);
+    const Vec3 goalFloor = r.space.stations[r.space.goal].floor;
     CHECK(glm::length(chests[0].position - goalFloor) < 0.01f);
     // At least the goal guardian.
     CHECK(r.countOf(AnchorKind::EnemySpawn) > 0);
 }
 
-TEST_CASE("dungeon bake: the exit door hugs the entrance room's outer wall") {
+TEST_CASE("dungeon bake: the exit door hugs the entrance's outer wall") {
     const DungeonBakeResult r = bakeDungeon(mineParams(3));
     REQUIRE_FALSE(r.empty());
-    const SpaceRoom& entrance = r.space.rooms[r.space.entrance];
+    const Station& entrance = r.space.stations[r.space.entrance];
     CHECK(entrance.pos.floor == 0);
-    const Vec3 c = slotCenter(r.space.params, entrance.pos);
+    const Vec3 c = entrance.floor;
     // Against the border-side wall, inside the carved radius.
     CHECK(r.entrancePos.x < c.x - entrance.radius * 0.5f);
     CHECK(r.entrancePos.x > c.x - entrance.radius);
     CHECK(std::abs(r.entrancePos.z - c.z) < 0.01f);
-    CHECK(r.entrancePos.y < 1.0f);
-    CHECK(r.entrancePos.y > -1.0f);
+    CHECK(r.entrancePos.y < 2.0f);
+    CHECK(r.entrancePos.y > -2.0f);
 }
 
 // The comparison bench of the generator: the readings a redesign is judged

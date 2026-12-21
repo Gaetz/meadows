@@ -18,16 +18,16 @@ constexpr f32 kDeckThickness = 3.0f;
 constexpr u32 kSightSamples = 256;
 
 // Free distance from `eye` along `dir` (unit, horizontal). Steps by the
-// field's own distance bound less the wall-noise margin, never under a
-// quarter meter.
-f32 freeDistance(const DensityFn& density, const Vec3& eye, const Vec3& dir) {
+// field's own distance bound less its margin, never under a quarter meter.
+f32 freeDistance(const DensityFn& density, const Vec3& eye, const Vec3& dir,
+                 f32 margin) {
     f32 t = 0.0f;
     while (t < kSightReach) {
         const f32 d = density(eye + dir * t);
         if (d >= 0.0f) {
             break;
         }
-        t += std::max(0.25f, -d - 1.0f);
+        t += std::max(0.25f, -d - margin);
     }
     return std::min(t, kSightReach);
 }
@@ -100,7 +100,7 @@ DungeonMetrics measureMission(const MissionGraph& g) {
 }
 
 void measureSpace(DungeonMetrics& m, const NavGrid& grid,
-                  const DensityFn& density) {
+                  const DensityFn& density, f32 margin) {
     m.walkableCells = static_cast<u32>(grid.levels.size());
     if (grid.empty()) {
         return;
@@ -148,7 +148,8 @@ void measureSpace(DungeonMetrics& m, const NavGrid& grid,
                         (static_cast<f32>(iz) + 0.5f) * grid.cellSize,
                 };
                 for (const Vec3& heading : headings) {
-                    sights.push_back(freeDistance(density, eye, heading));
+                    sights.push_back(
+                        freeDistance(density, eye, heading, margin));
                 }
             }
         }
@@ -172,12 +173,12 @@ str toText(const DungeonMetrics& m) {
         "nodes %u, edges %u, cycles %u, locks %u, decisions %u, "
         "dead ends %u, critical path %u\n"
         "walkable %u, sight mean %.1f m / p90 %.1f m, clearance max %.1f m, "
-        "tall %.0f %%, overlooks %u, triangles %u",
+        "tall %.0f %%, overlooks %u, spaces %u, bridges %u, triangles %u",
         m.nodes, m.edges, m.cycles, m.locks, m.decisions, m.deadEnds,
         m.criticalPath, m.walkableCells, static_cast<f64>(m.sightMean),
         static_cast<f64>(m.sightP90), static_cast<f64>(m.clearanceMax),
-        static_cast<f64>(m.tallShare * 100.0f), m.overlookCells,
-        m.triangles);
+        static_cast<f64>(m.tallShare * 100.0f), m.overlookCells, m.spaces,
+        m.bridges, m.triangles);
     return line;
 }
 

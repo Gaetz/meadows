@@ -1,0 +1,42 @@
+#pragma once
+
+#include "engine/assets/MeshData.hpp"
+#include "engine/core/Defines.hpp"
+#include "engine/core/Rng.hpp"
+#include "engine/dungeon/DensityField.hpp"
+#include "engine/dungeon/DungeonBake.hpp"
+
+// The stages bakeDungeon chains, one file each. Internal to the dungeon
+// library: callers go through bakeDungeon.
+
+namespace dungeon {
+
+// Rock tint, strata and ambient occlusion into the vertex colors, probed in
+// the field itself (never rays against triangles).
+void bakeVertexColors(render::MeshData& mesh, const DensityField& field,
+                      u32 seed);
+
+// Walkability as a GENERATION INVARIANT, checked on the baked nav grid
+// before the expensive mesh pass:
+//   - every station is reachable from the entrance, falls allowed;
+//   - every link is walkable along its OWN line (a detour elsewhere does
+//     not excuse a blocked tunnel or a broken bridge), both ways unless it
+//     is a one-way;
+//   - wherever the player can end up, falls included, a way back to the
+//     entrance exists.
+// A failing embedding is re-rolled.
+bool navValidates(const SpaceGraph& space, const NavGrid& grid,
+                  const Vec3& entrancePos);
+
+// The mission semantics made concrete: barriers and levers, the prize, ore
+// veins, enemies, patrol points. Every anchor stands on a floor the nav grid
+// baked. Only the station pass draws from rng.
+void populateAnchors(DungeonBakeResult& result, const DungeonParams& params,
+                     core::Rng& rng);
+
+// Torch anchors on the walls of lit tunnels and at the mouth of every
+// station that opens on a void.
+void placeTorches(DungeonBakeResult& result, const DungeonParams& params,
+                  const DensityField& field);
+
+} // namespace dungeon

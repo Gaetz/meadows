@@ -8,20 +8,19 @@
 #include "engine/dungeon/DungeonMetrics.hpp"
 #include "engine/dungeon/MissionGraph.hpp"
 #include "engine/dungeon/NavGrid.hpp"
+#include "engine/dungeon/SpaceCarve.hpp"
 #include "engine/dungeon/SpaceGraph.hpp"
 
-// Stage D3+D4+D6 orchestration of the dungeon pipeline (docs/DUNGEON-GEN.md):
-// one pure, deterministic call from a seed to CPU data ready for records —
-// cavern meshes chunked per 64 m cell (vertices LOCAL to the cell corner, the
-// reference transform re-bases them), wall torch anchors, the entrance frame.
-// Vertex colors are baked here: rock tint x low-frequency variation x AO
-// sampled directly in the density field (hemisphere probes — never
-// rays-vs-triangles, which would be O(V*T) on cavern-sized chunks).
-// Runs headless: JobSystem workers or doctests, never the render thread.
+// The orchestration of the dungeon pipeline (docs/DUNGEON-GEN.md): one
+// pure, deterministic call from a seed to CPU data ready for records —
+// rock meshes chunked per 64 m cell (vertices LOCAL to the cell corner, the
+// reference transform re-bases them), the nav grid, light and gameplay
+// anchors, the entrance frame. Runs headless: JobSystem workers or
+// doctests, never the render thread.
 
 namespace dungeon {
 
-constexpr u32 kDungeonBakeVersion = 1;
+constexpr u32 kDungeonBakeVersion = 2;
 
 // The gameplay anchor families populateAnchors derives from the mission
 // semantics. Enum order is the records emitter's staging order
@@ -41,7 +40,7 @@ struct DungeonParams {
     u32 seed { 1337 };
     MissionParams mission;   // seeds inside are overridden from `seed`
     SpaceParams space;
-    DensityParams density;
+    CarveParams carve;
     f32 cellSize { 64.0f };  // must match the interior WorldspaceForm
     f32 voxelSize { 0.8f };
     f32 torchSpacing { 13.0f };
@@ -73,7 +72,7 @@ struct DungeonBakeResult {
     DungeonMetrics metrics; // structure and openness readings of this bake
 
     struct Torch {
-        Vec3 position;   // on the tunnel wall, world (interior) coordinates
+        Vec3 position;   // on a rock wall, world (interior) coordinates
         Vec3 wallNormal; // out of the wall, toward the air
     };
     vector<Torch> torches;
@@ -119,7 +118,7 @@ struct DungeonBakeResult {
         return nullptr;
     }
 
-    Vec3 entrancePos { 0.0f }; // floor point of the entrance room
+    Vec3 entrancePos { 0.0f }; // floor point of the entrance station
     Vec3 entranceDir { -1.0f, 0.0f, 0.0f }; // toward the outside door
     Vec3 boundsMin { 0.0f }; // carved volume bounds (killZ / buriedBelowY)
     Vec3 boundsMax { 0.0f };
@@ -128,19 +127,19 @@ struct DungeonBakeResult {
     bool empty() const { return cellMeshes.empty(); }
 };
 
-// The corridor cell a Locked corridor's barrier stands on, as an index into
-// SpaceEdge::path (never an endpoint). `straight` is false on a turn, where
+// The tunnel cell a Locked tunnel's barrier stands on, as an index into
+// Link::cells (never an endpoint). `straight` is false on a turn, where
 // the gate must span the junction's diagonal (Anchor::width).
 struct BarrierCell {
     size_t index { 0 };
     bool straight { false };
 };
 
-// Pure decision on the corridor polyline: the flat cell nearest the target
-// (the entrance mouth when the lock touches the entrance room, the middle
-// otherwise), straight cells preferred over turns. Requires
-// edge.path.size() >= 3.
-BarrierCell pickBarrierCell(const SpaceEdge& edge, u32 entrance);
+// Pure decision on the tunnel's cells: the flat cell nearest the target
+// (the entrance mouth when the lock touches the entrance station, the
+// middle otherwise), straight cells preferred over turns. Requires
+// link.cells.size() >= 3.
+BarrierCell pickBarrierCell(const Link& link, u32 entrance);
 
 // Deterministic for (params): same seed -> same result, bit for bit.
 DungeonBakeResult bakeDungeon(const DungeonParams& params);

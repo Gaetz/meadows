@@ -62,12 +62,13 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
         seed = static_cast<u32>(seedInt);
     }
     ImGui::SliderInt("Floors", &floors, 1, 4);
-    ImGui::SliderInt("Grid (size)", &gridXZ, 6, 12);
+    ImGui::SliderInt("Grid (size)", &gridXZ, 8, 14);
+    ImGui::SliderInt("Voids (chasms, chambers)", &voids, 0, 3);
     ImGui::SliderInt("Arc rooms (length)", &arcRooms, 1, 4);
     ImGui::SliderInt("Side cycles (complexity)", &subCycles, 0, 4);
     if (baking) {
         ImGui::TextDisabled("Baking (D1..D6 on a worker)...");
-    } else if (ImGui::Button("Bake mine")) {
+    } else if (ImGui::Button("Bake dungeon")) {
         baking = true;
         result.reset();
         dungeon::DungeonParams params;
@@ -77,6 +78,7 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
         params.space.floors = floors;
         params.space.gridX = gridXZ;
         params.space.gridZ = gridXZ;
+        params.space.spaces = voids;
         const auto work = [params, queue = done, jobsRef = ctx.jobs] {
             if (jobsRef && jobsRef->isStopping()) {
                 return; // abandonable at shutdown
@@ -94,8 +96,8 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
             ImGui::TextColored({ 1.0f, 0.5f, 0.4f, 1.0f },
                                "Bake failed to embed: retune (bigger grid?)");
         } else {
-            ImGui::Text("%zu rooms, %zu cells, %zu torches",
-                        result->space.rooms.size(),
+            ImGui::Text("%zu stations, %zu cells, %zu torches",
+                        result->space.stations.size(),
                         result->cellMeshes.size(), result->torches.size());
             ImGui::TextWrapped(
                 "%s", dungeon::toText(result->metrics).c_str());

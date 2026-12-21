@@ -40,15 +40,17 @@ struct DungeonMetrics {
     // stacked through solid rock.
     u32 overlookCells { 0 };
 
+    u32 spaces { 0 };  // voids shared by several stations
+    u32 bridges { 0 }; // mission edges carried across a void
     u32 triangles { 0 }; // filled by bakeDungeon from the cell meshes
 };
 
 DungeonMetrics measureMission(const MissionGraph& mission);
 
 // Adds the space readings to `metrics`. `density` is the field the grid was
-// baked from.
+// baked from, `margin` its distance-bound slack (DensityField::margin).
 void measureSpace(DungeonMetrics& metrics, const NavGrid& grid,
-                  const DensityFn& density);
+                  const DensityFn& density, f32 margin = 1.0f);
 
 // One line per reading, for logs and the editor panel.
 str toText(const DungeonMetrics& metrics);
