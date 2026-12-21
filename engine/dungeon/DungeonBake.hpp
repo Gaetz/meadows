@@ -26,31 +26,110 @@ constexpr u32 kDungeonBakeVersion = 2;
 // semantics. Enum order is the records emitter's staging order
 // (world/dungeon/DungeonRecords.cpp, kAnchorEmits — pinned by static_assert).
 enum class AnchorKind : u8 {
-    Barrier,     // across each Locked corridor (lockId set)
-    Lever,       // in the matching Key room (lockId set)
+    Barrier,     // across each Locked tunnel (lockId set)
+    Lever,       // in the matching Key station (lockId set)
     Chest,       // the Goal prize
-    OreVein,     // Reward rooms (sub-cycle goals) and dead-end lodes
-    EnemySpawn,  // along Dangerous arcs, plain rooms, one Goal guardian
-    NpcSpawn,    // flavor NPC, near the first ore vein
-    PatrolPoint, // plain-room floors: NPC wander anchors
+    Resource,    // what a dead end or a Reward station keeps
+    EnemySpawn,  // hostiles: by intensity, on Dangerous links, as guardians
+    NpcSpawn,    // one flavor character
+    PatrolPoint, // plain stations: NPC wander anchors
+    Prop,        // set dressing placed by a set piece
+    Water,       // a body of still water (halfExtents set)
     Count,
+};
+
+// What a theme hands the populate stage, as opaque SLOTS: the dungeon
+// library never sees a form. A slot is an index into the palette the
+// records stage resolves (world::DungeonPalette); slot 0 is "nothing".
+enum class SpawnRole : u8 {
+    Barrier,
+    Lever,
+    Chest,
+    Resource,
+    Enemy,
+    Guardian, // the one in front of a prize or holding an obstacle
+    Npc,
+    Count,
+};
+
+// One candidate of a role's pool. The intensity range is where in the
+// dungeon it belongs: weak things near the door, the worst near the goal.
+struct SpawnEntry {
+    u32 slot { 0 };
+    f32 weight { 1.0f };
+    f32 minIntensity { 0.0f };
+    f32 maxIntensity { 1.0f };
+};
+
+// Where a set piece may stand.
+enum class SetpieceSite : u8 {
+    Any,
+    DeadEnd,     // a plain station with a single way in
+    Reward,
+    Obstacle,
+    Heart,
+    Antechamber,
+    Vault,
+    Rim,         // a station that opens on a void
+};
+
+// Where in its station a feature goes, relative to the way the player
+// comes in — never as coordinates.
+enum class FeaturePlace : u8 {
+    Centre,
+    Scatter, // anywhere on the floor
+    Wall,    // against the rock
+    WayIn,   // on the side the station is entered from
+    FarEnd,  // across the station from the way in
+};
+
+struct SetpieceFeature {
+    u32 slot { 0 };
+    i32 countMin { 1 };
+    i32 countMax { 1 };
+    FeaturePlace place { FeaturePlace::Scatter };
+    bool actor { false }; // spawned as a hostile, on a wall-clear floor
+};
+
+// A small scene a station is dressed as: a camp, a shrine, a collapsed
+// store. Chosen per station among those whose site and intensity fit.
+struct Setpiece {
+    SetpieceSite site { SetpieceSite::Any };
+    f32 weight { 1.0f };
+    i32 maxPerDungeon { 99 };
+    f32 minIntensity { 0.0f };
+    f32 maxIntensity { 1.0f };
+    vector<SetpieceFeature> features;
+};
+
+struct PopulateParams {
+    // The default pools give each role its own slot, 1 + the role's index
+    // (the legacy kit order of world::DungeonKit).
+    vector<SpawnEntry> pools[static_cast<size_t>(SpawnRole::Count)] {
+        { { 1 } }, { { 2 } }, { { 3 } }, { { 4 } },
+        { { 5 } }, { { 6 } }, { { 7 } },
+    };
+    vector<Setpiece> setpieces;
+    // Hostiles in a plain station: its intensity times this, rounded by
+    // the seed.
+    f32 enemiesPerStation { 1.4f };
+    f64 bonusResourceChance { 0.25 };
+    // The chance a plain station is dressed as a set piece when one fits;
+    // the named places (heart, vault, obstacle, reward) always are.
+    f64 setpieceChance { 0.6 };
 };
 
 struct DungeonParams {
     u32 seed { 1337 };
-    MissionParams mission;   // seeds inside are overridden from `seed`
+    MissionParams mission; // seeds inside are overridden from `seed`
     SpaceParams space;
     CarveParams carve;
-    f32 cellSize { 64.0f };  // must match the interior WorldspaceForm
+    PopulateParams populate;
+    f32 cellSize { 64.0f }; // must match the interior WorldspaceForm
     f32 voxelSize { 0.8f };
-    f32 torchSpacing { 13.0f };
+    f32 torchSpacing { 13.0f }; // meters along a lit tunnel; <= 0: no torch
     f32 navCellSize { 0.5f };
     f32 navMinClearance { 1.8f };
-    // Population density (deterministic per seed): plain rooms roll an
-    // enemy and possibly a bonus ore vein; dead-end rooms ALWAYS hold a
-    // vein (the mine's lodes — what dead ends are for).
-    f64 enemyChancePerRoom { 0.45 };
-    f64 bonusVeinChancePerRoom { 0.25 };
     // No per-chunk decimation: assets::simplifyMesh does not lock borders,
     // so it would crack the chunk seams. If profiling demands it, the named
     // extension is border-locked simplification (meshopt_SimplifyLockBorder).
@@ -87,6 +166,8 @@ struct DungeonBakeResult {
         f32 yawDeg { 0.0f };
         u32 lockId { 0 };
         f32 width { 1.0f };
+        u32 slot { 0 };              // palette slot, 0 = none
+        Vec3 halfExtents { 0.0f };   // Water: the box, centred on position
     };
     // All kinds interleaved in populate order. Within one kind the order
     // is the family's index order: the records emitter keys reference ids

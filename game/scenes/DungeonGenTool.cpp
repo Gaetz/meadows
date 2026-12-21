@@ -1,5 +1,6 @@
 #include "game/scenes/DungeonGenTool.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -7,13 +8,14 @@
 #include <imgui.h>
 
 #include "data/forms/CoreForms.hpp"
+#include "data/forms/DungeonForms.hpp"
 #include "data/forms/FormQuery.hpp"
 #include "data/forms/VisualForms.hpp"
 #include "engine/assets/CookedMesh.hpp"
-#include "gameplay/interaction/FurnitureForms.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/platform/Paths.hpp"
 #include "world/dungeon/DungeonRecords.hpp"
+#include "world/dungeon/DungeonTheme.hpp"
 #include "world/worldspace/WorldForms.hpp"
 
 namespace game {
@@ -21,7 +23,8 @@ namespace game {
 namespace {
 
 // The generated-records guid family, next slot after terrain's 7e88a111:
-// one dungeon per seed, stable across re-Accepts (re-bake = patch).
+// stable across re-Accepts (re-bake = patch). The caller combines it with
+// the theme.
 core::Guid dungeonGuidFor(u32 seed) {
     char text[40];
     std::snprintf(text, sizeof(text), "7e88a112-0000-4000-8000-%012llx",
@@ -51,39 +54,65 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
         seed = ctx.defaultSeed;
         seedInit = true;
     }
-    dungeon::DungeonBakeResult baked;
-    while (done->tryPop(baked)) {
+    Baked finished;
+    while (done->tryPop(finished)) {
         baking = false;
-        result = std::move(baked);
+        baked = std::move(finished);
     }
 
+    vector<const data::DungeonThemeForm*> themes;
+    data::forEach<data::DungeonThemeForm>(
+        ctx.forms,
+        [&](const data::DungeonThemeForm& theme) { themes.push_back(&theme); });
+    if (themes.empty()) {
+        ImGui::TextDisabled("No DungeonThemeForm in the plugin stack "
+                            "(base/dungeons.toml).");
+        return;
+    }
+    themeIndex = std::clamp(themeIndex, 0, static_cast<i32>(themes.size()) - 1);
+    const data::DungeonThemeForm& theme =
+        *themes[static_cast<size_t>(themeIndex)];
+    if (ImGui::BeginCombo("Theme", theme.editorId.c_str())) {
+        for (i32 i = 0; i < static_cast<i32>(themes.size()); ++i) {
+            if (ImGui::Selectable(
+                    themes[static_cast<size_t>(i)]->editorId.c_str(),
+                    i == themeIndex)) {
+                themeIndex = i;
+            }
+        }
+        ImGui::EndCombo();
+    }
     int seedInt = static_cast<int>(seed);
     if (ImGui::InputInt("Dungeon seed", &seedInt)) {
         seed = static_cast<u32>(seedInt);
     }
-    ImGui::SliderInt("Floors", &floors, 1, 4);
-    ImGui::SliderInt("Grid (size)", &gridXZ, 8, 14);
-    ImGui::SliderInt("Voids (chasms, chambers)", &voids, 0, 3);
-    ImGui::SliderInt("Arc rooms (length)", &arcRooms, 1, 4);
-    ImGui::SliderInt("Nested cycles (complexity)", &subCycles, 0, 4);
+    ImGui::Checkbox("Override the theme's layout", &overrideLayout);
+    if (overrideLayout) {
+        ImGui::SliderInt("Floors", &floors, 1, 4);
+        ImGui::SliderInt("Grid (size)", &gridXZ, 8, 14);
+        ImGui::SliderInt("Voids (chasms, chambers)", &voids, 0, 3);
+    }
     if (baking) {
-        ImGui::TextDisabled("Baking (D1..D6 on a worker)...");
+        ImGui::TextDisabled("Baking on a worker...");
     } else if (ImGui::Button("Bake dungeon")) {
         baking = true;
-        result.reset();
-        dungeon::DungeonParams params;
-        params.seed = seed;
-        params.mission.nestedCycles = subCycles;
-        params.mission.arcRoomsMax = arcRooms;
-        params.space.floors = floors;
-        params.space.gridX = gridXZ;
-        params.space.gridZ = gridXZ;
-        params.space.spaces = voids;
-        const auto work = [params, queue = done, jobsRef = ctx.jobs] {
+        baked.reset();
+        world::DungeonThemeBuild build =
+            world::buildDungeonTheme(ctx.forms, theme, seed);
+        if (overrideLayout) {
+            build.params.space.floors = floors;
+            build.params.space.gridX = gridXZ;
+            build.params.space.gridZ = gridXZ;
+            build.params.space.spaces = voids;
+        }
+        const auto work = [build = std::move(build), queue = done,
+                           jobsRef = ctx.jobs, themeId = theme.id,
+                           themeName = theme.editorId, bakeSeed = seed] {
             if (jobsRef && jobsRef->isStopping()) {
                 return; // abandonable at shutdown
             }
-            queue->push(dungeon::bakeDungeon(params));
+            queue->push({ dungeon::bakeDungeon(build.params), build.palette,
+                          themeId, themeName, bakeSeed });
         };
         if (ctx.jobs) {
             ctx.jobs->enqueue(work);
@@ -91,16 +120,18 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
             work();
         }
     }
-    if (result) {
-        if (result->empty()) {
+    if (baked) {
+        const dungeon::DungeonBakeResult& result = baked->result;
+        if (result.empty()) {
             ImGui::TextColored({ 1.0f, 0.5f, 0.4f, 1.0f },
-                               "Bake failed to embed: retune (bigger grid?)");
+                               "Bake failed: no layout passed (bigger grid, "
+                               "fewer voids?)");
         } else {
-            ImGui::Text("%zu stations, %zu cells, %zu torches",
-                        result->space.stations.size(),
-                        result->cellMeshes.size(), result->torches.size());
-            ImGui::TextWrapped(
-                "%s", dungeon::toText(result->metrics).c_str());
+            ImGui::Text("%s, seed %u: %zu stations, %zu cells, %zu torches",
+                        baked->themeName.c_str(), baked->seed,
+                        result.space.stations.size(),
+                        result.cellMeshes.size(), result.torches.size());
+            ImGui::TextWrapped("%s", dungeon::toText(result.metrics).c_str());
             if (ImGui::Button("Accept -> records (door here)")) {
                 accept(ctx);
             }
@@ -111,7 +142,7 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
 }
 
 void DungeonGenTool::accept(const DungeonGenContext& ctx) {
-    if (!result || result->empty()) {
+    if (!baked || baked->result.empty()) {
         return;
     }
     const auto* activeWs = static_cast<const world::WorldspaceForm*>(
@@ -120,22 +151,31 @@ void DungeonGenTool::accept(const DungeonGenContext& ctx) {
         LOG_ERROR("Dungeon gen: no active worldspace for the door");
         return;
     }
-    const core::Guid dungeonId = dungeonGuidFor(seed);
+    const dungeon::DungeonBakeResult* result = &baked->result;
+    const u32 bakedSeed = baked->seed;
+    // One identity per (seed, theme): the same seed in another theme is
+    // another dungeon, not an overwrite of the first.
+    const core::Guid dungeonId =
+        core::Guid::combine(dungeonGuidFor(bakedSeed), baked->theme);
+    const bool acceptedBefore =
+        std::find(accepted.begin(), accepted.end(), dungeonId) !=
+        accepted.end();
     // Records for this dungeon already RESOLVED (a mod exported by an
     // earlier session): staging updates them in place, so this session
     // plays THIS bake — but the mod on disk still carries the old one.
-    if (ctx.forms.find(dungeonId) && !acceptedSeeds.contains(seed)) {
-        LOG_WARN("Dungeon gen: seed {} was exported by a previous session — "
-                 "its records are updated live to this bake. Export again "
-                 "or the next session reloads the old version.",
-                 seed);
+    if (ctx.forms.find(dungeonId) && !acceptedBefore) {
+        LOG_WARN("Dungeon gen: {} seed {} was exported by a previous "
+                 "session — its records are updated live to this bake. "
+                 "Export again or the next session reloads the old version.",
+                 baked->themeName, bakedSeed);
     }
     // Assets: write EVERY file first, register nothing until all of them
     // landed — a failed write must leave no half-registered state (the
     // seed stays un-accepted, so Accept can simply be retried; orphan
     // files from the failed run are rewritten then).
-    char dirName[64];
-    std::snprintf(dirName, sizeof(dirName), "dungeon_%u", seed);
+    char dirName[96];
+    std::snprintf(dirName, sizeof(dirName), "%s_%u", baked->themeName.c_str(),
+                  bakedSeed);
     const auto modsDir = platform::executableDir() / "data" / "mods";
     const auto dir = modsDir / "dungeons" / dirName;
     std::error_code errc;
@@ -168,7 +208,9 @@ void DungeonGenTool::accept(const DungeonGenContext& ctx) {
     writtenAssets.emplace_back(navAssetGuid(dungeonId),
                                str { "dungeons/" } + dirName + "/nav.nvg");
 
-    acceptedSeeds.insert(seed);
+    if (!acceptedBefore) {
+        accepted.push_back(dungeonId);
+    }
     for (const auto& [asset, relative] : writtenAssets) {
         ctx.assetDb.add(asset, modsDir, relative);
         ctx.levelEditor.addExportAsset(asset, relative);
@@ -198,38 +240,19 @@ void DungeonGenTool::accept(const DungeonGenContext& ctx) {
         }
     });
 
-    // The mine kit (mine-kit.toml), resolved by editorId: gameplay anchors
-    // become real records. Any missing form just skips its family.
-    world::DungeonKit kit;
-    const auto guidOf = [](const auto* form) {
-        return form ? form->id : core::Guid {};
+    char dungeonName[96];
+    std::snprintf(dungeonName, sizeof(dungeonName), "%s_%u",
+                  baked->themeName.c_str(), bakedSeed);
+    const str name = dungeonName;
+    const std::function<core::Guid(i32, i32)> cellAsset = [&](i32 cx, i32 cz) {
+        return cellMeshAssetGuid(dungeonId, cx, cz);
     };
-    kit.barrier = guidOf(
-        data::findByEditorId<data::StaticForm>(ctx.forms, "MineBarrier"));
-    kit.lever = guidOf(data::findByEditorId<gameplay::FurnitureForm>(
-        ctx.forms, "MineLever"));
-    kit.chest = guidOf(data::findByEditorId<gameplay::FurnitureForm>(
-        ctx.forms, "MineChest"));
-    kit.oreItem = guidOf(
-        data::findByEditorId<data::MiscItemForm>(ctx.forms, "OreChunk"));
-    kit.enemy = guidOf(
-        data::findByEditorId<data::ActorForm>(ctx.forms, "Bandit"));
-    kit.npc = guidOf(
-        data::findByEditorId<data::ActorForm>(ctx.forms, "MineHermit"));
-    if (!kit.barrier.isValid() || !kit.lever.isValid() ||
-        !kit.chest.isValid()) {
-        LOG_WARN("Dungeon gen: mine-kit forms missing (is mine-kit.toml in "
-                 "the plugin stack of this session?) — the affected "
-                 "families will not be staged");
-    }
-
-    char dungeonName[64];
-    std::snprintf(dungeonName, sizeof(dungeonName), "Mine_%u", seed);
-    const world::DungeonStageResult staged = world::stageDungeonRecords(
-        ctx.levelEditor.editSession(), ctx.forms, ctx.worldModel, *result,
-        dungeonId, dungeonName,
-        [&](i32 cx, i32 cz) { return cellMeshAssetGuid(dungeonId, cx, cz); },
-        navAsset, { anchor }, kit, doorModel, doorMaterial);
+    const vector<world::DungeonAnchor> anchors { anchor };
+    const world::DungeonStageResult staged =
+        world::stageDungeonRecords(world::DungeonStageInputs {
+            ctx.levelEditor.editSession(), ctx.forms, ctx.worldModel, *result,
+            dungeonId, name, cellAsset, navAsset, anchors, baked->palette,
+            doorModel, doorMaterial });
     LOG_INFO("Dungeon gen: '{}' staged ({} cells, {} torches) — door at "
              "({:.1f}, {:.1f}, {:.1f}); Export writes the mod",
              dungeonName, staged.cellCount, staged.torchCount,

@@ -1,0 +1,181 @@
+#pragma once
+
+#include "data/forms/Form.hpp"
+
+// Dungeon THEMES (docs/DUNGEON-GEN.md §8): one record per kind of dungeon
+// the generator can make — a natural cave, an abandoned mine, an ice cave.
+// A theme is the whole dial: the anatomy and patterns of the mission, how
+// the place is laid out and dug, what lives in it and how it is dressed.
+// It mirrors dungeon::DungeonParams (world::buildDungeonTheme maps it) and
+// owns three families of child records:
+//   - DungeonSpawnForm: what a role is instantiated from (a pool, weighted,
+//     each entry at home in a range of intensity);
+//   - DungeonSetpieceForm: a small scene a station can be dressed as;
+//   - DungeonSetpieceFeatureForm: what a scene is made of, placed by
+//     relation to the way in, never by coordinates.
+// Mods add themes, or retune and extend these like any other record.
+
+namespace data {
+
+class FormTypeRegistry;
+
+struct DungeonThemeForm : Form {
+    str displayName;
+
+    // Mission. archetype: 0 descent, 1 hub, 2 gauntlet. patternMask: one
+    // bit per dungeon::CyclePattern, in enum order.
+    i32 archetype { 0 };
+    i32 patternMask { 0x3FF };
+    i32 approachRooms { 1 };
+    i32 arcRoomsMin { 1 };
+    i32 arcRoomsMax { 2 };
+    i32 nestedCycles { 1 };
+    i32 maxDepth { 2 };
+    i32 sideBranches { 2 };
+    bool serviceExit { true };
+    bool foreshadow { true };
+    bool vaultLocked { true };
+
+    // Layout.
+    i32 floors { 3 };
+    i32 grid { 10 };
+    f32 cellSpacing { 14.0f };
+    f32 floorSpacing { 11.0f };
+    f32 roomRadiusMin { 6.0f };
+    f32 roomRadiusMax { 8.0f };
+    f32 slotHeightJitter { 1.5f };
+    i32 spaces { 2 };
+    i32 spaceStationsMin { 2 };
+    i32 spaceStationsMax { 4 };
+    f32 chamberShare { 0.35f };
+    f32 spaceHeadroom { 9.0f };
+    f32 waterShare { 0.0f };
+    f32 waterDepth { 2.2f };
+
+    // Carving.
+    f32 tunnelRadius { 2.2f };
+    f32 roomHeight { 7.5f };
+    f32 noiseAmplitude { 0.9f };
+    f32 noiseWavelength { 7.0f };
+    f32 corridorWobble { 2.0f };
+    f32 voidNoise { 2.2f };
+    f32 bridgeRadius { 2.0f };
+    i32 chamberPillars { 3 };
+
+    // Population. torchSpacing <= 0: nobody lit the place.
+    f32 torchSpacing { 13.0f };
+    f32 enemiesPerStation { 1.4f };
+    f32 bonusResourceChance { 0.25f };
+    f32 setpieceChance { 0.6f };
+
+    // Look.
+    Vec3 waterTint { 0.06f, 0.20f, 0.22f };
+    f32 waterChop { 0.15f };
+
+    REFLECT_BEGIN(DungeonThemeForm, Form)
+        REFLECT_FIELD(displayName)
+        REFLECT_FIELD(archetype)
+        REFLECT_FIELD(patternMask)
+        REFLECT_FIELD(approachRooms)
+        REFLECT_FIELD(arcRoomsMin)
+        REFLECT_FIELD(arcRoomsMax)
+        REFLECT_FIELD(nestedCycles)
+        REFLECT_FIELD(maxDepth)
+        REFLECT_FIELD(sideBranches)
+        REFLECT_FIELD(serviceExit)
+        REFLECT_FIELD(foreshadow)
+        REFLECT_FIELD(vaultLocked)
+        REFLECT_FIELD(floors)
+        REFLECT_FIELD(grid)
+        REFLECT_FIELD(cellSpacing)
+        REFLECT_FIELD(floorSpacing)
+        REFLECT_FIELD(roomRadiusMin)
+        REFLECT_FIELD(roomRadiusMax)
+        REFLECT_FIELD(slotHeightJitter)
+        REFLECT_FIELD(spaces)
+        REFLECT_FIELD(spaceStationsMin)
+        REFLECT_FIELD(spaceStationsMax)
+        REFLECT_FIELD(chamberShare)
+        REFLECT_FIELD(spaceHeadroom)
+        REFLECT_FIELD(waterShare)
+        REFLECT_FIELD(waterDepth)
+        REFLECT_FIELD(tunnelRadius)
+        REFLECT_FIELD(roomHeight)
+        REFLECT_FIELD(noiseAmplitude)
+        REFLECT_FIELD(noiseWavelength)
+        REFLECT_FIELD(corridorWobble)
+        REFLECT_FIELD(voidNoise)
+        REFLECT_FIELD(bridgeRadius)
+        REFLECT_FIELD(chamberPillars)
+        REFLECT_FIELD(torchSpacing)
+        REFLECT_FIELD(enemiesPerStation)
+        REFLECT_FIELD(bonusResourceChance)
+        REFLECT_FIELD(setpieceChance)
+        REFLECT_FIELD(waterTint)
+        REFLECT_FIELD(waterChop)
+    REFLECT_END()
+};
+
+// One candidate of a role's pool. role: "barrier", "lever", "chest",
+// "resource", "enemy", "guardian", "npc".
+struct DungeonSpawnForm : Form {
+    core::Guid parent; // DungeonThemeForm
+    str role { "enemy" };
+    core::Guid form;
+    f32 weight { 1.0f };
+    f32 minIntensity { 0.0f };
+    f32 maxIntensity { 1.0f };
+
+    REFLECT_BEGIN(DungeonSpawnForm, Form)
+        REFLECT_FIELD(parent)
+        REFLECT_FIELD(role)
+        REFLECT_FIELD(form)
+        REFLECT_FIELD(weight)
+        REFLECT_FIELD(minIntensity)
+        REFLECT_FIELD(maxIntensity)
+    REFLECT_END()
+};
+
+// A scene. site: "any", "deadend", "reward", "obstacle", "heart",
+// "antechamber", "vault", "rim".
+struct DungeonSetpieceForm : Form {
+    core::Guid parent; // DungeonThemeForm
+    str site { "any" };
+    f32 weight { 1.0f };
+    i32 maxPerDungeon { 99 };
+    f32 minIntensity { 0.0f };
+    f32 maxIntensity { 1.0f };
+
+    REFLECT_BEGIN(DungeonSetpieceForm, Form)
+        REFLECT_FIELD(parent)
+        REFLECT_FIELD(site)
+        REFLECT_FIELD(weight)
+        REFLECT_FIELD(maxPerDungeon)
+        REFLECT_FIELD(minIntensity)
+        REFLECT_FIELD(maxIntensity)
+    REFLECT_END()
+};
+
+// One thing of a scene. place: "centre", "scatter", "wall", "wayin",
+// "farend". actor: spawned as a hostile, on a wall-clear floor.
+struct DungeonSetpieceFeatureForm : Form {
+    core::Guid parent; // DungeonSetpieceForm
+    core::Guid form;
+    i32 countMin { 1 };
+    i32 countMax { 1 };
+    str place { "scatter" };
+    bool actor { false };
+
+    REFLECT_BEGIN(DungeonSetpieceFeatureForm, Form)
+        REFLECT_FIELD(parent)
+        REFLECT_FIELD(form)
+        REFLECT_FIELD(countMin)
+        REFLECT_FIELD(countMax)
+        REFLECT_FIELD(place)
+        REFLECT_FIELD(actor)
+    REFLECT_END()
+};
+
+void registerDungeonFormTypes(FormTypeRegistry& registry);
+
+} // namespace data

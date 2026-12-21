@@ -64,7 +64,7 @@ DungeonBakeResult bakeDungeon(const DungeonParams& params) {
     }
 
     core::Rng populateRng(params.seed ^ 0xE11E31E5u);
-    populateAnchors(result, params, populateRng);
+    populateAnchors(result, params, populateRng, *field);
     placeTorches(result, params, *field);
 
     const DensityFn densityFn = [&field](const Vec3& p) {

@@ -975,6 +975,51 @@ donjon de 138 s à 27 s.
 (La part de sols ouverts baisse parce que le donjon a deux fois plus de
 tunnels pour le même nombre de vides.)
 
+**Brique 6 — thèmes, mises en scène, eau (2026-12-21).**
+
+- **Le thème est un enregistrement** : `DungeonThemeForm`
+  (`data/forms/DungeonForms.hpp`) porte tout le réglage — archétype et
+  motifs permis, tracé, creusage, peuplement, teinte de l'eau — et trois
+  familles d'enfants : `DungeonSpawnForm` (pool d'un rôle, pondéré,
+  chaque entrée chez elle dans une plage d'intensité),
+  `DungeonSetpieceForm` et `DungeonSetpieceFeatureForm`.
+  `world::buildDungeonTheme` est le seul lecteur : il rend les paramètres
+  plats du bake et une **palette**.
+- **Slots opaques** : la bibliothèque donjon ne voit jamais une form.
+  Chaque ancre porte un slot ; `world::DungeonPalette` le résout. Le
+  `DungeonKit` à six cases n'est plus qu'une palette parmi d'autres.
+- **Mises en scène** (modèle Brogue) : une scène choisit son site
+  (cul-de-sac, récompense, obstacle, cœur, antichambre, coffre-fort,
+  bord de vide, n'importe où) et sa plage d'intensité ; ses éléments se
+  placent par relation — centre, sol, contre la paroi, côté entrée, fond
+  de la station. Les lieux nommés sont toujours habillés, les autres
+  selon `setpieceChance`.
+- **Hostiles par intensité** au lieu du tirage à 45 % : une station
+  simple en reçoit `intensité × enemiesPerStation` ; un obstacle est tenu
+  par un gardien, doublé au fond du donjon.
+- **Eau** : une faille peut être noyée (`waterShare`). Son sol descend
+  sous ses stations les plus basses, qui restent au sec ; une **berge**
+  monte de l'eau vers chacune d'elles le long de la paroi ; le bake émet
+  une ancre `Water`, les records un `WaterVolumeForm` par plan d'eau.
+  Qui tombe d'un pont nage jusqu'à la berge — et la vérification « aucun
+  puits » le garantit sans règle de plus.
+- Options de thème nées de la grotte : `vaultLocked` (sans serrure, ce
+  qui garde la clé garde le coffre lui-même) et `torchSpacing ≤ 0`
+  (personne n'a éclairé le lieu).
+- Familles de références élargies à 65 536 guids chacune (à 256, les
+  props d'un donjon auraient débordé sur la famille suivante).
+- L'outil choisit un thème ; l'identité d'un donjon est (graine, thème).
+- `game/data/base/dungeons.toml` : thèmes **DungeonCave** et
+  **DungeonMine**, 40 enregistrements, validés par `cooker validate` sur
+  toute la pile de plugins. `mine-kit.toml` reste : ses forms servent
+  aux deux thèmes.
+
+Ce que la brique ne fait pas encore : les verrous naturels de la grotte
+(siphon à traverser à la nage, étroiture) — la grotte se passe de
+serrures ; les mises en scène n'ont que les props du dépôt (feu de camp,
+caisses, wagon, blocs, lit, siège) ; les PNJ ne savent pas que l'eau est
+de l'eau.
+
 ### 8.6 ter Évaluation du code v1 (2026-12-21)
 
 Demandée par le dev avant la suite. Lecture complète de

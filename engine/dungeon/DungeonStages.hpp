@@ -32,11 +32,11 @@ bool navValidates(const SpaceGraph& space, const NavGrid& grid,
 // from the eye to the thing shown.
 u32 clearSights(const SpaceGraph& space, const DensityField& field);
 
-// The mission semantics made concrete: barriers and levers, the prize, ore
-// veins, enemies, patrol points. Every anchor stands on a floor the nav grid
-// baked. Only the station pass draws from rng.
+// The mission semantics made concrete: barriers and levers, the prize,
+// resources, hostiles by intensity, set pieces, patrol points, water. Every
+// anchor stands on a floor the nav grid baked.
 void populateAnchors(DungeonBakeResult& result, const DungeonParams& params,
-                     core::Rng& rng);
+                     core::Rng& rng, const DensityField& field);
 
 // Torch anchors on the walls of lit tunnels and at the mouth of every
 // station that opens on a void.

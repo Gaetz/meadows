@@ -68,6 +68,34 @@ void carveSpace(const SpaceGraph& graph, u32 index, const CarveParams& params,
         plan.shapes.push_back(throat);
     }
 
+    // A flooded void: a shore from the water up to each of its lowest
+    // stations, along the wall toward the middle of the void — whoever
+    // falls in swims to one and walks out.
+    if (space.flooded()) {
+        for (const u32 s : space.stations) {
+            const Station& station = graph.stations[s];
+            if (station.floor.y > space.waterY + 1.0f) {
+                continue;
+            }
+            const Vec3 toMiddle { centre.x - station.floor.x, 0.0f,
+                                  centre.z - station.floor.z };
+            Vec3 along = toMiddle - station.mouth * glm::dot(toMiddle, station.mouth);
+            const f32 span = glm::length(along);
+            along = span > 0.5f ? along / span
+                                : Vec3 { station.mouth.z, 0.0f,
+                                         -station.mouth.x };
+            const Vec3 top = station.floor + station.mouth * (reach - 2.5f);
+            const f32 drop = station.floor.y - space.floorY;
+            const Vec3 foot = top + along * (drop / 0.4f);
+            const Vec3 sink { 0.0f, -0.5f, 0.0f };
+            plan.shapes.push_back(solidBeam(top + sink,
+                                            { foot.x, space.floorY - 0.5f,
+                                              foot.z },
+                                            2.2f, station.floor.y,
+                                            space.floorY, 0.3f));
+        }
+    }
+
     if (space.family != SpaceFamily::Chamber) {
         return;
     }

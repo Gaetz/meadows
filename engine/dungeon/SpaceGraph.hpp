@@ -66,6 +66,12 @@ struct Space {
     Vec3 boxMin { 0.0f };
     Vec3 boxMax { 0.0f };
     f32 floorY { 0.0f };
+    // Still water on the void's floor: its surface, kNoWater when dry. A
+    // flooded void's floor lies below its lowest stations, which stay dry;
+    // a shore climbs from the water to each of them.
+    static constexpr f32 kNoWater = -1e9f;
+    f32 waterY { kNoWater };
+    bool flooded() const { return waterY > kNoWater * 0.5f; }
 };
 
 // How a mission edge is carried in space.
@@ -117,6 +123,9 @@ struct SpaceParams {
     i32 spaceStationsMax { 4 };
     f64 chamberShare { 0.35 };
     f32 spaceHeadroom { 9.0f }; // air above a void's highest station
+    // The chance a chasm holds water on its floor, and how deep.
+    f64 waterShare { 0.0 };
+    f32 waterDepth { 2.2f };
     // Build the mission's sight lines: a gorge from the seeing end, the
     // seen end as its guest.
     bool sights { true };

@@ -38,6 +38,7 @@
     DungeonNavTest.cpp
     DungeonRecordsTest.cpp
     DungeonSpaceTest.cpp
+    DungeonThemeTest.cpp
     EcsTest.cpp
     EditorLayoutsTest.cpp
     EditSessionTest.cpp

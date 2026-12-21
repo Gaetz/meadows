@@ -269,7 +269,7 @@ TEST_CASE("dungeon nav: every gameplay anchor stands on a walkable floor") {
     checkFamily("enemy", enemies);
     checkFamily("lever", r.anchorsOf(AnchorKind::Lever));
     checkFamily("chest", r.anchorsOf(AnchorKind::Chest));
-    checkFamily("vein", r.anchorsOf(AnchorKind::OreVein));
+    checkFamily("vein", r.anchorsOf(AnchorKind::Resource));
     checkFamily("npc", npcs);
     checkFamily("patrol", r.anchorsOf(AnchorKind::PatrolPoint));
     checkFamily("barrier", r.anchorsOf(AnchorKind::Barrier));

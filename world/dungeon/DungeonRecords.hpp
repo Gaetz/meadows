@@ -26,17 +26,31 @@ struct DungeonAnchor {
     f32 yawDeg { 0.0f };
 };
 
-// The mine kit: base forms the gameplay anchors are instantiated from
-// (mine-kit.toml, resolved by editorId at Accept). A null guid skips that
-// family — the dungeon stays walkable without the kit, just bare.
+// What the bake's opaque slots stand for: the form each one is instantiated
+// from, and the look of the place. Built from a DungeonThemeForm
+// (world/dungeon/DungeonTheme) or, for a bare kit, by paletteOf. A slot
+// without a valid form skips its anchor — the dungeon stays walkable, just
+// barer.
+struct DungeonPalette {
+    vector<core::Guid> forms; // index = slot; slot 0 is "nothing"
+    Vec3 waterTint { 0.06f, 0.20f, 0.22f };
+    f32 waterChop { 0.15f };
+
+    core::Guid at(u32 slot) const {
+        return slot < forms.size() ? forms[slot] : core::Guid {};
+    }
+};
+
+// A fixed kit, one form per role, on the slots of the bake's default pools.
 struct DungeonKit {
-    core::Guid barrier; // StaticForm, across Locked corridors
+    core::Guid barrier; // StaticForm, across Locked tunnels
     core::Guid lever;   // FurnitureForm category "lever"
     core::Guid chest;   // FurnitureForm category "container" (+ loadout)
-    core::Guid oreItem; // MiscItemForm, spawns as a pickable item
+    core::Guid oreItem; // what a dead end keeps: spawns as a pickable item
     core::Guid enemy;   // ActorForm (hostile through its faction tag)
     core::Guid npc;     // ActorForm flavor character
 };
+DungeonPalette paletteOf(const DungeonKit& kit);
 
 // The barrier a lever opens, derived from the lever's REFERENCE guid — the
 // scene inverts the pairing at pull time with zero stored state.
@@ -68,7 +82,7 @@ struct DungeonStageInputs {
     const std::function<core::Guid(i32 cx, i32 cz)>& cellMeshAsset;
     const core::Guid& navAsset;
     const vector<DungeonAnchor>& anchors;
-    const DungeonKit& kit;
+    const DungeonPalette& palette;
     const core::Guid& doorModel;
     const core::Guid& doorMaterial;
 };

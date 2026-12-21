@@ -212,9 +212,16 @@ void buildSkeleton(MissionGraph& g, BuildContext& ctx,
     switch (p.archetype) {
     case Archetype::Descent: {
         buildCycle(g, ctx, p, antechamber, heart, drawPattern(ctx, p), 0);
-        const u32 lockId = ++ctx.nextLockId;
-        addEdge(g, heart, g.goal, EdgeKind::Locked, false, lockId);
-        addGuardedKey(g, heart, lockId);
+        if (p.vaultLocked) {
+            const u32 lockId = ++ctx.nextLockId;
+            addEdge(g, heart, g.goal, EdgeKind::Locked, false, lockId);
+            addGuardedKey(g, heart, lockId);
+        } else {
+            const u32 guard = addNode(g, NodeKind::Obstacle, 0,
+                                      CyclePattern::GuardedShortcut);
+            addEdge(g, heart, guard);
+            addEdge(g, guard, g.goal);
+        }
         break;
     }
     case Archetype::Hub: {

@@ -23,6 +23,8 @@ constexpr i32 kCorridorExclusive = -3;
 constexpr i32 kBlocked = -4;
 // How far a bridge runs level along its span before it may slope.
 constexpr f32 kBridgeFlat = 5.0f;
+// How far under its lowest stations a flooded void's water stands.
+constexpr f32 kWaterFreeboard = 0.6f;
 
 struct Grid {
     i32 sx { 0 }, sz { 0 }, sf { 0 };
@@ -883,7 +885,13 @@ bool tryEmbed(const MissionGraph& mission, const SpaceParams& params,
                                         Vec3 { c.x + half, 0.0f, c.z + half });
             }
             space.floorY = lowest;
-            space.boxMin.y = lowest;
+            if (pick.family == SpaceFamily::Chasm &&
+                rng.chance(params.waterShare)) {
+                // The surface stays a step under the lowest stations.
+                space.waterY = lowest - kWaterFreeboard;
+                space.floorY = space.waterY - params.waterDepth;
+            }
+            space.boxMin.y = space.floorY;
             space.boxMax.y = highest + params.spaceHeadroom +
                              static_cast<f32>(layout.extraFloorsUp) *
                                  params.floorSpacing;

@@ -164,6 +164,9 @@ struct MissionParams {
     // A sight line from the antechamber to the goal: the prize is shown
     // long before it is reached.
     bool foreshadow { true };
+    // The vault behind a lock. Off, in the Descent archetype, what guards
+    // the key guards the vault itself — a place with no door to bar.
+    bool vaultLocked { true };
 };
 
 // Deterministic for (params): same seed -> same graph, bit for bit.
