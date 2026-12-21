@@ -78,6 +78,10 @@ void applyCookedTerrainPaths(render::RendererConfig& config,
                                      pathOf(tuning.buildingNormalArray),
                                      pathOf(tuning.buildingOrmArray),
                                      pathOf(tuning.buildingHeightArray) };
+    config.dungeonMaterialPaths = { pathOf(tuning.dungeonAlbedoArray),
+                                    pathOf(tuning.dungeonNormalArray),
+                                    pathOf(tuning.dungeonOrmArray),
+                                    pathOf(tuning.dungeonHeightArray) };
 }
 
 namespace {

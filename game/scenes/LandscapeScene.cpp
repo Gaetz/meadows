@@ -40,6 +40,7 @@
 #include <ImGuizmo.h>
 
 #include "data/forms/FormDatabase.hpp"
+#include "data/forms/DungeonForms.hpp"
 #include "data/forms/FormQuery.hpp"
 #include "data/plugins/PluginConfig.hpp"
 #include "data/plugins/PluginLoader.hpp"
@@ -82,6 +83,7 @@
 #include "data/forms/CoreForms.hpp"
 #include "data/forms/UiForms.hpp"
 #include "engine/rhi/Device.hpp"
+#include "gameplay/save/SaveState.hpp"
 #include "gameplay/ability/AbilitySystem.hpp"
 #include "gameplay/ability/GameplayAbility.hpp"
 #include "gameplay/actors/ActorKit.hpp"  // lifeStateOf
@@ -1166,7 +1168,12 @@ void LandscapeScene::setupWorldAndStreaming() {
     // fresh-game defaults (clock, worldspace; the camera is restored at
     // the end of onEnter, after the start-spot heuristic).
     loadedWorldState.reset();
+    visitedPlaces.clear();
     if (saveController.loadedFromSave()) {
+        data::forEach<world::VisitedPlaceForm>(
+            forms, [&](const world::VisitedPlaceForm& visited) {
+                visitedPlaces.insert(visited.place);
+            });
         data::forEach<gameplay::WorldStateForm>(
             forms, [&](const gameplay::WorldStateForm& form) {
                 loadedWorldState = form;
@@ -1179,6 +1186,18 @@ void LandscapeScene::setupWorldAndStreaming() {
         gameClock.gameSeconds = loadedWorldState->gameSeconds;
         gameClock.timescale = loadedWorldState->timescale;
         if (loadedWorldState->activeWorldspace.isValid()) {
+            // A save made inside one of the map's dungeons: its records
+            // exist once it is baked — now, before anything looks for them.
+            if (sandboxActive &&
+                !forms.handleOf(loadedWorldState->activeWorldspace).isValid()) {
+                mapDungeons.setPlan(sandboxWorld.dungeonPlan());
+                if (const i32 index = mapDungeons.indexOf(
+                        loadedWorldState->activeWorldspace);
+                    index >= 0) {
+                    mapDungeons.ensure(makeMapDungeonContext(),
+                                       static_cast<u32>(index));
+                }
+            }
             const data::FormHandle handle =
                 forms.handleOf(loadedWorldState->activeWorldspace);
             if (handle.isValid()) {
@@ -1229,9 +1248,17 @@ void LandscapeScene::setupWorldAndStreaming() {
     // make, before the warmup arms.
     if (const char* boot = std::getenv("MEADOWS_BOOT"); boot && *boot) {
         const str pick { boot };
-        if (pick == "sandbox" || pick == "story") {
+        // "dungeon": the sandbox, then straight onto the dungeon bench —
+        // MEADOWS_DUNGEON="<theme> <seed>" picks the dungeon.
+        if (pick == "dungeon") {
+            const char* which = std::getenv("MEADOWS_DUNGEON");
+            bootDungeonLine = str { "dungeon " } +
+                              (which && *which ? which : "DungeonCave 1");
+            uiDungeonBenchOpen = true;
+        }
+        if (pick == "sandbox" || pick == "story" || pick == "dungeon") {
             bootPlayPending = true;
-            bootMode = pick == "sandbox" ? BootMode::Sandbox : BootMode::Story;
+            bootMode = pick == "story" ? BootMode::Story : BootMode::Sandbox;
             if (const char* seconds = std::getenv("MEADOWS_BOOT_SECONDS")) {
                 bootQuitSeconds = static_cast<f32>(std::atof(seconds));
             }
@@ -1650,19 +1677,25 @@ void LandscapeScene::updateWorld(bool uiPaused) {
             VillageBuildings::StageContext { *meshCache, forms, worldModel,
                                              overworldHandle, mapGuid,
                                              mapName });
-        bool reloaded = false;
-        for (const data::FormHandle cell : cells) {
-            reloaded = cellStreamer->reload(cell) || reloaded;
-        }
-        if (reloaded) {
-            const StreamingContext sctx = makeStreamingContext();
-            streaming.snapCellEntities(sctx);
-            refreshNpcs(engine->getDevice());
-            streaming.refreshNavObstacles(sctx);
-        }
+        reloadStagedCells(cells);
         if (enterPending && villageBuildings.plan() != nullptr) {
             enterPending = false;
             LOG_INFO("enter: {}", enterNearestBuilding());
+        }
+        // The map's dungeons: the near ones are baked on a worker and
+        // staged the frame they land, their way in spawning like any
+        // placed record. Followed from the map's own worldspace only: an
+        // interior's coordinates are not the map's.
+        mapDungeons.setPlan(sandboxActive ? sandboxWorld.dungeonPlan()
+                                          : nullptr);
+        if (mapDungeons.plan() != nullptr &&
+            activeWorldspace == overworldHandle) {
+            const Vec3 focus =
+                (mode == SceneMode::Play) && playerController.body()
+                    ? playerController.body()->position()
+                    : flyCamera.camera.position;
+            reloadStagedCells(
+                mapDungeons.update(makeMapDungeonContext(), focus));
         }
     }
     // Stream cells around the focus; on any ring change,
@@ -2402,6 +2435,11 @@ WarmupContext LandscapeScene::makeWarmupContext() {
                 if (bootQuitSeconds > 0.0f) {
                     bootQuitClock = bootQuitSeconds;
                 }
+                if (!bootDungeonLine.empty()) {
+                    bootConsoleLines.push_back("wait 2");
+                    bootConsoleLines.push_back(bootDungeonLine);
+                    bootDungeonLine.clear();
+                }
                 if (const char* lines = std::getenv("MEADOWS_BOOT_CONSOLE")) {
                     std::istringstream in { lines };
                     for (str line; std::getline(in, line, ';');) {
@@ -2520,6 +2558,71 @@ DungeonGenContext LandscapeScene::makeDungeonGenContext() {
         tuning.terrainSeed,
         flyCamera.camera.position,
         glm::degrees(-flyCamera.camera.yaw),
+    };
+}
+
+MapDungeons::Context LandscapeScene::makeMapDungeonContext() {
+    char mapName[48];
+    std::snprintf(mapName, sizeof(mapName), "%u_map_%d_%d",
+                  tuning.terrainSeed, sandboxWorld.mapX(), sandboxWorld.mapZ());
+    return MapDungeons::Context {
+        *meshCache,
+        forms,
+        formTypes,
+        worldModel,
+        assetDb,
+        terrainParams,
+        overworldHandle,
+        &engine->getJobSystem(),
+        platform::executableDir() / "dungeon-cache" / mapName,
+        [this](f32 x, f32 z) {
+            // The disc a way in is settled within, slice lines included.
+            const TerrainBakeStreamer* streamer = sandboxWorld.streamer();
+            constexpr f32 kReach = 144.0f;
+            return streamer && streamer->publishedAt(x, z) &&
+                   streamer->publishedAt(x - kReach, z - kReach) &&
+                   streamer->publishedAt(x + kReach, z - kReach) &&
+                   streamer->publishedAt(x - kReach, z + kReach) &&
+                   streamer->publishedAt(x + kReach, z + kReach);
+        },
+        [this](f32 x, f32 z) {
+            return waterBodies &&
+                   render::terrain::waterDepthAt(
+                       *waterBodies, x, z,
+                       render::terrain::height(terrainParams, x, z)) > 0.02f;
+        },
+    };
+}
+
+void LandscapeScene::reloadStagedCells(const vector<data::FormHandle>& cells) {
+    bool reloaded = false;
+    for (const data::FormHandle cell : cells) {
+        reloaded = cellStreamer->reload(cell) || reloaded;
+    }
+    if (reloaded) {
+        const StreamingContext sctx = makeStreamingContext();
+        streaming.snapCellEntities(sctx);
+        refreshNpcs(engine->getDevice());
+        streaming.refreshNavObstacles(sctx);
+    }
+}
+
+DungeonBenchContext LandscapeScene::makeDungeonBenchContext() {
+    return DungeonBenchContext {
+        forms,
+        sceneEditor.dungeonTool(),
+        [this] { return makeDungeonGenContext(); },
+        [this](const core::Guid& arrival) { performTravel(arrival); },
+        [this](const Vec3& eye, const Vec3& target) {
+            if (mode == SceneMode::Play) {
+                restoreMode(SceneMode::Spectator);
+            }
+            const Vec3 look = glm::normalize(target - eye);
+            flyCamera.camera.position = eye;
+            flyCamera.camera.yaw = std::atan2(look.x, -look.z);
+            flyCamera.camera.pitch = std::asin(look.y);
+        },
+        [this] { restoreMode(SceneMode::Play); },
     };
 }
 
@@ -2655,6 +2758,30 @@ InteractionContext LandscapeScene::makeInteractionContext() {
             } else {
                 interaction.say(texts.get("mine.lever.stuck"), 3.0f);
             }
+        },
+        // [E] on a ladder — it stands at its reference, the climber faces
+        // the reference's forward; its height is its form's.
+        [this](ecs::Entity ladder) {
+            if (!ladder.is_alive() || !ladder.has<world::RefId>()) {
+                return;
+            }
+            const data::FormHandle base = ladder.get<world::RefId>().base;
+            const reflect::TypeInfo* type = forms.typeOf(base);
+            if (!type ||
+                !type->isA(gameplay::FurnitureForm::staticTypeInfo().id)) {
+                return;
+            }
+            const auto* form =
+                static_cast<const gameplay::FurnitureForm*>(forms.get(base));
+            if (form->climbHeight <= 0.0f) {
+                return;
+            }
+            const world::Transform& at = ladder.get<world::Transform>();
+            const Vec3 forward = at.rotation * Vec3 { 0.0f, 0.0f, 1.0f };
+            playerController.beginClimb(
+                { at.position,
+                  glm::normalize(Vec3 { forward.x, 0.0f, forward.z }),
+                  form->climbHeight });
         },
         [this](f32 hours) { applySleep(hours); },
         [this](f32 hours) { applyWait(hours); },
@@ -2809,6 +2936,9 @@ void LandscapeScene::performTravel(const core::Guid& targetReference) {
     cellStreamer->unloadAll();
     activeWorldspace = space;
     interiorMode = cellForm->interior;
+    if (cellForm->interior && mode == SceneMode::Play) {
+        visitedPlaces.insert(cellForm->worldspace);
+    }
     decideWorldKind(); // the travel path's verdict
     interiorArrival = marker->position;
     // A terrain warmup caught mid-travel would wait forever on tiles the
@@ -2920,9 +3050,17 @@ void LandscapeScene::performTravel(const core::Guid& targetReference) {
     // doesn't move (and barely falls) until it lands. In Fly (the dev
     // camera, no capsule) the camera alone travels — an interior with
     // the camera still outside is a black screen.
+    // Outside, never under the ground: a marker staged before its
+    // terrain was resident stands at the height of a coarser one.
+    Vec3 arrivalAt = marker->position;
+    if (worldKind() != WorldKind::Interior) {
+        arrivalAt.y = std::max(
+            arrivalAt.y,
+            render::terrain::height(terrainParams, arrivalAt.x, arrivalAt.z));
+    }
     if (playerController.body()) {
-        playerController.spawnBody(
-            *physics, marker->position + Vec3 { 0.0f, 0.25f, 0.0f });
+        playerController.spawnBody(*physics,
+                                   arrivalAt + Vec3 { 0.0f, 0.25f, 0.0f });
     }
     flyCamera.camera.yaw =
         2.0f * std::atan2(marker->rotation.y, marker->rotation.w);
@@ -3503,7 +3641,19 @@ SaveContext LandscapeScene::makeSaveContext() {
             });
         },
         [this](const str& msg) { interaction.say(msg, 3.0f); },
-        [this] { return spiritDirector.capture(activeWorldspaceGuid()); },
+        [this] {
+            vector<data::Record> records =
+                spiritDirector.capture(activeWorldspaceGuid());
+            for (const core::Guid& place : visitedPlaces) {
+                world::VisitedPlaceForm visited;
+                visited.place = place;
+                records.push_back(gameplay::createRecord(
+                    visited,
+                    core::Guid::combine(
+                        place, core::Guid { 1, 0x76697369746564ull })));
+            }
+            return records;
+        },
         // The reshaped ground rides with the save: saves/<slot>/terrain/.
         [this](const str& slot, vector<data::Record>& records,
                vector<data::AssetEntry>& assets) {
@@ -4467,6 +4617,86 @@ void LandscapeScene::createConsole() {
         }
         return "at village " + std::to_string(index);
     });
+    // `dungeon <theme> [seed]` bakes a dungeon of that theme (its editor
+    // id), stages it with its door where the camera is, and goes in.
+    panel.addCommand("dungeon", [this](const str& args) -> str {
+        std::istringstream in { args };
+        str theme;
+        u32 seed = 1;
+        in >> theme >> seed;
+        if (theme.empty()) {
+            str names;
+            data::forEach<data::DungeonThemeForm>(
+                forms, [&](const data::DungeonThemeForm& form) {
+                    names += " " + form.editorId;
+                });
+            return "usage: dungeon <theme> [seed] — themes:" + names;
+        }
+        return dungeonBench.generate(makeDungeonBenchContext(), theme, seed);
+    });
+    // `dungeonview <place>` flies the camera to a named place of the last
+    // dungeon (DungeonBench::view lists them); `dungeonlight <0..1>` adds
+    // the bench's inspection light.
+    panel.addCommand("dungeonview", [this](const str& args) -> str {
+        return dungeonBench.view(makeDungeonBenchContext(), args);
+    });
+    panel.addCommand("dungeonlight", [this](const str& args) -> str {
+        std::istringstream in { args };
+        f32 level = 0.0f;
+        in >> level;
+        dungeonBench.light = glm::clamp(level, 0.0f, 1.0f);
+        return "inspection light " + std::to_string(dungeonBench.light);
+    });
+    // `mapdungeons` lists the dungeons of the map; `mapdungeon <n>` makes
+    // the n-th ready now and stands the free camera before its way in;
+    // `mapdungeon <n> enter` goes in.
+    // `minimap` opens or closes the dev minimap (the "Map" button).
+    panel.addCommand("minimap", [this](const str&) -> str {
+        uiMapOpen = !uiMapOpen;
+        return uiMapOpen ? "minimap open" : "minimap closed";
+    });
+    panel.addCommand("mapdungeons", [this](const str&) -> str {
+        return mapDungeons.describe(flyCamera.camera.position);
+    });
+    panel.addCommand("mapdungeon", [this](const str& args) -> str {
+        if (mapDungeons.plan() == nullptr) {
+            return "no dungeon on this map (not baked, or story world)";
+        }
+        std::istringstream in { args };
+        u32 index = 0;
+        str word;
+        in >> index >> word;
+        if (index >= mapDungeons.plan()->dungeons.size()) {
+            return "dungeons: 0.." +
+                   std::to_string(mapDungeons.plan()->dungeons.size() - 1);
+        }
+        vector<data::FormHandle> cells;
+        if (!mapDungeons.ensure(makeMapDungeonContext(), index, &cells)) {
+            return "that dungeon has no layout";
+        }
+        reloadStagedCells(cells);
+        const str name = mapDungeons.plan()->dungeons[index].name;
+        if (word == "enter") {
+            performTravel(mapDungeons.arrival(index));
+            return "inside " + name;
+        }
+        if (mode == SceneMode::Play) {
+            restoreMode(SceneMode::Spectator);
+        }
+        // On the ground as it is NOW: the dungeon may have been staged
+        // before its terrain was resident.
+        Vec3 door = mapDungeons.doorPosition(index);
+        door.y = render::terrain::height(terrainParams, door.x, door.z);
+        const Vec3 facing = mapDungeons.doorFacing(index);
+        const Vec3 side { facing.z, 0.0f, -facing.x };
+        const Vec3 eye = door + facing * 7.0f + side * 2.5f +
+                         Vec3 { 0.0f, 2.4f, 0.0f };
+        const Vec3 look = glm::normalize(door + Vec3 { 0.0f, 1.5f, 0.0f } - eye);
+        flyCamera.camera.position = eye;
+        flyCamera.camera.yaw = std::atan2(look.x, -look.z);
+        flyCamera.camera.pitch = std::asin(look.y);
+        return "before " + name;
+    });
     // `enter` goes through the door of the nearest building that has an
     // interior (asked before the villages stand, it waits for them).
     panel.addCommand("enter", [this](const str&) -> str {
@@ -5348,9 +5578,11 @@ void LandscapeScene::render(engine::FrameContext& frame) {
     const phys::CharacterBody* playerBody = playerController.body();
     // The active worldspace's buried threshold rides the view.
     f32 buriedBelowY = -1.0e9f;
+    f32 interiorReach = 0.0f;
     if (const auto* space = static_cast<const world::WorldspaceForm*>(
             forms.get(activeWorldspace))) {
         buriedBelowY = space->buriedBelowY;
+        interiorReach = space->interiorReach;
     }
     // Overview flight no longer thins the fog: the optical-tail
     // compression (applyFog) keeps the horizon readable from altitude
@@ -5359,6 +5591,7 @@ void LandscapeScene::render(engine::FrameContext& frame) {
         .camera = flyCamera.camera,
         .atmos = atmos,
         .interiorMode = worldKind() == WorldKind::Interior,
+        .interiorReach = interiorReach,
         .timeSeconds = timeSeconds,
         .windTime = windTime,
         .windDrift = windDrift,
@@ -5375,7 +5608,8 @@ void LandscapeScene::render(engine::FrameContext& frame) {
         .wetDarken = tuning.wetDarken,
         .wetSheen = tuning.wetSheen,
         .snowSheen = tuning.snowSheen,
-        .interiorAmbient = tuning.interiorAmbient,
+        .interiorAmbient =
+            tuning.interiorAmbient + Vec3 { dungeonBench.light },
         .buriedBelowY = buriedBelowY,
         .grassBend = (mode == SceneMode::Play) && playerBody != nullptr,
         .playerFeet = playerBody ? playerBody->position() : Vec3 { 0.0f },
@@ -5601,6 +5835,7 @@ void LandscapeScene::drawUi() {
         barToggle("GPU perf", uiPerfOpen);
         barToggle("Map", uiMapOpen);
         barToggle("Buildings", uiBuildingsOpen);
+        barToggle("Dungeons", uiDungeonBenchOpen);
     } else { // Edit: editing-related (the SceneEditor windows draw on
              // their own; these are the extras).
         barToggle("Gameplay", uiGameplayOpen);
@@ -5608,6 +5843,7 @@ void LandscapeScene::drawUi() {
         barToggle("Sky & weather", uiSkyOpen);
         barToggle("Map", uiMapOpen);
         barToggle("Buildings", uiBuildingsOpen);
+        barToggle("Dungeons", uiDungeonBenchOpen);
     }
     ImGui::SameLine();
     if (ImGui::SmallButton(sceneConsole.visible() ? "Console*"
@@ -5708,12 +5944,25 @@ void LandscapeScene::drawUi() {
     if (uiBuildingsOpen) {
         buildingGen.drawPanel(makeBuildingGenContext(), &uiBuildingsOpen);
     }
+    if (uiDungeonBenchOpen) {
+        if (ImGui::Begin("Map dungeons")) {
+            mapDungeons.drawPanelSection(flyCamera.camera.position);
+        }
+        ImGui::End();
+        dungeonBench.drawPanel(makeDungeonBenchContext(), &uiDungeonBenchOpen);
+    }
     if (uiMapOpen) {
+        // The ways into the map's dungeons, where they stand right now.
+        vector<MiniMapMark> marks;
+        for (MapDungeons::Mark& mark : mapDungeons.marks(visitedPlaces)) {
+            marks.push_back(
+                { mark.x, mark.z, std::move(mark.label), mark.visited });
+        }
         miniMap.draw(engine->getDevice(), engine->getJobSystem(),
                      terrainParams, flyCamera.camera.position,
                      terrainParams.contentStamp, &uiMapOpen,
                      renderer.heightFieldSnapshot(),
-                     mapController.overlayOf(makeMapContext()));
+                     mapController.overlayOf(makeMapContext()), marks);
     }
     if (renderer.consumeSaveTuningRequest()) {
         saveRenderTuning();

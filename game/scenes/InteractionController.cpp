@@ -258,6 +258,9 @@ void InteractionController::scanPrompt(const InteractionContext& ctx) {
                 case gameplay::FurnitureInteraction::Lever:
                     kind = PromptKind::Lever;
                     break;
+                case gameplay::FurnitureInteraction::Ladder:
+                    kind = PromptKind::Ladder;
+                    break;
                 case gameplay::FurnitureInteraction::Use:
                 case gameplay::FurnitureInteraction::Count:
                     break;
@@ -383,6 +386,9 @@ str InteractionController::labelFor(const InteractionContext& ctx) const {
     case PromptKind::Lever: // "[E] Utiliser {}"
         out = label("prompt.use", "prompt.use.name");
         break;
+    case PromptKind::Ladder: // "[E] Grimper {}"
+        out = label("prompt.climb", "prompt.climb.name");
+        break;
     case PromptKind::None:
         break;
     }
@@ -471,6 +477,11 @@ void InteractionController::onInteract(const InteractionContext& ctx) {
             ctx.pullLever(promptEntity);
         }
         break;
+    case PromptKind::Ladder:
+        if (ctx.climbLadder) {
+            ctx.climbLadder(promptEntity);
+        }
+        break;
     case PromptKind::Furniture: {
         // The furniture's rest hours (beds sleep, seats nap —
         // gameplay::furnitureRestHours) run through
@@ -547,6 +558,7 @@ void InteractionController::onInteractAlt(const InteractionContext& ctx) {
     case PromptKind::Mount:
     case PromptKind::Container:
     case PromptKind::Lever:
+    case PromptKind::Ladder:
         break;
     }
 }

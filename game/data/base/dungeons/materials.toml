@@ -1,0 +1,202 @@
+# Dungeon material library — cook manifest (docs/DUNGEON-GEN.md §8).
+#
+#   cooker cook-terrain-materials game/data/base/dungeons/materials.toml \
+#          game/data/base/textures/dungeons dungeon
+#
+# Material order IS the layer order of the dungeon arrays
+# (dungeon::DungeonLayer, engine/dungeon/DungeonLayers.hpp). Sources are
+# CC0 — the sets of assets-src/terrain, and in assets-src/dungeons those
+# fetched for the dungeons from Poly Haven and ambientCG (both folders
+# gitignored); only the cooked .mtex arrays ship. The arrays are drawn by
+# the building shader, which takes its moss deposit from layer 15.
+
+[[material]]
+name = "rock-face"         # layer 0 — cave walls
+albedo = "../../../../assets-src/terrain/rock_face/rock_face_Color.png"
+normal = "../../../../assets-src/terrain/rock_face/rock_face_NormalGL.png"
+ao = "../../../../assets-src/terrain/rock_face/rock_face_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rock_face/rock_face_Roughness.png"
+height = "../../../../assets-src/terrain/rock_face/rock_face_Displacement.png"
+
+[[material]]
+name = "rock-fractured"    # layer 1 — cave walls, the fractured patches
+albedo = "../../../../assets-src/terrain/rock_face_03/rock_face_03_Color.png"
+normal = "../../../../assets-src/terrain/rock_face_03/rock_face_03_NormalGL.png"
+ao = "../../../../assets-src/terrain/rock_face_03/rock_face_03_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rock_face_03/rock_face_03_Roughness.png"
+height = "../../../../assets-src/terrain/rock_face_03/rock_face_03_Displacement.png"
+
+[[material]]
+name = "rock-dark"         # layer 2 — mine walls: cut rock
+albedo = "../../../../assets-src/terrain/rock_05/rock_05_Color.png"
+normal = "../../../../assets-src/terrain/rock_05/rock_05_NormalGL.png"
+ao = "../../../../assets-src/terrain/rock_05/rock_05_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rock_05/rock_05_Roughness.png"
+height = "../../../../assets-src/terrain/rock_05/rock_05_Displacement.png"
+
+[[material]]
+name = "rock-dark-rough"   # layer 3 — mine walls, the rough patches
+albedo = "../../../../assets-src/terrain/rock_06/rock_06_Color.png"
+normal = "../../../../assets-src/terrain/rock_06/rock_06_NormalGL.png"
+ao = "../../../../assets-src/terrain/rock_06/rock_06_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rock_06/rock_06_Roughness.png"
+height = "../../../../assets-src/terrain/rock_06/rock_06_Displacement.png"
+
+[[material]]
+name = "rubble"            # layer 4 — cave floors: fallen stone
+albedo = "../../../../assets-src/terrain/rocks_ground_06/rocks_ground_06_Color.png"
+normal = "../../../../assets-src/terrain/rocks_ground_06/rocks_ground_06_NormalGL.png"
+ao = "../../../../assets-src/terrain/rocks_ground_06/rocks_ground_06_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rocks_ground_06/rocks_ground_06_Roughness.png"
+height = "../../../../assets-src/terrain/rocks_ground_06/rocks_ground_06_Displacement.png"
+
+[[material]]
+name = "gravel"            # layer 5 — floors, the finer patches
+albedo = "../../../../assets-src/terrain/sandy_gravel/sandy_gravel_Color.png"
+normal = "../../../../assets-src/terrain/sandy_gravel/sandy_gravel_NormalGL.png"
+ao = "../../../../assets-src/terrain/sandy_gravel/sandy_gravel_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/sandy_gravel/sandy_gravel_Roughness.png"
+height = "../../../../assets-src/terrain/sandy_gravel/sandy_gravel_Displacement.png"
+
+[[material]]
+name = "earth"             # layer 6 — mine floors: beaten earth
+albedo = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Color.png"
+normal = "../../../../assets-src/terrain/rocky_trail/rocky_trail_NormalGL.png"
+ao = "../../../../assets-src/terrain/rocky_trail/rocky_trail_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Roughness.png"
+height = "../../../../assets-src/terrain/rocky_trail/rocky_trail_Displacement.png"
+
+[[material]]
+name = "earth-stony"       # layer 7 — mine floors, the stony patches
+albedo = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_Color.png"
+normal = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_NormalGL.png"
+ao = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_Roughness.png"
+height = "../../../../assets-src/terrain/rocky_trail_02/rocky_trail_02_Displacement.png"
+
+[[material]]
+name = "mud"               # layer 8 — at the water
+albedo = "../../../../assets-src/dungeons/brown_mud_03/brown_mud_03_Color.png"
+normal = "../../../../assets-src/dungeons/brown_mud_03/brown_mud_03_NormalGL.png"
+ao = "../../../../assets-src/dungeons/brown_mud_03/brown_mud_03_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/brown_mud_03/brown_mud_03_Roughness.png"
+height = "../../../../assets-src/dungeons/brown_mud_03/brown_mud_03_Displacement.png"
+
+[[material]]
+name = "snow-packed"       # layer 9 — ice cave floors
+albedo = "../../../../assets-src/terrain/Snow010A/Snow010A_1K-PNG_Color.png"
+normal = "../../../../assets-src/terrain/Snow010A/Snow010A_1K-PNG_NormalGL.png"
+ao = "../../../../assets-src/terrain/Snow010A/Snow010A_1K-PNG_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/Snow010A/Snow010A_1K-PNG_Roughness.png"
+height = "../../../../assets-src/terrain/Snow010A/Snow010A_1K-PNG_Displacement.png"
+
+[[material]]
+name = "snow-crust"        # layer 10 — ice cave floors, the crusted patches
+albedo = "../../../../assets-src/terrain/snow_02/snow_02_Color.png"
+normal = "../../../../assets-src/terrain/snow_02/snow_02_NormalGL.png"
+ao = "../../../../assets-src/terrain/snow_02/snow_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/snow_02/snow_02_Roughness.png"
+height = "../../../../assets-src/terrain/snow_02/snow_02_Displacement.png"
+
+[[material]]
+name = "ice"               # layer 11 — ice walls (lake ice: no occlusion map, the look tints it)
+albedo = "../../../../assets-src/dungeons/Ice003/Ice003_1K-PNG_Color.png"
+normal = "../../../../assets-src/dungeons/Ice003/Ice003_1K-PNG_NormalGL.png"
+roughness = "../../../../assets-src/dungeons/Ice003/Ice003_1K-PNG_Roughness.png"
+height = "../../../../assets-src/dungeons/Ice003/Ice003_1K-PNG_Displacement.png"
+
+[[material]]
+name = "calcite"           # layer 12 — flowstone and concretions
+albedo = "../../../../assets-src/dungeons/marble_cliff_03/marble_cliff_03_Color.png"
+normal = "../../../../assets-src/dungeons/marble_cliff_03/marble_cliff_03_NormalGL.png"
+ao = "../../../../assets-src/dungeons/marble_cliff_03/marble_cliff_03_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/marble_cliff_03/marble_cliff_03_Roughness.png"
+height = "../../../../assets-src/dungeons/marble_cliff_03/marble_cliff_03_Displacement.png"
+
+[[material]]
+name = "ore-rock"          # layer 13 — veined dark rock: the lode
+albedo = "../../../../assets-src/dungeons/dark_rock_02/dark_rock_02_Color.png"
+normal = "../../../../assets-src/dungeons/dark_rock_02/dark_rock_02_NormalGL.png"
+ao = "../../../../assets-src/dungeons/dark_rock_02/dark_rock_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/dark_rock_02/dark_rock_02_Roughness.png"
+height = "../../../../assets-src/dungeons/dark_rock_02/dark_rock_02_Displacement.png"
+
+[[material]]
+name = "boulders"          # layer 14 — breakdown piles
+albedo = "../../../../assets-src/terrain/aerial_rocks_02/aerial_rocks_02_Color.png"
+normal = "../../../../assets-src/terrain/aerial_rocks_02/aerial_rocks_02_NormalGL.png"
+ao = "../../../../assets-src/terrain/aerial_rocks_02/aerial_rocks_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/terrain/aerial_rocks_02/aerial_rocks_02_Roughness.png"
+height = "../../../../assets-src/terrain/aerial_rocks_02/aerial_rocks_02_Displacement.png"
+
+[[material]]
+name = "moss"              # layer 15 — moss (the per-pixel damp deposit: must stay layer 15)
+albedo = "../../../../assets-src/dungeons/Moss002/Moss002_1K-PNG_Color.png"
+normal = "../../../../assets-src/dungeons/Moss002/Moss002_1K-PNG_NormalGL.png"
+ao = "../../../../assets-src/dungeons/Moss002/Moss002_1K-PNG_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/Moss002/Moss002_1K-PNG_Roughness.png"
+height = "../../../../assets-src/dungeons/Moss002/Moss002_1K-PNG_Displacement.png"
+
+[[material]]
+name = "brick"             # layer 16 — vaults, arches, built walls: old damp brick
+albedo = "../../../../assets-src/dungeons/castle_brick_01/castle_brick_01_Color.png"
+normal = "../../../../assets-src/dungeons/castle_brick_01/castle_brick_01_NormalGL.png"
+ao = "../../../../assets-src/dungeons/castle_brick_01/castle_brick_01_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/castle_brick_01/castle_brick_01_Roughness.png"
+height = "../../../../assets-src/dungeons/castle_brick_01/castle_brick_01_Displacement.png"
+
+[[material]]
+name = "flagstone"         # layer 17 — built floors: stone slabs
+albedo = "../../../../assets-src/dungeons/monastery_stone_floor/monastery_stone_floor_Color.png"
+normal = "../../../../assets-src/dungeons/monastery_stone_floor/monastery_stone_floor_NormalGL.png"
+ao = "../../../../assets-src/dungeons/monastery_stone_floor/monastery_stone_floor_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/monastery_stone_floor/monastery_stone_floor_Roughness.png"
+height = "../../../../assets-src/dungeons/monastery_stone_floor/monastery_stone_floor_Displacement.png"
+
+[[material]]
+name = "megalith"          # layer 18 — great rough blocks: the barrow, piers, lintels
+albedo = "../../../../assets-src/dungeons/medieval_blocks_03/medieval_blocks_03_Color.png"
+normal = "../../../../assets-src/dungeons/medieval_blocks_03/medieval_blocks_03_NormalGL.png"
+ao = "../../../../assets-src/dungeons/medieval_blocks_03/medieval_blocks_03_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/medieval_blocks_03/medieval_blocks_03_Roughness.png"
+height = "../../../../assets-src/dungeons/medieval_blocks_03/medieval_blocks_03_Displacement.png"
+
+[[material]]
+name = "sandstone"         # layer 19 — dressed stone: tombs, altars, column drums
+albedo = "../../../../assets-src/dungeons/old_sandstone_02/old_sandstone_02_Color.png"
+normal = "../../../../assets-src/dungeons/old_sandstone_02/old_sandstone_02_NormalGL.png"
+ao = "../../../../assets-src/dungeons/old_sandstone_02/old_sandstone_02_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/old_sandstone_02/old_sandstone_02_Roughness.png"
+height = "../../../../assets-src/dungeons/old_sandstone_02/old_sandstone_02_Displacement.png"
+
+[[material]]
+name = "iron"              # layer 20 — rusted iron: grilles, straps
+albedo = "../../../../assets-src/dungeons/rusty_metal_04/rusty_metal_04_Color.png"
+normal = "../../../../assets-src/dungeons/rusty_metal_04/rusty_metal_04_NormalGL.png"
+ao = "../../../../assets-src/dungeons/rusty_metal_04/rusty_metal_04_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/rusty_metal_04/rusty_metal_04_Roughness.png"
+height = "../../../../assets-src/dungeons/rusty_metal_04/rusty_metal_04_Displacement.png"
+
+[[material]]
+name = "planks"            # layer 21 — sawn planks: timber put up not long ago
+albedo = "../../../../assets-src/dungeons/dark_wooden_planks/dark_wooden_planks_Color.png"
+normal = "../../../../assets-src/dungeons/dark_wooden_planks/dark_wooden_planks_NormalGL.png"
+ao = "../../../../assets-src/dungeons/dark_wooden_planks/dark_wooden_planks_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/dark_wooden_planks/dark_wooden_planks_Roughness.png"
+height = "../../../../assets-src/dungeons/dark_wooden_planks/dark_wooden_planks_Displacement.png"
+
+[[material]]
+name = "timber-old"        # layer 22 — old rough timber: what has stood for generations
+albedo = "../../../../assets-src/dungeons/rough_wood/rough_wood_Color.png"
+normal = "../../../../assets-src/dungeons/rough_wood/rough_wood_NormalGL.png"
+ao = "../../../../assets-src/dungeons/rough_wood/rough_wood_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/rough_wood/rough_wood_Roughness.png"
+height = "../../../../assets-src/dungeons/rough_wood/rough_wood_Displacement.png"
+
+[[material]]
+name = "roots"             # layer 23 — root-laced earth: the barrow floor
+albedo = "../../../../assets-src/dungeons/roots/roots_Color.png"
+normal = "../../../../assets-src/dungeons/roots/roots_NormalGL.png"
+ao = "../../../../assets-src/dungeons/roots/roots_AmbientOcclusion.png"
+roughness = "../../../../assets-src/dungeons/roots/roots_Roughness.png"
+height = "../../../../assets-src/dungeons/roots/roots_Displacement.png"

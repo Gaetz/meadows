@@ -26,6 +26,8 @@ add_library(meadows STATIC
     core/Guid.cpp
     core/Jobs.cpp
     core/Log.cpp
+    dungeon/BlockMesh.cpp
+    dungeon/CarvePlan.cpp
     dungeon/DensityField.cpp
     building/Building.cpp
     building/Furniture.cpp
@@ -33,9 +35,16 @@ add_library(meadows STATIC
     rock/Rock.cpp
     rock/Solid.cpp
     dungeon/DungeonBake.cpp
+    dungeon/DungeonKit.cpp
+    dungeon/DungeonMetrics.cpp
+    dungeon/DungeonPieces.cpp
+    dungeon/DungeonPopulate.cpp
+    dungeon/DungeonShade.cpp
+    dungeon/DungeonValidate.cpp
     dungeon/MeshExtract.cpp
     dungeon/MissionGraph.cpp
     dungeon/NavGrid.cpp
+    dungeon/SpaceCarve.cpp
     dungeon/SpaceGraph.cpp
     reflect/Registry.cpp
     reflect/ValueText.cpp
@@ -56,6 +65,7 @@ add_library(meadows STATIC
     terrain/generation/FluvialErosion.cpp
     terrain/generation/Hydrology.cpp
     terrain/generation/MapExport.cpp
+    terrain/generation/DungeonSites.cpp
     terrain/generation/PoiPlan.cpp
     terrain/generation/MapGrid.cpp
     terrain/generation/ZonePlan.cpp

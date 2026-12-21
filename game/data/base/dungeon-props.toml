@@ -1,0 +1,474 @@
+# True Adventurer — dungeon props (docs/DUNGEON-GEN.md §8).
+# Everyday things and growths the dungeon themes dress their rooms with:
+# CC0 photoscans from Poly Haven (polyhaven.com), made light by
+# `cooker cook-prop` — sources in assets-src/dungeons/models (gitignored),
+# only the cooked .cmesh and the 1K albedo ship. Ordinary StaticForms: any
+# scene may place them, any mod retexture or replace them.
+
+[plugin]
+id = "d0d6f000-0000-4000-8000-000000000001"
+name = "dungeon-props"
+
+[assets]
+"d0d6f000-0000-4000-8000-00000000a000" = "models/dungeon/Barrel_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b000" = "textures/props/Barrel_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a001" = "models/dungeon/wine_barrel_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b001" = "textures/props/wine_barrel_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a002" = "models/dungeon/wooden_crate_02.cmesh"
+"d0d6f000-0000-4000-8000-00000000b002" = "textures/props/wooden_crate_02.jpg"
+"d0d6f000-0000-4000-8000-00000000a003" = "models/dungeon/wooden_bucket_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b003" = "textures/props/wooden_bucket_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a004" = "models/dungeon/treasure_chest.cmesh"
+"d0d6f000-0000-4000-8000-00000000b004" = "textures/props/treasure_chest.jpg"
+"d0d6f000-0000-4000-8000-00000000a005" = "models/dungeon/wooden_table_02.cmesh"
+"d0d6f000-0000-4000-8000-00000000b005" = "textures/props/wooden_table_02.jpg"
+"d0d6f000-0000-4000-8000-00000000a006" = "models/dungeon/wooden_stool_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b006" = "textures/props/wooden_stool_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a007" = "models/dungeon/painted_wooden_bench.cmesh"
+"d0d6f000-0000-4000-8000-00000000b007" = "textures/props/painted_wooden_bench.jpg"
+"d0d6f000-0000-4000-8000-00000000a008" = "models/dungeon/wooden_lantern_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b008" = "textures/props/wooden_lantern_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a009" = "models/dungeon/wooden_candlestick.cmesh"
+"d0d6f000-0000-4000-8000-00000000b009" = "textures/props/wooden_candlestick.jpg"
+"d0d6f000-0000-4000-8000-00000000a00a" = "models/dungeon/jug_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b00a" = "textures/props/jug_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a00b" = "models/dungeon/brass_pot_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b00b" = "textures/props/brass_pot_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a00c" = "models/dungeon/picke_dirty_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b00c" = "textures/props/picke_dirty_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a00d" = "models/dungeon/rusted_spade_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b00d" = "textures/props/rusted_spade_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a00e" = "models/dungeon/sledgehammer_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b00e" = "textures/props/sledgehammer_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a00f" = "models/dungeon/wooden_ladder.cmesh"
+"d0d6f000-0000-4000-8000-00000000b00f" = "textures/props/wooden_ladder.jpg"
+"d0d6f000-0000-4000-8000-00000000a010" = "models/dungeon/large_iron_gate.cmesh"
+"d0d6f000-0000-4000-8000-00000000b010" = "textures/props/large_iron_gate.jpg"
+"d0d6f000-0000-4000-8000-00000000a011" = "models/dungeon/large_castle_door.cmesh"
+"d0d6f000-0000-4000-8000-00000000b011" = "textures/props/large_castle_door.jpg"
+"d0d6f000-0000-4000-8000-00000000a012" = "models/dungeon/gothic_statue.cmesh"
+"d0d6f000-0000-4000-8000-00000000b012" = "textures/props/gothic_statue.jpg"
+"d0d6f000-0000-4000-8000-00000000a013" = "models/dungeon/root_cluster_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b013" = "textures/props/root_cluster_01.jpg"
+"d0d6f000-0000-4000-8000-00000000a014" = "models/dungeon/namaqualand_stones_01.cmesh"
+"d0d6f000-0000-4000-8000-00000000b014" = "textures/props/namaqualand_stones_01.jpg"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c000"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropBarrelMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b000"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d000"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropBarrel"
+displayName = "Barrel"
+model = "d0d6f000-0000-4000-8000-00000000a000"
+material = "d0d6f000-0000-4000-8000-00000000c000"
+collides = true
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c001"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropWineBarrelMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b001"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d001"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropWineBarrel"
+displayName = "Wine barrel"
+model = "d0d6f000-0000-4000-8000-00000000a001"
+material = "d0d6f000-0000-4000-8000-00000000c001"
+collides = true
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c002"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropCrateMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b002"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d002"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropCrate"
+displayName = "Crate"
+model = "d0d6f000-0000-4000-8000-00000000a002"
+material = "d0d6f000-0000-4000-8000-00000000c002"
+collides = true
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c003"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropBucketMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b003"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d003"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropBucket"
+displayName = "Bucket"
+model = "d0d6f000-0000-4000-8000-00000000a003"
+material = "d0d6f000-0000-4000-8000-00000000c003"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c004"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropTreasureChestMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b004"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d004"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropTreasureChest"
+displayName = "Chest"
+model = "d0d6f000-0000-4000-8000-00000000a004"
+material = "d0d6f000-0000-4000-8000-00000000c004"
+collides = true
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c005"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropTableMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b005"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d005"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropTable"
+displayName = "Table"
+model = "d0d6f000-0000-4000-8000-00000000a005"
+material = "d0d6f000-0000-4000-8000-00000000c005"
+collides = true
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c006"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropStoolMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b006"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d006"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropStool"
+displayName = "Stool"
+model = "d0d6f000-0000-4000-8000-00000000a006"
+material = "d0d6f000-0000-4000-8000-00000000c006"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c007"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropBenchMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b007"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d007"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropBench"
+displayName = "Bench"
+model = "d0d6f000-0000-4000-8000-00000000a007"
+material = "d0d6f000-0000-4000-8000-00000000c007"
+collides = true
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c008"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropLanternMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b008"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d008"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropLantern"
+displayName = "Lantern"
+model = "d0d6f000-0000-4000-8000-00000000a008"
+material = "d0d6f000-0000-4000-8000-00000000c008"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c009"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropCandlestickMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b009"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d009"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropCandlestick"
+displayName = "Candlestick"
+model = "d0d6f000-0000-4000-8000-00000000a009"
+material = "d0d6f000-0000-4000-8000-00000000c009"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c00a"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropJugMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b00a"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d00a"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropJug"
+displayName = "Jug"
+model = "d0d6f000-0000-4000-8000-00000000a00a"
+material = "d0d6f000-0000-4000-8000-00000000c00a"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c00b"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropPotMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b00b"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d00b"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropPot"
+displayName = "Pot"
+model = "d0d6f000-0000-4000-8000-00000000a00b"
+material = "d0d6f000-0000-4000-8000-00000000c00b"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c00c"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropPickaxeMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b00c"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d00c"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropPickaxe"
+displayName = "Pickaxe"
+model = "d0d6f000-0000-4000-8000-00000000a00c"
+material = "d0d6f000-0000-4000-8000-00000000c00c"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c00d"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropSpadeMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b00d"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d00d"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropSpade"
+displayName = "Spade"
+model = "d0d6f000-0000-4000-8000-00000000a00d"
+material = "d0d6f000-0000-4000-8000-00000000c00d"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c00e"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropSledgehammerMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b00e"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d00e"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropSledgehammer"
+displayName = "Sledgehammer"
+model = "d0d6f000-0000-4000-8000-00000000a00e"
+material = "d0d6f000-0000-4000-8000-00000000c00e"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c00f"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropLadderMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b00f"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d00f"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropLadder"
+displayName = "Wooden ladder"
+model = "d0d6f000-0000-4000-8000-00000000a00f"
+material = "d0d6f000-0000-4000-8000-00000000c00f"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c010"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropIronGateMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b010"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d010"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropIronGate"
+displayName = "Iron gate"
+model = "d0d6f000-0000-4000-8000-00000000a010"
+material = "d0d6f000-0000-4000-8000-00000000c010"
+collides = true
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c011"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropCastleDoorMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b011"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d011"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropCastleDoor"
+displayName = "Oak door"
+model = "d0d6f000-0000-4000-8000-00000000a011"
+material = "d0d6f000-0000-4000-8000-00000000c011"
+collides = true
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c012"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropStatueMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b012"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d012"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropStatue"
+displayName = "Statue"
+model = "d0d6f000-0000-4000-8000-00000000a012"
+material = "d0d6f000-0000-4000-8000-00000000c012"
+collides = true
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c013"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropRootsMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b013"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d013"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropRoots"
+displayName = "Roots"
+model = "d0d6f000-0000-4000-8000-00000000a013"
+material = "d0d6f000-0000-4000-8000-00000000c013"
+collides = false
+snapToGround = false
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000c014"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "PropStonesMaterial"
+albedoTexture = "d0d6f000-0000-4000-8000-00000000b014"
+
+[[records]]
+form = "d0d6f000-0000-4000-8000-00000000d014"
+type = "StaticForm"
+new = true
+[records.fields]
+editorId = "PropStones"
+displayName = "Stones"
+model = "d0d6f000-0000-4000-8000-00000000a014"
+material = "d0d6f000-0000-4000-8000-00000000c014"
+collides = false
+snapToGround = false

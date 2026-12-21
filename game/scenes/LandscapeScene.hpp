@@ -2,6 +2,7 @@
 
 // Subsystem map: docs/AUDIT/U4-landscapescene.md
 
+#include <set>
 #include <deque>
 #include <unordered_set>
 #include <optional>
@@ -24,12 +25,14 @@
 #include "engine/render/MeshCache.hpp"
 #include "game/InputActions.hpp"
 #include "game/Settings.hpp"
+#include "game/scenes/DungeonBench.hpp"
 #include "game/scenes/GameHud.hpp"
 #include "game/scenes/InteractionController.hpp"
 #include "game/scenes/MapController.hpp"
 #include "game/scenes/LooseProps.hpp"
 #include "game/scenes/SpiritDirector.hpp"
 #include "game/scenes/BuildingGenTool.hpp"
+#include "game/scenes/MapDungeons.hpp"
 #include "game/scenes/VillageBuildings.hpp"
 #include "game/scenes/MiniMapPanel.hpp"
 #include "game/scenes/OptionsController.hpp"
@@ -180,6 +183,8 @@ private:
     bool uiPerfOpen { false }; // the GPU budget table [F6]
     bool uiMapOpen { false };  // dev minimap (MiniMapPanel)
     bool uiBuildingsOpen { false }; // building generator preview
+    bool uiDungeonBenchOpen { false };
+    str bootDungeonLine; // MEADOWS_BOOT=dungeon: the console line to run
 
     // The whole custom renderer — shader library, render::* systems,
     // GPU handles, frame graph — lives in render::WorldRenderer. The scene
@@ -300,6 +305,8 @@ private:
     EditorContext makeEditorContext();
     SculptContext makeSculptContext();
     DungeonGenContext makeDungeonGenContext();
+    DungeonBenchContext makeDungeonBenchContext();
+    DungeonBench dungeonBench;
     // The resolved map-scale bake params — ONE definition shared by
     // the sandbox world's streamer and the editor's map bake.
     render::terraingen::TileBakeParams makeMapBakeParams() const;
@@ -415,6 +422,15 @@ private:
     MiniMapPanel miniMap; // Spectator/Edit dev minimap
     BuildingGenTool buildingGen; // the building generator's preview bench
     VillageBuildings villageBuildings; // the active map's villages
+    MapDungeons mapDungeons;           // the active map's dungeons
+    // The interior worldspaces the player has been into: saved as
+    // VisitedPlaceForm records, read by the maps' marks. Ordered: the save
+    // writes them in this order.
+    std::set<core::Guid> visitedPlaces;
+    MapDungeons::Context makeMapDungeonContext();
+    // The cells that gained placed records reloaded where resident, the
+    // post-spawn fixups run after them.
+    void reloadStagedCells(const vector<data::FormHandle>& cells);
     // The `enter` command, asked before the villages were staged.
     bool enterPending { false };
     // Through the first door of the building nearest the focus that has

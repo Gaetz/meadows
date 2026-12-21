@@ -2413,3 +2413,21 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'prompt.throwHold'
     text = ' — [F] Throw (hold to throw farther)'
+
+[[records]]
+form = '5465003c-e872-5eff-adcb-1f3a7d0e9dff'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.climb'
+    text = "[E] Climb {}"
+
+[[records]]
+form = '6b048eab-a962-59bf-8a3e-38b7cb5db218'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.climb.name'
+    text = "the ladder"

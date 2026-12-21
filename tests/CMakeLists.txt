@@ -24,6 +24,7 @@
     ConcurrentQueueTest.cpp
     ConditionTest.cpp
     CookerTest.cpp
+    ClimbingTest.cpp
     CsvImportTest.cpp
     CuesSchedulesTest.cpp
     DeathPersistenceTest.cpp
@@ -31,12 +32,17 @@
     DialogueTest.cpp
     DrugsTest.cpp
     DungeonBakeTest.cpp
+    DungeonBlockTest.cpp
     DungeonDensityTest.cpp
+    DungeonKitTest.cpp
     DungeonMeshTest.cpp
+    DungeonMetricsTest.cpp
     DungeonMissionTest.cpp
     DungeonNavTest.cpp
     DungeonRecordsTest.cpp
+    DungeonSitesTest.cpp
     DungeonSpaceTest.cpp
+    DungeonThemeTest.cpp
     EcsTest.cpp
     EditorLayoutsTest.cpp
     EditSessionTest.cpp

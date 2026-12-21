@@ -5,6 +5,8 @@
 #include <optional>
 
 #include "engine/core/Defines.hpp"
+#include "engine/terrain/PathField.hpp"
+#include "engine/terrain/generation/Settlements.hpp"
 #include "game/TerrainBakeStreamer.hpp" // the streamer, PublishedTile, Lake, River
 
 namespace assets {
@@ -19,6 +21,7 @@ struct LandscapeTuningForm;
 }
 namespace world {
 struct VillageBuildingPlan;
+struct MapDungeonPlan;
 }
 namespace phys {
 class PhysicsWorld;
@@ -172,6 +175,10 @@ public:
     const sptr<const world::VillageBuildingPlan>& villagePlan() const {
         return villagePlan_;
     }
+    // The dungeons of the active map (null: no baked map, or none).
+    const sptr<const world::MapDungeonPlan>& dungeonPlan() const {
+        return dungeonPlan_;
+    }
     i32 mapZ() const { return mapZ_; }
     const Vec3& spawn() const { return spawn_; }
     bool spawnValid() const { return spawnValid_; }
@@ -204,6 +211,13 @@ private:
     u32 loadContinentGrounds(
         const SandboxContext& ctx, render::SandboxTerrain& sb,
         const render::terraingen::TileBakeParams& bakeParams) const;
+    // The dungeons of map (mapX, mapZ) into dungeonPlan_: sites from its
+    // landforms and villages, themes from the plugins, none under water.
+    void planDungeons(const SandboxContext& ctx,
+                      const render::SandboxTerrain& sandbox,
+                      const render::terraingen::TileBakeParams& bakeParams,
+                      const vector<render::terraingen::Village>& villages,
+                      i32 mapX, i32 mapZ);
     // Reselects the resident lakes from the registry around `focus`
     // (bbox distance, previous-map residents kept). Returns true when
     // membership changed — the caller republishes the water bodies.
@@ -220,6 +234,7 @@ private:
     // The tile streamer of the active map (null in the story world).
     uptr<TerrainBakeStreamer> streamer_;
     sptr<const world::VillageBuildingPlan> villagePlan_;
+    sptr<const world::MapDungeonPlan> dungeonPlan_;
     // The resident water the bakes emitted (rendered/queried through
     // the published WaterBodies).
     vector<render::terraingen::Lake> lakes_;

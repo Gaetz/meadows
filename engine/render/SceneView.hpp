@@ -81,6 +81,12 @@ struct RenderSnapshot {
         // A generated building (engine/building): its uv and colour are
         // material layers and baked channels, drawn by building.frag.
         bool building { false };
+        // Generated dungeon rock (engine/dungeon): the building contract
+        // on the dungeon arrays, projected from world space. surfaceTile:
+        // meters per texture tile, 0 = the default.
+        bool dungeon { false };
+        f32 surfaceTile { 0.0f };
+        bool worldProjected { false }; // either library, projected from world
     };
     vector<MeshInstance> meshes;
 

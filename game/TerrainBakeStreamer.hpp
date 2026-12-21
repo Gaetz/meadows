@@ -145,6 +145,13 @@ public:
         u32 published { 0 };
     };
     RingStatus ringStatus(const Vec3& focus) const;
+    // The slice under (x, z) is published: the ground read there is the
+    // baked one, the same every session.
+    bool publishedAt(f32 x, f32 z) const {
+        return published.count(
+                   keyOf(static_cast<i32>(std::floor(x / params.tileSize)),
+                         static_cast<i32>(std::floor(z / params.tileSize)))) != 0;
+    }
     f32 tileSize() const { return params.tileSize; }
 
     // The active map's WHOLE lake set, read once from the cache the

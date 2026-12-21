@@ -31,74 +31,146 @@ TEST_CASE("dungeon mission: same seed reproduces the graph bit for bit (§8)") {
     const MissionGraph a = buildMissionGraph(p);
     const MissionGraph b = buildMissionGraph(p);
     CHECK(toDot(a) == toDot(b));
-
+    REQUIRE(a.nodes.size() == b.nodes.size());
+    for (size_t n = 0; n < a.nodes.size(); ++n) {
+        CHECK(a.nodes[n].intensity == b.nodes[n].intensity);
+    }
     p.seed = 43;
-    const MissionGraph c = buildMissionGraph(p);
-    CHECK(toDot(a) != toDot(c));
+    CHECK(toDot(a) != toDot(buildMissionGraph(p)));
 }
 
-TEST_CASE("dungeon mission: every pattern is solvable across many seeds") {
-    const CyclePattern all[] = {
+TEST_CASE("dungeon mission: every pattern is solvable in every archetype") {
+    const CyclePattern patterns[] = {
         CyclePattern::TwoAlternativePaths, CyclePattern::SimpleLockKey,
         CyclePattern::HiddenShortcut,      CyclePattern::DangerousRoute,
-        CyclePattern::BlockedRetreat,
+        CyclePattern::BlockedRetreat,      CyclePattern::LockedShortcut,
+        CyclePattern::TwoKeys,             CyclePattern::GuardedShortcut,
+        CyclePattern::Gambit,              CyclePattern::AlteredReturn,
     };
-    for (const CyclePattern pattern : all) {
-        for (u32 seed = 1; seed <= 50; ++seed) {
-            const MissionGraph g = buildMissionGraph(paramsWith(seed, pattern));
-            CAPTURE(static_cast<int>(pattern));
-            CAPTURE(seed);
-            CHECK(isSolvable(g));
+    for (const Archetype archetype :
+         { Archetype::Descent, Archetype::Hub, Archetype::Gauntlet }) {
+        for (const CyclePattern pattern : patterns) {
+            for (u32 seed = 1; seed <= 30; ++seed) {
+                MissionParams p = paramsWith(seed, pattern);
+                p.archetype = archetype;
+                const MissionGraph g = buildMissionGraph(p);
+                CAPTURE(static_cast<int>(archetype));
+                CAPTURE(static_cast<int>(pattern));
+                CAPTURE(seed);
+                CHECK(isSolvable(g));
+                CHECK(countKind(g, NodeKind::Entrance) == 1);
+                CHECK(countKind(g, NodeKind::Goal) == 1);
+            }
         }
     }
 }
 
-TEST_CASE("dungeon mission: mixed patterns with recursion stay solvable") {
-    MissionParams p;
-    p.subCycles = 3;
-    p.maxDepth = 2;
-    for (u32 seed = 1; seed <= 100; ++seed) {
+TEST_CASE("dungeon mission: mixed patterns with nesting stay solvable") {
+    for (u32 seed = 1; seed <= 150; ++seed) {
+        MissionParams p;
         p.seed = seed;
+        p.archetype = static_cast<Archetype>(seed % 3);
+        p.nestedCycles = 3;
+        p.maxDepth = 3;
+        p.sideBranches = 3;
         const MissionGraph g = buildMissionGraph(p);
         CAPTURE(seed);
         CHECK(isSolvable(g));
+        // The space grid serves four tunnels per station.
+        vector<u32> degree(g.nodes.size(), 0);
+        for (const MissionEdge& e : g.edges) {
+            ++degree[e.a];
+            ++degree[e.b];
+        }
+        for (const u32 d : degree) {
+            CHECK(d >= 1);
+            CHECK(d <= 4);
+        }
     }
 }
 
-TEST_CASE("dungeon mission: lock-and-key builds a locked edge with its key") {
-    const MissionGraph g =
-        buildMissionGraph(paramsWith(7, CyclePattern::SimpleLockKey));
-    bool foundLocked = false;
-    u32 lockId = 0;
-    for (const MissionEdge& e : g.edges) {
-        if (e.kind == EdgeKind::Locked) {
-            foundLocked = true;
-            lockId = e.lockId;
+TEST_CASE("dungeon mission: every lock has its key, every key its lock") {
+    for (u32 seed = 1; seed <= 60; ++seed) {
+        MissionParams p;
+        p.seed = seed;
+        p.archetype = static_cast<Archetype>(seed % 3);
+        const MissionGraph g = buildMissionGraph(p);
+        CAPTURE(seed);
+        for (const MissionEdge& e : g.edges) {
+            if (e.kind != EdgeKind::Locked) {
+                CHECK(e.lockId == 0);
+                continue;
+            }
+            REQUIRE(e.lockId != 0);
+            i32 keys = 0;
+            for (const MissionNode& node : g.nodes) {
+                keys += node.kind == NodeKind::Key &&
+                                node.lockId == e.lockId
+                            ? 1
+                            : 0;
+            }
+            CHECK(keys == 1);
         }
     }
-    REQUIRE(foundLocked);
-    CHECK(lockId != 0);
-    bool foundKey = false;
-    for (const MissionNode& n : g.nodes) {
-        if (n.kind == NodeKind::Key && n.lockId == lockId) {
-            foundKey = true;
-        }
-    }
-    CHECK(foundKey);
 }
 
-TEST_CASE("dungeon mission: sub-cycles graft rewards onto rooms") {
+TEST_CASE("dungeon mission: the anatomy puts the goal far behind the door") {
+    f32 total = 0.0f;
+    for (u32 seed = 1; seed <= 60; ++seed) {
+        MissionParams p;
+        p.seed = seed;
+        p.archetype = static_cast<Archetype>(seed % 3);
+        const MissionGraph g = buildMissionGraph(p);
+        CAPTURE(seed);
+        const vector<u32> route = criticalRoute(g);
+        REQUIRE(route.size() >= 2);
+        CHECK(route.front() == g.entrance);
+        CHECK(route.back() == g.goal);
+        // Door, approach, antechamber, a way to the heart, a key to
+        // fetch, the vault: never fewer than six edges.
+        CHECK(route.size() - 1 >= 6);
+        total += static_cast<f32>(route.size() - 1);
+
+        i32 antechambers = 0;
+        i32 hearts = 0;
+        for (const MissionNode& node : g.nodes) {
+            antechambers += node.role == NodeRole::Antechamber ? 1 : 0;
+            hearts += node.role == NodeRole::Heart ? 1 : 0;
+            CHECK(node.intensity >= 0.0f);
+            CHECK(node.intensity <= 1.0f);
+        }
+        CHECK(antechambers == 1);
+        CHECK(hearts == 1);
+        CHECK(g.nodes[g.goal].role == NodeRole::Vault);
+        CHECK(g.nodes[g.entrance].intensity == 0.0f);
+        CHECK(g.nodes[g.goal].intensity == 1.0f);
+        // The prize is shown from the antechamber.
+        REQUIRE(g.sights.size() == 1);
+        CHECK(g.nodes[g.sights[0].from].role == NodeRole::Antechamber);
+        CHECK(g.sights[0].to == g.goal);
+    }
+    MESSAGE("mean critical path: ", total / 60.0f, " edges");
+}
+
+TEST_CASE("dungeon mission: side branches close dead ends on rewards") {
     MissionParams p;
     p.seed = 11;
-    p.subCycles = 2;
     p.patterns = { CyclePattern::TwoAlternativePaths };
+    p.sideBranches = 3;
     const MissionGraph g = buildMissionGraph(p);
-    CHECK(countKind(g, NodeKind::Reward) == 2);
-    for (const MissionNode& n : g.nodes) {
-        if (n.kind == NodeKind::Reward) {
-            CHECK(n.depth == 1);
+    CHECK(countKind(g, NodeKind::Reward) == 3);
+    vector<u32> degree(g.nodes.size(), 0);
+    for (const MissionEdge& e : g.edges) {
+        ++degree[e.a];
+        ++degree[e.b];
+    }
+    for (u32 n = 0; n < g.nodes.size(); ++n) {
+        if (g.nodes[n].kind == NodeKind::Reward) {
+            CHECK(degree[n] == 1);
         }
     }
+    p.sideBranches = 0;
+    CHECK(countKind(buildMissionGraph(p), NodeKind::Reward) == 0);
 }
 
 TEST_CASE("dungeon mission: solvability rejects a keyless lock") {

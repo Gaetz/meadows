@@ -3,6 +3,8 @@
 #include <cmath>
 #include <filesystem>
 
+#include "DungeonFixtures.hpp"
+#include "engine/dungeon/DensityField.hpp"
 #include "engine/dungeon/DungeonBake.hpp"
 #include "world/ai/InteriorNavigator.hpp"
 
@@ -115,22 +117,25 @@ TEST_CASE("dungeon nav: nvg files round-trip and refuse stale versions") {
     std::filesystem::remove(path);
 }
 
-// The playtest-found ramp-bottom step: a flat corridor's end cap burrows a
-// pocket under the rising ramp floor, ending in a knee-high rock face. The
-// carve cuts all air below a ramp's floor strip (DensityField::cutsBelow);
-// this walks the junction and asserts no riser above the character step.
-TEST_CASE("dungeon nav: a ramp joins its corridor without a step") {
+// A flat tunnel's end cap burrows a pocket under the rising floor of the
+// ramp it meets, ending in a knee-high rock face; the carve closes all air
+// below a ramp's floor strip (Shape::cutsBelow). This walks the junction
+// and asserts no riser above the character step.
+TEST_CASE("dungeon nav: a ramp joins its tunnel without a step") {
     SpaceGraph graph;
     graph.params = SpaceParams {};
-    SpaceEdge edge;
+    Link link;
     // Flat hop into the ramp's bottom cell, then the ramp itself.
-    edge.path = { { 1, 2, 1 }, { 2, 2, 1 }, { 3, 2, 0 } };
-    graph.edges.push_back(edge);
-    DensityParams density { 1337 };
-    density.corridorWobble = 0.0f; // scan a straight line down the tube
-    const DensityField field(graph, density);
+    link.cells = { { 1, 2, 1 }, { 2, 2, 1 }, { 3, 2, 0 } };
+    for (const GridPos& cell : link.cells) {
+        link.points.push_back(slotCenter(graph.params, cell));
+    }
+    graph.links.push_back(link);
+    CarveParams carve;
+    carve.corridorWobble = 0.0f; // scan a straight line down the tube
+    const DensityField field(buildCarvePlan(graph, carve));
 
-    const Vec3 a = slotCenter(graph.params, edge.path[0]);
+    const Vec3 a = link.points[0];
     const Vec3 dir { 1.0f, 0.0f, 0.0f };
     const auto floorAtS = [&](f32 s) {
         const Vec3 base = a + dir * s;
@@ -164,10 +169,49 @@ TEST_CASE("dungeon nav: a ramp joins its corridor without a step") {
     CHECK(worstRise < 0.35f);
 }
 
+// The point of a void: a deck crosses it, walkable, with a walkable floor
+// in the open air below — two levels in one column, nothing but the deck
+// between them.
+TEST_CASE("dungeon nav: a bridge and the floor under it both bake as levels") {
+    CarvePlan plan;
+    plan.shapes.push_back(carveBox({ 0.0f, 8.0f, 0.0f },
+                                   { 16.0f, 8.0f, 8.0f }, 1.0f, 0.0f, 0.0f));
+    plan.shapes.push_back(solidBeam({ -18.0f, 7.5f, 0.0f },
+                                    { 18.0f, 7.5f, 0.0f }, 2.0f, 8.0f, 8.0f,
+                                    0.0f));
+    const DensityField field(plan);
+    const NavGrid grid = bakeNavGrid(
+        [&field](const Vec3& p) { return field.sample(p); },
+        field.boundsMin(), field.boundsMax(), 0.5f, 1.8f, field.margin());
+    REQUIRE_FALSE(grid.empty());
+    for (f32 x = -12.0f; x <= 12.0f; x += 4.0f) {
+        const u32 column = grid.columnOf(x, 0.25f);
+        REQUIRE(column != ~0u);
+        u32 begin = 0;
+        u32 end = 0;
+        grid.columnLevels(column, begin, end);
+        CAPTURE(x);
+        REQUIRE(end - begin == 2);
+        CHECK(grid.levels[begin].floorY == doctest::Approx(0.0f).epsilon(0.1));
+        CHECK(grid.levels[begin + 1].floorY ==
+              doctest::Approx(8.0f).epsilon(0.02));
+        // Head room under the deck stops at its underside.
+        CHECK(grid.levels[begin].clearance < 6.5f);
+        CHECK(grid.levels[begin].clearance > 4.0f);
+    }
+    // Beside the deck the hall is open floor to roof.
+    const u32 beside = grid.columnOf(0.25f, 5.25f);
+    u32 begin = 0;
+    u32 end = 0;
+    grid.columnLevels(beside, begin, end);
+    REQUIRE(end - begin == 1);
+    CHECK(grid.levels[begin].clearance > 14.0f);
+}
+
 TEST_CASE("dungeon nav: every gameplay anchor stands on a walkable floor") {
-    // The tool's default mine (seed 1337, grid 8, 2 floors): an anchor the
-    // nav grid cannot snap is a prop buried in rock or floating mid-slope —
-    // invisible or unreachable in game.
+    // The tool's default dungeon: an anchor the nav grid cannot snap is a
+    // prop buried in rock or floating mid-slope — invisible or unreachable
+    // in game.
     DungeonParams params;
     params.seed = 1337;
     params.voxelSize = 1.8f;
@@ -225,25 +269,19 @@ TEST_CASE("dungeon nav: every gameplay anchor stands on a walkable floor") {
     checkFamily("enemy", enemies);
     checkFamily("lever", r.anchorsOf(AnchorKind::Lever));
     checkFamily("chest", r.anchorsOf(AnchorKind::Chest));
-    checkFamily("vein", r.anchorsOf(AnchorKind::OreVein));
+    checkFamily("vein", r.anchorsOf(AnchorKind::Resource));
     checkFamily("npc", npcs);
     checkFamily("patrol", r.anchorsOf(AnchorKind::PatrolPoint));
     checkFamily("barrier", r.anchorsOf(AnchorKind::Barrier));
 }
 
-TEST_CASE("dungeon nav: a baked mine is walkable from entrance to goal") {
-    DungeonParams params;
-    params.seed = 42;
-    params.space.gridX = 6;
-    params.space.gridZ = 6;
-    params.space.floors = 2;
-    params.voxelSize = 1.4f;
-    const DungeonBakeResult r = bakeDungeon(params);
+TEST_CASE("dungeon nav: a baked dungeon is walkable from entrance to goal") {
+    const DungeonBakeResult r = bakeDungeon(dungeon_test::bakeParams(42));
     REQUIRE_FALSE(r.empty());
     REQUIRE_FALSE(r.navGrid.empty());
 
     const world::InteriorNavigator navigator { r.navGrid };
-    const Vec3 goal = roomCenter(r.space, r.space.goal) +
+    const Vec3 goal = r.space.stations[r.space.goal].floor +
                       Vec3 { 0.0f, 0.3f, 0.0f };
     const nav::PathResult path =
         navigator.findPath({ r.entrancePos, goal, 1.5f });

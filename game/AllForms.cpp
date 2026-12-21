@@ -4,6 +4,7 @@
 #include "data/forms/AudioForms.hpp"
 #include "data/forms/BuildingForms.hpp"
 #include "data/forms/CoreForms.hpp"
+#include "data/forms/DungeonForms.hpp"
 #include "data/forms/LandscapeForms.hpp"
 #include "data/forms/LocForms.hpp"
 #include "data/forms/RockForms.hpp"
@@ -34,6 +35,7 @@ void registerAllFormTypes(data::FormTypeRegistry& types) {
     data::registerLocFormTypes(types);
     data::registerLandscapeFormTypes(types);
     data::registerBuildingFormTypes(types);
+    data::registerDungeonFormTypes(types);
     data::registerRockFormTypes(types);
     world::registerWorldFormTypes(types);
     data::registerSpiritFormTypes(types); // chantier ESPRITS

@@ -525,6 +525,50 @@ void PlayerController::witnessCrime(const PlayerContext& ctx,
     }
 }
 
+void PlayerController::beginClimb(const gameplay::LadderClimb& ladder) {
+    if (!body_ || ladder.height <= 0.0f) {
+        return;
+    }
+    climb_ = ladder;
+    climbAt_ = gameplay::climbStart(ladder, body_->position().y);
+    velocity = Vec3 { 0.0f };
+}
+
+void PlayerController::endClimb() {
+    climb_.reset();
+    // The fall tracker restarts here: no landing is owed for the height
+    // climbed.
+    wasGrounded_ = true;
+    fallPeakY_ = body_ ? body_->position().y : 0.0f;
+}
+
+bool PlayerController::updateClimbing(f32 dt, const PlayerContext& ctx) {
+    if (!climb_) {
+        return false;
+    }
+    constexpr f32 kClimbSpeed = 1.7f; // [cpp-tuning] m/s up a ladder
+    const Vec2 axis = platform::moveAxis(ctx.input);
+    const bool letGo = ctx.actions->pressed(ctx.input, InputAction::Jump);
+    const gameplay::LadderClimb ladder = *climb_;
+    const gameplay::ClimbExit exit = gameplay::climbStep(
+        ladder, climbAt_, axis.y, letGo, kClimbSpeed, dt);
+    velocity = Vec3 { 0.0f };
+    switch (exit) {
+    case gameplay::ClimbExit::None:
+        body_->setPosition(gameplay::climbPosition(ladder, climbAt_));
+        break;
+    case gameplay::ClimbExit::Top:
+        body_->setPosition(gameplay::climbTopOut(ladder));
+        endClimb();
+        break;
+    case gameplay::ClimbExit::Bottom:
+    case gameplay::ClimbExit::LetGo:
+        endClimb();
+        break;
+    }
+    return true;
+}
+
 // The swim branch: decideMoveMode owns WHEN (sim-pure,
 // doctested), this owns HOW. Full-3D wish toward the look, clamped so
 // the head never breaches the surface from below; the SwimCost effect
@@ -649,6 +693,7 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         in.kneeling = ctx.interaction.kneeling();
         in.carrying = ctx.interaction.carrying();
         in.grabbing = ctx.interaction.grabbing();
+        in.climbing = climb_.has_value();
         if (ctx.playerEntity.is_alive()) {
             const auto& system = ctx.playerEntity.get<gameplay::AbilitySystem>();
             in.staggered =
@@ -657,6 +702,10 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
                                             gameplay::tags::CriticalWeakness);
         }
         frame.control = gameplay::decideBodyControl(in);
+        // Anything that takes the body takes it off the ladder.
+        if (climb_ && frame.control != gameplay::BodyControl::Climbing) {
+            endClimb();
+        }
     }
     const gameplay::BodyControlTraits& body = gameplay::traitsOf(frame.control);
     // Knocked down or worse: the swing in flight is lost (a mere stagger
@@ -841,10 +890,10 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
             tuning.feel.accelerationRate3D;
         energy = gameplay::currentValueOf(sys, gameplay::attr("energy"));
     }
-    // Swimming consumes the whole ground-movement section (no
-    // jump/dodge/sprint/strides in the water); the camera/transform sync
-    // at the tail still runs.
-    if (updateSwimming(dt, ctx, jog, accelRate)) {
+    // Climbing and swimming each consume the whole ground-movement
+    // section (no jump/dodge/sprint/strides on a ladder or in the water);
+    // the camera/transform sync at the tail still runs.
+    if (updateClimbing(dt, ctx) || updateSwimming(dt, ctx, jog, accelRate)) {
         flyCamera.camera.position =
             body_->position() +
             Vec3 { 0.0f, ctx.gameTuning.feel.eyeHeight, 0.0f };
@@ -937,6 +986,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     case gameplay::BodyControl::Free:
     case gameplay::BodyControl::Kneeling:
     case gameplay::BodyControl::Grabbing:
+    case gameplay::BodyControl::Climbing:
         break;
     }
     const Vec3 target =

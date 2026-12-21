@@ -26,6 +26,7 @@ enum class BodyControl : u8 {
     Kneeling,  // stabilizing a body: held still, hands busy
     Carrying,  // a body on the shoulder: slow, hands full, standing
     Grabbing,  // an object in hand: hands full
+    Climbing,  // on a ladder: hands on the rungs, the ladder moves him
 };
 
 struct BodyControlInputs {
@@ -35,10 +36,13 @@ struct BodyControlInputs {
     bool grabbing { false };   // an object held
     bool prostrate { false };  // State.CriticalWeakness
     bool staggered { false };  // State.Staggered
+    bool climbing { false };   // on a ladder (the controller owns it)
 };
 
 // THE decision. Priority: the life state, then what the hands hold (the
-// interaction ends those on a blow), then the knock-down, then the reel.
+// interaction ends those on a blow), then the knock-down, then the reel —
+// and only an unshaken body stays on a ladder (the controller lets go the
+// frame the verdict is anything else).
 BodyControl decideBodyControl(const BodyControlInputs& in);
 
 struct BodyControlTraits {
@@ -60,9 +64,10 @@ inline constexpr BodyControlTraits kBodyControlTraits[] = {
     { true,  true,  false, false, false, false, false, false }, // Kneeling
     { true,  true,  false, true,  false, false, false, false }, // Carrying
     { true,  true,  false, true,  true,  true,  true,  false }, // Grabbing
+    { true,  true,  false, false, false, false, false, false }, // Climbing
 };
 static_assert(std::size(kBodyControlTraits) ==
-              static_cast<size_t>(BodyControl::Grabbing) + 1);
+              static_cast<size_t>(BodyControl::Climbing) + 1);
 constexpr const BodyControlTraits& traitsOf(BodyControl control) {
     return kBodyControlTraits[static_cast<size_t>(control)];
 }

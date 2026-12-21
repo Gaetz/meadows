@@ -13,7 +13,7 @@ layout(location = 3) in vec3 aColor;
 layout(std140, binding = 1) uniform ModelUbo {
     mat4 uModel;
     vec4 uTint;
-    vec4 uMeshInfo;
+    vec4 uMeshInfo; // x = emissive, y = world-space projection
 };
 
 layout(location = 0) out vec3 vNormal;
@@ -29,8 +29,11 @@ void main() {
     const vec4 world = uModel * vec4(aPos, 1.0);
     vNormal = mat3(uModel) * aNormal;
     vWorldPos = world.xyz;
-    vLocalPos = aPos;
-    vLocalNormal = aNormal;
+    // uMeshInfo.y: project from world space instead (dungeon rock, cut
+    // into one mesh per cell: the materials must not restart at a seam).
+    const bool worldFrame = uMeshInfo.y > 0.5;
+    vLocalPos = worldFrame ? world.xyz : aPos;
+    vLocalNormal = worldFrame ? vNormal : aNormal;
     vLayers = aUv;
     vChannels = aColor;
     gl_Position = uViewProj * world;

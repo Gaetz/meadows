@@ -334,6 +334,37 @@ windowed house (H3). Interior dust = froxels (H4) — the removed
 FXShaft-style blade meshes lost the A/B; window projectors light the dust
 slabs for real.
 
+**Interior reach and generated dungeons (2026-12-21,
+`docs/DUNGEON-GEN.md` §8).** The cross-system contract for a dungeon
+with voids to see across:
+
+- *Sun and sky*: none indoors (sun colour zeroed, no sun shadows, no sky
+  ambient); the ambient is `interiorAmbient`, faded by the worldspace's
+  `buriedBelowY` — a dungeon is buried whole.
+- *Local lights (clustered forward)* and *lit dust (froxels)* share one
+  far reach, `volumetricReach`. Indoors it was a constant 48 m, the room
+  scale. It is now the worldspace's `WorldspaceForm.interiorReach` when
+  set (clamped 24..240 m): the dungeon records write the longest void's
+  diagonal + 16 m, capped at 160 m, so a torch at the far end of a gorge
+  is shaded from the near end. The cost is depth resolution: the same 64
+  slices over a longer range, coarser dust near the camera. A dungeon
+  without a void keeps 48 m.
+- *Radiance cascades*: unchanged — local lights keep the full splat
+  indoors, no terrain bake.
+- *Shadows*: dungeon torches cast none (`castsShadow` false); nothing in
+  this contract adds a shadow caster.
+- *Rock surface*: the dungeon chunks go through the BUILDING shader
+  (`building.frag`) on a second set of material arrays
+  (`dungeonMaterials`, `game/data/base/dungeons/materials.toml`),
+  selected by `MaterialForm.dungeon`. Two per-draw switches ride
+  `uMeshInfo`: `y` projects the materials from world space (the rock is
+  cut into one mesh per cell and must not restart at a seam), `z` is the
+  meters one tile covers. The shader's moss deposit reads layer 15 of
+  whichever library is bound: both manifests keep moss there.
+
+Not measured yet: frame cost of a 160 m reach and of the building
+shader's parallax on rock, on the M1 Air.
+
 ### 3.4 Global illumination — Radiance Cascades
 
 World-space radiance cascades (Sannikov), rebuilt every frame

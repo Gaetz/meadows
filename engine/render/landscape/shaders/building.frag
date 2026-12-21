@@ -29,7 +29,8 @@ layout(binding = 9) uniform sampler2DArray uMaterialOrm;
 layout(std140, binding = 1) uniform ModelUbo {
     mat4 uModel;
     vec4 uTint;
-    vec4 uMeshInfo; // x = emissive
+    vec4 uMeshInfo; // x = emissive, y = world-space projection,
+                    // z = meters per tile (0 = uBuildingLook.x)
 };
 
 layout(location = 0) in vec3 vNormal;
@@ -114,7 +115,9 @@ Surface sampleSurface(float layer, Plane planes[3]) {
 void main() {
     vec3 nGeom = normalize(vNormal);
     vec3 nLocal = normalize(vLocalNormal);
-    mat3 toWorld = mat3(uModel);
+    // The projection frame back to world: the model's, or none when the
+    // materials are projected from world space already.
+    mat3 toWorld = uMeshInfo.y > 0.5 ? mat3(1.0) : mat3(uModel);
     float cloudVis = cloudShadowFactor(vWorldPos);
     vec4 tl = terrainLight(vWorldPos);
 
@@ -130,7 +133,8 @@ void main() {
         albedo = vec3(0.012, 0.016, 0.022);
         roughness = 0.2;
     } else {
-        float scale = 1.0 / max(uBuildingLook.x, 0.1);
+        float scale =
+            1.0 / max(uMeshInfo.z > 0.0 ? uMeshInfo.z : uBuildingLook.x, 0.1);
         vec3 p = vLocalPos * scale;
         vec3 an = abs(nLocal);
         vec3 w3 = an * an;

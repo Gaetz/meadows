@@ -24,19 +24,38 @@ struct DungeonAnchor {
     core::Guid cell;   // the cell record holding the outside door
     Vec3 doorPos {};   // outside door position (that worldspace's frame)
     f32 yawDeg { 0.0f };
+    // The door stands on open terrain: it and its dressing are seated on
+    // the ground where they spawn (doorPos.y is where one arrives).
+    bool onGround { false };
+    // A mesh asset standing with the door, in its frame (the doorway and
+    // what it leads under — dungeon::entranceMesh). Null = the door alone.
+    core::Guid dressing;
 };
 
-// The mine kit: base forms the gameplay anchors are instantiated from
-// (mine-kit.toml, resolved by editorId at Accept). A null guid skips that
-// family — the dungeon stays walkable without the kit, just bare.
-struct DungeonKit {
-    core::Guid barrier; // StaticForm, across Locked corridors
-    core::Guid lever;   // FurnitureForm category "lever"
-    core::Guid chest;   // FurnitureForm category "container" (+ loadout)
-    core::Guid oreItem; // MiscItemForm, spawns as a pickable item
-    core::Guid enemy;   // ActorForm (hostile through its faction tag)
-    core::Guid npc;     // ActorForm flavor character
+// What the bake's opaque slots stand for: the form each one is instantiated
+// from, and the look of the place. Built from a DungeonThemeForm
+// (world/dungeon/DungeonTheme). A slot
+// without a valid form skips its anchor — the dungeon stays walkable, just
+// barer.
+struct DungeonPalette {
+    vector<core::Guid> forms; // index = slot; slot 0 is "nothing"
+    f32 rockTile { 3.5f }; // meters of rock one texture tile covers
+    Vec3 waterTint { 0.06f, 0.20f, 0.22f };
+    f32 waterChop { 0.15f };
+
+    core::Guid at(u32 slot) const {
+        return slot < forms.size() ? forms[slot] : core::Guid {};
+    }
 };
+
+// The asset identities of a dungeon's baked files, derived from its own:
+// a cell's mesh, a made piece's mesh, the nav grid, what stands outside
+// over its way in.
+core::Guid dungeonCellMeshGuid(const core::Guid& dungeonId, i32 cx, i32 cz);
+core::Guid dungeonPieceMeshGuid(const core::Guid& dungeonId, i32 piece);
+core::Guid dungeonNavGuid(const core::Guid& dungeonId);
+core::Guid dungeonEntranceMeshGuid(const core::Guid& dungeonId);
+core::Guid dungeonDoorMeshGuid(const core::Guid& dungeonId);
 
 // The barrier a lever opens, derived from the lever's REFERENCE guid — the
 // scene inverts the pairing at pull time with zero stored state.
@@ -46,6 +65,9 @@ struct DungeonStageResult {
     core::Guid worldspace;
     core::Guid navGridRecord;
     vector<core::Guid> outsideDoorRefs; // one per anchor
+    // Where one arrives INSIDE through each of them: the marker reference
+    // a travel into the dungeon targets.
+    vector<core::Guid> insideArrivalRefs;
     u32 cellCount { 0 };
     u32 torchCount { 0 };
 };
@@ -68,21 +90,17 @@ struct DungeonStageInputs {
     const std::function<core::Guid(i32 cx, i32 cz)>& cellMeshAsset;
     const core::Guid& navAsset;
     const vector<DungeonAnchor>& anchors;
-    const DungeonKit& kit;
+    const DungeonPalette& palette;
+    // The registered `.cmesh` asset of a mesh the bake made
+    // (bake.pieces[i]). Null = the bake has no pieces to place.
+    const std::function<core::Guid(i32 piece)>* pieceMeshAsset { nullptr };
     const core::Guid& doorModel;
     const core::Guid& doorMaterial;
+    // The door leaf is a mesh the dungeon's kit made (dungeon::doorMesh):
+    // it wears the dungeon's own materials, `doorMaterial` is not read.
+    bool doorOfKit { false };
 };
 
 DungeonStageResult stageDungeonRecords(const DungeonStageInputs& inputs);
-
-// Parameter form of the above: builds the inputs and runs the sequence.
-DungeonStageResult stageDungeonRecords(
-    data::EditSession& session, data::FormDatabase& forms, WorldModel& model,
-    const dungeon::DungeonBakeResult& bake, const core::Guid& dungeonId,
-    const str& dungeonName,
-    const std::function<core::Guid(i32 cx, i32 cz)>& cellMeshAsset,
-    const core::Guid& navAsset, const vector<DungeonAnchor>& anchors,
-    const DungeonKit& kit = {}, const core::Guid& doorModel = {},
-    const core::Guid& doorMaterial = {});
 
 } // namespace world

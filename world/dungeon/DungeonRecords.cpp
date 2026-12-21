@@ -1,5 +1,6 @@
 #include "world/dungeon/DungeonRecords.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -9,6 +10,7 @@
 #include "data/plugins/RecordStager.hpp"
 #include "engine/core/DetMath.hpp"
 #include "engine/core/Log.hpp"
+#include "gameplay/interaction/FurnitureForms.hpp"
 #include "world/worldspace/WorldForms.hpp"
 
 namespace world {
@@ -39,45 +41,50 @@ constexpr u64 kDoorInBase = 0x4200;  // outside -> dungeon
 constexpr u64 kDoorOutBase = 0x4300; // dungeon -> outside
 constexpr u64 kDoorInRefBase = 0x4400;
 constexpr u64 kDoorOutRefBase = 0x4500;
-constexpr u64 kLeverRefBase = 0x5000; // + lockId (unique per dungeon)
-constexpr u64 kChestRefBase = 0x5100;
-constexpr u64 kVeinRefBase = 0x5200;
-constexpr u64 kEnemyRefBase = 0x5300;
-constexpr u64 kNpcRefBase = 0x5400;
-constexpr u64 kPatrolMarker = 0x06;    // the shared "patrol" MarkerForm
-constexpr u64 kPatrolRefBase = 0x5500; // NPC wander anchors, per room
+constexpr u64 kDressFormBase = 0x4600; // what stands with an outside door
+constexpr u64 kDressRefBase = 0x4700;
+constexpr u64 kPatrolMarker = 0x06; // the shared "patrol" MarkerForm
+// Anchor families: 65 536 references each, so no family runs into the next.
+constexpr u64 kLeverRefBase = 0x100000; // + lockId (unique per dungeon)
+constexpr u64 kChestRefBase = 0x110000;
+constexpr u64 kResourceRefBase = 0x120000;
+constexpr u64 kEnemyRefBase = 0x130000;
+constexpr u64 kNpcRefBase = 0x140000;
+constexpr u64 kPatrolRefBase = 0x150000; // NPC wander anchors
+constexpr u64 kPropRefBase = 0x160000;
+constexpr u64 kWaterRefBase = 0x170000;
+constexpr u64 kWaterFormBase = 0x180000; // one WaterVolumeForm per body
+constexpr u64 kLadderRefBase = 0x190000;
+constexpr u64 kLadderFormBase = 0x1A0000; // one FurnitureForm per ladder
+constexpr u64 kTimberMaterial = 0x07;     // what the made pieces wear
+constexpr u64 kPieceRefBase = 0x1B0000;
+constexpr u64 kPieceFormBase = 0x1C0000;  // one StaticForm per made piece
 
 // How each anchor family becomes references, one row per AnchorKind in
 // enum order (pinned by static_assert) — also the STAGING order, which
 // the export's record order follows. `indexed` families key their guid
-// on the anchor's index within its kind (kRefBase + i) and are staged by
+// on the anchor's index within its kind (refBase + i) and are staged by
 // the generic loop; the lock pair is keyed on the lockId instead
-// (barrierForLever) and keeps its own step. `gate` is the kit slot that
-// must resolve for the family to exist, `base` the kit slot it is
-// instantiated from — null base: the shared patrol MarkerForm.
+// (barrierForLever) and keeps its own step. The form comes from the
+// palette slot each anchor carries.
 struct AnchorEmit {
     AnchorKind kind;
     u64 refBase;
     const char* tag; // editorId suffix: <dungeon>_<tag>_<i>
-    core::Guid DungeonKit::* gate;
-    core::Guid DungeonKit::* base;
     bool indexed;
 };
 constexpr AnchorEmit kAnchorEmits[] = {
-    { AnchorKind::Barrier, 0, "barrier", &DungeonKit::barrier,
-      &DungeonKit::barrier, false },
-    { AnchorKind::Lever, kLeverRefBase, "lever", &DungeonKit::lever,
-      &DungeonKit::lever, false },
-    { AnchorKind::Chest, kChestRefBase, "chest", &DungeonKit::chest,
-      &DungeonKit::chest, true },
-    { AnchorKind::OreVein, kVeinRefBase, "vein", &DungeonKit::oreItem,
-      &DungeonKit::oreItem, true },
-    { AnchorKind::EnemySpawn, kEnemyRefBase, "enemy", &DungeonKit::enemy,
-      &DungeonKit::enemy, true },
-    { AnchorKind::NpcSpawn, kNpcRefBase, "npc", &DungeonKit::npc,
-      &DungeonKit::npc, true },
-    { AnchorKind::PatrolPoint, kPatrolRefBase, "patrol", &DungeonKit::enemy,
-      nullptr, true },
+    { AnchorKind::Barrier, 0, "barrier", false },
+    { AnchorKind::Lever, kLeverRefBase, "lever", false },
+    { AnchorKind::Chest, kChestRefBase, "chest", true },
+    { AnchorKind::Resource, kResourceRefBase, "resource", true },
+    { AnchorKind::EnemySpawn, kEnemyRefBase, "enemy", true },
+    { AnchorKind::NpcSpawn, kNpcRefBase, "npc", true },
+    { AnchorKind::PatrolPoint, kPatrolRefBase, "patrol", true },
+    { AnchorKind::Prop, kPropRefBase, "prop", true },
+    { AnchorKind::Water, kWaterRefBase, "water", true },
+    { AnchorKind::Ladder, kLadderRefBase, "ladder", true },
+    { AnchorKind::Piece, kPieceRefBase, "piece", true },
 };
 static_assert(sizeof(kAnchorEmits) / sizeof(kAnchorEmits[0]) ==
               static_cast<size_t>(AnchorKind::Count));
@@ -165,6 +172,14 @@ void stageWorldspace(Staging& st, DungeonStageResult& result) {
     ws.interior = true;
     ws.killZ = in.bake.boundsMin.y - 50.0f;
     ws.buriedBelowY = in.bake.boundsMax.y + 10.0f;
+    // Lights carry across the longest void: its torches must show from
+    // its far end. Without a void the interior default stands.
+    for (const dungeon::Space& space : in.bake.space.spaces) {
+        const Vec3 span = space.boxMax - space.boxMin;
+        ws.interiorReach = std::max(
+            ws.interiorReach,
+            std::min(160.0f, glm::length(span) + 16.0f));
+    }
     const reflect::TypeInfo& wsType = WorldspaceForm::staticTypeInfo();
     st.stage.ensure(wsType, in.dungeonId, in.dungeonName);
     st.stage.live(in.forms, ws);
@@ -172,6 +187,7 @@ void stageWorldspace(Staging& st, DungeonStageResult& result) {
     st.stage.set(wsType, in.dungeonId, "interior", true);
     st.stage.set(wsType, in.dungeonId, "killZ", ws.killZ);
     st.stage.set(wsType, in.dungeonId, "buriedBelowY", ws.buriedBelowY);
+    st.stage.set(wsType, in.dungeonId, "interiorReach", ws.interiorReach);
     result.worldspace = in.dungeonId;
     st.wsHandle = in.forms.handleOf(in.dungeonId);
 }
@@ -185,9 +201,14 @@ void stageCaverns(Staging& st, DungeonStageResult& result) {
     data::MaterialForm rock;
     rock.id = derived(in.dungeonId, kMaterial);
     rock.editorId = in.dungeonName + "_rock";
+    // The chunk vertices carry dungeon material layers, not colours.
+    rock.dungeon = true;
+    rock.worldProjected = true;
+    rock.surfaceTile = in.palette.rockTile;
     st.stage.ensure(data::MaterialForm::staticTypeInfo(), rock.id,
                     rock.editorId);
     st.stage.live(in.forms, rock);
+    st.stage.setAll(rock);
 
     const reflect::TypeInfo& staticType = data::StaticForm::staticTypeInfo();
     for (size_t i = 0; i < in.bake.cellMeshes.size(); ++i) {
@@ -281,22 +302,29 @@ void stageNav(Staging& st, DungeonStageResult& result) {
 
 // One door leaf, dressed from the kit's door model/material, leading to the
 // OTHER side's arrival marker reference.
+core::Guid stagePieceMaterial(Staging& st);
+
 void stageDoorForm(Staging& st, const core::Guid& guid, const str& name,
-                   const str& display, const core::Guid& target) {
+                   const str& display, const core::Guid& target,
+                   bool onGround = false) {
     const DungeonStageInputs& in = st.in;
+    const core::Guid material =
+        in.doorOfKit ? stagePieceMaterial(st) : in.doorMaterial;
     const reflect::TypeInfo& doorType = DoorForm::staticTypeInfo();
     DoorForm door;
     door.id = guid;
     door.editorId = name;
     door.displayName = display;
     door.model = in.doorModel;
-    door.material = in.doorMaterial;
+    door.material = material;
     door.targetMarker = target;
+    door.snapToGround = onGround;
     st.stage.ensure(doorType, guid, name);
     st.stage.live(in.forms, door);
+    st.stage.set(doorType, guid, "snapToGround", onGround);
     st.stage.set(doorType, guid, "displayName", display);
     st.stage.set(doorType, guid, "model", in.doorModel);
-    st.stage.set(doorType, guid, "material", in.doorMaterial);
+    st.stage.set(doorType, guid, "material", material);
     st.stage.set(doorType, guid, "targetMarker", target);
 }
 
@@ -334,6 +362,7 @@ void stageDoors(Staging& st, DungeonStageResult& result) {
         arriveIn.cell = entranceCell;
         arriveIn.position = bake.entrancePos - bake.entranceDir * 1.5f;
         arriveIn.rotation = yawRotation(insideYaw + 180.0f);
+        result.insideArrivalRefs.push_back(arriveIn.id);
         stageReference(st, arriveIn);
 
         const Vec3 outFacing { dmath::sin(glm::radians(anchor.yawDeg)), 0.0f,
@@ -353,7 +382,8 @@ void stageDoors(Staging& st, DungeonStageResult& result) {
         std::snprintf(st.editorId, sizeof(st.editorId), "%s_entrance_%zu",
                       in.dungeonName.c_str(), i);
         stageDoorForm(st, derived(in.dungeonId, kDoorInBase + i), st.editorId,
-                      in.dungeonName + " entrance", arriveIn.id);
+                      in.dungeonName + " entrance", arriveIn.id,
+                      anchor.onGround);
         std::snprintf(st.editorId, sizeof(st.editorId), "%s_exit_%zu",
                       in.dungeonName.c_str(), i);
         stageDoorForm(st, derived(in.dungeonId, kDoorOutBase + i),
@@ -366,7 +396,11 @@ void stageDoors(Staging& st, DungeonStageResult& result) {
         doorInRef.editorId = st.editorId;
         doorInRef.baseForm = derived(in.dungeonId, kDoorInBase + i);
         doorInRef.cell = anchor.cell;
-        doorInRef.position = anchor.doorPos;
+        // Seated on the ground: the reference's y is then an offset.
+        doorInRef.position = anchor.onGround
+                                 ? Vec3 { anchor.doorPos.x, 0.0f,
+                                          anchor.doorPos.z }
+                                 : anchor.doorPos;
         doorInRef.rotation = yawRotation(anchor.yawDeg);
         stageReference(st, doorInRef);
         result.outsideDoorRefs.push_back(doorInRef.id);
@@ -406,35 +440,40 @@ void stageAnchored(Staging& st, const BakeAnchor& anchor,
 // The lock pairs from the mission semantics (bake.populateAnchors): the
 // lever's guid is keyed on the lockId; its barrier derives from the lever
 // reference (barrierForLever — the scene inverts the pairing at pull
-// time). Both kit slots must resolve for the family to exist.
+// time). Both palette slots must resolve for a pair to exist.
 void stageLocks(Staging& st, const vector<BakeAnchor>& levers) {
     const DungeonStageInputs& in = st.in;
     const AnchorEmit& leverEmit = anchorEmit(AnchorKind::Lever);
     const AnchorEmit& barrierEmit = anchorEmit(AnchorKind::Barrier);
-    if (!(in.kit.*leverEmit.gate).isValid() ||
-        !(in.kit.*barrierEmit.gate).isValid()) {
-        return;
-    }
     const Vec3 unit { 1.0f };
     const vector<BakeAnchor> barriers = in.bake.anchorsOf(AnchorKind::Barrier);
     for (size_t i = 0; i < levers.size(); ++i) {
         const auto& lever = levers[i];
+        const core::Guid leverForm = in.palette.at(lever.slot);
+        if (!leverForm.isValid()) {
+            continue;
+        }
         const core::Guid leverRef =
             derived(in.dungeonId, leverEmit.refBase + lever.lockId);
-        stageAnchored(st, lever, leverRef, in.kit.*leverEmit.base,
-                      leverEmit.tag, i, unit);
         for (const auto& barrier : barriers) {
-            if (barrier.lockId == lever.lockId) {
-                // Stretched across the ~5 m tunnel (wider on a turn,
-                // bake.width); hand-retouchable like any reference.
-                // ONE barrier per lock: barrierForLever(leverRef) is
-                // the whole identity — a second match would silently
-                // overwrite the first and leave its tunnel open.
-                stageAnchored(st, barrier, barrierForLever(leverRef),
-                              in.kit.*barrierEmit.base, barrierEmit.tag, i,
-                              { 3.0f * barrier.width, 2.5f, 1.0f });
-                break;
+            if (barrier.lockId != lever.lockId) {
+                continue;
             }
+            const core::Guid barrierForm = in.palette.at(barrier.slot);
+            if (!barrierForm.isValid()) {
+                break; // a lever with nothing to open is not staged
+            }
+            stageAnchored(st, lever, leverRef, leverForm, leverEmit.tag, i,
+                          unit);
+            // Stretched across the tunnel (wider on a turn, bake.width);
+            // hand-retouchable like any reference. ONE barrier per lock:
+            // barrierForLever(leverRef) is the whole identity — a second
+            // match would silently overwrite the first and leave its
+            // tunnel open.
+            stageAnchored(st, barrier, barrierForLever(leverRef), barrierForm,
+                          barrierEmit.tag, i,
+                          { 3.0f * barrier.width, 2.5f, 1.0f });
+            break;
         }
     }
 }
@@ -455,30 +494,6 @@ core::Guid stagePatrolMarker(Staging& st) {
     return patrol.id;
 }
 
-// The indexed anchor families (bake.populateAnchors), instantiated from
-// the mine kit per kAnchorEmits in table (= enum) order; a null kit guid
-// skips its family.
-void stageKitAnchors(Staging& st) {
-    const DungeonStageInputs& in = st.in;
-    const Vec3 unit { 1.0f };
-    for (const AnchorEmit& row : kAnchorEmits) {
-        if (!row.indexed || !(in.kit.*row.gate).isValid()) {
-            continue;
-        }
-        const vector<BakeAnchor> family = in.bake.anchorsOf(row.kind);
-        core::Guid base;
-        if (row.base) {
-            base = in.kit.*row.base;
-        } else if (!family.empty()) {
-            base = stagePatrolMarker(st);
-        }
-        for (size_t i = 0; i < family.size(); ++i) {
-            stageAnchored(st, family[i], derived(in.dungeonId, row.refBase + i),
-                          base, row.tag, i, unit);
-        }
-    }
-}
-
 // Disables one leftover reference, live + session. False when no reference
 // record carries that guid (the end of a contiguous family).
 bool disableReference(Staging& st, const core::Guid& guid) {
@@ -495,6 +510,174 @@ bool disableReference(Staging& st, const core::Guid& guid) {
         ++st.leftovers;
     }
     return true;
+}
+
+// A body of still water: its own WaterVolumeForm (the box is the form's),
+// placed by its base — the volume rises from the reference's position.
+core::Guid stageWaterForm(Staging& st, const BakeAnchor& anchor, size_t i) {
+    const DungeonStageInputs& in = st.in;
+    data::WaterVolumeForm water;
+    water.id = derived(in.dungeonId, kWaterFormBase + i);
+    std::snprintf(st.editorId, sizeof(st.editorId), "%s_water_form_%zu",
+                  in.dungeonName.c_str(), i);
+    water.editorId = st.editorId;
+    water.halfExtents = anchor.halfExtents;
+    water.tint = in.palette.waterTint;
+    water.chop = in.palette.waterChop;
+    st.stage.ensure(data::WaterVolumeForm::staticTypeInfo(), water.id,
+                    water.editorId);
+    st.stage.live(in.forms, water);
+    st.stage.setAll(water);
+    return water.id;
+}
+
+// The material of the pieces the bake made: dungeon material layers in
+// their vertices, like the rock's.
+core::Guid stagePieceMaterial(Staging& st) {
+    const DungeonStageInputs& in = st.in;
+    data::MaterialForm wood;
+    wood.id = derived(in.dungeonId, kTimberMaterial);
+    wood.editorId = in.dungeonName + "_pieces";
+    wood.dungeon = true;
+    st.stage.ensure(data::MaterialForm::staticTypeInfo(), wood.id,
+                    wood.editorId);
+    st.stage.live(in.forms, wood);
+    st.stage.setAll(wood);
+    return wood.id;
+}
+
+// What stands with each outside door: a StaticForm over the anchor's
+// dressing mesh, in the door's own frame.
+void stageEntranceDressing(Staging& st) {
+    const DungeonStageInputs& in = st.in;
+    for (size_t i = 0; i < in.anchors.size(); ++i) {
+        const DungeonAnchor& anchor = in.anchors[i];
+        if (!anchor.dressing.isValid()) {
+            continue;
+        }
+        data::StaticForm dress;
+        dress.id = derived(in.dungeonId, kDressFormBase + i);
+        std::snprintf(st.editorId, sizeof(st.editorId), "%s_way_in_%zu",
+                      in.dungeonName.c_str(), i);
+        dress.editorId = st.editorId;
+        dress.displayName = dress.editorId;
+        dress.model = anchor.dressing;
+        dress.material = stagePieceMaterial(st);
+        dress.collides = true;
+        dress.snapToGround = anchor.onGround;
+        st.stage.ensure(data::StaticForm::staticTypeInfo(), dress.id,
+                        dress.editorId);
+        st.stage.live(in.forms, dress);
+        st.stage.setAll(dress);
+
+        ReferenceForm ref;
+        ref.id = derived(in.dungeonId, kDressRefBase + i);
+        std::snprintf(st.editorId, sizeof(st.editorId), "%s_way_in_ref_%zu",
+                      in.dungeonName.c_str(), i);
+        ref.editorId = st.editorId;
+        ref.baseForm = dress.id;
+        ref.cell = anchor.cell;
+        ref.position = anchor.onGround ? Vec3 { anchor.doorPos.x, 0.0f,
+                                                anchor.doorPos.z }
+                                       : anchor.doorPos;
+        ref.rotation = yawRotation(anchor.yawDeg);
+        stageReference(st, ref);
+    }
+}
+
+// A made piece standing as plain scenery: one StaticForm per piece, shared
+// by every place it is put.
+core::Guid stagePieceForm(Staging& st, const BakeAnchor& anchor) {
+    const DungeonStageInputs& in = st.in;
+    if (!in.pieceMeshAsset || anchor.piece < 0 ||
+        static_cast<size_t>(anchor.piece) >= in.bake.pieces.size()) {
+        return {};
+    }
+    data::StaticForm piece;
+    piece.id = derived(in.dungeonId,
+                       kPieceFormBase + static_cast<u64>(anchor.piece));
+    piece.editorId =
+        in.dungeonName + "_" +
+        in.bake.pieces[static_cast<size_t>(anchor.piece)].name;
+    piece.displayName = piece.editorId;
+    piece.model = (*in.pieceMeshAsset)(anchor.piece);
+    piece.material = stagePieceMaterial(st);
+    piece.collides =
+        in.bake.pieces[static_cast<size_t>(anchor.piece)].collides;
+    piece.snapToGround = false;
+    st.stage.ensure(data::StaticForm::staticTypeInfo(), piece.id,
+                    piece.editorId);
+    st.stage.live(in.forms, piece);
+    st.stage.setAll(piece);
+    return piece.id;
+}
+
+// A ladder: its own FurnitureForm — the height is the form's — over the
+// mesh the bake made for it.
+core::Guid stageLadderForm(Staging& st, const BakeAnchor& anchor, size_t i) {
+    const DungeonStageInputs& in = st.in;
+    if (!in.pieceMeshAsset || anchor.piece < 0) {
+        return {};
+    }
+    const core::Guid wood = stagePieceMaterial(st);
+
+    gameplay::FurnitureForm ladder;
+    ladder.id = derived(in.dungeonId, kLadderFormBase + i);
+    std::snprintf(st.editorId, sizeof(st.editorId), "%s_ladder_form_%zu",
+                  in.dungeonName.c_str(), i);
+    ladder.editorId = st.editorId;
+    ladder.displayName = "Echelle";
+    ladder.category = "ladder";
+    ladder.interaction = "ladder";
+    ladder.model = (*in.pieceMeshAsset)(anchor.piece);
+    ladder.material = wood;
+    ladder.climbHeight = anchor.halfExtents.y;
+    st.stage.ensure(gameplay::FurnitureForm::staticTypeInfo(), ladder.id,
+                    ladder.editorId);
+    st.stage.live(in.forms, ladder);
+    st.stage.setAll(ladder);
+    return ladder.id;
+}
+
+// The indexed anchor families (bake.populateAnchors), instantiated from
+// the palette per kAnchorEmits in table (= enum) order. An anchor whose
+// slot resolves to no form is skipped, and whatever an earlier Accept
+// staged at its index is disabled.
+void stageIndexedAnchors(Staging& st) {
+    const DungeonStageInputs& in = st.in;
+    const Vec3 unit { 1.0f };
+    for (const AnchorEmit& row : kAnchorEmits) {
+        if (!row.indexed) {
+            continue;
+        }
+        const vector<BakeAnchor> family = in.bake.anchorsOf(row.kind);
+        core::Guid patrolMarker;
+        for (size_t i = 0; i < family.size(); ++i) {
+            BakeAnchor anchor = family[i];
+            core::Guid base;
+            if (row.kind == AnchorKind::PatrolPoint) {
+                if (!patrolMarker.isValid()) {
+                    patrolMarker = stagePatrolMarker(st);
+                }
+                base = patrolMarker;
+            } else if (row.kind == AnchorKind::Water) {
+                base = stageWaterForm(st, anchor, i);
+                anchor.position.y -= anchor.halfExtents.y;
+            } else if (row.kind == AnchorKind::Ladder) {
+                base = stageLadderForm(st, anchor, i);
+            } else if (row.kind == AnchorKind::Piece) {
+                base = stagePieceForm(st, anchor);
+            } else {
+                base = in.palette.at(anchor.slot);
+            }
+            const core::Guid ref = derived(in.dungeonId, row.refBase + i);
+            if (!base.isValid()) {
+                disableReference(st, ref);
+                continue;
+            }
+            stageAnchored(st, anchor, ref, base, row.tag, i, unit);
+        }
+    }
 }
 
 // Disables one contiguous guid family past its new end.
@@ -547,6 +730,34 @@ core::Guid barrierForLever(const core::Guid& leverReference) {
                                core::Guid { 1, 0x6261727269657231ull });
 }
 
+core::Guid dungeonCellMeshGuid(const core::Guid& dungeonId, i32 cx, i32 cz) {
+    const u64 key = (static_cast<u64>(static_cast<u32>(cx)) << 32) |
+                    static_cast<u64>(static_cast<u32>(cz));
+    return core::Guid::combine(dungeonId,
+                               core::Guid { key, 0x636D657368617373ull });
+}
+
+core::Guid dungeonPieceMeshGuid(const core::Guid& dungeonId, i32 piece) {
+    return core::Guid::combine(
+        dungeonId,
+        core::Guid { static_cast<u64>(piece), 0x7069656365617373ull });
+}
+
+core::Guid dungeonNavGuid(const core::Guid& dungeonId) {
+    return core::Guid::combine(dungeonId,
+                               core::Guid { 1, 0x6E76676173736574ull });
+}
+
+core::Guid dungeonDoorMeshGuid(const core::Guid& dungeonId) {
+    return core::Guid::combine(dungeonId,
+                               core::Guid { 3, 0x646F6F726C656166ull });
+}
+
+core::Guid dungeonEntranceMeshGuid(const core::Guid& dungeonId) {
+    return core::Guid::combine(dungeonId,
+                               core::Guid { 2, 0x656E7472616E6365ull });
+}
+
 DungeonStageResult stageDungeonRecords(const DungeonStageInputs& in) {
     DungeonStageResult result;
     if (in.bake.empty()) {
@@ -560,37 +771,23 @@ DungeonStageResult stageDungeonRecords(const DungeonStageInputs& in) {
     stageTorches(st, result);
     stageNav(st, result);
     stageDoors(st, result);
+    stageEntranceDressing(st);
     const vector<BakeAnchor> levers = in.bake.anchorsOf(AnchorKind::Lever);
     stageLocks(st, levers);
-    stageKitAnchors(st);
+    stageIndexedAnchors(st);
     disableLeftovers(st, levers);
 
-    const auto stagedCount = [&](AnchorKind kind) {
-        const AnchorEmit& row = anchorEmit(kind);
-        return (in.kit.*row.gate).isValid() ? in.bake.countOf(kind) : 0;
-    };
     LOG_INFO("Dungeon '{}': staged {} cells, {} torches, {} anchors, "
-             "{} locks, {} enemies, {} veins, {} patrols "
-             "({} leftovers disabled, live + session)",
+             "{} locks, {} enemies, {} resources, {} props, {} waters, "
+             "{} patrols ({} leftovers disabled, live + session)",
              in.dungeonName, result.cellCount, result.torchCount,
              in.anchors.size(), levers.size(),
-             stagedCount(AnchorKind::EnemySpawn),
-             stagedCount(AnchorKind::OreVein),
-             stagedCount(AnchorKind::PatrolPoint), st.leftovers);
+             in.bake.countOf(AnchorKind::EnemySpawn),
+             in.bake.countOf(AnchorKind::Resource),
+             in.bake.countOf(AnchorKind::Prop),
+             in.bake.countOf(AnchorKind::Water),
+             in.bake.countOf(AnchorKind::PatrolPoint), st.leftovers);
     return result;
-}
-
-DungeonStageResult stageDungeonRecords(
-    data::EditSession& session, data::FormDatabase& forms, WorldModel& model,
-    const dungeon::DungeonBakeResult& bake, const core::Guid& dungeonId,
-    const str& dungeonName,
-    const std::function<core::Guid(i32 cx, i32 cz)>& cellMeshAsset,
-    const core::Guid& navAsset, const vector<DungeonAnchor>& anchors,
-    const DungeonKit& kit, const core::Guid& doorModel,
-    const core::Guid& doorMaterial) {
-    return stageDungeonRecords(DungeonStageInputs {
-        session, forms, model, bake, dungeonId, dungeonName, cellMeshAsset,
-        navAsset, anchors, kit, doorModel, doorMaterial });
 }
 
 } // namespace world

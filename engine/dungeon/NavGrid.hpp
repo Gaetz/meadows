@@ -51,10 +51,18 @@ struct NavGrid {
     bool wallAdjacent(i32 ix, i32 iz, f32 y) const;
 };
 
+// The step limits every stage that walks the grid agrees on. A walker
+// climbs kNavStep between neighbouring cells; an anchor counts as standing
+// on a floor within kNavFloorSnap of it.
+inline constexpr f32 kNavStep = 0.5f;
+inline constexpr f32 kNavFloorSnap = 0.6f;
+
 // Scans every column of [min, max] bottom-up for solid->air crossings with
-// enough headroom. Deterministic for (density, bounds, params).
+// enough headroom. Deterministic for (density, bounds, params). `density`
+// must lower-bound the distance to the nearest surface, less `leapMargin`
+// (DensityField::margin): the march leaps through deep rock and tall air.
 NavGrid bakeNavGrid(const DensityFn& density, const Vec3& min, const Vec3& max,
-                    f32 cellSize, f32 minClearance);
+                    f32 cellSize, f32 minClearance, f32 leapMargin = 1.0f);
 
 bool writeNvgFile(const std::filesystem::path& path, const NavGrid& grid,
                   u32 contentVersion);

@@ -39,7 +39,10 @@ public:
 
     BuildingLook look;
 
-    void create(rhi::Device& device, const Paths& paths);
+    // `layers`: how many the library holds — the count its layer enum
+    // says (building::Layer_Count, dungeon::Layer_Count). Arrays of
+    // another depth are refused: the vertices index them by that enum.
+    void create(rhi::Device& device, const Paths& paths, u32 layers);
     void destroy();
 
     // False = no cooked arrays (missing files, or a backend without

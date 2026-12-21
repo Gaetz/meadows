@@ -64,7 +64,7 @@ bool NavGrid::wallAdjacent(i32 ix, i32 iz, f32 y) const {
 }
 
 NavGrid bakeNavGrid(const DensityFn& density, const Vec3& min, const Vec3& max,
-                    f32 cellSize, f32 minClearance) {
+                    f32 cellSize, f32 minClearance, f32 leapMargin) {
     NavGrid grid;
     grid.cellSize = cellSize;
     grid.originX = min.x;
@@ -75,12 +75,8 @@ NavGrid bakeNavGrid(const DensityFn& density, const Vec3& min, const Vec3& max,
     grid.firstLevel.push_back(0);
 
     const f32 step = 0.25f;
-    // Sphere-traced column march: the density lower-bounds the distance to
-    // the nearest surface (minus the wall noise, hence the 1 m margin), so
-    // deep rock and tall air both leap in one step; only the last meter
-    // around each surface walks at `step`. Same crossings, ~10x fewer
-    // samples than a fixed march.
-    const f32 leapMargin = 1.0f;
+    // Sphere-traced column march: deep rock and tall air both leap in one
+    // step; only the last stretch around each surface walks at `step`.
     for (u32 iz = 0; iz < grid.depth; ++iz) {
         for (u32 ix = 0; ix < grid.width; ++ix) {
             const f32 x = min.x + (static_cast<f32>(ix) + 0.5f) * cellSize;

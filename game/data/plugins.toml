@@ -31,6 +31,16 @@ file = "base/village.toml"
 [[plugins]]
 file = "base/mine-kit.toml"
 
+# Dungeon props (docs/DUNGEON-GEN.md): the things and growths the
+# dungeon themes dress their rooms with.
+[[plugins]]
+file = "base/dungeon-props.toml"
+
+# Dungeon themes (docs/DUNGEON-GEN.md): what kinds of dungeon the
+# generator makes, what lives in each and how it is dressed.
+[[plugins]]
+file = "base/dungeons.toml"
+
 # House furniture (docs/BATI.md): the base forms the village interiors
 # are furnished with (bed/table/bench/stool/chest).
 [[plugins]]

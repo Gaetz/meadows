@@ -1,3 +1,5 @@
+#include "engine/building/BuildingLayers.hpp"
+#include "engine/dungeon/DungeonLayers.hpp"
 #include "engine/render/WorldRenderer.hpp"
 
 #include "engine/core/Clock.hpp"
@@ -175,7 +177,10 @@ const WorldRenderer::SystemEntry WorldRenderer::kSystems[] = {
           r.terrainLightMap.create(d, j);
           r.terrainShadeMap.create(d, j);
           r.terrainPathMap.create(d, j);
-          r.buildingMaterials.create(d, r.cfg.buildingMaterialPaths);
+          r.buildingMaterials.create(d, r.cfg.buildingMaterialPaths,
+                                     building::Layer_Count);
+          r.dungeonMaterials.create(d, r.cfg.dungeonMaterialPaths,
+                                    dungeon::Layer_Count);
           r.fireScorch.create(d);
       },
       [](WorldRenderer& r, rhi::Device& d) {
@@ -183,6 +188,7 @@ const WorldRenderer::SystemEntry WorldRenderer::kSystems[] = {
           r.terrainShadeMap.destroy(d);
           r.terrainPathMap.destroy(d);
           r.buildingMaterials.destroy();
+          r.dungeonMaterials.destroy();
           r.fireScorch.destroy(d);
           r.terrain.destroy(d);
       },
@@ -851,15 +857,21 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
     // Generated buildings take their own shader when its material
     // arrays are resident; the plain mesh path otherwise.
     const bool buildingPath = buildingMaterials.ready();
+    const bool dungeonPath = dungeonMaterials.ready();
     bool anyBuilding = false;
+    bool anyDungeon = false;
     frame.cmd.setPipeline(meshPipeline);
     frame.cmd.setBindGroup(0, frameBindGroup);
     for (u32 i = 0; i < snapshot.meshes.size(); ++i) {
         const render::RenderSnapshot::MeshInstance& instance =
             snapshot.meshes[i];
+        if (instance.dungeon && dungeonPath) {
+            anyDungeon = true;
+            continue; // the layered passes below
+        }
         if (instance.building && buildingPath) {
             anyBuilding = true;
-            continue; // the second loop below
+            continue;
         }
         const render::MeshCache::Gpu& mesh =
             view.meshCache->resolve(instance.model);
@@ -908,7 +920,7 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
         frame.cmd.setIndexBuffer(mesh.indices, rhi::IndexFormat::U32);
         frame.cmd.drawIndexed(mesh.indexCount);
     }
-    if (!anyBuilding) {
+    if (!anyBuilding && !anyDungeon) {
         return;
     }
     buildingPipeline.ensure(frame.device, *shaders, [&] {
@@ -921,40 +933,58 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
     frame.cmd.setPipeline(buildingPipeline);
     frame.cmd.setBindGroup(0, frameBindGroup);
     frame.cmd.setBindGroup(2, shadows.receiverBindGroup());
-    frame.cmd.setBindGroup(11, buildingMaterials.bindGroup());
-    for (u32 i = 0; i < snapshot.meshes.size(); ++i) {
-        const render::RenderSnapshot::MeshInstance& instance =
-            snapshot.meshes[i];
-        if (!instance.building) {
-            continue;
+    // One pass per material library: buildings, then dungeon rock.
+    const auto drawLayered = [&](const render::BuildingMaterials& library,
+                                 bool dungeon) {
+        frame.cmd.setBindGroup(11, library.bindGroup());
+        for (u32 i = 0; i < snapshot.meshes.size(); ++i) {
+            const render::RenderSnapshot::MeshInstance& instance =
+                snapshot.meshes[i];
+            if (dungeon ? !instance.dungeon
+                        : (!instance.building || instance.dungeon)) {
+                continue;
+            }
+            const render::MeshCache::Gpu& mesh =
+                view.meshCache->resolve(instance.model);
+            if (!instanceVisible(cull, instance.transform,
+                                 view.meshCache->cpuMesh(instance.model))) {
+                continue;
+            }
+            ModelUniforms uniforms;
+            uniforms.model = instance.transform;
+            uniforms.tint = instance.tint;
+            uniforms.info.x = instance.emissive;
+            // y: project the materials from world space (a surface cut
+            // into one mesh per cell runs unbroken across them); z:
+            // meters per tile, 0 = the library's own.
+            uniforms.info.y = instance.worldProjected ? 1.0f : 0.0f;
+            uniforms.info.z = instance.surfaceTile;
+            MeshDraw& draw = meshDraws[i];
+            if (draw.ubo.id() == 0) {
+                draw.ubo = { frame.device, frame.device.createBuffer(
+                    { .usage = rhi::BufferUsage::Uniform,
+                      .size = sizeof(ModelUniforms),
+                      .dynamic = true },
+                    nullptr) };
+            }
+            frame.device.updateBuffer(draw.ubo, &uniforms, sizeof(uniforms),
+                                      0);
+            if (draw.plainGroup.id() == 0) {
+                draw.plainGroup = { frame.device,
+                                    frame.device.createBindGroup(
+                    { .entries = { { .binding = 1, .buffer = draw.ubo } } }) };
+            }
+            frame.cmd.setBindGroup(1, draw.plainGroup);
+            frame.cmd.setVertexBuffer(0, mesh.vertices);
+            frame.cmd.setIndexBuffer(mesh.indices, rhi::IndexFormat::U32);
+            frame.cmd.drawIndexed(mesh.indexCount);
         }
-        const render::MeshCache::Gpu& mesh =
-            view.meshCache->resolve(instance.model);
-        if (!instanceVisible(cull, instance.transform,
-                             view.meshCache->cpuMesh(instance.model))) {
-            continue;
-        }
-        ModelUniforms uniforms;
-        uniforms.model = instance.transform;
-        uniforms.tint = instance.tint;
-        uniforms.info.x = instance.emissive;
-        MeshDraw& draw = meshDraws[i];
-        if (draw.ubo.id() == 0) {
-            draw.ubo = { frame.device, frame.device.createBuffer(
-                { .usage = rhi::BufferUsage::Uniform,
-                  .size = sizeof(ModelUniforms),
-                  .dynamic = true },
-                nullptr) };
-        }
-        frame.device.updateBuffer(draw.ubo, &uniforms, sizeof(uniforms), 0);
-        if (draw.plainGroup.id() == 0) {
-            draw.plainGroup = { frame.device, frame.device.createBindGroup(
-                { .entries = { { .binding = 1, .buffer = draw.ubo } } }) };
-        }
-        frame.cmd.setBindGroup(1, draw.plainGroup);
-        frame.cmd.setVertexBuffer(0, mesh.vertices);
-        frame.cmd.setIndexBuffer(mesh.indices, rhi::IndexFormat::U32);
-        frame.cmd.drawIndexed(mesh.indexCount);
+    };
+    if (anyBuilding) {
+        drawLayered(buildingMaterials, false);
+    }
+    if (anyDungeon) {
+        drawLayered(dungeonMaterials, true);
     }
 }
 
@@ -2487,6 +2517,7 @@ FrameComposerInputs WorldRenderer::composerInputs(
         .shadowStrength = shadowStrength,
         .atmos = view.atmos,
         .interiorMode = view.interiorMode,
+        .interiorReach = view.interiorReach,
         .interiorAmbient = view.interiorAmbient,
         .interiorDaylightWeight =
             tuning.interiorDaylightWeight *

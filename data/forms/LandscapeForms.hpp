@@ -113,6 +113,12 @@ struct LandscapeTuningForm : Form {
     core::Guid buildingNormalArray;
     core::Guid buildingOrmArray;
     core::Guid buildingHeightArray;
+    // Cooked dungeon material arrays (docs/DUNGEON-GEN.md): the layers of
+    // dungeon::DungeonLayer.
+    core::Guid dungeonAlbedoArray;
+    core::Guid dungeonNormalArray;
+    core::Guid dungeonOrmArray;
+    core::Guid dungeonHeightArray;
     // Fog / atmosphere.
     f32 fogDensity { 0.0012f };
     f32 fogHeightFalloff { 0.02f };
@@ -477,6 +483,10 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD(buildingNormalArray)
         REFLECT_FIELD(buildingOrmArray)
         REFLECT_FIELD(buildingHeightArray)
+        REFLECT_FIELD(dungeonAlbedoArray)
+        REFLECT_FIELD(dungeonNormalArray)
+        REFLECT_FIELD(dungeonOrmArray)
+        REFLECT_FIELD(dungeonHeightArray)
         REFLECT_FIELD_RANGE(fogDensity, 0.0f, 0.004f, 4, true)
         REFLECT_FIELD_RANGE(fogHeightFalloff, 0.001f, 0.08f, 3, true)
         REFLECT_FIELD_RANGE(fogLowBoost, 0.0f, 5.0f, 1)

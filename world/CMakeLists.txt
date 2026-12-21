@@ -11,6 +11,8 @@ add_library(meadows-world STATIC
     building/VillagePlan.cpp
     rock/RockTypes.cpp
     dungeon/DungeonRecords.cpp
+    dungeon/DungeonTheme.cpp
+    dungeon/DungeonMapSites.cpp
     scene/AnimBridge.cpp
     scene/Components.cpp
     scene/Spawner.cpp

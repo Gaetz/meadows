@@ -21,6 +21,12 @@
 #include "game/VegetationCollision.hpp"
 #include "game/scenes/LandscapeTuning.hpp"
 #include "world/building/VillagePlan.hpp"
+#include "world/dungeon/DungeonMapSites.hpp"
+#include "world/terrain/MapRecords.hpp"
+#include "engine/core/Hash.hpp"
+#include "engine/terrain/generation/DungeonSites.hpp"
+#include "engine/terrain/generation/PoiPlan.hpp"
+#include "engine/terrain/generation/VillageLots.hpp"
 #include "world/terrain/TerrainRegions.hpp"
 #include "world/terrain/WaterBodiesBuilder.hpp"
 
@@ -377,6 +383,79 @@ render::WaterSystem::FarWaterFn SandboxWorldController::makeFarWaterProvider(
     };
 }
 
+void SandboxWorldController::planDungeons(
+    const SandboxContext& ctx, const render::SandboxTerrain& sandbox,
+    const render::terraingen::TileBakeParams& bakeParams,
+    const vector<render::terraingen::Village>& villages, i32 mapX, i32 mapZ) {
+    namespace tg = render::terraingen;
+    const f32 size = sandbox.grid.mapSize;
+    const f32 minX = static_cast<f32>(mapX) * size;
+    const f32 minZ = static_cast<f32>(mapZ) * size;
+    const vector<tg::PoiSite> pois =
+        tg::poiSitesNear(sandbox.controls.world, sandbox.controls.poi, minX,
+                         minZ, minX + size, minZ + size,
+                         &sandbox.controls.zones);
+    vector<f32> decay;
+    for (const tg::VillageState& state : tg::villageStates(villages)) {
+        decay.push_back(state.decay);
+    }
+    const auto heightAt = [&sandbox](f32 x, f32 z) {
+        return render::sandboxFallbackHeight(sandbox, x, z);
+    };
+    const u32 mapSeed = core::hashU32(
+        ctx.tuning.terrainSeed ^
+        core::hashU32(static_cast<u32>(mapX) * 73856093u ^
+                      static_cast<u32>(mapZ) * 19349663u));
+    vector<tg::DungeonSite> sites = tg::planDungeonSites(
+        mapSeed, pois, villages, decay, heightAt, minX, minZ, size,
+        world::dungeonSiteParams(ctx.forms, ctx.tuning.sandboxSnowLine));
+    // No way in under water: a site in the sea, a lake or a river moves
+    // to the nearest dry ground, or goes.
+    auto tileSandbox = std::make_shared<render::SandboxTerrain>(sandbox);
+    const render::WaterSystem::FarWaterSet water = makeFarWaterProvider(
+        ctx, mapX, mapZ, tileSandbox, bakeParams, sandbox.grid,
+        ctx.renderer.waterSystem().simConfig().pinRiverHalfWidth)(
+        minX + 0.5f * size, minZ + 0.5f * size, size * 0.5f);
+    const auto dry = [&](f32 x, f32 z) {
+        return heightAt(x, z) > ctx.tuning.seaLevel + 1.0f &&
+               !farWaterWetAt(water, x, z);
+    };
+    vector<tg::DungeonSite> kept;
+    for (tg::DungeonSite site : sites) {
+        bool found = dry(site.x, site.z);
+        for (i32 ring = 1; ring <= 3 && !found; ++ring) {
+            for (i32 step = 0; step < 8 && !found; ++step) {
+                const f32 angle = 0.785398f * static_cast<f32>(step);
+                const f32 x = site.x + std::cos(angle) * 40.0f *
+                                           static_cast<f32>(ring);
+                const f32 z = site.z + std::sin(angle) * 40.0f *
+                                           static_cast<f32>(ring);
+                if (x > minX && x < minX + size && z > minZ &&
+                    z < minZ + size && dry(x, z)) {
+                    site.x = x;
+                    site.z = z;
+                    found = true;
+                }
+            }
+        }
+        if (found) {
+            kept.push_back(site);
+        }
+    }
+    char mapName[48];
+    std::snprintf(mapName, sizeof(mapName), "map_%d_%d", mapX, mapZ);
+    auto plan = std::make_shared<world::MapDungeonPlan>(world::planMapDungeons(
+        ctx.forms,
+        world::mapWorldspaceGuid(ctx.tuning.terrainSeed, mapX, mapZ), mapName,
+        kept));
+    LOG_INFO("Sandbox terrain: {} dungeon(s) on the map ({} site(s) found, "
+             "{} under water)",
+             plan->dungeons.size(), sites.size(), sites.size() - kept.size());
+    if (!plan->dungeons.empty()) {
+        dungeonPlan_ = std::move(plan);
+    }
+}
+
 void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
                                       i32 mapZ) {
     // A crossing (a sandbox map was already streaming) keeps the
@@ -424,6 +503,7 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
     // as the overview.
     params.paths.reset();
     villagePlan_.reset();
+    dungeonPlan_.reset();
     {
         vector<render::terraingen::Village> villages;
         vector<render::terraingen::MapPath> paths;
@@ -470,6 +550,8 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
                                 std::make_move_iterator(theirs.end()));
                 }
             }
+            planDungeons(ctx, *sandbox, bakeParams, villages, mapCfg.mapX,
+                         mapCfg.mapZ);
             params.paths = render::PathField::build(runs);
             LOG_INFO("Sandbox terrain: {} path(s) on the ground, {} of the "
                      "neighbour maps past the lines ({} segments)",
@@ -591,6 +673,7 @@ void SandboxWorldController::restoreAuthoredWorld(const SandboxContext& ctx) {
     params.paths.reset();
     ctx.activeSnowLine = ctx.tuning.snowLine;
     villagePlan_.reset();
+    dungeonPlan_.reset();
     streamer_.reset();
     ctx.renderer.setStreamingHold(false);
     lakes_.clear();

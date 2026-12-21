@@ -90,6 +90,8 @@ struct RendererConfig {
     str terrainHeightPath;
     // Cooked building material arrays (empty = buildings draw plain).
     render::BuildingMaterials::Paths buildingMaterialPaths;
+    // Cooked dungeon material arrays (empty = dungeon rock draws plain).
+    render::BuildingMaterials::Paths dungeonMaterialPaths;
 };
 
 // A draw the scene records INSIDE the renderer's backbuffer pass — the
@@ -108,6 +110,7 @@ struct RenderView {
     render::Camera3D camera {};   // the frame's viewpoint (POD copy)
     AtmosphereParams atmos {};    // weather/panel-driven render state
     bool interiorMode { false };
+    f32 interiorReach { 0.0f }; // m lights carry indoors, 0 = the default
     f32 timeSeconds { 0.0f };
     f32 windTime { 0.0f };
     Vec2 windDrift { 0.0f }; // accumulated direction x strength (metres at strength 1)
@@ -835,6 +838,8 @@ private:
     // Generated buildings: their own shader over the material arrays.
     WatchedPipeline buildingPipeline;
     render::BuildingMaterials buildingMaterials;
+    // Generated dungeon rock: the same shader on its own arrays.
+    render::BuildingMaterials dungeonMaterials;
 
     // Per-NPC draw state, keyed by entity id, mark/swept against
     // snapshot.skinned (mark/sweep by entity id).

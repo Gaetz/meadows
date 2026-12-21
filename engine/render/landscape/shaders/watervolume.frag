@@ -55,7 +55,11 @@ void main() {
                            (ripple - 0.5) * 0.28 * chop));
     }
     float fresnel = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);
-    vec3 sky = mix(uHorizonColor.rgb, uZenithColor.rgb, 0.6);
+    // Indoors (uVegInfo.y) there is no sky to mirror: the sheet reflects
+    // the room's own ambient.
+    vec3 sky = uVegInfo.y > 0.5
+                   ? uAmbientColor.rgb * 0.8
+                   : mix(uHorizonColor.rgb, uZenithColor.rgb, 0.6);
     vec3 water = uWaterTint.rgb * (uAmbientColor.rgb * 2.2 +
                                    uSunColor.rgb * 0.35);
     vec3 color = mix(water, sky, fresnel * 0.75);

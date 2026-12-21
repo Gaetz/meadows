@@ -2422,3 +2422,21 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'prompt.throwHold'
     text = ' — [F] Lancer (maintenu : plus loin)'
+
+[[records]]
+form = '59ac777a-6777-5f12-b074-b1a28b867349'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.climb'
+    text = "[E] Grimper {}"
+
+[[records]]
+form = 'c392d19d-6268-536d-a9e2-798bdf812d71'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'prompt.climb.name'
+    text = "l'échelle"

@@ -10,6 +10,7 @@ add_library(meadows-gameplay STATIC
     actors/Followers.cpp
     actors/Riding.cpp
     actors/ScriptVars.cpp
+    actors/Climbing.cpp
     actors/Swimming.cpp
     ai/AiForms.cpp
     ai/ScheduleSystem.cpp

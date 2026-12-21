@@ -33,10 +33,11 @@ enum class FurnitureInteraction : u8 {
     Mount,     // ride it
     Container, // loot it
     Lever,     // pull it
+    Ladder,    // climb it
     Count
 };
 inline constexpr std::string_view kFurnitureInteractionNames[] = {
-    "use", "grave", "mount", "container", "lever" };
+    "use", "grave", "mount", "container", "lever", "ladder" };
 inline constexpr reflect::EnumTable kFurnitureInteractions {
     kFurnitureInteractionNames, true };
 static_assert(std::size(kFurnitureInteractionNames) ==
@@ -65,6 +66,10 @@ struct FurnitureForm : data::Form {
     // Solid to the walker (the static-collider pass reads it): for what
     // is never walked INTO to be used — a chest, not a bed or a seat.
     bool collides { false };
+    // A ladder (interaction "ladder"): how high it climbs, m. The piece
+    // stands at its reference's position, the climber faces the
+    // reference's forward and steps off that way at the top.
+    f32 climbHeight { 0.0f };
 
     REFLECT_BEGIN(FurnitureForm, data::Form)
         REFLECT_FIELD(displayName)
@@ -78,6 +83,7 @@ struct FurnitureForm : data::Form {
         REFLECT_FIELD(screen)
         REFLECT_FIELD(mountSpeed)
         REFLECT_FIELD(collides)
+        REFLECT_FIELD(climbHeight)
     REFLECT_END()
 };
 

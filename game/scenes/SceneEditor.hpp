@@ -89,6 +89,11 @@ private:
     TerrainSculptTool sculptTool;
     TerrainGenTool genTool;
     DungeonGenTool dungeonGenTool;
+
+public:
+    // The dungeon generator, for whoever drives it without its panel (the
+    // console, the dungeon bench).
+    DungeonGenTool& dungeonTool() { return dungeonGenTool; }
 };
 
 } // namespace game
