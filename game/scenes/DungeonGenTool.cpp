@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <string>
 
 #include <imgui.h>
 
@@ -147,15 +148,40 @@ void DungeonGenTool::drawPanel(const DungeonGenContext& ctx) {
                         "editor, Export ships the mod.");
 }
 
-void DungeonGenTool::accept(const DungeonGenContext& ctx) {
+core::Guid DungeonGenTool::generateNow(const DungeonGenContext& ctx,
+                                       const str& theme, u32 newSeed,
+                                       str& message) {
+    const auto* form =
+        data::findByEditorId<data::DungeonThemeForm>(ctx.forms, theme);
+    if (!form) {
+        message = "no dungeon theme named '" + theme + "'";
+        return {};
+    }
+    world::DungeonThemeBuild build =
+        world::buildDungeonTheme(ctx.forms, *form, newSeed);
+    baked = Baked { dungeon::bakeDungeon(build.params), build.palette,
+                    form->id, form->editorId, newSeed };
+    seed = newSeed;
+    if (baked->result.empty()) {
+        message = theme + " seed " + std::to_string(newSeed) +
+                  ": no layout passed";
+        return {};
+    }
+    const core::Guid arrival = accept(ctx);
+    message = theme + " seed " + std::to_string(newSeed) + ": " +
+              dungeon::toText(baked->result.metrics);
+    return arrival;
+}
+
+core::Guid DungeonGenTool::accept(const DungeonGenContext& ctx) {
     if (!baked || baked->result.empty()) {
-        return;
+        return {};
     }
     const auto* activeWs = static_cast<const world::WorldspaceForm*>(
         ctx.forms.get(ctx.activeWorldspace));
     if (!activeWs) {
         LOG_ERROR("Dungeon gen: no active worldspace for the door");
-        return;
+        return {};
     }
     const dungeon::DungeonBakeResult* result = &baked->result;
     const u32 bakedSeed = baked->seed;
@@ -199,7 +225,7 @@ void DungeonGenTool::accept(const DungeonGenContext& ctx) {
             LOG_ERROR("Dungeon gen: writing {} failed — accept aborted, "
                       "nothing registered (retry Accept)",
                       (dir / name).string());
-            return;
+            return {};
         }
         writtenAssets.emplace_back(
             cellMeshAssetGuid(dungeonId, cellMesh.cx, cellMesh.cz),
@@ -212,7 +238,7 @@ void DungeonGenTool::accept(const DungeonGenContext& ctx) {
             LOG_ERROR("Dungeon gen: writing {} failed — accept aborted, "
                       "nothing registered (retry Accept)",
                       (dir / name).string());
-            return;
+            return {};
         }
         writtenAssets.emplace_back(
             pieceMeshAssetGuid(dungeonId, static_cast<i32>(i)),
@@ -223,7 +249,7 @@ void DungeonGenTool::accept(const DungeonGenContext& ctx) {
         LOG_ERROR("Dungeon gen: writing {} failed — accept aborted, "
                   "nothing registered (retry Accept)",
                   (dir / "nav.nvg").string());
-        return;
+        return {};
     }
     writtenAssets.emplace_back(navAssetGuid(dungeonId),
                                str { "dungeons/" } + dirName + "/nav.nvg");
@@ -280,6 +306,8 @@ void DungeonGenTool::accept(const DungeonGenContext& ctx) {
              "({:.1f}, {:.1f}, {:.1f}); Export writes the mod",
              dungeonName, staged.cellCount, staged.torchCount,
              ctx.cameraPos.x, ctx.cameraPos.y, ctx.cameraPos.z);
+    return staged.insideArrivalRefs.empty() ? core::Guid {}
+                                            : staged.insideArrivalRefs[0];
 }
 
 } // namespace game

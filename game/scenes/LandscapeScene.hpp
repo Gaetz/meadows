@@ -24,6 +24,7 @@
 #include "engine/render/MeshCache.hpp"
 #include "game/InputActions.hpp"
 #include "game/Settings.hpp"
+#include "game/scenes/DungeonBench.hpp"
 #include "game/scenes/GameHud.hpp"
 #include "game/scenes/InteractionController.hpp"
 #include "game/scenes/MapController.hpp"
@@ -180,6 +181,8 @@ private:
     bool uiPerfOpen { false }; // the GPU budget table [F6]
     bool uiMapOpen { false };  // dev minimap (MiniMapPanel)
     bool uiBuildingsOpen { false }; // building generator preview
+    bool uiDungeonBenchOpen { false };
+    str bootDungeonLine; // MEADOWS_BOOT=dungeon: the console line to run
 
     // The whole custom renderer — shader library, render::* systems,
     // GPU handles, frame graph — lives in render::WorldRenderer. The scene
@@ -300,6 +303,8 @@ private:
     EditorContext makeEditorContext();
     SculptContext makeSculptContext();
     DungeonGenContext makeDungeonGenContext();
+    DungeonBenchContext makeDungeonBenchContext();
+    DungeonBench dungeonBench;
     // The resolved map-scale bake params — ONE definition shared by
     // the sandbox world's streamer and the editor's map bake.
     render::terraingen::TileBakeParams makeMapBakeParams() const;

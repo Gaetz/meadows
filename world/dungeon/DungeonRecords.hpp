@@ -61,6 +61,9 @@ struct DungeonStageResult {
     core::Guid worldspace;
     core::Guid navGridRecord;
     vector<core::Guid> outsideDoorRefs; // one per anchor
+    // Where one arrives INSIDE through each of them: the marker reference
+    // a travel into the dungeon targets.
+    vector<core::Guid> insideArrivalRefs;
     u32 cellCount { 0 };
     u32 torchCount { 0 };
 };

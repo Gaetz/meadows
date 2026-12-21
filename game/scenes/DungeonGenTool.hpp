@@ -36,8 +36,21 @@ class DungeonGenTool {
 public:
     void drawPanel(const DungeonGenContext& ctx);
 
+    // The whole chain at once, blocking: bakes a dungeon of the theme
+    // named `theme` (its editor id) at `seed` and stages it, its door at
+    // the camera. Returns the marker to travel to inside (null on
+    // failure) and says what happened in `message`. For the console and
+    // the dungeon bench; the panel bakes on a worker.
+    core::Guid generateNow(const DungeonGenContext& ctx, const str& theme,
+                           u32 seed, str& message);
+    // The last bake: what the bench reads its figures and places from.
+    const dungeon::DungeonBakeResult* lastBake() const {
+        return baked ? &baked->result : nullptr;
+    }
+
 private:
-    void accept(const DungeonGenContext& ctx);
+    // Stages the baked dungeon; returns the marker to arrive at inside.
+    core::Guid accept(const DungeonGenContext& ctx);
 
     u32 seed { 0 };
     bool seedInit { false };

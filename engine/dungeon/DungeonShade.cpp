@@ -58,7 +58,10 @@ void shadeMesh(render::MeshData& mesh, const DensityField& field,
     Vec3 dirs[kProbeCount];
     probeDirections(dirs);
     for (render::MeshVertex& v : mesh.vertices) {
-        const bool floor = v.normal.y > 0.65f;
+        // A floor is one of the plan's exact planes: level. Anything that
+        // merely leans — the foot of a wall, a pile of rubble — is wall,
+        // or floor texture climbs the walls in teeth.
+        const bool floor = v.normal.y > 0.93f;
         v.uv = floor ? Vec2 { static_cast<f32>(shade.floor),
                               static_cast<f32>(shade.floorPatch) }
                      : Vec2 { static_cast<f32>(shade.wall),

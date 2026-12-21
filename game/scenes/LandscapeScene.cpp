@@ -40,6 +40,7 @@
 #include <ImGuizmo.h>
 
 #include "data/forms/FormDatabase.hpp"
+#include "data/forms/DungeonForms.hpp"
 #include "data/forms/FormQuery.hpp"
 #include "data/plugins/PluginConfig.hpp"
 #include "data/plugins/PluginLoader.hpp"
@@ -1229,9 +1230,17 @@ void LandscapeScene::setupWorldAndStreaming() {
     // make, before the warmup arms.
     if (const char* boot = std::getenv("MEADOWS_BOOT"); boot && *boot) {
         const str pick { boot };
-        if (pick == "sandbox" || pick == "story") {
+        // "dungeon": the sandbox, then straight onto the dungeon bench —
+        // MEADOWS_DUNGEON="<theme> <seed>" picks the dungeon.
+        if (pick == "dungeon") {
+            const char* which = std::getenv("MEADOWS_DUNGEON");
+            bootDungeonLine = str { "dungeon " } +
+                              (which && *which ? which : "DungeonCave 1");
+            uiDungeonBenchOpen = true;
+        }
+        if (pick == "sandbox" || pick == "story" || pick == "dungeon") {
             bootPlayPending = true;
-            bootMode = pick == "sandbox" ? BootMode::Sandbox : BootMode::Story;
+            bootMode = pick == "story" ? BootMode::Story : BootMode::Sandbox;
             if (const char* seconds = std::getenv("MEADOWS_BOOT_SECONDS")) {
                 bootQuitSeconds = static_cast<f32>(std::atof(seconds));
             }
@@ -2402,6 +2411,11 @@ WarmupContext LandscapeScene::makeWarmupContext() {
                 if (bootQuitSeconds > 0.0f) {
                     bootQuitClock = bootQuitSeconds;
                 }
+                if (!bootDungeonLine.empty()) {
+                    bootConsoleLines.push_back("wait 2");
+                    bootConsoleLines.push_back(bootDungeonLine);
+                    bootDungeonLine.clear();
+                }
                 if (const char* lines = std::getenv("MEADOWS_BOOT_CONSOLE")) {
                     std::istringstream in { lines };
                     for (str line; std::getline(in, line, ';');) {
@@ -2520,6 +2534,25 @@ DungeonGenContext LandscapeScene::makeDungeonGenContext() {
         tuning.terrainSeed,
         flyCamera.camera.position,
         glm::degrees(-flyCamera.camera.yaw),
+    };
+}
+
+DungeonBenchContext LandscapeScene::makeDungeonBenchContext() {
+    return DungeonBenchContext {
+        forms,
+        sceneEditor.dungeonTool(),
+        [this] { return makeDungeonGenContext(); },
+        [this](const core::Guid& arrival) { performTravel(arrival); },
+        [this](const Vec3& eye, const Vec3& target) {
+            if (mode == SceneMode::Play) {
+                restoreMode(SceneMode::Spectator);
+            }
+            const Vec3 look = glm::normalize(target - eye);
+            flyCamera.camera.position = eye;
+            flyCamera.camera.yaw = std::atan2(look.x, -look.z);
+            flyCamera.camera.pitch = std::asin(look.y);
+        },
+        [this] { restoreMode(SceneMode::Play); },
     };
 }
 
@@ -4491,6 +4524,36 @@ void LandscapeScene::createConsole() {
         }
         return "at village " + std::to_string(index);
     });
+    // `dungeon <theme> [seed]` bakes a dungeon of that theme (its editor
+    // id), stages it with its door where the camera is, and goes in.
+    panel.addCommand("dungeon", [this](const str& args) -> str {
+        std::istringstream in { args };
+        str theme;
+        u32 seed = 1;
+        in >> theme >> seed;
+        if (theme.empty()) {
+            str names;
+            data::forEach<data::DungeonThemeForm>(
+                forms, [&](const data::DungeonThemeForm& form) {
+                    names += " " + form.editorId;
+                });
+            return "usage: dungeon <theme> [seed] — themes:" + names;
+        }
+        return dungeonBench.generate(makeDungeonBenchContext(), theme, seed);
+    });
+    // `dungeonview <place>` flies the camera to a named place of the last
+    // dungeon (DungeonBench::view lists them); `dungeonlight <0..1>` adds
+    // the bench's inspection light.
+    panel.addCommand("dungeonview", [this](const str& args) -> str {
+        return dungeonBench.view(makeDungeonBenchContext(), args);
+    });
+    panel.addCommand("dungeonlight", [this](const str& args) -> str {
+        std::istringstream in { args };
+        f32 level = 0.0f;
+        in >> level;
+        dungeonBench.light = glm::clamp(level, 0.0f, 1.0f);
+        return "inspection light " + std::to_string(dungeonBench.light);
+    });
     // `enter` goes through the door of the nearest building that has an
     // interior (asked before the villages stand, it waits for them).
     panel.addCommand("enter", [this](const str&) -> str {
@@ -5402,7 +5465,8 @@ void LandscapeScene::render(engine::FrameContext& frame) {
         .wetDarken = tuning.wetDarken,
         .wetSheen = tuning.wetSheen,
         .snowSheen = tuning.snowSheen,
-        .interiorAmbient = tuning.interiorAmbient,
+        .interiorAmbient =
+            tuning.interiorAmbient + Vec3 { dungeonBench.light },
         .buriedBelowY = buriedBelowY,
         .grassBend = (mode == SceneMode::Play) && playerBody != nullptr,
         .playerFeet = playerBody ? playerBody->position() : Vec3 { 0.0f },
@@ -5628,6 +5692,7 @@ void LandscapeScene::drawUi() {
         barToggle("GPU perf", uiPerfOpen);
         barToggle("Map", uiMapOpen);
         barToggle("Buildings", uiBuildingsOpen);
+        barToggle("Dungeons", uiDungeonBenchOpen);
     } else { // Edit: editing-related (the SceneEditor windows draw on
              // their own; these are the extras).
         barToggle("Gameplay", uiGameplayOpen);
@@ -5635,6 +5700,7 @@ void LandscapeScene::drawUi() {
         barToggle("Sky & weather", uiSkyOpen);
         barToggle("Map", uiMapOpen);
         barToggle("Buildings", uiBuildingsOpen);
+        barToggle("Dungeons", uiDungeonBenchOpen);
     }
     ImGui::SameLine();
     if (ImGui::SmallButton(sceneConsole.visible() ? "Console*"
@@ -5734,6 +5800,9 @@ void LandscapeScene::drawUi() {
     });
     if (uiBuildingsOpen) {
         buildingGen.drawPanel(makeBuildingGenContext(), &uiBuildingsOpen);
+    }
+    if (uiDungeonBenchOpen) {
+        dungeonBench.drawPanel(makeDungeonBenchContext(), &uiDungeonBenchOpen);
     }
     if (uiMapOpen) {
         miniMap.draw(engine->getDevice(), engine->getJobSystem(),

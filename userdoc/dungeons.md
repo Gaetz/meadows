@@ -19,6 +19,23 @@ In the editor, open **Dungeon generation**:
 The same seed in another theme is another dungeon. Baking the same seed
 and theme again patches the same records.
 
+## The bench: look at it, then play it
+
+The **Dungeons** button of the top bar opens the dungeon bench. Pick a
+theme and a seed, **Generate and enter**, then:
+
+- the *Look* buttons fly the camera to the entrance, the antechamber, the
+  heart, the goal, or any station of a void, to see across it;
+- *Inspection light* brightens the place to judge its rock (leave it at 0
+  to play);
+- **Play from the entrance** takes the body: the real game, with its
+  enemies, levers, ladders and water.
+
+The same from the console: `dungeon <theme> [seed]`, `dungeonview
+<place>`, `dungeonlight <0..1>`. Starting the game with
+`MEADOWS_BOOT=dungeon` (and `MEADOWS_DUNGEON="DungeonMine 4"`) opens it
+straight on a dungeon.
+
 ## The shipped themes
 
 `game/data/base/dungeons.toml`:

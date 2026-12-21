@@ -82,8 +82,10 @@ void carveStation(const SpaceGraph& graph, u32 index,
             station.floor.z +
                 (core::roll01(h, 2) * 2.0f - 1.0f) * station.radius * 0.8f,
         };
-        const f32 girth = 0.35f + core::roll01(h, 3) * 0.5f;
-        const f32 length = 1.2f + core::roll01(h, 4) * 2.4f;
+        // No thinner than the mesh can draw: under a voxel across, a
+        // concretion comes out as slivers.
+        const f32 girth = 0.9f + core::roll01(h, 3) * 0.6f;
+        const f32 length = 1.6f + core::roll01(h, 4) * 2.6f;
         if (i % 2 == 0) {
             plan.shapes.push_back(solidEllipsoid(
                 { at.x, roof, at.z }, { girth, length, girth }, 0.15f));
@@ -193,7 +195,7 @@ void carveSpace(const SpaceGraph& graph, u32 index, const CarveParams& params,
     for (i32 i = 0; i < hanging; ++i) {
         const u32 h = core::hashU32(params.seed ^ (index * 0x7FEB352Du) ^
                                     (static_cast<u32>(i) * 0x846CA68Bu));
-        const f32 girth = 0.6f + core::roll01(h, 3) * 1.1f;
+        const f32 girth = 1.0f + core::roll01(h, 3) * 1.1f;
         const f32 length = 2.0f + core::roll01(h, 4) * 4.0f;
         plan.shapes.push_back(solidEllipsoid(
             { centre.x + (core::roll01(h, 1) * 2.0f - 1.0f) * half.x * 0.8f,

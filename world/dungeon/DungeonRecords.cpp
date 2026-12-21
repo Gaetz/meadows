@@ -355,6 +355,7 @@ void stageDoors(Staging& st, DungeonStageResult& result) {
         arriveIn.cell = entranceCell;
         arriveIn.position = bake.entrancePos - bake.entranceDir * 1.5f;
         arriveIn.rotation = yawRotation(insideYaw + 180.0f);
+        result.insideArrivalRefs.push_back(arriveIn.id);
         stageReference(st, arriveIn);
 
         const Vec3 outFacing { dmath::sin(glm::radians(anchor.yawDeg)), 0.0f,

@@ -1205,6 +1205,48 @@ repérés pour le reprendre :
 - la dérogation à la décision 6 de `MEADOWS-PLAN.md` est à inscrire le
   jour où le branchement existe.
 
+**Banc de donjon (2026-12-21, demande du dev : une scène pour tester et
+itérer, où l'on peut aussi JOUER).**
+
+- Le banc n'est pas une scène à part comme celles des arbres et des
+  pierres : c'est la scène du monde ouverte sur un donjon. Le joueur, les
+  ennemis, les leviers, les échelles et l'eau y sont les vrais — une
+  scène séparée aurait dû les recopier (§2.11).
+- `game/scenes/DungeonBench` : fenêtre « Dungeon bench » (bouton
+  **Dungeons** de la barre du haut, en vue libre ou en édition) — thème,
+  graine, **Generate and enter**, **Next seed**, lectures du bake ;
+  boutons de point de vue (entrée, antichambre, cœur, but, chaque station
+  d'un vide, n'importe quelle station) ; **Inspection light** (ajoute à
+  l'ambiant intérieur pour juger la roche là où personne n'a éclairé — à
+  0 pour jouer) ; **Play from the entrance**.
+- Console : `dungeon <thème> [graine]` (cuit, pose, entre),
+  `dungeonview <lieu>`, `dungeonlight <0..1>`.
+- Démarrage direct : `MEADOWS_BOOT=dungeon`, avec
+  `MEADOWS_DUNGEON="<thème> <graine>"`. Combiné à
+  `MEADOWS_BOOT_CONSOLE` (lignes séparées par `;`, `wait <s>`,
+  `capture <fichier>`) et `MEADOWS_BOOT_SECONDS`, un donjon se
+  photographie sans main : c'est ainsi que les premières images ont été
+  faites.
+
+**Premières images (captures scriptées, 2026-12-21).** Grotte, mine,
+crypte et glace regardées. Ce qui tient : la faille noyée avec son pont
+en contrebas vu d'une corniche ; dans la mine, le cadre de boisage
+devant le tunnel éclairé et les torches des stations d'en face visibles
+à travers le vide ; la crypte en moellons et dalles. Corrigé sur image :
+- stalagmites plus fines qu'un voxel → éclats plats ; grosseur minimale
+  0,9 m ;
+- la nappe d'eau reflétait le ciel en intérieur (bleu vif sous terre) ;
+  elle reflète l'ambiant de la salle ;
+- la matière de sol grimpait les parois en dents : n'est sol que ce qui
+  est de niveau (normale.y > 0,93) ;
+- glace : la couche de reprise était sombre et tachait les parois.
+
+Reste visible : la limite sol/paroi est en dents de scie le long des
+tabliers (une couche par triangle) ; la grotte sans torche est très
+sombre sans la lumière d'inspection ; la « glace » n'est que de la
+neige. Non regardé : la grimpe, la nage, le combat sur un pont, le coût
+par image.
+
 ### 8.6 quinquies État du chantier (2026-12-21)
 
 | Brique | État |
@@ -1215,7 +1257,7 @@ repérés pour le reprendre :
 | 4 vues | faite |
 | 5 mission v2 | faite |
 | 6 thèmes, mises en scène, eau | faite (verrous naturels de grotte reportés) |
-| 7 matière, éclairage, performance | faite, **image non vérifiée** |
+| 7 matière, éclairage, performance | faite, image vue sur captures (4 thèmes) ; coût par image non mesuré |
 | 8 échelles | faite, **grimpe non vérifiée en jeu** |
 | 9 mine | faite (pompe reportée) |
 | 10 grotte de glace | faite (sol glissant, mur fondant reportés) |

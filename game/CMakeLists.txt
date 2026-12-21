@@ -60,6 +60,7 @@ add_executable(true-adventurer
     scenes/LandscapeScene.cpp
     scenes/MapController.cpp
     scenes/BuildingGenTool.cpp
+    scenes/DungeonBench.cpp
     scenes/RockCreationScene.cpp
     scenes/RockGenTool.cpp
     scenes/VillageBuildings.cpp
