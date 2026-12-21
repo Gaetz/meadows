@@ -272,6 +272,9 @@ public:
     // main) — the CPU-side geometry counter (mid-pass GPU timestamps
     // are meaningless on Metal, this is how the vertex load is dissected).
     u32 indicesThisFrame() const { return frameIndices; }
+    // Nothing of this system is drawn this frame (an interior): the
+    // counters say so instead of keeping the last exterior frame's.
+    void clearFrameCounters() { frameIndices = 0; }
 
     TerrainParams params {};
 

@@ -1652,20 +1652,32 @@ cœur du donjon).**
 | crypte, graine 2 | 14,9 / 17,0 ms | 21,7 ms | rcInject 7,3 · mainPass 6,2 · rcMerge 3,9 · rcBuild 3,5 |
 | mine, graine 2 | 18,3 / 23,8 ms | 23,5 ms | mainPass 7,6 · rcInject 5,9 · rcBuild 3,3 · ssdm 3,2 |
 
-Soit 43 à 49 images par seconde. Deux constats pour la reprise :
-- **la végétation extérieure est dessinée depuis l'intérieur** : 3 à
-  4 millions de triangles et 35 000 à 109 000 brins d'herbe comptés par
-  `gpuperf` dans un donjon (le terrain de la carte est toujours là, sous
-  les coordonnées de l'intérieur). C'est le premier gain à aller
-  chercher, et il vaut pour tout intérieur ;
+Soit 43 à 49 images par seconde. Constats pour la reprise :
 - `rcInject` monte à 6-7 ms dès que le lieu est éclairé (crypte, mine :
-  torches) contre 1,1 ms dans la grotte sans lumière.
+  torches) contre 1,1 ms dans la grotte sans lumière ;
+- `mainPass` (6 à 7,5 ms) est le maillage du donjon lui-même, 120 000 à
+  190 000 triangles sous le shader triplanaire à deux couches ;
+- `copyHizWater` (1,5 à 1,9 ms) tourne en intérieur, où il n'y a ni
+  occlusion GPU ni eau de carte : à vérifier.
+
+*Rectification (2026-12-22).* La clôture annonçait d'abord que **la
+végétation extérieure était dessinée depuis l'intérieur** (3 à 4 millions
+de triangles lus dans `gpuperf`). **C'était faux.** `WorldRenderer` ne
+dessine ni végétation, ni herbe, ni terrain en intérieur (passe
+principale, miroir, cascades d'ombre et abri de pluie sont tous gardés
+par `interiorMode`) ; le compteur lu n'était remis à zéro que par
+`update()`, qui ne tourne pas en intérieur, et montrait donc la dernière
+image extérieure — deux lectures à six secondes d'écart donnaient le même
+nombre à l'unité près. Corrigé : `pumpStreaming` remet les compteurs à
+zéro en intérieur (`clearFrameCounters`), `gpuperf` y lit désormais 0, et
+le temps GPU est inchangé (16,3 ms), comme attendu. Leçon : un compteur
+« par image » se vérifie en le lisant deux fois.
 
 **Revue des différés.** Par ordre d'effet sur le jeu.
 
 | Différé | Pourquoi reporté | Ce qu'il faut |
 |---|---|---|
-| Végétation et herbe dessinées en intérieur | trouvé à la mesure de clôture | couper le scatter extérieur quand le worldspace actif est un intérieur (contrat à consigner dans `RENDERING.md`) |
+| `copyHizWater` actif en intérieur (1,5 à 1,9 ms) | vu à la mesure de clôture, non examiné | vérifier ce qu'il sert en intérieur, le garder ou le couper |
 | À-coup de 60 à 225 ms à la pose d'un donjon | mesuré à la brique 13, non traité | étaler `stageDungeonRecords` et l'injection des maillages sur plusieurs images |
 | Re-cuisson à chaque session (1 à 17 s en fond) | simplicité | cache disque du bake (maillages `.cmesh` + ancres), clé = (identité, `kDungeonBakeVersion`, thème) |
 | Entrée d'une sauvegarde chargée dedans non calée | le terrain extérieur n'est pas résident | recaler l'entrée quand le terrain arrive (re-poser porte, habillage et marqueur) |

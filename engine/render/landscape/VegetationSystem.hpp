@@ -563,6 +563,9 @@ public:
     // CPU-side geometry counters, summed across every pass this frame
     // (mid-pass GPU timestamps are meaningless on Metal).
     u32 indicesThisFrame() const { return frameIndices; }
+    // Nothing of this system is drawn this frame (an interior): the
+    // counters say so instead of keeping the last exterior frame's.
+    void clearFrameCounters() { frameIndices = 0; }
     u32 highDetailInstancesThisFrame() const { return frameHighInstances; }
     u32 lowDetailInstancesThisFrame() const { return frameLowInstances; }
     u32 ultraDetailInstancesThisFrame() const { return frameUltraInstances; }

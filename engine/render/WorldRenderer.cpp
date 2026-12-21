@@ -1989,6 +1989,14 @@ void WorldRenderer::recordKeyShadowTiles(engine::FrameContext& frame,
 }
 
 void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView& view) {
+    if (view.interiorMode) {
+        // Their update() is what resets the per-frame draw counters, and
+        // it does not run indoors: without this the perf readouts keep
+        // showing the last exterior frame.
+        terrain.clearFrameCounters();
+        vegetation.clearFrameCounters();
+        grass.clearFrameCounters();
+    }
     if (!view.interiorMode) { // interiors: no terrain/scatter/water to stream
         if (mounted.terrain && tuning.sharedHeightField) {
             // The shared height pyramid publishes FIRST so this frame's

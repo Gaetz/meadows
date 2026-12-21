@@ -148,6 +148,12 @@ public:
     // (mid-pass GPU timestamps are meaningless on Metal).
     u32 indicesThisFrame() const { return frameIndices; }
     u32 bladesThisFrame() const { return frameBlades; }
+    // Nothing of this system is drawn this frame (an interior): the
+    // counters say so instead of keeping the last exterior frame's.
+    void clearFrameCounters() {
+        frameIndices = 0;
+        frameBlades = 0;
+    }
 
     // The render panel's "Grass" category writes both; renderTuning is
     // live (FrameUbo + draw()'s prefix), scatterTuning applies on the
