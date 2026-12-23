@@ -268,3 +268,30 @@ prompt.grab.name,l'objet
 prompt.throwHold, — [F] Lancer (maintenu : plus loin)
 prompt.climb,[E] Grimper {}
 prompt.climb.name,l'échelle
+ui.chargen.title,Votre personnage
+ui.chargen.look,Regarder
+ui.chargen.face,Visage
+ui.chargen.profile,Profil
+ui.chargen.bust,Buste
+ui.chargen.body,Corps
+ui.chargen.side,Côté
+ui.chargen.back,Dos
+ui.chargen.morning,Matin
+ui.chargen.noon,Midi
+ui.chargen.dusk,Crépuscule
+ui.chargen.night,Nuit
+ui.chargen.random,Aléatoire
+ui.chargen.undo,Annuler
+ui.chargen.reset,Réinitialiser
+ui.chargen.skip,Passer
+ui.chargen.done,Commencer
+ui.chargen.symmetric,Symétrique
+ui.chargen.asymmetric,Gauche et droite séparées
+ui.chargen.rightSide,Côté droit
+ui.chargen.wear,Peau, yeux et cheveux
+ui.chargen.skin,Peau
+ui.chargen.eyes,Yeux
+ui.chargen.hair,Cheveux
+ui.chargen.eyebrows,Sourcils
+ui.chargen.eyelashes,Cils
+ui.chargen.auto,Automatique

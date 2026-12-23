@@ -2431,3 +2431,246 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'prompt.climb.name'
     text = "the ladder"
+
+[[records]]
+form = '8e7bbeb1-f8a1-551a-bbf7-94573a800694'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.title'
+    text = 'Your character'
+
+[[records]]
+form = 'b477b2b9-a1d9-5f22-b4f0-4620d53d75ed'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.look'
+    text = 'Look at'
+
+[[records]]
+form = 'b594f46f-578c-5644-a877-46cbe7bce794'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.face'
+    text = 'Face'
+
+[[records]]
+form = 'b7ed8428-4669-5dbd-a3c8-8a73de859c5c'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.profile'
+    text = 'Profile'
+
+[[records]]
+form = '68bbf938-74c1-5202-8a00-ba4e0abff3d9'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.bust'
+    text = 'Bust'
+
+[[records]]
+form = '77ec6c67-6370-5b41-8f9f-a6a41cabd50d'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.body'
+    text = 'Body'
+
+[[records]]
+form = '849cf000-c4c4-5008-a1d6-902b26dce37e'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.side'
+    text = 'Side'
+
+[[records]]
+form = 'dfbecf37-8054-500c-a73d-c5305158a478'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.back'
+    text = 'Back'
+
+[[records]]
+form = '6b10f0c6-5ade-56ef-9e58-c8ac1cbcbe6a'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.morning'
+    text = 'Morning'
+
+[[records]]
+form = 'c03d1bf8-a7e1-508c-84e7-0c5e7f9458c2'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.noon'
+    text = 'Noon'
+
+[[records]]
+form = '4b6e9914-4741-5d8b-92ce-0391f92b0f22'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.dusk'
+    text = 'Dusk'
+
+[[records]]
+form = '9eb4b899-f456-5123-b552-499334992c43'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.night'
+    text = 'Night'
+
+[[records]]
+form = '961193c5-4b3c-54c8-b12d-061b76443dbd'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.random'
+    text = 'Random'
+
+[[records]]
+form = '0cb94d20-6104-52be-97fa-4d6ead6070ef'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.undo'
+    text = 'Undo'
+
+[[records]]
+form = 'e2bf5ef4-20e6-5f58-ae5c-44eb6d424e0e'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.reset'
+    text = 'Reset'
+
+[[records]]
+form = '3f307caf-cbe8-58b5-aaf5-62400f3a95f1'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.skip'
+    text = 'Skip'
+
+[[records]]
+form = 'cc1ee2d7-955a-548d-9054-f972c867e0f6'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.done'
+    text = 'Begin'
+
+[[records]]
+form = '859fefeb-de13-5a9d-bebf-86176987dd13'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.symmetric'
+    text = 'Symmetric'
+
+[[records]]
+form = '9767b2a5-da47-5836-b6e7-c623924bda62'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.asymmetric'
+    text = 'Left and right apart'
+
+[[records]]
+form = '5673977d-0131-5867-8ccf-88b72d8b43ab'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.rightSide'
+    text = 'Right side'
+
+[[records]]
+form = '88bc8c0e-5c31-5149-bbef-531764ee4587'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.wear'
+    text = 'Skin, eyes and hair'
+
+[[records]]
+form = '5468c59d-404f-5871-8b6e-142bdf2689a4'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.skin'
+    text = 'Skin'
+
+[[records]]
+form = '32e9e0e6-258c-5614-860d-f925c543e97a'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.eyes'
+    text = 'Eyes'
+
+[[records]]
+form = 'cb86946e-aa70-5c8b-a2d0-0d74b6077a05'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.hair'
+    text = 'Hair'
+
+[[records]]
+form = 'f7fe605f-ad26-5d06-9b02-90c8ca35f686'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.eyebrows'
+    text = 'Eyebrows'
+
+[[records]]
+form = '4ae5d0ca-332b-55dd-a7d4-6dd297c62749'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.eyelashes'
+    text = 'Eyelashes'
+
+[[records]]
+form = 'bda45f23-a967-526a-89e2-62630520cb9a'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.chargen.auto'
+    text = 'Automatic'

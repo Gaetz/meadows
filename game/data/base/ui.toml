@@ -127,6 +127,18 @@ screen = "options"
 document = "options.rml"
 modal = true
 
+# The character creator (docs/PERSONNAGES.md): the sliders of the morphed
+# body, shown before a new game.
+[[records]]
+form = "5e8bac40-0000-4000-8000-00000000c4a2"
+type = "UiScreenForm"
+new = true
+[records.fields]
+editorId = "ScreenChargen"
+screen = "chargen"
+document = "chargen.rml"
+modal = true
+
 # C9.6: the in-game map (CPU-rastered from the terrain functions; the
 # document shows it through the runtime://map texture).
 [[records]]

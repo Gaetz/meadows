@@ -352,8 +352,13 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
         const Mat4 basis { Vec4 { right, 0.0f }, Vec4 { up, 0.0f },
                            Vec4 { -fwd, 0.0f },
                            Vec4 { cam.position, 1.0f } };
+        // The animated blade where the body is drawn: the blade that hits
+        // is the blade you see.
+        const std::optional<Mat4> animated =
+            ctx.weaponSocket ? ctx.weaponSocket() : std::nullopt;
         const Mat4 socket =
-            basis * gameplay::swingSocketLocal(swing, timing);
+            animated ? *animated
+                     : basis * gameplay::swingSocketLocal(swing, timing);
         const Vec3 grip { socket[3] };
         const Vec3 bladeDir = glm::normalize(Vec3 { socket[1] });
         const Vec3 tip = grip + bladeDir * (swingWeapon_->bladeLength *

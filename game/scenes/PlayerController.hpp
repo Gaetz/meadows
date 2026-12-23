@@ -111,6 +111,11 @@ struct PlayerContext {
     // The charged heavy's extra cost, paid on releasing a FULL charge
     // (refused = the swing lands light). Null = no heavy swing.
     const gameplay::AbilityForm* heavyAttackAbility { nullptr };
+    // The blade in the player's animated hand, in world space (grip at
+    // the origin, blade along +y): what the melee hit test follows when
+    // the body is drawn (PlayerBody). Absent or empty = the simulated
+    // socket of gameplay::swingSocketLocal.
+    std::function<std::optional<Mat4>()> weaponSocket {};
 };
 
 // The first-person Play-mode controller extracted from LandscapeScene
@@ -150,6 +155,9 @@ public:
     // R toggles drawn/sheathed; sheathed = no viewmodel, no guard, and
     // the first LMB draws instead of swinging.
     bool weaponDrawn() const { return weaponDrawn_; }
+    // An attack as the attack key starts it (console `fp attack`: a swing
+    // by script, to look at it).
+    void attackNow(const PlayerContext& ctx) { tryAttack(ctx); }
 
     // Ctrl toggles sneak: softer, quieter steps and halved detection —
     // at the price of a slow energy drain while moving.

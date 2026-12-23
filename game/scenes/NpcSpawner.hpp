@@ -8,7 +8,11 @@
 #include "engine/core/Defines.hpp"
 #include "engine/core/Guid.hpp"
 #include "engine/ecs/World.hpp"          // ecs::Entity
+#include "game/CharacterLibrary.hpp"
 
+namespace assets {
+class AssetDatabase;
+}
 namespace rhi {
 class Device;
 }
@@ -45,12 +49,27 @@ public:
     void destroyNpc(rhi::Device& device, Npc& npc);
 
     // onExit teardown: drop the rig cache so a re-enter starts clean.
-    void clearRigs() { rigCache.clear(); }
+    // The skeleton and clips of a glTF asset, cached (nullptr = no such
+    // rig): the player's body reads the NPCs' clips through it.
+    const RigData* rig(assets::AssetDatabase& assetDb,
+                       const core::Guid& asset) {
+        return loadRig(assetDb, asset);
+    }
+
+    // The morphed bodies and their clips, shared with the character bench.
+    CharacterLibrary& characterLibrary() { return characters; }
+
+    void clearRigs() {
+        rigCache.clear();
+        characters.clear();
+    }
 
 private:
-    const RigData* loadRig(const NpcContext& ctx, const core::Guid& asset);
+    const RigData* loadRig(assets::AssetDatabase& assetDb,
+                           const core::Guid& asset);
 
     std::unordered_map<core::Guid, RigData> rigCache;
+    CharacterLibrary characters; // morphed bodies and their clips
 };
 
 } // namespace game

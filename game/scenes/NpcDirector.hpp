@@ -11,6 +11,7 @@
 #include "engine/core/Guid.hpp"
 #include "engine/ecs/World.hpp"          // ecs::Entity, ecs::World
 #include "engine/nav/Nav.hpp"            // nav::Navigator
+#include "engine/render/SceneView.hpp"   // RenderSnapshot::SkinnedPart
 #include "engine/rhi/Rhi.hpp"            // rhi::*Handle
 #include "game/scenes/NpcCombatController.hpp" // the in-combat half
 #include "game/scenes/NpcScheduleController.hpp" // the peaceful-life half
@@ -89,6 +90,17 @@ struct Npc {
     // instead of an entity id.
     str editorId;
     const RigData* rig { nullptr };
+    // A morphed character (docs/PERSONNAGES.md): its own baked skeleton
+    // (`rig` points at it), the skeleton its clips were retargeted onto
+    // and the joint those clips move — see poseNpc. The runs of the mesh
+    // it draws, each under its own tint.
+    RigData characterRig;
+    const anim::Skeleton* clipSkeleton { nullptr };
+    i32 hipsJoint { -1 };
+    // Between the hand joint and the grip: the frame of the clips' own
+    // rig, for a morphed character (identity otherwise).
+    Mat4 handFrame { 1.0f };
+    vector<render::RenderSnapshot::SkinnedPart> parts;
     anim::GraphDesc graph; // owns the clips; `anim` references it
     uptr<anim::GraphInstance> anim;
     anim::Pose pose;
@@ -309,6 +321,11 @@ struct NpcContext {
 // NpcScheduleController), and draws them. The scene still reads the
 // list (npcs()) for player attack/crime, the shadow caster pass, the debug
 // UI, the editor pick and the console.
+// The NPC's pose this frame, from its graph, and the bone palette from it.
+// A morphed character plays clips retargeted onto its base's reference
+// skeleton: its hips are then fitted to its own proportions.
+void poseNpc(Npc& npc);
+
 class NpcDirector {
 public:
     // Cell streaming makes NPC entities come and go: prune dead ones (freeing
@@ -331,6 +348,11 @@ public:
     // handles) — the renderer draws ONLY from the packet. Called after
     // update() so the extract carries this frame's pose.
     void extract(render::RenderSnapshot& out) const;
+    CharacterLibrary& characters() { return spawner_.characterLibrary(); }
+    const RigData* rig(assets::AssetDatabase& assetDb,
+                       const core::Guid& asset) {
+        return spawner_.rig(assetDb, asset);
+    }
 
     // onExit teardown: destroy every NPC's skin geometry and drop the
     // caches, so a re-enter starts clean.

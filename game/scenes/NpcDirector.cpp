@@ -1,4 +1,6 @@
 #include "game/scenes/NpcDirector.hpp"
+
+#include "engine/anim/Retarget.hpp"
 #include "game/scenes/NpcMovement.hpp"
 
 #include <cmath>
@@ -172,9 +174,7 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             npc.speed = 0.0f;
             npc.anim->setParam("speed", 0.0f);
             npc.anim->update(dt, 0.0f);
-            anim::bindPose(npc.rig->skeleton, npc.pose);
-            npc.anim->evaluate(npc.pose);
-            anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);
+            poseNpc(npc);
             npc.pendingAnimEvents.clear(); // dead men fire no events
             continue;
         }
@@ -208,9 +208,7 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             npc.speed = 0.0f;
             npc.anim->setParam("speed", 0.0f);
             npc.anim->update(dt, 0.0f);
-            anim::bindPose(npc.rig->skeleton, npc.pose);
-            npc.anim->evaluate(npc.pose);
-            anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);
+            poseNpc(npc);
             npc.pendingAnimEvents.clear();
             continue;
         }
@@ -328,9 +326,7 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             npc.entity.get<gameplay::MeleeSwing>().phase ==
             gameplay::SwingPhase::Charging;
         npc.anim->update(charging ? 0.0f : dt, npc.speed);
-        anim::bindPose(npc.rig->skeleton, npc.pose);
-        npc.anim->evaluate(npc.pose);
-        anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);
+        poseNpc(npc);
 
         // The swing machine + the blade-touch hit + the guard
         // roll/mirror — after the pose evaluation (the hit segment
@@ -353,6 +349,16 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
     }
 }
 
+void poseNpc(Npc& npc) {
+    anim::bindPose(npc.rig->skeleton, npc.pose);
+    npc.anim->evaluate(npc.pose);
+    if (npc.clipSkeleton) {
+        anim::rescaleHips(npc.pose, npc.hipsJoint, *npc.clipSkeleton,
+                          npc.rig->skeleton);
+    }
+    anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);
+}
+
 void NpcDirector::extract(RenderSnapshot& out) const {
     for (const auto& npcPtr : npcs_) {
         const Npc& npc = *npcPtr;
@@ -365,7 +371,7 @@ void NpcDirector::extract(RenderSnapshot& out) const {
             glm::mat4_cast(transform.rotation);
         out.skinned.push_back({ npc.entity.id(), world, npc.tint,
                                 npc.vertices, npc.indices, npc.indexCount,
-                                npc.palette });
+                                npc.palette, npc.parts });
         // A fighting NPC carries its EQUIPPED weapon in
         // hand_r — the very blade the hit test follows (blade-touch
         // combat). Drawn only while the sim says so (weaponDrawn);
@@ -380,6 +386,7 @@ void NpcDirector::extract(RenderSnapshot& out) const {
                   core::Guid {},
                   world *
                       jointScratch[static_cast<size_t>(npc.handJoint)] *
+                      npc.handFrame *
                       (npc.blocking ? kSwordGuardGrip : kSwordGrip) });
         }
     }

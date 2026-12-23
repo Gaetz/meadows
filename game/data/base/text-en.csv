@@ -267,3 +267,30 @@ prompt.grab.name,the object
 prompt.throwHold, — [F] Throw (hold to throw farther)
 prompt.climb,[E] Climb {}
 prompt.climb.name,the ladder
+ui.chargen.title,Your character
+ui.chargen.look,Look at
+ui.chargen.face,Face
+ui.chargen.profile,Profile
+ui.chargen.bust,Bust
+ui.chargen.body,Body
+ui.chargen.side,Side
+ui.chargen.back,Back
+ui.chargen.morning,Morning
+ui.chargen.noon,Noon
+ui.chargen.dusk,Dusk
+ui.chargen.night,Night
+ui.chargen.random,Random
+ui.chargen.undo,Undo
+ui.chargen.reset,Reset
+ui.chargen.skip,Skip
+ui.chargen.done,Begin
+ui.chargen.symmetric,Symmetric
+ui.chargen.asymmetric,Left and right apart
+ui.chargen.rightSide,Right side
+ui.chargen.wear,Skin, eyes and hair
+ui.chargen.skin,Skin
+ui.chargen.eyes,Eyes
+ui.chargen.hair,Hair
+ui.chargen.eyebrows,Eyebrows
+ui.chargen.eyelashes,Eyelashes
+ui.chargen.auto,Automatic

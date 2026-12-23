@@ -1169,6 +1169,12 @@ void LandscapeScene::setupWorldAndStreaming() {
     // the end of onEnter, after the start-spot heuristic).
     loadedWorldState.reset();
     visitedPlaces.clear();
+    playerLook.reset();
+    playerBody.invalidate();
+    if (const auto* look = forms.find<gameplay::AppearanceForm>(
+            world::kPlayerAppearanceId)) {
+        playerLook = world::draftOf(forms, *look);
+    }
     if (saveController.loadedFromSave()) {
         data::forEach<world::VisitedPlaceForm>(
             forms, [&](const world::VisitedPlaceForm& visited) {
@@ -1434,6 +1440,9 @@ void LandscapeScene::onExit() {
     // Leave Play/Edit through the funnel while the systems it touches
     // (capsule, screens, console, editor selection) are still alive.
     restoreMode(SceneMode::Spectator);
+    // Before the NPC teardown drops the character library it points into.
+    characterBench.close(makeCharacterBenchContext());
+    playerBody.destroy(device);
     // The fire, the gestures and the ambient emitters die with the
     // world — while the lane, the physics and the renderer they hand
     // things back to are still alive. A reload is onExit + onEnter:
@@ -1552,6 +1561,10 @@ void LandscapeScene::update(f32 dt) {
     if (!gates.simPaused) {
         updateSim(dt);
     }
+    // The bench poses its character even with the simulation paused: it
+    // is looked at from the spectator view.
+    characterBench.update(makeCharacterBenchContext(), dt);
+    updatePlayerBody(gates.simPaused ? 0.0f : dt);
     extractScene();
     if (!gates.simPaused) {
         updateActorsAndFx(dt);
@@ -2001,6 +2014,8 @@ void LandscapeScene::extractFx() {
     // carries this frame's pose (paused sim: the last pose, still valid).
     snapshot.skinned.clear();
     npcDirector.extract(snapshot);
+    characterBench.extract(snapshot);
+    playerBody.extract(snapshot);
     projectileDirector.extract(snapshot); // Arrows in flight/planted
 }
 
@@ -2040,10 +2055,14 @@ void LandscapeScene::extractViewmodel() {
     const auto& swing = playerEntity.get<gameplay::MeleeSwing>();
     // A raised guard shows the parry pose (sword oblique across the
     // front); otherwise the socket follows the swing arc.
+    // In the animated hand where the body is drawn; on the simulated
+    // socket otherwise (no character base on this machine).
+    const std::optional<Mat4> inHand = playerBody.weaponSocket();
     const Mat4 pose =
-        basis * (swing.guardSeconds >= 0.0f
-                     ? gameplay::guardSocketLocal()
-                     : gameplay::swingSocketLocal(swing, timing));
+        inHand ? *inHand
+               : basis * (swing.guardSeconds >= 0.0f
+                              ? gameplay::guardSocketLocal()
+                              : gameplay::swingSocketLocal(swing, timing));
     const core::Guid model =
         weapon.model.isValid() ? weapon.model : swordMeshGuid();
     snapshot.meshes.push_back({ model, core::Guid {}, pose });
@@ -2605,6 +2624,112 @@ void LandscapeScene::reloadStagedCells(const vector<data::FormHandle>& cells) {
         refreshNpcs(engine->getDevice());
         streaming.refreshNavObstacles(sctx);
     }
+}
+
+PlayerBodyContext LandscapeScene::makePlayerBodyContext() {
+    return PlayerBodyContext {
+        engine->getDevice(),
+        forms,
+        assetDb,
+        npcDirector.characters(),
+        playerLook ? &*playerLook : nullptr,
+        [this](const core::Guid& asset) {
+            return npcDirector.rig(assetDb, asset);
+        },
+    };
+}
+
+// The body follows the capsule and the camera, and plays what the swing
+// says. Runs before the player's own update of the next frame reads the
+// blade: one frame of lag between the pose and the hit test.
+void LandscapeScene::updatePlayerBody(f32 dt) {
+    PlayerBody::Frame frame;
+    frame.visible = mode == SceneMode::Play && playerController.body() &&
+                    playerEntity.is_alive() &&
+                    playerBody.ensure(makePlayerBodyContext());
+    if (frame.visible) {
+        frame.feet = playerController.body()->position();
+        frame.yaw = flyCamera.camera.yaw;
+        frame.pitch = flyCamera.camera.pitch;
+        frame.eyeHeight =
+            flyCamera.camera.position.y - frame.feet.y; // crouch included
+        const data::WeaponForm* weapon =
+            playerController.swingWeapon()
+                ? playerController.swingWeapon()
+                : wieldedWeapon(forms, playerEntity, playerWeapon);
+        frame.weaponDrawn = playerController.weaponDrawn() && weapon &&
+                            weapon != fistsWeapon;
+        if (playerEntity.has<gameplay::MeleeSwing>()) {
+            frame.swing = &playerEntity.get<gameplay::MeleeSwing>();
+        }
+        if (weapon) {
+            frame.timing = { weapon->swingWindup, weapon->swingActive,
+                             weapon->swingRecovery,
+                             weapon->heavyChargeSeconds };
+        }
+    }
+    playerBody.update(frame, dt);
+}
+
+CharacterBenchContext LandscapeScene::makeCharacterBenchContext() {
+    return CharacterBenchContext {
+        engine->getDevice(),
+        forms,
+        assetDb,
+        npcDirector.characters(),
+        [this] { return flyCamera.camera.position; },
+        [this] { return flyCamera.camera.forward(); },
+        [this](const Vec3& eye, const Vec3& target) {
+            if (mode == SceneMode::Play) {
+                restoreMode(SceneMode::Spectator);
+            }
+            const Vec3 look = glm::normalize(target - eye);
+            flyCamera.camera.position = eye;
+            flyCamera.camera.yaw = std::atan2(look.x, -look.z);
+            flyCamera.camera.pitch = std::asin(look.y);
+        },
+        [this](f32 x, f32 z) {
+            return render::terrain::height(terrainParams, x, z);
+        },
+        [this](const str& line) { sceneConsole.execute(line); },
+        [this]() -> const world::CharacterDraft* {
+            return playerLook ? &*playerLook : nullptr;
+        },
+        [this](const world::CharacterDraft& draft) {
+            playerLook = draft;
+            playerBody.invalidate();
+        },
+    };
+}
+
+ChargenScreenContext LandscapeScene::makeChargenScreenContext() {
+    return ChargenScreenContext {
+        uiSystem,
+        screenStack,
+        texts,
+        characterBench,
+        makeCharacterBenchContext(),
+        [this](bool accepted) {
+            if (accepted) {
+                playerLook = characterBench.draft();
+                playerBody.invalidate();
+            }
+            characterBench.close(makeCharacterBenchContext());
+            beginPlay(chargenBoot);
+        },
+    };
+}
+
+// The creator before a new game. false = no creator on this machine (the
+// character base is not cooked): the caller starts the game directly.
+bool LandscapeScene::openCharacterCreator(BootMode boot) {
+    chargenBoot = boot;
+    screenStack.closeAll();
+    if (!chargenScreen.open(makeChargenScreenContext())) {
+        return false;
+    }
+    syncScreens();
+    return true;
 }
 
 DungeonBenchContext LandscapeScene::makeDungeonBenchContext() {
@@ -3229,8 +3354,28 @@ void LandscapeScene::createGameUi(rhi::Device& device) {
     // raster before the screen ever shows.
     const u8 mapPlaceholder[4] = { 20, 22, 26, 255 };
     uiSystem.setRuntimeTexture("map", mapPlaceholder, 1, 1);
+    // The character creator: the sliders of the current category as
+    // rows, the categories as the rows of a second model.
+    uiSystem.createModel({ .name = "chargen",
+                           .strings = { "categoryText", "symText",
+                                        "skinText", "eyesText", "hairText",
+                                        "eyebrowsText", "eyelashesText",
+                                        "hairColourText" },
+                           .rows = true,
+                           .events = { "slide", "slideRight", "toggleSym",
+                                       "wear", "hairColour",
+                                       "random", "reset", "undo", "view",
+                                       "turn", "light", "done", "skip" } });
+    uiSystem.createModel({ .name = "chargenTabs",
+                           .rows = true,
+                           .events = { "tab" } });
     uiSystem.setModelEventHandler(
         [this](const str& model, const str& event, const vector<str>& args) {
+            if (model == "chargen" || model == "chargenTabs") {
+                chargenScreen.handleEvent(makeChargenScreenContext(), model,
+                                          event, args);
+                return;
+            }
             if (model == "options") { // settings territory
                 optionsController.handleEvent(makeOptionsContext(), event,
                                               args);
@@ -3652,6 +3797,17 @@ SaveContext LandscapeScene::makeSaveContext() {
                     core::Guid::combine(
                         place, core::Guid { 1, 0x76697369746564ull })));
             }
+            const data::Form* playerForm =
+                playerLook && playerEntity.is_alive() &&
+                        playerEntity.has<world::RefId>()
+                    ? forms.get(playerEntity.get<world::RefId>().base)
+                    : nullptr;
+            if (playerForm) {
+                for (data::Record& record : world::playerLookRecords(
+                         forms, *playerLook, playerForm->id)) {
+                    records.push_back(std::move(record));
+                }
+            }
             return records;
         },
         // The reshaped ground rides with the save: saves/<slot>/terrain/.
@@ -3858,7 +4014,13 @@ UiRouterContext LandscapeScene::makeUiRouterContext() {
         // The main menu's world pick IS the game entry: one body with
         // the boot override (beginPlay).
         [this](bool sandbox) {
-            beginPlay(sandbox ? BootMode::Sandbox : BootMode::Story);
+            const BootMode boot =
+                sandbox ? BootMode::Sandbox : BootMode::Story;
+            // A new game makes its character first; a loaded one has it.
+            if (!playerLook && openCharacterCreator(boot)) {
+                return;
+            }
+            beginPlay(boot);
         },
         [this] { engine->requestQuit(); },
         // MenuAction("options") — fresh values, then the screen.
@@ -4637,6 +4799,70 @@ void LandscapeScene::createConsole() {
     // `dungeonview <place>` flies the camera to a named place of the last
     // dungeon (DungeonBench::view lists them); `dungeonlight <0..1>` adds
     // the bench's inspection light.
+    // `chargen ...` drives the character bench (CharacterBench::command
+    // lists the verbs): stand a character, move a slider, frame the face.
+    panel.addCommand("chargen", [this](const str& args) -> str {
+        if (args == "screen") { // the creator screen, as a new game opens it
+            return openCharacterCreator(sandboxActive ? BootMode::Sandbox
+                                                      : BootMode::Story)
+                       ? "creator screen open"
+                       : "the character base is not cooked on this machine";
+        }
+        return characterBench.command(makeCharacterBenchContext(), args);
+    });
+    // `fp aim <yaw> <pitch>` turns the player's look (degrees), `fp attack`
+    // swings: the first-person body by script.
+    panel.addCommand("fp", [this](const str& args) -> str {
+        std::istringstream in { args };
+        str verb;
+        in >> verb;
+        if (verb == "aim") {
+            f32 yaw = 0.0f;
+            f32 pitch = 0.0f;
+            if (!(in >> yaw >> pitch)) {
+                return "usage: fp aim <yawDegrees> <pitchDegrees>";
+            }
+            flyCamera.camera.yaw = glm::radians(yaw);
+            flyCamera.camera.pitch = glm::radians(glm::clamp(pitch, -89.0f, 89.0f));
+            return "aimed";
+        }
+        if (verb == "attack") {
+            if (mode != SceneMode::Play) {
+                return "not playing";
+            }
+            playerController.attackNow(makePlayerContext());
+            return "swing";
+        }
+        if (verb == "carry") {
+            f32 degrees = 0.0f;
+            f32 forward = 0.0f;
+            if (!(in >> degrees)) {
+                return "usage: fp carry <raiseDegrees> [forwardMetres]";
+            }
+            in >> forward;
+            playerBody.carryRaise = glm::radians(degrees);
+            playerBody.carryForward = forward;
+            return "carry set";
+        }
+        if (verb == "clip") {
+            str slot;
+            str animation;
+            in >> slot >> animation;
+            // Every glTF the data's clips come from.
+            vector<core::Guid> sources;
+            data::forEach<data::AnimClipForm>(
+                forms, [&](const data::AnimClipForm& clip) {
+                    if (std::find(sources.begin(), sources.end(),
+                                  clip.asset) == sources.end()) {
+                        sources.push_back(clip.asset);
+                    }
+                });
+            return playerBody.audition(makePlayerBodyContext(), slot,
+                                       animation, sources);
+        }
+        return "fp aim <yaw> <pitch> | fp attack | fp carry <deg> [m] | "
+               "fp clip idle|attack|block <AnimationName>";
+    });
     panel.addCommand("dungeonview", [this](const str& args) -> str {
         return dungeonBench.view(makeDungeonBenchContext(), args);
     });
@@ -5120,6 +5346,7 @@ PlayerContext LandscapeScene::makePlayerContext() {
         },
         [this] { spiritDirector.cast(makeSpiritContext()); },
         heavyAttackAbility,
+        [this] { return playerBody.weaponSocket(); },
     };
 }
 
@@ -5836,6 +6063,7 @@ void LandscapeScene::drawUi() {
         barToggle("Map", uiMapOpen);
         barToggle("Buildings", uiBuildingsOpen);
         barToggle("Dungeons", uiDungeonBenchOpen);
+        barToggle("Characters", uiCharacterBenchOpen);
     } else { // Edit: editing-related (the SceneEditor windows draw on
              // their own; these are the extras).
         barToggle("Gameplay", uiGameplayOpen);
@@ -5844,6 +6072,7 @@ void LandscapeScene::drawUi() {
         barToggle("Map", uiMapOpen);
         barToggle("Buildings", uiBuildingsOpen);
         barToggle("Dungeons", uiDungeonBenchOpen);
+        barToggle("Characters", uiCharacterBenchOpen);
     }
     ImGui::SameLine();
     if (ImGui::SmallButton(sceneConsole.visible() ? "Console*"
@@ -5943,6 +6172,10 @@ void LandscapeScene::drawUi() {
     });
     if (uiBuildingsOpen) {
         buildingGen.drawPanel(makeBuildingGenContext(), &uiBuildingsOpen);
+    }
+    if (uiCharacterBenchOpen) {
+        characterBench.drawPanel(makeCharacterBenchContext(),
+                                 &uiCharacterBenchOpen);
     }
     if (uiDungeonBenchOpen) {
         if (ImGui::Begin("Map dungeons")) {

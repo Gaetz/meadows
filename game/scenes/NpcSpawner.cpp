@@ -17,17 +17,18 @@
 #include "gameplay/condition/Condition.hpp"   // transition condition gates
 #include "world/ai/Perception.hpp"      // every built NPC perceives
 #include "world/scene/AnimBridge.hpp"     // resolveActorVisual, buildAnimGraph
+#include "world/scene/CharacterBridge.hpp" // resolveCharacterLook
 #include "world/scene/Components.hpp"
 
 namespace game {
 
-const RigData* NpcSpawner::loadRig(const NpcContext& ctx,
+const RigData* NpcSpawner::loadRig(assets::AssetDatabase& assetDb,
                                    const core::Guid& asset) {
     if (const auto it = rigCache.find(asset); it != rigCache.end()) {
         return it->second.skeleton.joints.empty() ? nullptr : &it->second;
     }
     RigData& rig = rigCache[asset]; // empty entry = negative cache
-    const auto path = ctx.assetDb.resolve(asset);
+    const auto path = assetDb.resolve(asset);
     if (!path) {
         LOG_WARN("no asset registered for rig {}", asset.toString());
         return nullptr;
@@ -112,14 +113,41 @@ void NpcSpawner::refreshNpcs(
             if (!visual) {
                 return; // 2D/legacy actor (the Player has no appearance)
             }
-            const RigData* rig = loadRig(ctx, visual->skeleton);
-            if (!rig) {
-                return;
+            auto npc = std::make_unique<Npc>();
+            // A morphed character where its base is cooked on this
+            // machine, the appearance's slot mesh otherwise.
+            std::optional<world::CharacterLook> look;
+            CharacterAssets* body = nullptr;
+            if (const auto* appearance =
+                    forms.find<gameplay::AppearanceForm>(actor.appearance)) {
+                // The placed reference's guid: this villager looks the
+                // same on every visit and after every load.
+                look = world::resolveCharacterLook(
+                    forms, *appearance,
+                    ref.referenceId.hi ^ (ref.referenceId.lo * 0x9E3779B97F4A7C15ull));
+                if (look) {
+                    body = characters.load(ctx.assetDb, forms, *look);
+                }
             }
-            const auto meshPath = ctx.assetDb.resolve(visual->mesh);
-            auto skinned =
-                meshPath ? assets::loadGltfSkinnedMesh(*meshPath)
-                         : std::nullopt;
+            const RigData* rig = nullptr;
+            std::optional<render::SkinnedMeshData> skinned;
+            if (body) {
+                character::BakedCharacter baked =
+                    characters.bake(ctx.assetDb, *body, *look);
+                npc->parts = characterParts(baked, *look);
+                npc->characterRig.skeleton = std::move(baked.skeleton);
+                npc->clipSkeleton = &body->reference;
+                rig = &npc->characterRig;
+                skinned = std::move(baked.mesh);
+            } else {
+                rig = loadRig(ctx.assetDb, visual->skeleton);
+                if (!rig) {
+                    return;
+                }
+                const auto meshPath = ctx.assetDb.resolve(visual->mesh);
+                skinned = meshPath ? assets::loadGltfSkinnedMesh(*meshPath)
+                                   : std::nullopt;
+            }
             if (!skinned) {
                 return;
             }
@@ -127,13 +155,22 @@ void NpcSpawner::refreshNpcs(
                 forms, visual->animGraph,
                 [&](const core::Guid& asset,
                     const str& name) -> std::optional<anim::AnimClip> {
-                    const RigData* clipRig = loadRig(ctx, asset);
+                    const RigData* clipRig = loadRig(ctx.assetDb, asset);
                     if (!clipRig) {
                         return std::nullopt;
                     }
                     for (const anim::GltfClip& clip : clipRig->clips) {
                         if (name.empty() || clip.name == name) {
-                            return clip.clip;
+                            if (!body) {
+                                return clip.clip;
+                            }
+                            const anim::AnimClip* fitted =
+                                characters.retargeted(forms, *body, asset,
+                                                      clip.name,
+                                                      clipRig->skeleton,
+                                                      clip.clip);
+                            return fitted ? std::optional { *fitted }
+                                          : std::nullopt;
                         }
                     }
                     LOG_WARN("no animation '{}' in rig {}", name,
@@ -143,8 +180,11 @@ void NpcSpawner::refreshNpcs(
             if (!graph) {
                 return;
             }
+            if (body) {
+                npc->hipsJoint = body->hips;
+                npc->handFrame = body->weaponHandFrame;
+            }
 
-            auto npc = std::make_unique<Npc>();
             npc->entity = entity;
             npc->editorId = actor.editorId; // logs/debug name the NPC
             npc->rig = rig;
