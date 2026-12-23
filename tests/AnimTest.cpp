@@ -8,6 +8,7 @@
 #include "data/plugins/PluginLoader.hpp"
 #include "data/plugins/Resolver.hpp"
 #include "engine/anim/Anim.hpp"
+#include "engine/anim/Retarget.hpp"
 #include "engine/core/Hash.hpp"
 #include "gameplay/condition/Condition.hpp"
 #include "world/scene/AnimBridge.hpp"
@@ -614,4 +615,259 @@ TEST_CASE("AnimBridge flags condition-gated transitions with their guid") {
     REQUIRE(desc->transitions.size() == 2);
     CHECK(desc->transitions[0].conditionRef == gatedId.toString());
     CHECK(desc->transitions[1].conditionRef.empty());
+}
+
+// --- Retargeting ----------------------------------------------------------------
+
+namespace {
+
+// root -> shoulder -> elbow -> wrist. `armDirection` is where the arm points
+// at rest; `twisted` gives the joints rest rotations of their own, the way
+// an authored rig has them (the arm then runs along each joint's local +y).
+anim::Skeleton armSkeleton(Vec3 armDirection, bool twisted, f32 hipHeight) {
+    anim::Skeleton skeleton;
+    skeleton.joints.resize(4);
+    const char* names[] = { "root", "shoulder", "elbow", "wrist" };
+    for (size_t i = 0; i < 4; ++i) {
+        skeleton.joints[i].name = names[i];
+        skeleton.joints[i].parent = static_cast<i32>(i) - 1;
+    }
+    armDirection = glm::normalize(armDirection);
+    skeleton.joints[1].bindPosition = { 0.0f, hipHeight, 0.0f };
+    if (twisted) {
+        // The shoulder turns its +y onto the arm; the rest follows unturned.
+        const Vec3 up { 0.0f, 1.0f, 0.0f };
+        const Vec3 axis = glm::cross(up, armDirection);
+        const f32 angle = std::acos(glm::dot(up, armDirection));
+        skeleton.joints[1].bindRotation =
+            glm::length(axis) > 1.0e-5f
+                ? glm::angleAxis(angle, glm::normalize(axis))
+                : Quat { 1.0f, 0.0f, 0.0f, 0.0f };
+        skeleton.joints[2].bindPosition = { 0.0f, 0.3f, 0.0f };
+        skeleton.joints[3].bindPosition = { 0.0f, 0.3f, 0.0f };
+    } else {
+        skeleton.joints[2].bindPosition = armDirection * 0.3f;
+        skeleton.joints[3].bindPosition = armDirection * 0.3f;
+    }
+    return skeleton;
+}
+
+vector<Vec3> jointPositions(const anim::Skeleton& skeleton,
+                            const anim::AnimClip& clip, f32 time) {
+    anim::Pose pose;
+    anim::bindPose(skeleton, pose);
+    anim::samplePose(clip, time, pose);
+    vector<Mat4> matrices;
+    anim::modelMatrices(skeleton, pose, matrices);
+    vector<Vec3> positions;
+    for (const Mat4& matrix : matrices) {
+        positions.emplace_back(matrix[3]);
+    }
+    return positions;
+}
+
+anim::RetargetMap sameNames(const anim::Skeleton& skeleton) {
+    anim::RetargetMap map;
+    for (const anim::Joint& joint : skeleton.joints) {
+        map.bones.emplace_back(joint.name, joint.name);
+    }
+    return map;
+}
+
+// The elbow swings a quarter turn over one second.
+anim::AnimClip elbowSwing(const anim::Skeleton& skeleton) {
+    anim::AnimClip clip;
+    clip.duration = 1.0f;
+    clip.tracks.resize(skeleton.joints.size());
+    anim::JointTrack& elbow = clip.tracks[2];
+    elbow.rotationTimes = { 0.0f, 1.0f };
+    elbow.rotations = { skeleton.joints[2].bindRotation,
+                        skeleton.joints[2].bindRotation *
+                            glm::angleAxis(1.5707963f,
+                                           Vec3 { 0.0f, 0.0f, 1.0f }) };
+    return clip;
+}
+
+} // namespace
+
+TEST_CASE("retargeting a clip onto its own skeleton changes nothing") {
+    const anim::Skeleton skeleton =
+        armSkeleton({ 1.0f, 0.0f, 0.0f }, true, 1.0f);
+    const anim::AnimClip clip = elbowSwing(skeleton);
+    const anim::AnimClip same = anim::retargetClip(
+        skeleton, clip, skeleton, sameNames(skeleton));
+    CHECK(same.duration == doctest::Approx(1.0f));
+    for (const f32 time : { 0.0f, 0.5f, 1.0f }) {
+        const auto before = jointPositions(skeleton, clip, time);
+        const auto after = jointPositions(skeleton, same, time);
+        for (size_t i = 0; i < before.size(); ++i) {
+            CHECK(glm::length(before[i] - after[i]) < 0.002f);
+        }
+    }
+}
+
+TEST_CASE("a clip from a T pose rig plays on an A pose rig") {
+    // Source: arm out along +x, joints with their own rest rotations.
+    // Target: arm hanging at 45 degrees, joints unrotated — a baked
+    // character (engine/character/CharacterBake.hpp).
+    const anim::Skeleton source =
+        armSkeleton({ 1.0f, 0.0f, 0.0f }, true, 1.0f);
+    const anim::Skeleton target =
+        armSkeleton({ 1.0f, -1.0f, 0.0f }, false, 1.0f);
+    const anim::AnimClip clip = elbowSwing(source);
+    const anim::AnimClip retargeted =
+        anim::retargetClip(source, clip, target, sameNames(source));
+
+    for (const f32 time : { 0.0f, 0.5f, 1.0f }) {
+        const auto from = jointPositions(source, clip, time);
+        const auto to = jointPositions(target, retargeted, time);
+        // Upper arm and forearm point where the source's do.
+        for (const size_t bone : { size_t { 1 }, size_t { 2 } }) {
+            const Vec3 wanted = glm::normalize(from[bone + 1] - from[bone]);
+            const Vec3 got = glm::normalize(to[bone + 1] - to[bone]);
+            CHECK(glm::dot(wanted, got) > 0.9995f);
+        }
+        // The target keeps its own bone lengths.
+        CHECK(glm::length(to[2] - to[1]) == doctest::Approx(0.3f));
+    }
+}
+
+TEST_CASE("retargeted hips travel in proportion to the hip height") {
+    // The shoulder stands in for the hips here: the only mapped joint, so
+    // the one whose position is carried over.
+    const anim::Skeleton source =
+        armSkeleton({ 1.0f, 0.0f, 0.0f }, false, 1.0f);
+    const anim::Skeleton target =
+        armSkeleton({ 1.0f, 0.0f, 0.0f }, false, 0.5f);
+    anim::RetargetMap map;
+    map.bones = { { "shoulder", "shoulder" } };
+    CHECK(anim::retargetHips(source, target, map) == 1);
+
+    anim::AnimClip clip;
+    clip.duration = 1.0f;
+    clip.tracks.resize(4);
+    clip.tracks[1].positionTimes = { 0.0f, 1.0f };
+    clip.tracks[1].positions = { { 0.0f, 1.0f, 0.0f }, { 0.2f, 1.1f, 0.0f } };
+    const anim::AnimClip retargeted =
+        anim::retargetClip(source, clip, target, map);
+    const auto end = jointPositions(target, retargeted, 1.0f);
+    CHECK(end[1].x == doctest::Approx(0.1f));
+    CHECK(end[1].y == doctest::Approx(0.55f));
+
+    // A character with hips 20 % higher than the reference travels 20 % more.
+    anim::Skeleton taller = target;
+    taller.joints[1].bindPosition.y = 0.6f;
+    anim::Pose pose;
+    anim::bindPose(taller, pose);
+    anim::samplePose(retargeted, 1.0f, pose);
+    anim::rescaleHips(pose, 1, target, taller);
+    CHECK(pose[1].position.x == doctest::Approx(0.12f));
+    CHECK(pose[1].position.y == doctest::Approx(0.66f));
+}
+
+TEST_CASE("an unmapped target bone keeps its rest, a missing name is ignored") {
+    const anim::Skeleton source =
+        armSkeleton({ 1.0f, 0.0f, 0.0f }, true, 1.0f);
+    const anim::Skeleton target =
+        armSkeleton({ 1.0f, 0.0f, 0.0f }, false, 1.0f);
+    anim::RetargetMap map;
+    map.bones = { { "shoulder", "shoulder" }, { "nowhere", "elbow" },
+                  { "elbow", "nowhere" } };
+    const anim::AnimClip retargeted =
+        anim::retargetClip(source, elbowSwing(source), target, map);
+    CHECK(retargeted.tracks[2].rotations.empty());
+    CHECK_FALSE(retargeted.tracks[1].rotations.empty());
+}
+
+TEST_CASE("the table binding the most joints of a skeleton is applied") {
+    data::FormTypeRegistry types;
+    data::registerAnimFormTypes(types);
+    data::FormDatabase forms;
+    const auto addTable = [&](u64 id, const char* prefix) {
+        auto table = std::make_unique<data::RetargetMapForm>();
+        table->id = core::Guid { 0x77, id };
+        table->sourcePrefix = prefix;
+        forms.add(std::move(table), data::RetargetMapForm::staticTypeInfo());
+    };
+    const auto addBone = [&](u64 id, u64 parent, const char* source,
+                             const char* target) {
+        auto bone = std::make_unique<data::RetargetBoneForm>();
+        bone->id = core::Guid { 0x78, id };
+        bone->parent = core::Guid { 0x77, parent };
+        bone->source = source;
+        bone->target = target;
+        forms.add(std::move(bone), data::RetargetBoneForm::staticTypeInfo());
+    };
+    addTable(1, "");
+    addTable(2, "rig:");
+    addBone(1, 2, "Arm", "elbow");
+    addBone(2, 2, "Tip", ""); // left out on purpose
+
+    const anim::Skeleton target =
+        armSkeleton({ 1.0f, 0.0f, 0.0f }, false, 1.0f);
+
+    // Same names, case aside: the unprefixed table binds all four.
+    anim::Skeleton sameNames = target;
+    sameNames.joints[0].name = "Root";
+    anim::RetargetMap map =
+        world::resolveRetargetMap(forms, sameNames, target);
+    REQUIRE(map.bones.size() == 4);
+    CHECK(map.bones[0].first == "Root");
+    CHECK(map.bones[0].second == "root");
+
+    // A prefixed family: only the second table knows it.
+    anim::Skeleton prefixed = target;
+    const char* names[] = { "rig:Root", "rig:Shoulder", "rig:Arm", "rig:Tip" };
+    for (size_t i = 0; i < 4; ++i) {
+        prefixed.joints[i].name = names[i];
+    }
+    map = world::resolveRetargetMap(forms, prefixed, target);
+    REQUIRE(map.bones.size() == 3);
+    CHECK(map.bones[2].first == "rig:Arm");
+    CHECK(map.bones[2].second == "elbow");
+
+    // A skeleton no table knows.
+    anim::Skeleton foreign = target;
+    for (anim::Joint& joint : foreign.joints) {
+        joint.name = "bone_" + joint.name + "_x";
+    }
+    CHECK(world::resolveRetargetMap(forms, foreign, target).bones.empty());
+}
+
+TEST_CASE("a retargeted joint gives back the frame of the source joint") {
+    // The source's joints have rest rotations of their own; the target's
+    // do not. A prop set in the source hand's axes needs them back.
+    const anim::Skeleton source =
+        armSkeleton({ 1.0f, 0.0f, 0.0f }, true, 1.0f);
+    const anim::Skeleton target =
+        armSkeleton({ 1.0f, -1.0f, 0.0f }, false, 1.0f);
+    const anim::RetargetMap map = sameNames(source);
+    const anim::AnimClip clip = elbowSwing(source);
+    const anim::AnimClip retargeted =
+        anim::retargetClip(source, clip, target, map);
+    const auto worldRotation = [](const anim::Skeleton& skeleton,
+                                  const anim::AnimClip& played, f32 time,
+                                  size_t joint) {
+        anim::Pose pose;
+        anim::bindPose(skeleton, pose);
+        anim::samplePose(played, time, pose);
+        vector<Mat4> matrices;
+        anim::modelMatrices(skeleton, pose, matrices);
+        return glm::quat_cast(Mat3 { matrices[joint] });
+    };
+    for (const size_t joint : { size_t { 1 }, size_t { 2 }, size_t { 3 } }) {
+        const Quat frame = anim::retargetSourceFrame(
+            source, target, map, static_cast<i32>(joint));
+        for (const f32 time : { 0.0f, 0.5f, 1.0f }) {
+            const Quat wanted = worldRotation(source, clip, time, joint);
+            const Quat got =
+                worldRotation(target, retargeted, time, joint) * frame;
+            CHECK(std::abs(glm::dot(wanted, got)) > 0.9995f);
+        }
+    }
+    // An unmapped joint has no source frame to give.
+    anim::RetargetMap partial;
+    partial.bones = { { "shoulder", "shoulder" } };
+    const Quat none = anim::retargetSourceFrame(source, target, partial, 3);
+    CHECK(none.w == doctest::Approx(1.0f));
 }

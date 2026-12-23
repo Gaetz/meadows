@@ -9,6 +9,12 @@ namespace gameplay {
 
 void registerCharacterFormTypes(data::FormTypeRegistry& registry) {
     registry.registerFormType<AppearanceForm>();
+    registry.registerFormType<CharacterBaseForm>();
+    registry.registerFormType<MorphSliderForm>();
+    registry.registerFormType<MorphTargetForm>();
+    registry.registerFormType<CharacterPartForm>();
+    registry.registerFormType<CharacterMaterialForm>();
+    registry.registerFormType<AppearanceMorphForm>();
     registry.registerFormType<ActorTagForm>();
     registry.registerFormType<LoadoutEntryForm>();
 }

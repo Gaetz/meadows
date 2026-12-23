@@ -109,6 +109,34 @@ struct AnimTransitionForm : Form {
     REFLECT_END()
 };
 
+// A bone table for retargeting (engine/anim/Retarget.hpp): how the joints
+// of one family of source skeletons map onto the character rig. By default
+// a source joint maps to the rig joint of the same name, case and
+// `sourcePrefix` aside; RetargetBoneForm children name the exceptions. The
+// table that binds the most joints of an asset is the one applied to it —
+// a mod supports a new animation pack by adding one table.
+struct RetargetMapForm : Form {
+    str sourcePrefix; // stripped from the source names ("mixamorig:")
+
+    REFLECT_BEGIN(RetargetMapForm, Form)
+        REFLECT_FIELD(sourcePrefix)
+    REFLECT_END()
+};
+
+// One exception of a table: source joint (prefix stripped) -> rig joint.
+// An empty target leaves the source joint out.
+struct RetargetBoneForm : Form {
+    core::Guid parent; // RetargetMapForm
+    str source;
+    str target;
+
+    REFLECT_BEGIN(RetargetBoneForm, Form)
+        REFLECT_FIELD(parent)
+        REFLECT_FIELD(source)
+        REFLECT_FIELD(target)
+    REFLECT_END()
+};
+
 void registerAnimFormTypes(FormTypeRegistry& registry);
 
 } // namespace data

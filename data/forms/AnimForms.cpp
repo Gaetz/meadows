@@ -10,6 +10,8 @@ void registerAnimFormTypes(FormTypeRegistry& registry) {
     registry.registerFormType<AnimGraphForm>();
     registry.registerFormType<AnimStateForm>();
     registry.registerFormType<AnimTransitionForm>();
+    registry.registerFormType<RetargetMapForm>();
+    registry.registerFormType<RetargetBoneForm>();
 }
 
 } // namespace data

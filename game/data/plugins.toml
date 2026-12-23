@@ -15,6 +15,17 @@ file = "base/buildings.toml"
 [[plugins]]
 file = "base/rocks.toml"
 
+# Characters (docs/PERSONNAGES.md): the retargeting tables, then the
+# sliders and appearances of the character creator.
+[[plugins]]
+file = "base/characters.toml"
+
+[[plugins]]
+file = "base/character-sliders.toml"
+
+[[plugins]]
+file = "base/character-wear.toml"
+
 [[plugins]]
 file = "base/adventure.toml"
 

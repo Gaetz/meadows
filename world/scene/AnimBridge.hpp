@@ -5,6 +5,7 @@
 
 #include "data/forms/FormDatabase.hpp"
 #include "engine/anim/Anim.hpp"
+#include "engine/anim/Retarget.hpp"
 
 // Forms -> anim runtime mapping. The engine's anim
 // module consumes plain structs (rule n°2 of the pass: engine never sees
@@ -56,5 +57,13 @@ struct ActorVisual {
 };
 std::optional<ActorVisual> resolveActorVisual(const data::FormDatabase& forms,
                                               const data::ActorForm& actor);
+
+// The retargeting table for clips of `source` played on `target`: the
+// RetargetMapForm that binds the most joints (ties: first in load order).
+// An empty map (no table binds anything) means the clip cannot be carried
+// over.
+anim::RetargetMap resolveRetargetMap(const data::FormDatabase& forms,
+                                     const anim::Skeleton& source,
+                                     const anim::Skeleton& target);
 
 } // namespace world

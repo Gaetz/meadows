@@ -7,6 +7,7 @@
     AudioTest.cpp
     AssetsTest.cpp
     BarterTest.cpp
+    CharacterTest.cpp
     BrainScriptTest.cpp
     BezierTest.cpp
     DetMathTest.cpp

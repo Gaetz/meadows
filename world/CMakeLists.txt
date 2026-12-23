@@ -14,6 +14,7 @@ add_library(meadows-world STATIC
     dungeon/DungeonTheme.cpp
     dungeon/DungeonMapSites.cpp
     scene/AnimBridge.cpp
+    scene/CharacterBridge.cpp
     scene/Components.cpp
     scene/Spawner.cpp
     scene/Movement.cpp

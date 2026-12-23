@@ -315,6 +315,37 @@ compare = "less"
 threshold = 3.0
 blendTime = 0.25
 
+# The player's own body (docs/PERSONNAGES.md): the clips it plays seen
+# from its eyes. The attack is warped onto each weapon's swing timings.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a20f0"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerSwordIdle"
+asset = "2b5e7d10-0000-4000-8000-0000000000e0"
+animationName = "Sword_Idle"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a20f1"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerSwordAttack"
+asset = "2b5e7d10-0000-4000-8000-000000000101"
+animationName = "Sword_Regular_A"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a20f2"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerSwordBlock"
+asset = "2b5e7d10-0000-4000-8000-000000000101"
+animationName = "Sword_Block"
+loop = false
+
 # Sitting (chantier 3 B3): a tag-gated state — the runtime raises
 # State.Sitting (furniture use) and the graph blends in/out of the chair.
 [[records]]
@@ -746,7 +777,13 @@ new = true
 editorId = "VillagerAppearance"
 skeleton = "2b5e7d10-0000-4000-8000-0000000000e0"
 torsoMesh = "2b5e7d10-0000-4000-8000-0000000000e0"
-skinTint = [0.62, 0.55, 0.48, 1.0]
+# The morphed human body (characters.toml); the mannequin above is what is
+# drawn where the cooked base is missing.
+character = "c4a2ac70-0000-4000-8000-000000000020"
+# Every villager its own body and face, drawn from its reference.
+variation = 0.7
+# The tint multiplies the skin texture the morphed body is given.
+skinTint = [1.0, 1.0, 1.0, 1.0]
 
 [[records]]
 form = "2b5e7d10-0000-4000-8000-0000000000b1"

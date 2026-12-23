@@ -1,6 +1,7 @@
 #include "world/scene/AnimBridge.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <tuple>
 #include <unordered_map>
 
@@ -233,7 +234,8 @@ std::optional<ActorVisual> resolveActorVisual(const data::FormDatabase& forms,
     }
     const auto* appearance =
         forms.find<gameplay::AppearanceForm>(actor.appearance);
-    if (!appearance || !appearance->skeleton.isValid()) {
+    if (!appearance || (!appearance->skeleton.isValid() &&
+                        !appearance->character.isValid())) {
         LOG_WARN("resolveActorVisual: actor '{}' has no usable appearance",
                  actor.editorId);
         return std::nullopt;
@@ -251,12 +253,68 @@ std::optional<ActorVisual> resolveActorVisual(const data::FormDatabase& forms,
             break;
         }
     }
-    if (!visual.mesh.isValid()) {
+    // A morphed character needs no slot mesh: its body is baked.
+    if (!visual.mesh.isValid() && !appearance->character.isValid()) {
         return std::nullopt;
     }
     visual.tint = appearance->skinTint;
     visual.animGraph = actor.animGraph;
     return visual;
+}
+
+namespace {
+
+str lowered(std::string_view text) {
+    str out { text };
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return out;
+}
+
+} // namespace
+
+anim::RetargetMap resolveRetargetMap(const data::FormDatabase& forms,
+                                     const anim::Skeleton& source,
+                                     const anim::Skeleton& target) {
+    std::unordered_map<str, str> targetByLowered;
+    for (const anim::Joint& joint : target.joints) {
+        targetByLowered.emplace(lowered(joint.name), joint.name);
+    }
+    anim::RetargetMap best;
+    data::forEach<data::RetargetMapForm>(
+        forms, [&](const data::RetargetMapForm& table) {
+            std::unordered_map<str, str> exceptions;
+            data::childrenOf<data::RetargetBoneForm>(
+                forms, table.id, [&](const data::RetargetBoneForm& bone) {
+                    exceptions[lowered(bone.source)] = bone.target;
+                });
+            const str prefix = lowered(table.sourcePrefix);
+            anim::RetargetMap map;
+            for (const anim::Joint& joint : source.joints) {
+                str name = lowered(joint.name);
+                if (!prefix.empty()) {
+                    if (!name.starts_with(prefix)) {
+                        continue; // not a joint of this family
+                    }
+                    name.erase(0, prefix.size());
+                }
+                if (const auto it = exceptions.find(name);
+                    it != exceptions.end()) {
+                    if (!it->second.empty() &&
+                        target.findJoint(it->second) >= 0) {
+                        map.bones.emplace_back(joint.name, it->second);
+                    }
+                } else if (const auto same = targetByLowered.find(name);
+                           same != targetByLowered.end()) {
+                    map.bones.emplace_back(joint.name, same->second);
+                }
+            }
+            if (map.bones.size() > best.bones.size()) {
+                best = std::move(map);
+            }
+        });
+    return best;
 }
 
 } // namespace world
