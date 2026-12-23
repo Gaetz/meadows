@@ -9,11 +9,13 @@ namespace render {
 
 // Perspective camera for the 3D path. Orientation is yaw/pitch (radians):
 // yaw 0 looks down -Z, positive yaw turns right (+X), positive pitch looks up.
-// Roll-free on purpose — landscape flying never needs it.
+// `roll` (positive = the head leaning right) is for the frame's own copy of
+// the camera: a blow felt by the eye. Aiming and flying leave it at 0.
 struct Camera3D {
     Vec3 position { 0.0f, 0.0f, 0.0f };
     f32 yaw { 0.0f };
     f32 pitch { 0.0f };
+    f32 roll { 0.0f };
     f32 fovY { glm::radians(60.0f) };
     f32 nearPlane { 0.1f };
     f32 farPlane { 1000.0f };
@@ -29,8 +31,13 @@ struct Camera3D {
     }
 
     Mat4 view() const {
-        return glm::lookAt(position, position + forward(),
-                           Vec3 { 0.0f, 1.0f, 0.0f });
+        const Vec3 ahead = forward();
+        Vec3 up { 0.0f, 1.0f, 0.0f };
+        if (roll != 0.0f) {
+            up = glm::cross(right(), ahead) * std::cos(roll) +
+                 right() * std::sin(roll);
+        }
+        return glm::lookAt(position, position + ahead, up);
     }
 
     Mat4 proj(f32 aspect) const {

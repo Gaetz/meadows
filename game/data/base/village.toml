@@ -709,8 +709,8 @@ postureDamage = 20.0
 scalingAttribute = "strength"
 # The end of a cut plays out in full, and a new attack may cut it short
 # (swingChain): long enough to be seen home.
-swingRecovery = 0.52
-swingChain = 0.1
+swingRecovery = 0.64
+swingChain = 0.13
 
 [[records]]
 form = "4d7a9b30-0000-4000-8000-000000000091"

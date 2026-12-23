@@ -45,6 +45,7 @@ public:
               const vector<FxInstance>& additive,
               const vector<FxInstance>& flames,
               const vector<FxInstance>& haze,
+              const vector<FxInstance>& trails,
               rhi::TextureHandle flameSheet = {},
               rhi::BindGroupHandle sceneGroup = {});
 
@@ -62,12 +63,14 @@ private:
     WatchedPipeline additivePipeline;
     WatchedPipeline flamePipeline;
     WatchedPipeline hazePipeline;
+    WatchedPipeline trailPipeline;
     rhi::UniqueBuffer instances;
     rhi::UniqueBindGroup group;
     rhi::UniqueSampler sheetSampler;
     rhi::UniqueBindGroup sheetGroup; // uFlameSheet (binding 3)
     rhi::TextureHandle boundSheet {};
-    u32 capacity { 0 }; // FxInstance slots in the SSBO
+    u32 capacity { 0 }; // FxInstance slots in one frame's slice
+    u32 slice { 0 };    // the slice this frame writes (see draw)
 };
 
 } // namespace render

@@ -450,6 +450,11 @@ struct PlayerFeelTuningForm : data::Form {
     f32 throwMinSpeed { 4.0f };
     f32 throwMaxSpeed { 14.0f };
     f32 throwChargeSeconds { 1.0f };
+    // How much the view follows an attack (its clip's own eye motion): 1 = as
+    // animated, 0 = a still camera. The picture only: aim never moves.
+    f32 attackCameraMotion { 1.0f };
+    // Opacity of the smear behind a swung blade; 0 = none.
+    f32 bladeTrail { 0.45f };
     // The defeated player waits for a follower's aid this long before his
     // time skip.
     f32 aidWaitSeconds { 30.0f };
@@ -505,6 +510,8 @@ struct PlayerFeelTuningForm : data::Form {
         REFLECT_FIELD(throwMinSpeed)
         REFLECT_FIELD(throwMaxSpeed)
         REFLECT_FIELD(throwChargeSeconds)
+        REFLECT_FIELD(attackCameraMotion)
+        REFLECT_FIELD(bladeTrail)
         REFLECT_FIELD(aidWaitSeconds)
         REFLECT_FIELD(pickpocketBaseChance)
         REFLECT_FIELD(pickpocketPerStealth)

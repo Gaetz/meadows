@@ -156,6 +156,9 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         const gameplay::LifeState life = gameplay::lifeStateOf(npc.entity);
         const bool wasDead = npc.dead;
         npc.dead = life == gameplay::LifeState::Dead;
+        // A blow just taken: body and swing hang together for a moment.
+        const f32 bodyDt = gameplay::passHitStop(
+            npc.entity.get_mut<gameplay::MeleeSwing>(), dt);
         // The live->dead EDGE is the gameplay event — quests
         // (kill tasks) and crime listen on the bus. Reload paths never fire
         // it: refreshNpcs seeds npc.dead from the life state.
@@ -182,7 +185,7 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             npc.path.clear();
             npc.speed = 0.0f;
             npc.anim->setParam("speed", 0.0f);
-            npc.anim->update(dt, 0.0f);
+            npc.anim->update(bodyDt, 0.0f);
             poseNpc(npc);
             npc.pendingAnimEvents.clear(); // dead men fire no events
             continue;
@@ -216,7 +219,7 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             npc.path.clear();
             npc.speed = 0.0f;
             npc.anim->setParam("speed", 0.0f);
-            npc.anim->update(dt, 0.0f);
+            npc.anim->update(bodyDt, 0.0f);
             poseNpc(npc);
             npc.pendingAnimEvents.clear();
             continue;
@@ -335,14 +338,14 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         const bool charging =
             npc.entity.get<gameplay::MeleeSwing>().phase ==
             gameplay::SwingPhase::Charging;
-        npc.anim->update(charging ? 0.0f : dt, npc.speed);
+        npc.anim->update(charging ? 0.0f : bodyDt, npc.speed);
         poseNpc(npc);
 
         // The swing machine + the blade-touch hit + the guard
         // roll/mirror — after the pose evaluation (the hit segment
         // follows the hand joint through this frame's pose). : the
         // map resolves an NPC defender (combat target) back to its record.
-        combat_.updateSwing(dt, ctx, npc, npcWeapon, playerSneaking,
+        combat_.updateSwing(bodyDt, ctx, npc, npcWeapon, playerSneaking,
                             npcByEntity_);
 
         // Drain the anim events the sink buffered onto

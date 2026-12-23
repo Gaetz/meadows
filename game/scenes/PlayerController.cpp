@@ -417,6 +417,12 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
             }
             if (gameplay::registerStrike(swing, npc.entity.id())) {
                 applyHit(ctx, npc, *swingWeapon_);
+                const f32 hang =
+                    swingWeapon_->hitStop *
+                    (swing.kind == gameplay::SwingKind::Heavy ? 1.5f : 1.0f);
+                gameplay::stopOnHit(swing, hang);
+                gameplay::stopOnHit(
+                    npc.entity.get_mut<gameplay::MeleeSwing>(), hang);
             }
         }
     }

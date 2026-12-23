@@ -1824,6 +1824,7 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
         }
         fx.draw(frame, *shaders, frameBindGroup, snapshot.fxAlpha,
                 snapshot.fxAdditive, snapshot.fxFlames, snapshot.fxHaze,
+                snapshot.fxTrails,
                 flameSheet, waterSceneBindGroup);
         // Rain streaks (procedural, camera cylinder).
         if (mounted.sky && frameData.stormInfo.y > 0.003f) {

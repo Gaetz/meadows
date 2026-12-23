@@ -53,8 +53,18 @@ bool chainSwing(MeleeSwing& swing, const SwingTiming& timing) {
     return true;
 }
 
+void stopOnHit(MeleeSwing& swing, f32 seconds) {
+    swing.hitStop = std::max(swing.hitStop, seconds);
+}
+
+f32 passHitStop(MeleeSwing& swing, f32 dt) {
+    const f32 held = std::clamp(swing.hitStop, 0.0f, std::max(dt, 0.0f));
+    swing.hitStop -= held;
+    return dt - held;
+}
+
 void updateSwing(MeleeSwing& swing, f32 dt, const SwingTiming& timing) {
-    swing.t += dt;
+    swing.t += passHitStop(swing, dt);
     switch (swing.phase) {
     case SwingPhase::Idle:
         swing.t = 0.0f;

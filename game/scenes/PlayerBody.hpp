@@ -66,6 +66,7 @@ public:
         const data::WeaponForm* weapon { nullptr };
         bool armsHidden { false }; // the viewmodel stands without hands
         bool visible { false };
+        f32 trail { 0.0f }; // opacity of the blade's smear
         const gameplay::MeleeSwing* swing { nullptr };
         gameplay::SwingTiming timing {};
     };
@@ -97,6 +98,9 @@ public:
 
     void update(const Frame& frame, f32 dt);
     void extract(render::RenderSnapshot& out) const;
+    // What the attack does to the view: pitch, yaw, roll in Camera3D's own
+    // senses, radians. The clip's, eased from one clip to the next.
+    Vec3 eyeMotion() const { return eyeMotion_; }
 
     // Moves the hands of the set in use before the eye, to tune
     // FirstPersonAnimForm's viewRaise, viewOffset and strikeView live
@@ -125,6 +129,17 @@ private:
         // Made for the first person: its rig holds the eye it is seen from
         // (a joint "fp_eye"), and it is shown as it is.
         bool asAuthored { false };
+        // How the clip moves its eye, 60 keys a second: turns about the
+        // body's x, y and z (radians). Empty = it does not.
+        vector<Vec3> eye;
+        // Attack clips: the blade over the strike and a little past it, the
+        // grip end and the tip, in the body's space before it follows the
+        // look (the trail is drawn from it).
+        struct Blade {
+            Vec3 grip { 0.0f };
+            Vec3 tip { 0.0f };
+        };
+        vector<Blade> blade;
     };
     // One light attack: from the guard, and from the end of the one before.
     struct Attack {
@@ -152,6 +167,9 @@ private:
     bool fetchClip(const PlayerBodyContext& ctx, const core::Guid& id,
                    const Set* set, Clip& out);
     void findStrike(Clip& clip) const;
+    // Records an attack clip's blade (Clip::blade).
+    void traceBlade(const Set& set, Clip& clip);
+    void extractTrail(render::RenderSnapshot& out) const;
     void pose(const Clip& clip, f32 time, anim::Pose& out) const;
     // `view` = the share of the set's raise and offset in force.
     void reach(const Set& set, const Clip& clip, f32 time, f32 view,
@@ -165,6 +183,11 @@ private:
     anim::Pose before_; // the frame before: the speed a new clip inherits
     f32 beforeDt_ { 0.0f };
     anim::Inertializer transition_;
+    // The eye's motion rides the same transitions, as a pose of one joint.
+    anim::Pose eye_ { anim::JointPose {} };
+    anim::Pose eyeBefore_ { anim::JointPose {} };
+    anim::Inertializer eyeTransition_;
+    Vec3 eyeMotion_ { 0.0f };
     const Clip* playing_ { nullptr }; // last frame's
     vector<Mat4> jointModel_;
     vector<Mat4> palette_;
@@ -190,6 +213,10 @@ private:
     f32 bodyEyeHeight_ { 1.55f };
 
     Mat4 world_ { 1.0f };
+    Mat4 armsWorld_ { 1.0f }; // the arms' space: the look followed
+    const Clip* trailClip_ { nullptr }; // null = no blade in flight
+    f32 trailTime_ { 0.0f };
+    f32 trailOpacity_ { 0.0f };
     bool shown_ { false };
     bool held_ { false }; // the weapon is in the animated hand
     bool armsShown_ { true };

@@ -42,7 +42,8 @@ BLADE = 1.10
 
 # --- Keys ------------------------------------------------------------------------
 # t, fist, palm (the way it faces), open (degrees between forearm and blade:
-# 30 = snapped straight, 85 = cocked), elbow (the way it leans), left fist.
+# 30 = snapped straight, 85 = cocked), elbow (the way it leans), left fist,
+# eye (how the head goes with it, degrees: bowed, turned left, leant right).
 #
 # A cut is keyed pose to pose: guard, a dip the other way, cocked (and still
 # drifting: nothing alive holds still), the blade left behind while the hand
@@ -51,12 +52,13 @@ BLADE = 1.10
 
 LEFT_REST = (0.30, -0.50, 0.16)
 GUARD = dict(fist=(-0.225, -0.285, 0.43), palm=(1.0, 0.06, 0.0), open=30,
-             elbow=(-0.8, -0.60, -0.2), left=LEFT_REST)
+             elbow=(-0.8, -0.60, -0.2), left=LEFT_REST, eye=(0.0, 0.0, 0.0))
 
 # How long after the fist each part follows, seconds: a blow starts at the
 # elbow and runs out along the arm, the blade last; the other arm answers.
 # Faded out toward both ends of a clip, which meet the guard exactly.
-DRAG = dict(elbow=-0.012, fist=0.0, palm=0.008, open=0.014, left=0.03)
+DRAG = dict(elbow=-0.012, fist=0.0, palm=0.008, open=0.014, left=0.03,
+            eye=0.02)
 
 
 def key(t, **changes):
@@ -72,56 +74,76 @@ CLIPS = {
         key(2.6, fist=(-0.229, -0.281, 0.429), open=31.6),
         key(3.4),
     ]),
-    # From high on the right down across the body to the left hip. The free
-    # hand goes out to measure the distance, then is thrown back.
+    # From high on the right down across the body and on round it: the blade
+    # is heavier than the arm that threw it, hangs where it ends, and is
+    # brought home. The free hand goes out to measure the distance, then is
+    # thrown back.
     "FP_Sword_CutLeft": dict(strike=(0.25, 0.45), keys=[
         key(0.0),
         key(0.05, fist=(-0.205, -0.305, 0.425), open=27,
             left=(0.31, -0.42, 0.24)),
         key(0.17, fist=(-0.35, -0.01, 0.37), palm=(0.95, 0.40, -0.1), open=70,
-            elbow=(-1.0, -0.55, -0.1), left=(0.29, -0.24, 0.42)),
+            elbow=(-1.0, -0.55, -0.1), left=(0.29, -0.24, 0.42),
+            eye=(-0.6, -0.9, 0.8)),
         key(0.26, fist=(-0.375, 0.025, 0.345), palm=(0.75, 0.68, -0.1),
-            open=80, elbow=(-1.0, -0.42, 0.0), left=(0.28, -0.21, 0.45)),
+            open=80, elbow=(-1.0, -0.42, 0.0), left=(0.28, -0.21, 0.45),
+            eye=(-0.8, -1.2, 1.0)),
         key(0.32, fist=(-0.27, -0.05, 0.45), palm=(0.38, 0.95, 0.0), open=70,
-            elbow=(-1.0, -0.15, 0.0), left=(0.31, -0.28, 0.36)),
+            elbow=(-1.0, -0.15, 0.0), left=(0.31, -0.28, 0.36),
+            eye=(-0.5, -0.8, 0.7)),
         key(0.375, fist=(-0.07, -0.15, 0.51), palm=(-0.10, 1.0, 0.1), open=38,
-            elbow=(-1.0, -0.05, 0.0), left=(0.36, -0.42, 0.18)),
-        key(0.42, fist=(0.09, -0.195, 0.455), palm=(-0.32, 0.96, 0.2), open=18,
-            elbow=(-1.0, -0.05, 0.1), left=(0.39, -0.50, 0.06)),
-        key(0.47, fist=(0.16, -0.22, 0.40), palm=(-0.40, 0.94, 0.2), open=12,
-            elbow=(-1.0, -0.08, 0.1), left=(0.40, -0.53, 0.02)),
-        key(0.56, fist=(0.175, -0.238, 0.385), palm=(-0.34, 0.95, 0.2),
-            open=15, elbow=(-1.0, -0.12, 0.1), left=(0.39, -0.53, 0.02)),
-        key(0.72, fist=(0.03, -0.30, 0.405), palm=(0.55, 0.60, 0.0), open=34,
-            elbow=(-0.9, -0.35, -0.1), left=(0.33, -0.51, 0.12)),
-        key(0.86, fist=(-0.240, -0.278, 0.42), palm=(1.0, -0.02, 0.0), open=33,
-            elbow=(-0.8, -0.60, -0.2), left=(0.295, -0.49, 0.17)),
-        key(0.97),
+            elbow=(-1.0, -0.05, 0.0), left=(0.36, -0.42, 0.18),
+            eye=(0.6, 0.6, -0.6)),
+        key(0.42, fist=(0.10, -0.195, 0.44), palm=(-0.32, 0.96, 0.2), open=17,
+            elbow=(-1.0, -0.10, 0.2), left=(0.39, -0.50, 0.06),
+            eye=(1.1, 1.6, -1.3)),
+        key(0.48, fist=(0.19, -0.195, 0.325), palm=(-0.35, 0.95, 0.2), open=9,
+            elbow=(-0.66, -0.20, 0.72), left=(0.40, -0.53, 0.02),
+            eye=(1.3, 2.1, -1.7)),
+        key(0.60, fist=(0.205, -0.165, 0.255), palm=(-0.25, 0.95, 0.3),
+            open=6, elbow=(-0.60, -0.12, 0.78), left=(0.40, -0.54, 0.01),
+            eye=(1.2, 2.3, -1.8)),
+        key(0.80, fist=(0.10, -0.285, 0.375), palm=(0.45, 0.75, 0.1), open=30,
+            elbow=(-0.8, -0.45, 0.2), left=(0.35, -0.52, 0.09),
+            eye=(0.5, 0.9, -0.7)),
+        key(0.96, fist=(-0.242, -0.278, 0.42), palm=(1.0, -0.02, 0.0), open=34,
+            elbow=(-0.8, -0.60, -0.2), left=(0.295, -0.49, 0.17),
+            eye=(-0.1, -0.25, 0.2)),
+        key(1.09),
     ]),
     # Back the other way: the hand rolls over, the blade trails behind the
-    # left shoulder, then whips level to the right.
+    # left shoulder, whips level to the right and pulls the arm out after it.
     "FP_Sword_CutRight": dict(strike=(0.25, 0.45), keys=[
         key(0.0),
         key(0.05, fist=(-0.245, -0.275, 0.425), open=33),
         key(0.16, fist=(0.13, -0.10, 0.42), palm=(0.20, -1.0, -0.1), open=68,
-            elbow=(-1.0, -0.25, 0.1), left=(0.34, -0.50, 0.06)),
+            elbow=(-1.0, -0.25, 0.1), left=(0.34, -0.50, 0.06),
+            eye=(-0.3, 1.0, -0.8)),
         key(0.26, fist=(0.185, -0.065, 0.385), palm=(0.05, -1.0, 0.0), open=82,
-            elbow=(-1.0, -0.18, 0.2), left=(0.36, -0.52, 0.02)),
+            elbow=(-1.0, -0.18, 0.2), left=(0.36, -0.52, 0.02),
+            eye=(-0.4, 1.3, -1.0)),
         key(0.315, fist=(0.09, -0.11, 0.48), palm=(-0.15, -1.0, 0.0), open=74,
-            elbow=(-1.0, -0.20, 0.0), left=(0.35, -0.48, 0.10)),
+            elbow=(-1.0, -0.20, 0.0), left=(0.35, -0.48, 0.10),
+            eye=(-0.2, 0.9, -0.7)),
         key(0.365, fist=(-0.12, -0.21, 0.52), palm=(-0.60, -1.0, 0.0), open=42,
-            elbow=(-0.8, -0.28, -0.2), left=(0.31, -0.38, 0.27)),
-        key(0.41, fist=(-0.31, -0.28, 0.46), palm=(-1.05, -1.0, 0.0), open=18,
-            elbow=(-0.1, -0.38, -0.7), left=(0.28, -0.30, 0.38)),
-        key(0.46, fist=(-0.405, -0.30, 0.385), palm=(-1.2, -1.0, 0.0), open=9,
-            elbow=(0.1, -0.4, -0.8), left=(0.27, -0.28, 0.41)),
-        key(0.56, fist=(-0.42, -0.295, 0.36), palm=(-0.95, -1.0, 0.0), open=12,
-            elbow=(0.1, -0.45, -0.8), left=(0.27, -0.29, 0.40)),
-        key(0.72, fist=(-0.36, -0.235, 0.38), palm=(0.55, -0.75, 0.0), open=34,
-            elbow=(-0.5, -0.6, -0.4), left=(0.29, -0.40, 0.28)),
-        key(0.86, fist=(-0.218, -0.292, 0.43), palm=(1.0, 0.12, 0.0), open=28,
-            elbow=(-0.8, -0.60, -0.2), left=(0.30, -0.51, 0.15)),
-        key(0.97),
+            elbow=(-0.8, -0.28, -0.2), left=(0.31, -0.38, 0.27),
+            eye=(0.4, -0.5, 0.5)),
+        key(0.41, fist=(-0.31, -0.28, 0.46), palm=(-1.05, -1.0, 0.0), open=17,
+            elbow=(-0.1, -0.38, -0.7), left=(0.28, -0.30, 0.38),
+            eye=(0.8, -1.6, 1.2)),
+        key(0.47, fist=(-0.40, -0.235, 0.375), palm=(-0.90, -1.0, 0.0), open=6,
+            elbow=(0.80, -0.25, 0.40), left=(0.27, -0.28, 0.41),
+            eye=(0.9, -2.1, 1.6)),
+        key(0.60, fist=(-0.415, -0.195, 0.32), palm=(-0.60, -1.0, 0.0), open=4,
+            elbow=(0.84, -0.15, 0.54), left=(0.27, -0.29, 0.40),
+            eye=(0.8, -2.3, 1.7)),
+        key(0.84, fist=(-0.365, -0.24, 0.39), palm=(0.55, -0.75, 0.0), open=28,
+            elbow=(-0.3, -0.6, -0.2), left=(0.29, -0.40, 0.28),
+            eye=(0.3, -0.9, 0.6)),
+        key(0.96, fist=(-0.218, -0.292, 0.43), palm=(1.0, 0.12, 0.0), open=28,
+            elbow=(-0.8, -0.60, -0.2), left=(0.30, -0.51, 0.15),
+            eye=(-0.1, 0.25, -0.2)),
+        key(1.09),
     ]),
 }
 
@@ -130,7 +152,7 @@ def chained(name, after, *way):
     """The same blow, wound up from where the one before left the arm: the
     blade is carried up and over the hand, the two cuts drawing an eight."""
     blow = CLIPS[name]
-    left_at = next(k for k in CLIPS[after]["keys"] if k["t"] == 0.56)
+    left_at = next(k for k in CLIPS[after]["keys"] if k["t"] == 0.60)
     return dict(blow, keys=[{**left_at, "t": 0.0}, *way,
                             *(k for k in blow["keys"] if k["t"] > 0.2)])
 
@@ -138,15 +160,19 @@ def chained(name, after, *way):
 CLIPS["FP_Sword_CutRight_Chain"] = chained(
     "FP_Sword_CutRight", "FP_Sword_CutLeft",
     key(0.07, fist=(0.185, -0.20, 0.40), palm=(0.25, 0.75, -0.45), open=28,
-        elbow=(-1.0, -0.15, 0.1), left=(0.39, -0.53, 0.02)),
+        elbow=(-1.0, -0.15, 0.1), left=(0.39, -0.53, 0.02),
+        eye=(0.8, 2.1, -1.6)),
     key(0.15, fist=(0.20, -0.11, 0.41), palm=(0.60, -0.10, -0.60), open=58,
-        elbow=(-1.0, -0.20, 0.1), left=(0.37, -0.52, 0.02)))
+        elbow=(-1.0, -0.20, 0.1), left=(0.37, -0.52, 0.02),
+        eye=(0.0, 1.7, -1.3)))
 CLIPS["FP_Sword_CutLeft_Chain"] = chained(
     "FP_Sword_CutLeft", "FP_Sword_CutRight",
     key(0.07, fist=(-0.43, -0.25, 0.355), palm=(-0.05, -1.0, 0.0), open=24,
-        elbow=(-0.2, -0.55, -0.7), left=(0.27, -0.28, 0.41)),
+        elbow=(-0.2, -0.55, -0.7), left=(0.27, -0.28, 0.41),
+        eye=(0.4, -2.1, 1.6)),
     key(0.15, fist=(-0.42, -0.12, 0.35), palm=(0.95, -0.35, 0.2), open=52,
-        elbow=(-0.7, -0.60, -0.4), left=(0.27, -0.23, 0.44)))
+        elbow=(-0.7, -0.60, -0.4), left=(0.27, -0.23, 0.44),
+        eye=(-0.3, -1.7, 1.3)))
 
 
 # --- Small vector kit ---------------------------------------------------------------
@@ -256,7 +282,8 @@ class Rig:
 
 # --- Motion ----------------------------------------------------------------------------
 
-FIELDS = (("fist", 3), ("palm", 3), ("open", 1), ("elbow", 3), ("left", 3))
+FIELDS = (("fist", 3), ("palm", 3), ("open", 1), ("elbow", 3), ("left", 3),
+          ("eye", 3))
 
 
 def flat(k):
@@ -385,6 +412,12 @@ def solve_left(arm, state):
     return elbow, reached, qaxes(x, y, cross(x, y))
 
 
+def head_turn(degrees):
+    """A small turn about the body's x, y and z at once."""
+    half = [math.radians(d) / 2 for d in degrees]
+    return unit((*half, 1.0))
+
+
 def build(rig, report):
     stand_at, stand = rig.first_frame("Idle_Loop")
     _, grip = rig.first_frame("Sword_Idle")
@@ -420,6 +453,8 @@ def build(rig, report):
             elbow, wrist, hand, blade, short, bent = solve_right(right, state)
             pose = right.pose(elbow, wrist, hand)
             pose.update(left.pose(*solve_left(left, state)))
+            pose["fp_eye"] = qmul(qinv(rig.turn[rig.names[0]]),
+                                  head_turn(state["eye"]))
             if frames:  # keys stay on one side of the sphere
                 for joint, q in pose.items():
                     if dot(q, frames[-1][joint]) < 0.0:

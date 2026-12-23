@@ -29,6 +29,12 @@ constexpr u64 kPlayerBodyId = 0xC4A2AC70B0D10000ull;
 constexpr f32 kBodyBack = 0.16f;
 constexpr f32 kStateFade = 0.25f; // seconds from one clip to the next
 constexpr f32 kGuardFade = 0.14f; // a guard is raised in a hurry
+// The blade's smear: how finely the strike is recorded (keys a second), how
+// long it is, how far it outlives the strike (seconds).
+constexpr f32 kTrailRate = 240.0f;
+constexpr f32 kTrailSeconds = 0.085f;
+constexpr f32 kTrailTail = 0.10f;
+constexpr f32 kEyeRate = 60.0f;
 constexpr f32 kDrawFade = 0.2f;   // seconds for the arms to join the look
 // A blow held back this long shows as the heavy one, seconds: a press a
 // little slow to let go stays the light one it is. [cpp-tuning]
@@ -83,6 +89,35 @@ bool PlayerBody::fitClip(const PlayerBodyContext& ctx, const core::Guid& asset,
         LOG_WARN("player body: no joint '{}' in the rig of '{}', its hands "
                  "stay where the body carries them", set->eyeJoint, animation);
         return true;
+    }
+    if (out.asAuthored) {
+        const anim::AnimClip seen =
+            sliced ? anim::sliceClip(named->clip, start, end) : named->clip;
+        const anim::JointTrack& track =
+            seen.tracks[static_cast<size_t>(ownEye)];
+        if (!track.rotations.empty()) {
+            const Quat still =
+                source.joints[static_cast<size_t>(ownEye)].bindRotation;
+            const Quat rootTurn = glm::normalize(glm::quat_cast(
+                Mat3 { restModel[static_cast<size_t>(ownEye)] }));
+            const u32 keys =
+                1 + static_cast<u32>(std::ceil(seen.duration * kEyeRate));
+            anim::Pose sampled;
+            for (u32 k = 0; k < keys; ++k) {
+                anim::bindPose(source, sampled);
+                anim::samplePose(seen,
+                                 std::min(static_cast<f32>(k) / kEyeRate,
+                                          seen.duration), sampled);
+                const Quat turned = glm::normalize(
+                    rootTurn * glm::inverse(still) *
+                    sampled[static_cast<size_t>(ownEye)].rotation *
+                    glm::inverse(rootTurn));
+                // Small turns: the quaternion's own axes, doubled.
+                const f32 sign = turned.w < 0.0f ? -2.0f : 2.0f;
+                out.eye.push_back(
+                    Vec3 { turned.x, turned.y, turned.z } * sign);
+            }
+        }
     }
     const Vec3 eye =
         restAt(eyeJoint) + (out.asAuthored ? Vec3 { 0.0f } : set->eyeOffset);
@@ -206,7 +241,9 @@ void PlayerBody::wield(const PlayerBodyContext& ctx,
                            glm::angleAxis(turn.x, Vec3 { 1.0f, 0.0f, 0.0f }));
         fetchClip(ctx, form->idle, &set, set.idle);
         fetchClip(ctx, form->block, &set, set.block);
-        fetchClip(ctx, form->heavy, &set, set.heavy);
+        if (fetchClip(ctx, form->heavy, &set, set.heavy)) {
+            traceBlade(set, set.heavy);
+        }
         vector<const data::FirstPersonAttackForm*> attacks =
             data::collectChildren<data::FirstPersonAttackForm>(ctx.forms,
                                                                form->id);
@@ -219,6 +256,8 @@ void PlayerBody::wield(const PlayerBodyContext& ctx,
             const Clip& clip = loaded.clip;
             if (fetchClip(ctx, attack->clip, &set, loaded.clip)) {
                 fetchClip(ctx, attack->chainClip, &set, loaded.chained);
+                traceBlade(set, loaded.clip);
+                traceBlade(set, loaded.chained);
                 LOG_INFO("player body: '{}' attack {} — {:.2f} s, strike "
                          "from {:.2f} to {:.2f} s", form->editorId,
                          set.attacks.size(), clip.clip.duration,
@@ -381,6 +420,30 @@ void PlayerBody::findStrike(Clip& clip) const {
     }
     clip.strikeStart = duration * static_cast<f32>(first) / kSamples;
     clip.strikeEnd = duration * static_cast<f32>(last + 1) / kSamples;
+}
+
+void PlayerBody::traceBlade(const Set& set, Clip& clip) {
+    clip.blade.clear();
+    if (clip.clip.duration <= 0.0f || hands_[0] < 0) {
+        return;
+    }
+    const u32 keys = 1 + static_cast<u32>(std::ceil(
+                             (clip.strikeEnd - clip.strikeStart + kTrailTail) *
+                             kTrailRate));
+    anim::Pose sampled;
+    for (u32 k = 0; k < keys; ++k) {
+        const f32 time = clip.strikeStart + static_cast<f32>(k) / kTrailRate;
+        pose(clip, time, sampled);
+        reach(set, clip, std::min(time, clip.clip.duration), set.strikeView,
+              sampled);
+        anim::modelMatrices(skeleton_, sampled, jointModel_);
+        const Mat4 socket = jointModel_[static_cast<size_t>(hands_[0])] *
+                            assets_->weaponHandFrame * kSwordGrip * set.grip;
+        // The tip's share of the blade is all that blurs.
+        const Vec3 grip { socket[3] };
+        const Vec3 along = glm::normalize(Vec3 { socket[1] });
+        clip.blade.push_back({ grip + along * 0.35f, grip + along });
+    }
 }
 
 bool PlayerBody::ensure(const PlayerBodyContext& ctx) {
@@ -586,6 +649,7 @@ str PlayerBody::audition(const PlayerBodyContext& ctx, const str& slot,
                 return "that clip's skeleton has no retargeting table";
             }
             findStrike(tried);
+            traceBlade(*set_, tried);
             *target = std::move(tried);
             if (slot == "attack") {
                 set_->attacks.resize(1); // it alone, swing after swing
@@ -623,11 +687,16 @@ void PlayerBody::destroy(rhi::Device& device) {
     pose_.clear();
     before_.clear();
     transition_.stop();
+    eyeTransition_.stop();
+    eye_ = { anim::JointPose {} };
+    eyeMotion_ = Vec3 { 0.0f };
+    trailClip_ = nullptr;
 }
 
 void PlayerBody::update(const Frame& frame, f32 dt) {
     shown_ = ready() && frame.visible;
     if (!shown_) {
+        eyeMotion_ = Vec3 { 0.0f };
         return;
     }
     // Which clip, and where in it.
@@ -731,6 +800,28 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
         transition_.start(pose_, before_, beforeDt_, target, seconds);
     }
     transition_.apply(target, dt);
+
+    anim::Pose eyeTarget { anim::JointPose {} };
+    if (!clip->eye.empty()) {
+        const size_t key = std::min(
+            static_cast<size_t>(std::max(time, 0.0f) * kEyeRate),
+            clip->eye.size() - 1);
+        const size_t next = std::min(key + 1, clip->eye.size() - 1);
+        eyeTarget[0].position =
+            glm::mix(clip->eye[key], clip->eye[next],
+                     glm::fract(std::max(time, 0.0f) * kEyeRate));
+    }
+    if (fromPose && !frozen_) {
+        eyeTransition_.start(eye_, eyeBefore_, beforeDt_, eyeTarget,
+                             kStateFade);
+    }
+    eyeTransition_.apply(eyeTarget, dt);
+    eyeBefore_ = eye_;
+    eye_ = eyeTarget;
+    // The body looks along +z with x to its left: a turn about x bows the
+    // head, about y turns it left, about z leans it right.
+    eyeMotion_ = { -eye_[0].position.x, -eye_[0].position.y,
+                   eye_[0].position.z };
     before_ = std::move(pose_);
     beforeDt_ = dt;
     pose_ = std::move(target);
@@ -747,6 +838,13 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
         glm::rotate(Mat4 { 1.0f }, -frame.pitch * armed_,
                     Vec3 { 1.0f, 0.0f, 0.0f }) *
         glm::translate(Mat4 { 1.0f }, -eye);
+    trailClip_ = (frozen_ && held_) ||
+                         phase == gameplay::SwingPhase::Active ||
+                         phase == gameplay::SwingPhase::Recovery
+                     ? clip
+                     : nullptr;
+    trailTime_ = time;
+    trailOpacity_ = frame.trail;
     for (size_t i = 0; i < jointModel_.size(); ++i) {
         if (upperBody_[i]) {
             jointModel_[i] = turnWithLook * jointModel_[i];
@@ -766,6 +864,7 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
         Vec3 { 0.0f, frame.eyeHeight - bodyEyeHeight_, 0.0f };
     world_ = glm::translate(Mat4 { 1.0f }, origin) *
              glm::rotate(Mat4 { 1.0f }, turn, Vec3 { 0.0f, 1.0f, 0.0f });
+    armsWorld_ = world_ * turnWithLook;
 }
 
 void PlayerBody::extract(render::RenderSnapshot& out) const {
@@ -777,9 +876,59 @@ void PlayerBody::extract(render::RenderSnapshot& out) const {
         parts.push_back(arms_);
     }
     parts.push_back(legs_);
+    extractTrail(out);
     out.skinned.push_back({ kPlayerBodyId, world_, Vec4 { 1.0f }, vertices_,
                             indices_, indexCount_, palette_,
                             std::move(parts) });
+}
+
+// The ribbon the blade left over the last instants: read from the clip's own
+// path, so it is whole however few frames the strike was given.
+void PlayerBody::extractTrail(render::RenderSnapshot& out) const {
+    if (!trailClip_ || trailOpacity_ <= 0.0f || trailClip_->blade.size() < 2) {
+        return;
+    }
+    const vector<Clip::Blade>& path = trailClip_->blade;
+    const f32 since = trailTime_ - trailClip_->strikeStart;
+    const f32 head = std::min(since * kTrailRate,
+                              static_cast<f32>(path.size() - 1));
+    const f32 tail = std::max((since - kTrailSeconds) * kTrailRate, 0.0f);
+    // It goes out as a whole when the blade slows down, never from the
+    // blade's side: a smear that lets go of its edge is a ghost.
+    const f32 over = since - (trailClip_->strikeEnd - trailClip_->strikeStart);
+    const f32 opacity =
+        trailOpacity_ *
+        (1.0f - glm::smoothstep(-0.02f, kTrailTail * 0.9f, over));
+    if (opacity < 0.005f) {
+        return;
+    }
+    const auto at = [&](f32 key) {
+        const size_t before =
+            std::min(static_cast<size_t>(key), path.size() - 2);
+        const f32 t = key - static_cast<f32>(before);
+        const Clip::Blade& a = path[before];
+        const Clip::Blade& b = path[before + 1];
+        const f32 age = (since * kTrailRate - key) /
+                        (kTrailSeconds * kTrailRate);
+        const f32 young = std::clamp(1.0f - age, 0.0f, 1.0f);
+        return std::pair { Clip::Blade { glm::mix(a.grip, b.grip, t),
+                                         glm::mix(a.tip, b.tip, t) },
+                           opacity * young * young };
+    };
+    const auto world = [&](const Vec3& point, f32 w) {
+        return Vec4 { Vec3 { armsWorld_ * Vec4 { point, 1.0f } }, w };
+    };
+    for (f32 key = tail; key + 1.0e-3f < head; key += 1.0f) {
+        const auto [from, fromOpacity] = at(key);
+        const auto [to, toOpacity] = at(std::min(key + 1.0f, head));
+        if (fromOpacity + toOpacity < 0.005f) {
+            continue;
+        }
+        out.fxTrails.push_back({ world(from.grip, fromOpacity),
+                                 world(from.tip, 0.0f),
+                                 world(to.grip, toOpacity),
+                                 world(to.tip, 0.0f) });
+    }
 }
 
 std::optional<Mat4> PlayerBody::weaponSocket() const {

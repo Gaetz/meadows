@@ -100,6 +100,10 @@ struct RenderSnapshot {
     vector<FxInstance> fxAdditive;
     vector<FxInstance> fxFlames; // the flame pipeline (far-to-near)
     vector<FxInstance> fxHaze;   // the heat-haze pipeline (refracts the scene)
+    // Ribbon quads of a swung blade: positionSize/color/extra/life hold the
+    // inner and outer corner of one end, then of the other; the inner ones'
+    // w = that end's opacity.
+    vector<FxInstance> fxTrails;
     // The flames' flipbook sheet this frame (ONE sheet per frame for
     // now: the first flame particle's; null texture = procedural).
     struct FlameSheet {

@@ -67,6 +67,9 @@ struct MeleeSwing {
     bool holdCharge { false };
     SwingKind kind { SwingKind::Light };
     f32 charge { 0.0f }; // charge fraction at release (0..1), kept to Idle
+    // The blow met something: seconds the swing (and whoever took it) hangs
+    // before going on.
+    f32 hitStop { 0.0f };
     // Where the blade was at the last hit test of this Active window (see
     // advanceBlade); none yet when `bladeKnown` is false.
     bool bladeKnown { false };
@@ -77,6 +80,13 @@ struct MeleeSwing {
 // Per-frame guard clock (call from the same place that decides
 // `blocking`): counts up while the guard is raised, -1 when down.
 void tickGuard(MeleeSwing& swing, bool blocking, f32 dt);
+
+// Hangs a swing on its target; the longest of several hits counts.
+void stopOnHit(MeleeSwing& swing, f32 seconds);
+// What is left of `dt` once the hang has taken its share. updateSwing calls
+// it; whatever else moves with the swing (an NPC's animation) must be given
+// the same remainder.
+f32 passHitStop(MeleeSwing& swing, f32 dt);
 
 // THE phase transition (enum + flat switches: every change goes
 // through one function). Resets the phase clock; entering Windup clears

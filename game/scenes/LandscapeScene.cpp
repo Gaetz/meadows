@@ -1968,6 +1968,7 @@ void LandscapeScene::extractFx() {
     snapshot.fxAdditive.clear();
     snapshot.fxFlames.clear();
     snapshot.fxHaze.clear();
+    snapshot.fxTrails.clear();
     snapshot.flameSheet = {};
     fxSim.forEachRaw([&](const fx::Particle& p, f32 t) {
         if (p.haze) {
@@ -2638,6 +2639,20 @@ PlayerBodyContext LandscapeScene::makePlayerBodyContext() {
     };
 }
 
+// The camera the frame is drawn from: the player's, moved by what his body
+// does. A copy — aim, hits and mouse look never see it.
+render::Camera3D LandscapeScene::pictureCamera() const {
+    render::Camera3D camera = flyCamera.camera;
+    if (mode == SceneMode::Play) {
+        const Vec3 felt =
+            playerBody.eyeMotion() * gameTuning.feel.attackCameraMotion;
+        camera.pitch = glm::clamp(camera.pitch + felt.x, -1.55f, 1.55f);
+        camera.yaw += felt.y;
+        camera.roll = felt.z;
+    }
+    return camera;
+}
+
 // The body follows the capsule and the camera, and plays what the swing
 // says. Runs before the player's own update of the next frame reads the
 // blade: one frame of lag between the pose and the hit test.
@@ -2662,6 +2677,7 @@ void LandscapeScene::updatePlayerBody(f32 dt) {
         frame.weapon = drawn && !ranged ? weapon : nullptr;
         frame.armsHidden = drawn && ranged;
         playerBody.wield(makePlayerBodyContext(), frame.weapon);
+        frame.trail = gameTuning.feel.bladeTrail;
         if (playerEntity.has<gameplay::MeleeSwing>()) {
             frame.swing = &playerEntity.get<gameplay::MeleeSwing>();
         }
@@ -5854,7 +5870,7 @@ void LandscapeScene::render(engine::FrameContext& frame) {
     // compression (applyFog) keeps the horizon readable from altitude
     // with the real weather — the map reads under its true haze.
     const render::RenderView view {
-        .camera = flyCamera.camera,
+        .camera = pictureCamera(),
         .atmos = atmos,
         .interiorMode = worldKind() == WorldKind::Interior,
         .interiorReach = interiorReach,

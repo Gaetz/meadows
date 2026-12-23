@@ -454,3 +454,23 @@ TEST_CASE("an attack is committed until its recovery opens, then chains") {
     swing.t = 0.06f;
     CHECK(gameplay::chainOpen(swing, brisk));
 }
+
+TEST_CASE("a blow hangs on what it hits, then goes on where it was") {
+    const SwingTiming timing { 0.25f, 0.20f, 0.35f };
+    MeleeSwing swing;
+    gameplay::startSwing(swing);
+    gameplay::updateSwing(swing, 0.25f, timing);
+    gameplay::updateSwing(swing, 0.10f, timing);
+    REQUIRE(swing.phase == SwingPhase::Active);
+
+    gameplay::stopOnHit(swing, 0.07f);
+    gameplay::stopOnHit(swing, 0.05f); // a second man: no longer for it
+    gameplay::updateSwing(swing, 0.05f, timing);
+    CHECK(swing.t == doctest::Approx(0.10f));
+    // The frame that ends the hang keeps its remainder, at any frame rate.
+    gameplay::updateSwing(swing, 0.05f, timing);
+    CHECK(swing.t == doctest::Approx(0.13f));
+    CHECK(swing.hitStop == doctest::Approx(0.0f));
+    gameplay::updateSwing(swing, 0.05f, timing);
+    CHECK(swing.t == doctest::Approx(0.18f));
+}

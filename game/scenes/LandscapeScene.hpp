@@ -319,6 +319,7 @@ private:
     PlayerBodyContext makePlayerBodyContext();
     PlayerBody playerBody;
     void updatePlayerBody(f32 dt);
+    render::Camera3D pictureCamera() const;
     // The resolved map-scale bake params — ONE definition shared by
     // the sandbox world's streamer and the editor's map bake.
     render::terraingen::TileBakeParams makeMapBakeParams() const;

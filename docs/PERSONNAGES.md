@@ -825,3 +825,29 @@ par-dessus la main ; pointe à 19 m/s au plus dans l'armé, 23 à 33 au coup.
 **Vérifié** : clics toutes les 0,09 s, trace image par image ; combat
 scripté. Rythme et poids à juger en jeu par le dev. **Idées** : traînée de
 lame, bref arrêt à l'impact, léger mouvement de caméra.
+
+### 2026-12-23 — du poids : arrêt à l'impact, traînée, caméra, fin plus longue
+
+Demande du dev.
+
+- **Fin du coup** : la lame passe hors du cadre et y reste suspendue avant un
+  retour lent. Pointe à 1,25 m à gauche (0,86 avant) et 1,29 m à droite (0,49
+  avant) ; la main reste au bord du cadre. Fin de 0,64 s, ouverte à
+  l'enchaînement après 0,13 s (épée rouillée).
+- **Arrêt à l'impact** : `MeleeSwing::hitStop`, dans la simulation, posé par
+  `WeaponForm.hitStop` (0,07 s) sur le coup du joueur et sur celui qui le
+  prend. Plusieurs cibles ne s'ajoutent pas. Les coups des PNJ n'en ont pas.
+- **Traînée** : `docs/RENDERING.md`, « Blade trail ».
+- **Caméra** : animée par le clip (articulation `fp_eye`, 2,3° au plus) et
+  appliquée à la copie de la caméra donnée au rendu ; ni la visée ni la touche
+  ne bougent. `Camera3D` gagne un roulis, nul partout ailleurs.
+
+**Trouvé en chemin** : la traînée se décollait de l'épée en mouvement. Elle
+était juste ; l'épée et les personnages étaient dessinés avec les matrices de
+l'image suivante (écrites en pleine passe). Corrigé dans `WorldRenderer`,
+voir `docs/RENDERING.md`. Mesuré au même point de vue : 37,5 ms GPU contre
+36,9 avant, dans le bruit.
+
+**Limite** : le corps est posé après le test de touche. L'arrêt fige donc
+l'image qui suit le contact ; vers 15 images par seconde, la lame s'arrête un
+peu après la cible.

@@ -186,6 +186,17 @@ game's guard and cuts work that way; the script that writes them,
 The blade you see is the blade that hits, and the arms never stretch: reach
 is the arm plus the weapon's `bladeLength`.
 
+How a blow feels is data too:
+
+| Where | Field | Meaning |
+|---|---|---|
+| `WeaponForm` | `hitStop` | Seconds the swing, and the one hit, hang at the impact (half as much again for a heavy); 0 = none |
+| player feel tuning | `bladeTrail` | Opacity of the smear behind the blade; 0 = none |
+| player feel tuning | `attackCameraMotion` | How much the view follows the blow; 0 = a still camera. Aim never moves |
+
+The view follows the clip's own `fp_eye` joint: turn it in the animation and
+the picture turns with it.
+
 Try things live in the console: `fp weapon <EditorId>`, `fp attack`,
 `fp clip idle|attack|heavy|block <AnimationName>`,
 `fp view <raise> <left> <up> <ahead> <strikeShare>`, and

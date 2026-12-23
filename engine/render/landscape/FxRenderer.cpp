@@ -11,7 +11,12 @@ namespace {
 constexpr const char* kShader = "fxparticle";
 constexpr const char* kFlameShader = "fxflame";
 constexpr const char* kHazeShader = "fxhaze";
+constexpr const char* kTrailShader = "fxtrail";
 constexpr u32 kMinCapacity = 1024;
+// The batches are uploaded inside the main pass, where the write goes
+// straight to memory the previous frames' draws may still be reading: each
+// frame has a slice of its own, one more of them than frames in flight.
+constexpr u32 kSlices = 3;
 } // namespace
 
 void FxRenderer::create(rhi::Device& device, ShaderLibrary& shaders) {
@@ -19,6 +24,7 @@ void FxRenderer::create(rhi::Device& device, ShaderLibrary& shaders) {
     shaders.load(kFlameShader, { render::kFrameUbo },
                  { { "uFlameSheet", 3 }, { "uSceneDepth", 1 } });
     shaders.load(kHazeShader, { render::kFrameUbo }, { { "uSceneColor", 0 } });
+    shaders.load(kTrailShader, { render::kFrameUbo });
     sheetSampler = { device, device.createSampler({}) }; // linear clamp
     ensurePipelines(device, shaders);
 }
@@ -28,6 +34,7 @@ void FxRenderer::destroy(rhi::Device&) {
     additivePipeline.reset();
     flamePipeline.reset();
     hazePipeline.reset();
+    trailPipeline.reset();
     sheetGroup.reset();
     sheetSampler.reset();
     boundSheet = {};
@@ -60,6 +67,9 @@ void FxRenderer::ensurePipelines(rhi::Device& device,
     hazePipeline.ensure(device, shaders, [&] {
         return make(rhi::BlendMode::Alpha, kHazeShader);
     });
+    trailPipeline.ensure(device, shaders, [&] {
+        return make(rhi::BlendMode::Alpha, kTrailShader);
+    });
 }
 
 void FxRenderer::drawBatch(engine::FrameContext& frame,
@@ -86,9 +96,11 @@ void FxRenderer::draw(engine::FrameContext& frame, ShaderLibrary& shaders,
                       const vector<FxInstance>& additive,
                       const vector<FxInstance>& flames,
                       const vector<FxInstance>& haze,
+                      const vector<FxInstance>& trails,
                       rhi::TextureHandle flameSheet,
                       rhi::BindGroupHandle sceneGroup) {
-    if (alpha.empty() && additive.empty() && flames.empty() && haze.empty()) {
+    if (alpha.empty() && additive.empty() && flames.empty() &&
+        haze.empty() && trails.empty()) {
         return;
     }
     ensurePipelines(frame.device, shaders);
@@ -103,12 +115,13 @@ void FxRenderer::draw(engine::FrameContext& frame, ShaderLibrary& shaders,
     // The batches live in the SSBO at once (alpha, additive, flames), so
     // it is written ONCE per frame and never rewritten between draws.
     const u32 needed = static_cast<u32>(alpha.size() + additive.size() +
-                                        flames.size() + haze.size());
+                                        flames.size() + haze.size() +
+                                        trails.size());
     if (needed > capacity || instances.id() == 0) {
         capacity = glm::max(needed, kMinCapacity);
         instances = { frame.device, frame.device.createBuffer(
             { .usage = rhi::BufferUsage::Storage,
-              .size = capacity * sizeof(FxInstance),
+              .size = kSlices * capacity * sizeof(FxInstance),
               .dynamic = true },
             nullptr) };
         group = { frame.device, frame.device.createBindGroup(
@@ -116,29 +129,41 @@ void FxRenderer::draw(engine::FrameContext& frame, ShaderLibrary& shaders,
                              .buffer = instances,
                              .storage = true } } }) };
     }
-    // One upload for both slices, before any draw is recorded.
+    slice = (slice + 1) % kSlices;
+    const size_t base = static_cast<size_t>(slice) * capacity;
+    // One upload for every batch, before any draw is recorded.
     if (!alpha.empty()) {
         frame.device.updateBuffer(instances, alpha.data(),
-                                  alpha.size() * sizeof(FxInstance), 0);
+                                  alpha.size() * sizeof(FxInstance),
+                                  base * sizeof(FxInstance));
     }
     if (!additive.empty()) {
         frame.device.updateBuffer(instances, additive.data(),
                                   additive.size() * sizeof(FxInstance),
-                                  alpha.size() * sizeof(FxInstance));
+                                  (base + alpha.size()) * sizeof(FxInstance));
     }
     if (!flames.empty()) {
         frame.device.updateBuffer(
             instances, flames.data(), flames.size() * sizeof(FxInstance),
-            (alpha.size() + additive.size()) * sizeof(FxInstance));
+            (base + alpha.size() + additive.size()) * sizeof(FxInstance));
     }
     if (!haze.empty()) {
         frame.device.updateBuffer(
             instances, haze.data(), haze.size() * sizeof(FxInstance),
-            (alpha.size() + additive.size() + flames.size()) * sizeof(FxInstance));
+            (base + alpha.size() + additive.size() + flames.size()) *
+                sizeof(FxInstance));
+    }
+    const size_t trailBase =
+        base + alpha.size() + additive.size() + flames.size() + haze.size();
+    if (!trails.empty()) {
+        frame.device.updateBuffer(instances, trails.data(),
+                                  trails.size() * sizeof(FxInstance),
+                                  trailBase * sizeof(FxInstance));
     }
     // Alpha first, far-to-near (the caller sorted); flames (alpha too,
     // sorted) next; additive last — order-free over the blended layers.
-    drawBatch(frame, alpha, 0, alphaPipeline, frameGroup);
+    drawBatch(frame, alpha, static_cast<u32>(base), alphaPipeline,
+              frameGroup);
     if (!flames.empty() && sheetGroup.id() != 0 && flameSheet.id != 0) {
         frame.cmd.setBindGroup(2, sheetGroup);
     }
@@ -148,16 +173,20 @@ void FxRenderer::draw(engine::FrameContext& frame, ShaderLibrary& shaders,
         // colour (unit 0) is what the haze refracts.
         frame.cmd.setBindGroup(3, sceneGroup);
     }
-    drawBatch(frame, flames, static_cast<u32>(alpha.size() + additive.size()),
+    drawBatch(frame, flames, static_cast<u32>(base + alpha.size() + additive.size()),
               // Flames need their sheet; without one they are plain sprites.
               flameSheet.id != 0 ? flamePipeline : alphaPipeline, frameGroup);
     if (sceneGroup.id != 0) { // no snapshot (GL without copies): no haze
         drawBatch(frame, haze,
-                  static_cast<u32>(alpha.size() + additive.size() + flames.size()),
+                  static_cast<u32>(base + alpha.size() + additive.size() +
+                                   flames.size()),
                   hazePipeline, frameGroup);
     }
-    drawBatch(frame, additive, static_cast<u32>(alpha.size()),
+    drawBatch(frame, additive, static_cast<u32>(base + alpha.size()),
               additivePipeline, frameGroup);
+    // The nearest thing there is: over all of them.
+    drawBatch(frame, trails, static_cast<u32>(trailBase), trailPipeline,
+              frameGroup);
 }
 
 } // namespace render
