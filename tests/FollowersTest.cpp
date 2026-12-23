@@ -35,7 +35,7 @@
 #include "world/worldspace/WorldForms.hpp"
 #include "world/worldspace/WorldModel.hpp"
 
-// The pure follow decision (docs/CHANTIER-FOLLOWERS.md) and
+// The pure follow decision (docs/FOLLOWERS.md) and
 // the recruit/dismiss persistence contract at the pending-layer level —
 // recruit = ReferenceForm.cell -> 0 as a field-level patch,
 // dismiss = cell -> home; the flush is the disk save's input.
@@ -365,7 +365,7 @@ TEST_CASE("followers: death disengages whoever targeted the dead") {
 
 // --- Aggravation, convalescence, survival, rotation -----------------------
 // A follower falls unconscious and wakes like anyone (UnconsciousTest);
-// these are the follower-specific rules (docs/CHANTIER-FOLLOWERS.md).
+// these are the follower-specific rules (docs/FOLLOWERS.md).
 
 namespace {
 
@@ -697,7 +697,7 @@ TEST_CASE("followers: the failing condition picks the refusal option") {
 }
 
 // --- Classes, levels, progression -----------------------------------------
-// The pure rules (docs/CHANTIER-FOLLOWERS.md): the age curve applied as
+// The pure rules (docs/FOLLOWERS.md): the age curve applied as
 // per-tick StatModifiers (the equipmentMods fold — §2.9: nothing persisted,
 // no synthetic effects), the player-linked level sync, the +1 attribute
 // point walk, and the curve DELTA on level changes (bonus points survive;
@@ -1344,7 +1344,7 @@ TEST_CASE("followers: transferAllItems empties the corpse into the grave") {
 }
 
 // --- Multi-followers, commands, ambient life -----------------------------
-// The pure layer (docs/CHANTIER-FOLLOWERS.md): party caps by follower
+// The pure layer (docs/FOLLOWERS.md): party caps by follower
 // category against the §5 tuning knobs; the stance vocabulary (one
 // decode/encode point); defend = the aggro table minus rule 4; ambient
 // comments and banter on the 10-game-hour anti-repeat with oneShot and
@@ -1524,7 +1524,7 @@ TEST_CASE("followers: banter — pair matching, bond gate, anti-repeat") {
     CHECK_FALSE(gameplay::decideBanter(banter, 15.0f, 9999.0, played));
 }
 
-// The mercenary math (docs/CHANTIER-FOLLOWERS.md) — the
+// The mercenary math (docs/FOLLOWERS.md) — the
 // hire price (level and wealth axes, saturation, rounding), the contract
 // phase walk (engaged -> warning -> expired), and the renewal extension
 // (max(now, expiry) + days). All pure, headless (§2.10).

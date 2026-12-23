@@ -4,7 +4,7 @@
 #include "gameplay/combat/CombatAi.hpp" // kCombatStyles
 #include "gameplay/stats/CoreAttributes.hpp"
 
-// Follower class & perk data (docs/CHANTIER-FOLLOWERS.md).
+// Follower class & perk data (docs/FOLLOWERS.md).
 // Reuses the existing patterns wholesale: classes are ordinary Forms (§5,
 // moddable/patchable), perks are CHILD records keyed by `parent` (the
 // LoadoutEntryForm / childrenOf convention), and the curves resolve into
@@ -144,7 +144,7 @@ struct TaughtPerkForm : data::Form {
 
 // The follower-to-follower bond: a data-authored INITIAL
 // pair affinity, consumed as a banter gate (BanterForm.minPairAffinity).
-// V1 scope (docs/CHANTIER-FOLLOWERS.md): no runtime mutation —
+// V1 scope (docs/FOLLOWERS.md): no runtime mutation —
 // the doc's evolving matrix comes later; the pure gameplay::pairAffinity
 // resolves the pair symmetrically ({a,b} order-free), absent pair = 0.
 struct FollowerBondForm : data::Form {

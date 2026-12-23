@@ -3,15 +3,13 @@
 > Canonical reference for the game's character-stats system. Distilled from the
 > dev's design doc + decisions taken with the dev. **Read this before touching
 > `gameplay/stats/`.** This is the *design* (what the stats are); the
-> implementation journal lives in `docs/PHASE-6.md` / `PHASE-7.md`.
+> implementation journal lives in `docs/archive/phases/PHASE-6.md` and
+> `PHASE-7.md`.
 >
-> **Implementation status: `docs/AUDIT/STATS-CONFORMANCE.md`** — the
-> rule-by-rule conformance audit. Its two lists are the live TODO:
-> "Décisions design à trancher" (19 items — death/unconsciousness loop,
-> attribute progression through skills, per-actor authored attributes,
-> energy-regen base…) and "le DOC est en retard sur le code" (survival
-> constants, acceleration formula… to be folded back into THIS file).
-> Update both when a rule lands or a value is (re)tuned.
+> **What is left to build is the TODO below.** The row numbers are those of the
+> rule-by-rule audit it comes from
+> (`docs/archive/audits/2026-08-STATS-CONFORMANCE.md`); the rest of the design
+> is in the code.
 >
 > **TODO, in the order agreed with the dev** (numbers = the audit's rows):
 > 1. **Finish the unconsciousness & death loop** (§4, "Unconscious"):
@@ -35,118 +33,23 @@
 >    tags (`Status.Wound/Exhaustion/Stress/Stimulation`); row 12 at most
 >    two fractures; row 13 attack speed / bonus attack / range / dodge
 >    stats; row 17 overencumbered blocks only one action; row 18 injuries
->    always hit the torso; fold "the doc is behind the code" into this
->    file; clean-up (`AttributeSet.armorRating` unread, obsolete
->    `bleedBurstDamage`, check `registerStatsComponents` vs saves).
+>    always hit the torso; clean-up (`AttributeSet.armorRating` unread, check
+>    `registerStatsComponents` vs saves).
 > 4. **Later**: dismemberment (§4), pickpocket follow-ups (stealth skill
 >    XP, stolen-item flag confiscated by guards, fences).
 >
-> **Code quality TODO** (file-by-file review, 2026-12-14). The core is
-> sound (trait tables with `static_assert`, single-writer timers,
-> sim-pure arbiters, one strike resolver, no §2.9 violation); the debt is
-> in state that outgrew those patterns and in game-side god functions.
-> Most important first:
-> 1. ~~**Bug — fall and drowning are not unmitigated**~~ — **done**:
->    `enum class Mitigation { Full, None }` on `DamageEvent`; `None` lands
->    the channels on health as they are (no flat, no %, no prone factor);
->    fall and drowning use it instead of the penetration-1000 fake; the
->    test checks exact values (9 m = 50, not 36).
-> 2. ~~**Life state as an enum**~~ — **done**: `enum class LifeState
->    { Alive, Unconscious, Stabilized, Dead }` (`gameplay/stats/
->    LifeState`), saved as `CombatState.life` (replaces `dead`);
->    `setLifeState()` the only writer (clocks reset on a change, the
->    three tags kept as mirrors for data); `updateLifeState` /
->    `killActor` / `stabilize` / `tickUnconscious` / `knockOut` go
->    through it; readers use `lifeState()` / `lifeStateOf(entity)`
->    (ActorKit) with `isDown()` / `outOfFight()` (`downedOrDead` gone);
->    `Npc::dead/downed` stay scene mirrors written from it; `hasTag()` in
->    AbilitySystem. Damage no longer includes Combat. A stabilized body
->    now reloads stabilized (its tag used to be lost). Old saves: a
->    corpse saved before reloads unconscious (`dead` is no longer read).
-> 3. ~~**Player body control as an enum**~~ — **done**: `enum class
->    BodyControl { Free, Staggered, Prostrate, Fallen, Kneeling,
->    Carrying, Grabbing }` decided sim-pure by `decideBodyControl`
->    (`gameplay/combat/PlayerAction`), one row of `kBodyControlTraits`
->    per state (`handsBusy`, `losesSwing`, `reeling`, `canMove`,
->    `canJump`, `canSprint`, `canDodge`, `lying`); `StanceFrame` carries
->    the one value, the three early-outs of `updateStance` are one
->    `releaseHands()`, locomotion reads the row. Two behaviours follow
->    the table: a prostrate player always counts as reeling (the tags
->    used to be read apart) and no longer pays the sprint cost while on
->    the ground.
-> 4. ~~**InteractionController**~~ — **done**: `enum class Hands
->    { Empty, Arming, Kneeling, Carrying, Grabbing }` + one target +
->    `setHands()` (the only writer; it restarts the state's clock);
->    `GrabPhase { Held, SettingDown, Charging }` + one clock instead of
->    the sentinel floats; `enum class Fade { Clear, Out, In }` + one
->    armed `AtBlack` (Travel / Rest / Action), `beginFade()` /
->    `tickFade()`. `update` is the frame's order only: `scanPrompt`,
->    `labelFor`, `onInteract`, `onInteractAlt` (one exhaustive
->    `PromptKind` switch each), `tickFade`. Files by concern:
->    `InteractionController.cpp` (prompt and dispatch),
->    `InteractionBodies.cpp` (kneel, tap-or-hold, carry),
->    `InteractionGrab.cpp`, `InteractionFade.cpp` (fade, travel, rest),
->    helpers shared through `InteractionDetail.hpp`. Not validated in
->    game yet (compiled only).
-> 5. ~~**PlayerDefeat**~~ — **done**: `Phase { Standing, Finishing,
->    AwaitingAid, FadingToSkip, Dead }`, `enter(Phase)` the only writer
->    (it restarts the phase's clocks), `beginSkip()` arms the fade;
->    `awaitingAid_` is gone. Not validated in game yet (compiled only).
-> 6. ~~**NpcCombatController**~~ — **done** for the override chain:
->    the healer band, bare hands against a weapon and the finisher are
->    `CombatSituation` inputs (`supportBand` / `supportDistance`,
->    `bareHanded`, `targetArmed`, `finishing`) read by the sim-pure
->    `gameplay::resolveCombatMove(move, situation)`, applied after the
->    brain (C++ or script) and tested headless. `update` itself is still
->    long: splitting it stays open.
-> 7. ~~**Duplicates**~~ — **done**: `recomputeCharacter` (the 3-phase
->    recompute), `registerExpiringDecays` (the decay pre-scan),
->    `gameTimeArgsFor` everywhere, `rollUnderDissonance` (injuries and
->    afflictions), `statBlockOf`, `finish`, `needsAid`, `kPrimaryChannels`
->    (channel → attributes → max), `kAttributeEndurances`, `armorSlotOf` +
->    `kArmorSlotNames`, `gearPower` over `kDamageTypes`. Left open: the
->    player kneeling to stabilize does not carry State.Tending (the anim
->    graph reads that tag — needs a visual check before it is mirrored).
-> 8. ~~**Correctness of results**~~ — **done**: `GameTimeResult::died`
->    is true when death fires in the last chunk of a skip;
->    `UnconsciousEvent` stays (the headless tests read it).
-> 9. ~~**Per-frame effect churn**~~ — **done**: `syncTaggedEffects`
->    compares the infinite effects under a tag with the wanted list and
->    re-applies only on a difference; injuries and survival needs go
->    through it.
-> 10. ~~**Magic numbers to tuning**~~ — **done**: `StatsTuningForm`
->     gains `penetrationAttributePivot`, `encumbranceBase`,
->     `encumbrancePerStrength`, `encumbrancePerConstitution`; the rule
->     constants are named (`kHarmonyFirstShare` / `kHarmonySecondShare`,
->     `kResonancePerAttributePoint`, `kFractureHealthFraction`, `kNeedMax`,
->     the `kEncumbrance` table); the rest text reads
->     `comfortableSleepHours`; the scene's tag literals are `tags::`
->     constants. Left as code tables: the injury malus tables and the
->     vitality formula.
-> 11. ~~**Split `StatsTuningForm`**~~ — **done**: five singleton Forms,
->     `StatsTuningForm` (attributes, derived stats, regen, statuses,
->     survival, injuries, age), `CombatTuningForm` (stagger, prostrate
->     window, unconsciousness and defeat, guard, dodge, bow, falls),
->     `NpcTuningForm` (NPC and enemy behaviour: heavy and guard odds,
->     archer spread, call for help, walk and patrol, crime witnesses and
->     bounties, barter and vendor restock), `FollowerTuningForm` (follow
->     bands, powers, party caps, banter, mercenaries) and
->     `PlayerFeelTuningForm` (movement mapping, interaction, carrying and
->     throwing, swimming, pickpocket, HUD scale). The code carries them
->     together as `gameplay::GameTuning` (`tuning.stats` / `.combat` /
->     `.npc` / `.follower` / `.feel`), resolved by
->     `resolveGameTuning`. `applyBlock` takes a `BlockParams`.
-> 12. ~~**Clean-up**~~ — **done**: `updateStagger` / `updateParalysis` /
->     `updateCritWindow` removed, `bleedBurstDamage` removed (unused,
->     absent from the data files), `combatMoveName` reads
->     `kCombatMoveNames`, plan tags and history comments rewritten.
+> **Code left open** by the December review
+> (`docs/archive/audits/2026-12-STATS-QUALITY.md`): `NpcCombatController::update` is still one long
+> function; the player kneeling to stabilize does not carry `State.Tending`
+> (the animation graph reads it: look before mirroring it); the rewritten
+> interaction hands and `PlayerDefeat` were compiled and tested, not played.
 >
 > **Scope tags:** `[6]` = vertical-slice core (built first, tested in 2D).
-> `[7]` = full system (bolts onto the 6 machinery, still 2D). Everything is
-> validated in 2D before streaming (Phase 8) and 3D (Phase 9).
+> `[7]` = full system (bolts onto the 6 machinery), `[8]` = later. They date
+> from the first plan and rank the rules; they are not a schedule.
 
 The system is a richer, data-driven extension of the simplified GAS (CLAUDE.md
-§6, `docs/PHASE-3.md`): attributes are reflected C++ AttributeSets, the only
+§6, `docs/ARCHITECTURE.md` §4): attributes are reflected C++ AttributeSets, the only
 mutator is a GameplayEffect (§2.9), state is expressed with GameplayTags. What is
 **new** vs the Phase-3 GAS: multiple AttributeSets, **derived stats via formula**,
 and **typed damage**.
@@ -247,7 +150,7 @@ health→…). Example: -10 health resonance ⇒ -5 energy ⇒ -2 essence. It is
 during the positive effect. When the drug wears off, harmony is restored and the
 aftershock kicks in — but not as an instant hit to persistent resonance. Instead,
 each affected channel accumulates a **progressive penalty** (initially equal to
-`aftershockResonance`, e.g. −30) that fades back to 0 at `aftershockRecoveryPerHour`
+the effect's `expiryMagnitude`, e.g. −30) that fades back to 0 at its `decayPerHour`
 pts/game-hour (default 1). Multiple drug aftershocks accumulate independently.
 Because this penalty is **transient** (not baked into persistent resonance), it
 stacks correctly across repeated drug use and does not interact with the 8h rest
@@ -398,13 +301,22 @@ the heavy's execution only).
   (>100%, −75% speed+accel, no jump/sprint/mount).
 - **movement speed** — m/s at light jog (walk divides, sprint multiplies).
   90 + (alacrity + strength).
-- **acceleration** — speed ramp; heavier encumbrance ⇒ slower; also braking inertia.
+- **acceleration** — 90 + alacrity·2; speed ramp; heavier encumbrance ⇒ slower; also braking inertia.
 - **stealth speed** — 60 + alacrity·2 + dexterity + grace, in movement-speed
   units (84 vs a 102 jog at 6 everywhere); encumbrance and leg injuries slow it
   like the jog (the `sneakSpeed` stat).
 - **jump power** — 80 + (grace + dexterity + strength·2).
 - **climb grip / swim speed** — % modifiers.
 - **breath** (apnea) — seconds; at 0, lose health; −2× during sprint.
+
+### Survival needs
+
+Hunger, thirst and sleep go from 100 down to 0 with game time
+(`hungerHoursPerPoint`, `thirstHoursPerPoint`, `sleepHoursPerPoint`; thirst is
+the fastest: about 8 h from full to the threshold). Under `survivalThreshold`
+(75), a need pulls resonance down, to `survivalResonanceAtEmpty` (−50) when it is
+empty. `comfortableSleepHours` (8) of sleep restore it whole; less gives
+`sleepPerHour` a hour.
 
 ## 4. Combat model `[6 subset]`
 
@@ -449,7 +361,7 @@ the heavy's execution only).
   the held move direction, backward when none. Speed = jog ×
   `dodgeSpeedMultiplier`; duration `dodgeDurationSeconds`. The i-frames, cost
   and cooldown are the `Dodge` ability's effects (data, `base.toml` — see
-  `docs/PHASE-8.md` step 2); distinct from the **dodge** *stat* (§3, % chance).
+  `docs/archive/phases/PHASE-8.md` step 2); distinct from the **dodge** *stat* (§3, % chance).
 - **States:** normal, **staggered** (can't act/parry/dodge, very slow), **shaken**
   (like stagger but fast recovery, dodge-cancellable), **critical weakness**
   (posture at 0 → **knocked down** for `critWindowSeconds` (4 s): can't act,
@@ -639,7 +551,7 @@ maluses need a `movementSpeed` derived stat (added with N2; full utility later).
   `fnv1a(field name)`, names globally unique). `recomputeCurrent` is generalized
   to multiple sets.
 - **Derived pass = C++ calculators + data constants** (§2.7/§6). A
-  `DerivedStatRegistry` of `{ target, sourceSetMask, fn(StatView) }`. Order:
+  `DerivedStatRegistry` of `{ target, sourceSet, fn(StatView) }`. Order:
   base → derived value (`override ?? formula(attributes)`) → effect modifiers →
   clamp. **Opt-in**: a calculator runs only when its source sets are present, so
   the Phase-3 combat (TrainingDummy with authored maxHealth) stays unchanged.
@@ -664,4 +576,4 @@ maluses need a `movementSpeed` derived stat (added with N2; full utility later).
   (injuries, dismemberment) goes through the engine RNG. **§5**: constants,
   overrides, and sets are moddable data.
 
-See `docs/PHASE-6.md` for the brick-by-brick build of the 6 slice.
+See `docs/archive/phases/PHASE-6.md` for the brick-by-brick build of the 6 slice.

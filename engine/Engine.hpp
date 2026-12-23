@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U5-runtime-scenes-ui.md
+// Subsystem map: docs/ARCHITECTURE.md
 
 #include "engine/core/Defines.hpp"
 #include "engine/platform/Input.hpp"

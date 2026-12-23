@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U1-foundations.md
+// Subsystem map: docs/ARCHITECTURE.md
 
 #include <glm/glm.hpp>
 
@@ -9,7 +9,7 @@
 #include "engine/core/Defines.hpp"
 #include "engine/core/Guid.hpp"
 
-// CPU particle simulation (docs/HORIZONTAL-PASS.md):
+// CPU particle simulation (docs/ARCHITECTURE.md):
 // pure, headless, deterministic per seed — the FX seam's compute half.
 // Rendering is the caller's business: 2D scenes draw each live particle
 // as a sprite (painter order); the 3D landscape draws camera-facing

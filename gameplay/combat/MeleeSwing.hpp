@@ -6,7 +6,7 @@
 
 #include "engine/core/Defines.hpp"
 
-// The melee swing (docs/CHANTIER-P0.md): the attack is an arc the
+// The melee swing (docs/ARCHITECTURE.md §4.2): the attack is an arc the
 // VISIBLE blade travels, and damage
 // lands only when that blade touches the target. One state machine and one
 // hit test shared by the player (camera-driven socket) and the NPCs

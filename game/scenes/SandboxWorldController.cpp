@@ -969,7 +969,7 @@ void SandboxWorldController::publishTiles(
     vector<TerrainBakeStreamer::PublishedTile>&& tiles, const Vec3& focus) {
     // Section marks for the publish-spike breakdown logged at the end —
     // the numbers that order the incremental-invalidation work
-    // (docs/CPU-PERF.md).
+    // (docs/archive/chantiers/CPU-PERF.md).
     const core::TimePoint publishStart = core::clockNow();
     core::TimePoint mark = publishStart;
     const auto sectionMs = [&mark] {

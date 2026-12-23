@@ -92,7 +92,7 @@ animTag = "Sleep"
   restore the sleep need and accrue Rest (injury recovery).
 - **Workstations open their screen**: set `screen` to a `UiScreenForm`
   name and [E] shows that document instead of resting (the village
-  Workbench proves it). The per-use `effect` is still declared-only.
+  Workbench proves it). The `effect` of a piece of furniture applies to an NPC while it is used.
 
 Related: [The data model](data-model.md) ·
 [World & levels](world-and-levels.md)

@@ -8,7 +8,7 @@
 # and Poly Haven (1K PNG, NormalGL = OpenGL +Y — no flip). The maps this
 # manifest names are tracked under assets-src/ (force-added: the folder
 # is gitignored for the rest of the downloads), next to the cooked .mtex.
-# Layout/format contract: docs/AUDIT/TERRAIN-TEXTURING.md §3-4.
+# Layout/format contract: docs/archive/audits/2026-07/TERRAIN-TEXTURING.md §3-4.
 
 [[material]]
 name = "grass"                  # SplatLayer_Grass

@@ -1,7 +1,7 @@
 ﻿// LandscapeScene — the 3D demo scene, kept as a THIN ORCHESTRATOR: every
 // subsystem lives in its own controller (game/scenes/*), the scene owns
 // them, wires them through make*Context() adapters and sequences the frame.
-// Monolith audit + decomposition map: docs/AUDIT/U4-landscapescene.md.
+// Monolith audit + decomposition map: docs/ARCHITECTURE.md §9.
 //
 // Table of contents (file order — grep the method name):
 //   1. Lifecycle   onEnter -> bootstrapData / createRenderResources /
@@ -138,7 +138,7 @@ void LandscapeScene::onEnter() {
         std::filesystem::remove(savePath(bootLoadSlot), removeErr);
         bootLoadSlot.clear();
     }
-    // One line per load step (docs/CPU-PERF.md): where a slow load
+    // One line per load step (docs/archive/chantiers/CPU-PERF.md): where a slow load
     // goes, Debug or Release alike.
     auto stepStart = std::chrono::steady_clock::now();
     const auto step = [&](const char* name) {
@@ -273,7 +273,7 @@ void LandscapeScene::bootstrapData() {
     sandboxWorld.publishWaterBodies(makeSandboxContext());
     terrainParams.biomes = world::buildBiomeSet(forms, assetDb);
     activeSnowLine = tuning.snowLine;
-    // Boot clocks (docs/CPU-PERF.md): the steps of the data bootstrap
+    // Boot clocks (docs/archive/chantiers/CPU-PERF.md): the steps of the data bootstrap
     // that touch the terrain and the renderer.
     auto bootStep = std::chrono::steady_clock::now();
     const auto bootLap = [&](const char* name) {
@@ -542,7 +542,7 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
     // RendererAssets, shared with TreeCreationScene).
     render::RendererConfig config;
     applyCookedTerrainPaths(config, forms, assetDb);
-    // One line per slow step (docs/CPU-PERF.md).
+    // One line per slow step (docs/archive/chantiers/CPU-PERF.md).
     core::TimePoint stepStart = core::clockNow();
     const auto step = [&](const char* name) {
         LOG_INFO("Load: resources {} {:.1f} ms", name,

@@ -435,8 +435,7 @@ void WorldRenderer::create(rhi::Device& device, core::JobSystem& jobs,
     shaders->load("watervolume",
                   { render::kFrameUbo, { "WaterVolumeUbo", 1 } });
     // (No volumetric cumulonimbus pass — cost over look. The cloud MAP
-    // keeps the sky alive; stormFront still drives rain/wetness via
-    // stormInfo.y.)
+    // keeps the sky alive.)
 
     // Rain — procedural streaks (no buffers) + the top-down
     // occlusion depth so roofs keep the drops out.
@@ -525,7 +524,7 @@ void WorldRenderer::create(rhi::Device& device, core::JobSystem& jobs,
         if (system.create && mounted.*(system.mounted)) {
             const core::TimePoint start = core::clockNow();
             system.create(*this, device, jobs);
-            // Where a slow load goes (docs/CPU-PERF.md).
+            // Where a slow load goes (docs/archive/chantiers/CPU-PERF.md).
             const f64 ms = core::secondsSince(start) * 1000.0;
             if (ms >= 20.0) {
                 LOG_INFO("Load: renderer {} {:.1f} ms", system.name, ms);
@@ -1604,8 +1603,8 @@ void WorldRenderer::recordCopyHizWater(engine::FrameContext& frame,
         frame.cmd.copyTexture(offscreenDepth, sceneDepthCopy);
 
         // GPU Hi-Z occlusion: pyramid from this frame's depth
-        // snapshot + cull dispatch; the verdict is read back NEXT frame
-        // (CPU path) or consumed as indirect commands (GPU-driven path).
+        // snapshot + cull dispatch; the NEXT frame consumes the verdict as
+        // indirect commands.
         occlusionCommandsFresh = false;
         if (mounted.gpuOcclusion && !view.interiorMode) {
             gpuOcclusion.resize(frame.device, sceneWidth(frame),
@@ -1972,8 +1971,7 @@ void WorldRenderer::recordShadowCascades(engine::FrameContext& frame,
                                   camera.position, casterChunks,
                                   &cascadeFrustum);
             }
-            // Same 13-chunk cap: the last cascade ends at 800 m (the
-            // ultra tree ring). Far cascades cast with the solid shadow
+            // The same caster ring as the ground. Far cascades cast with the solid shadow
             // proxies (metaball blobs), cascade 0 with the leafy cards.
             if (mounted.vegetation) {
                 if (fireScorch.bindGroup().id != 0) {

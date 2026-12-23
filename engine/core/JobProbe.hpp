@@ -13,7 +13,7 @@ namespace core {
 // main-thread sections): named wall-clock costs of JobSystem jobs, folded
 // into per-name rows the frame thread reads for the F6 table. Workers
 // record; the frame thread drains — the standard completion-queue seam
-// (docs/PHASE-5.md), so recording never blocks a worker and reading never
+// (docs/ARCHITECTURE.md §7), so recording never blocks a worker and reading never
 // blocks the frame.
 //
 // Names must be STATIC string literals: rows key on the pointer, and a

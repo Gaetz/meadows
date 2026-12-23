@@ -6,7 +6,7 @@
 #include "gameplay/ai/AiForms.hpp"
 #include "gameplay/condition/Condition.hpp"
 
-// Schedule evaluation (docs/HORIZONTAL-PASS.md) — the WHEN/WHERE/WHAT layer of
+// Schedule evaluation (docs/ARCHITECTURE.md) — the WHEN/WHERE/WHAT layer of
 // NPC daily life. Pure function of (database, schedule, game hour,
 // conditions): headless, deterministic, doctested — the executing side
 // (walking there, using the furniture) is the "vivant" vertical.

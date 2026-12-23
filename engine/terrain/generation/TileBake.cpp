@@ -558,7 +558,7 @@ TileStage1 bakeTileStage1(const TileBakeParams& params, const GridSpec& sim,
     MacroParams macroParams = params.macro;
     macroParams.hillChainWavelength = controlParams.rhythm.crestWavelength;
     macroParams.bedWavelength = controlParams.rhythm.bedWavelength;
-    // Phase clock (docs/CPU-PERF.md, Z1): one line per stage-1 with
+    // Phase clock (docs/archive/chantiers/CPU-PERF.md, Z1): one line per stage-1 with
     // the seconds of each pass — the measure the perf bricks read.
     const auto phaseStart = std::chrono::steady_clock::now();
     auto lapStart = phaseStart;
@@ -672,7 +672,7 @@ MapHydrology extractMapHydrology(
     const std::atomic<bool>* cancel, const vector<MapLine>& lines,
     const vector<LineSlice>& ring) {
     MapHydrology out;
-    // Phase clock (docs/CPU-PERF.md): one line per map with the seconds
+    // Phase clock (docs/archive/chantiers/CPU-PERF.md): one line per map with the seconds
     // of each hydrology pass plus the corrective-pass activity counters
     // — the measure that decides which correction survives a routing
     // change and where the perf levers go.
@@ -1085,7 +1085,7 @@ MapHydrology extractMapHydrology(
     if (cancel && cancel->load(std::memory_order_relaxed)) {
         return out; // partial: caller discards
     }
-    // Phase clock of the settlements and their paths (docs/CPU-PERF.md).
+    // Phase clock of the settlements and their paths (docs/archive/chantiers/CPU-PERF.md).
     auto settleLap = std::chrono::steady_clock::now();
     const auto settleSeconds = [&] {
         const auto now = std::chrono::steady_clock::now();

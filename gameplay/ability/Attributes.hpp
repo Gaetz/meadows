@@ -34,7 +34,7 @@ struct AttributeSet {
     // really has its authored 35). 0 = the formula (the Player: his max
     // progresses with attributes). Resonance's % still applies after.
     f32 maxHealthOverride { 0.0f };
-    // The MINIMAL character level (docs/CHANTIER-FOLLOWERS.md).
+    // The MINIMAL character level (docs/FOLLOWERS.md).
     // A plain attribute: it rides the overlay
     // (initializeCurrent copies every f32 field) so `AttributeAtLeast
     // level` conditions work immediately. No derived formula, no gain

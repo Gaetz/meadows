@@ -5,7 +5,7 @@
 
 namespace game {
 
-// The developer console (docs/HORIZONTAL-PASS.md) — Skyrim's console, powered
+// The developer console (docs/ARCHITECTURE.md) — Skyrim's console, powered
 // by reflection: `set` and `get` work on EVERY form field of every type
 // with zero per-type code, and anything that is not a command is Lua (the
 // shared VM). Edits go through the EditSession, so console tweaks export

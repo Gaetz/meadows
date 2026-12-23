@@ -17,7 +17,7 @@ namespace world {
 //
 // Each loaded cell gets a flecs cell-entity; its references are spawned with an
 // (InCell, cellEntity) relation, so unloadCell is a single delete_with. The
-// cell-entity is an ephemeral runtime projection (§ docs/PHASE-2.md), never
+// cell-entity is an ephemeral runtime projection (§ docs/ARCHITECTURE.md §3), never
 // serialized.
 class CellLoader {
 public:

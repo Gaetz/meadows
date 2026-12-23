@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U1-foundations.md
+// Subsystem map: docs/ARCHITECTURE.md
 
 #include <functional>
 #include <unordered_map>
@@ -10,7 +10,7 @@
 
 #include "engine/core/Defines.hpp"
 
-// The animation seam (docs/HORIZONTAL-PASS.md): a pure, headless runtime over
+// The animation seam (docs/ARCHITECTURE.md): a pure, headless runtime over
 // PLAIN structs — no data:: dependency (rule: engine consumes params, the
 // world/runtime layer maps Forms onto them via world/scene/AnimBridge).
 // Deterministic by construction (same clip + times = same pose), so it

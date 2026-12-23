@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U7-data-world.md
+// Subsystem map: docs/ARCHITECTURE.md §2
 
 #include <map>
 #include <tuple>

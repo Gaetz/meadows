@@ -6,7 +6,7 @@
 // moddable, resolved by the §5 plugin resolver like any other record. A placed
 // instance (ReferenceForm) is therefore a Form too, so placement, move, disable
 // and (later) saves are all field-level patches through the existing resolver
-// (§2.4). See docs/PHASE-2.md for the rationale.
+// (§2.4). See docs/ARCHITECTURE.md §3 for the rationale.
 
 namespace data {
 class FormTypeRegistry;

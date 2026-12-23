@@ -218,7 +218,7 @@ void RenderTuningPanels::drawPerfPanel(render::WorldRenderer& r,
 
     // Worker-job costs (JobProbe): what the bakes burn off-frame. Total
     // accumulates since the last reset — the chantier-économie baseline
-    // number (docs/CPU-PERF.md).
+    // number (docs/archive/chantiers/CPU-PERF.md).
     if (r.jobs()) {
         core::JobProbe& jobProbe = r.jobs()->probe();
         ImGui::SeparatorText("Worker jobs (since reset)");
@@ -660,7 +660,7 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
         }
         scatterEdited |= drawLanes<kGrassScatterCutoff>(st);
         // A/B: coarse ~8 m tint lattice vs one macro-shading eval per
-        // 0.6 m corner (docs/CPU-PERF.md).
+        // 0.6 m corner (docs/archive/chantiers/CPU-PERF.md).
         scatterEdited |= drawLanes<kGrassScatterTint>(st);
         if (scatterEdited || ImGui::Button("Rescatter now")) {
             r.requestGrassRescatter();

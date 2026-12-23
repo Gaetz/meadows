@@ -18,8 +18,9 @@ is just the first plugin in the list.
 | [Load order & conflicts](load-order.md) | `plugins.toml`, the in-game plugin manager, how conflicts resolve |
 | [The data model](data-model.md) | Forms vs References, the parent/child record pattern, every form family |
 | [Effects & abilities](effects-and-abilities.md) | Spells, buffs, poisons, diseases, abilities — pure data, no code |
+| [Effects reference](modding-effects.md) | Every field of `EffectForm` and `AbilityForm`, the attribute list, recipes |
 | [World, levels & prefabs](world-and-levels.md) | Worldspaces, cells, placed references, markers, triggers, prefabs |
-| [Bounded maps](maps.md) | The world as a graph of 24 km maps: borders, cols, map-to-map travel, shipping a map as a mod |
+| [Bounded maps](maps.md) | The world as a graph of 8 km maps: what a line between them is, travel, shipping a map as a mod |
 | [Spirits & spells](spirits.md) | The nine world-shaping spirits and the spell model: a form applied to an element (`SpellForm`), placed sources, jets, the script escape hatch |
 | [Dungeons](dungeons.md) | Generated dungeons: themes as records, who lives in each, the scenes a room is dressed as |
 | [Characters & the character creator](characters.md) | Morphed bodies: sliders, morph targets as files, appearances, presets, retargeting tables |

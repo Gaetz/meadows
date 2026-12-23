@@ -9,7 +9,7 @@ name = "true-adventurer-landscape"
 # H8 proof asset: the demo cube's albedo (reuses a base texture file under
 # its own asset guid — assets layer per guid like fields, §5).
 # The terrain_*.mtex arrays are the cooked splat material library
-# (tools/cooker cook-terrain-materials; docs/AUDIT/TERRAIN-TEXTURING.md).
+# (tools/cooker cook-terrain-materials; docs/archive/audits/2026-07/TERRAIN-TEXTURING.md).
 [assets]
 "1a4d5c00-0000-4000-8000-0000000000a1" = "textures/iron_sword.png"
 "18021676-1e56-4758-8859-3dbef5b6ec8c" = "textures/terrain/terrain_albedo.mtex"
@@ -533,10 +533,10 @@ bloomIntensity = 0.28
 windStrength = 1.9
 windDirectionDeg = 250.0
 waveChop = 1.9
-stormFront = 1.0             # brick 30: cumulonimbus towers on the horizon
-rainIntensity = 1.0          # brick 31: full downpour
+stormFront = 1.0             # no shader reads it
+rainIntensity = 1.0          # full downpour
 
-# Brick 31: a plain rain state — wet and grey without the storm drama.
+# A plain rain state — wet and grey without the storm drama.
 [[records]]
 form = "1a4d5c00-0000-4000-8000-000000000008"
 type = "WeatherForm"

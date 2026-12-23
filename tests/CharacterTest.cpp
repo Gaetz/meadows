@@ -293,8 +293,8 @@ TEST_CASE("a pack made for another base is skipped") {
     CHECK(baked.skeleton.joints[1].bindPosition.y == doctest::Approx(1.0f));
 }
 
-// The cooked MakeHuman base is not in the repository (docs/PERSONNAGES.md
-// §3.5): these cases run where fetch_character_assets.py --cook has been.
+// These cases run on the cooked MakeHuman base (docs/PERSONNAGES.md §3.1)
+// and are skipped where it is missing.
 TEST_CASE("the cooked human base bakes a standing, symmetric adult") {
     const std::filesystem::path folder = "game/data/base/characters";
     if (!std::filesystem::exists(folder / "human.mchar")) {

@@ -29,7 +29,7 @@ class ShaderLibrary;
 //
 // Renderer-side only: the SIM stays fx::ParticleSim (headless); the
 // scene's extract copies live particles into FxInstance PODs on the
-// snapshot — this class never sees the sim or the world (the docs/PHASE-5.md
+// snapshot — this class never sees the sim or the world (the docs/ARCHITECTURE.md §7
 // seam). FxInstance itself lives in FxInstance.hpp so snapshot
 // carriers include the POD without this renderer header.
 class FxRenderer {

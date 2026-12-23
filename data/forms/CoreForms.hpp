@@ -63,7 +63,7 @@ struct WeaponForm : ItemForm {
     core::Guid model;
     core::Guid material;
     // The blade-touch
-    // combat (docs/CHANTIER-P0.md — the VISIBLE blade is what hits).
+    // combat (docs/ARCHITECTURE.md §4.2 — the VISIBLE blade is what hits).
     // grip -> tip (m): the hit segment. The default is the default sword's
     // (game/WeaponMeshes, kSwordBladeLength).
     f32 bladeLength { 1.1f };
@@ -269,7 +269,7 @@ struct ActorForm : Form {
     // called on low-frequency decision ticks. Empty = the C++ brain
     // (chooseCombatMove). Works for ANY hostile actor, boss or mugger.
     str brainScript;
-    // The authored follower identity (docs/CHANTIER-FOLLOWERS.md).
+    // The authored follower identity (docs/FOLLOWERS.md).
     // All optional (empty/0 = not a follower); the
     // runtime state lives in gameplay::FollowerState, never here (§2.2).
     str followerCategory;      // "" | "major" | "minor" | "mount"

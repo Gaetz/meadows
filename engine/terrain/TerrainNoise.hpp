@@ -13,7 +13,7 @@ namespace render {
 // Authored terrain overrides: per-chunk DELTA grids added
 // on top of the procedural base — final height = noise + bilinear(delta).
 // The world layer builds this from TerrainPatchForm records + `.ter`
-// assets (the engine never sees Forms — docs/HORIZONTAL-PASS.md);
+// assets (the engine never sees Forms — docs/ARCHITECTURE.md);
 // sculpting edits grids then publishes a NEW immutable instance, so
 // workers holding the old pointer stay race-free.
 // HeightPatch / HeightPatches live in engine/terrain/HeightPatches.hpp
@@ -343,7 +343,7 @@ RegionFields regionFieldsAt(const TerrainParams& params, f32 x, f32 z);
 // per point). The table's own maximum where a point of the grown rect
 // may fall off the baked masks. The scatter skips a rule whose grass
 // threshold no candidate of the chunk can reach (grass <= presence by
-// the weight rule) — docs/CPU-PERF.md Z3.
+// the weight rule) — docs/archive/chantiers/CPU-PERF.md Z3.
 f32 grassPresenceCeiling(const TerrainParams& params, f32 minX, f32 minZ,
                          f32 maxX, f32 maxZ);
 

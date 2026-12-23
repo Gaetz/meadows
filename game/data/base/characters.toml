@@ -11,9 +11,9 @@ id = "c4a2ac70-0000-4000-8000-000000000000"
 name = "true-adventurer-characters"
 
 [assets]
-# The cooked human base and its morph packs. NOT in the repository (25 MB):
-# tools/scripts/fetch_character_assets.py --cook makes them. Where they are
-# missing a morphed appearance falls back to its slot meshes.
+# The cooked human base and its morph packs, made by
+# tools/scripts/fetch_character_assets.py --cook. Where they are missing a
+# morphed appearance falls back to its slot meshes.
 "c4a2ac70-0000-4000-8000-000000000010" = "characters/human.mchar"
 "c4a2ac70-0000-4000-8000-000000000011" = "characters/human-macro.mmorph"
 "c4a2ac70-0000-4000-8000-000000000012" = "characters/human-detail.mmorph"

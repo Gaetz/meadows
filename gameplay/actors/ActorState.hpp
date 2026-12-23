@@ -105,7 +105,7 @@ inline void clearBountyToward(Bounty& bounty, GameplayTag faction) {
     }
 }
 
-// Follower runtime state (docs/CHANTIER-FOLLOWERS.md).
+// Follower runtime state (docs/FOLLOWERS.md).
 // Same pattern as VendorState/Bounty above: reflected, present on every
 // actor, captured by the SavedStatsForm name-match sweep. Fields carry the
 // `follower` prefix because SavedStatsForm field names must stay globally

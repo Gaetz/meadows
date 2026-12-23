@@ -8,9 +8,9 @@ wind — rather than on a character's stats. They are pure data, like
 everything else: a spirit is a record, its rules are records, the spring
 a player poured is a record in the save.
 
-> Status of this chapter: **Water is playable** (the Q ability). Earth,
-> fire and wind follow, one at a time. Everything below that names another
-> spirit is the framework waiting for its kernel.
+> Status of this chapter: **Water, Earth, Fire and Wind are playable** (the
+> wheel picks a spell, Q casts it). What is said of the five other spirits is
+> the framework waiting for its kernel.
 
 ## The nine spirits — three triads
 

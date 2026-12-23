@@ -78,7 +78,7 @@ class ProjectileDirector; // Archer NPCs
 extern const Mat4 kSwordGrip;
 extern const Mat4 kSwordGuardGrip;
 
-// Per-NPC runtime state (non-reflected — docs/HORIZONTAL-PASS.md §H5).
+// Per-NPC runtime state (non-reflected — docs/ARCHITECTURE.md §4.6).
 // uptr in the owning vector: the
 // GraphInstance references Npc::graph — addresses must survive vector growth.
 // The DRAW state (palette SSBO, model UBO, bind groups) moved behind

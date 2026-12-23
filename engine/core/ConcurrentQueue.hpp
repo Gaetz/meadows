@@ -10,7 +10,7 @@ namespace core {
 
 // A non-blocking mailbox for handing results from worker threads back to a
 // single consumer (the main/frame thread) — the completion-queue primitive of
-// the threading model (docs/PHASE-5.md). Many producers push; the
+// the threading model (docs/ARCHITECTURE.md §7). Many producers push; the
 // consumer drains whatever is present and moves on.
 //
 // It NEVER blocks the consumer — that is the whole point, and what sets it
@@ -21,7 +21,7 @@ namespace core {
 // drains it at a fixed point each frame (spawn refs, upload GPU, flip handles).
 //
 // MPSC by intent (multi-producer, single-consumer). Mutex-guarded — the
-// simplest thing that exercises the concept (§10); a lock-free ring buffer is
+// simplest thing that does the job; a lock-free ring buffer is
 // only worth it if profiling ever shows this lock is hot.
 //
 // Ordering: FIFO, but cross-producer interleaving is timing-dependent.

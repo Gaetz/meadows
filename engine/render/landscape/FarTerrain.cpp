@@ -192,7 +192,7 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
         };
         f64 halfMs = 0.0, vertexMs = 0.0, treeMs = 0.0;
         u64 treeChunks = 0, treeGrounded = 0;
-        // Phase census at the end of the bake (docs/CPU-PERF.md Z3d).
+        // Phase census at the end of the bake (docs/archive/chantiers/CPU-PERF.md Z3d).
         struct Census {
             const char* name;
             f64* half;
@@ -425,7 +425,7 @@ void FarTerrain::update(rhi::Device& device, const TerrainParams& params,
         // E1.5 rect + the segment runs): bit-identical to the full scan
         // for the chunk's own candidates, and the walk no longer covers
         // every course of the map twice per candidate (the bake's
-        // dominant, measured: docs/CPU-PERF.md Z3d).
+        // dominant, measured: docs/archive/chantiers/CPU-PERF.md Z3d).
         terrain::WaterBodiesSubset chunkWater;
         const auto underWater = [&](f32 x, f32 z, f32 h, f32 margin) {
             return terrain::underLocalWater(params, chunkWater, x, z, h,

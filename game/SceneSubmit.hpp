@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U5-runtime-scenes-ui.md
+// Subsystem map: docs/ARCHITECTURE.md
 
 #include "engine/render/SceneView.hpp" // the snapshot types (render::)
 #include "engine/render/SpriteRenderer.hpp" // render::Sprite, rhi::TextureHandle

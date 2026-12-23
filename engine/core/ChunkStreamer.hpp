@@ -35,7 +35,7 @@ inline i32 chunkCoordOf(f32 worldCoord, f32 chunkSize) {
 // differs — the worker payload, the GPU upload, the want/evict rules —
 // as small lambdas; the ring mechanics live here once.
 //
-// Threading contract (docs/PHASE-5.md): every method runs on the MAIN thread;
+// Threading contract (docs/ARCHITECTURE.md §7): every method runs on the MAIN thread;
 // only the queue is worker-fed. `Shared` is owned via shared_ptr and
 // captured by every job, so a job that outlives the system still has a
 // valid queue to push into (the TextureCache teardown-safety pattern).

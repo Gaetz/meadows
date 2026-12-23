@@ -4,7 +4,7 @@
 
 #include "engine/core/Defines.hpp"
 
-// The navigation seam (docs/HORIZONTAL-PASS.md) — INTERFACE ONLY by
+// The navigation seam (docs/ARCHITECTURE.md) — INTERFACE ONLY by
 // decision: Recast/Detour comes later; until then the 2D grid A*
 // (world/ai/GridNavigator) implements this contract. Consumers (AI
 // packages, schedules' travel, the player's companion someday) depend on

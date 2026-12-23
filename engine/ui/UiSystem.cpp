@@ -19,7 +19,7 @@
 #include "engine/rhi/Device.hpp"
 #include "engine/rhi/UniqueHandle.hpp"
 
-// RmlUi adapters over the RHI (docs/HORIZONTAL-PASS.md). Design notes:
+// RmlUi adapters over the RHI (docs/ARCHITECTURE.md). Design notes:
 //  - Geometry is COMPILED (static VB/IB per handle): RmlUi compiles once
 //    and re-renders many frames — a perfect fit for retained buffers.
 //  - Colors arrive premultiplied; the pipeline blends ONE/1-SRC_ALPHA

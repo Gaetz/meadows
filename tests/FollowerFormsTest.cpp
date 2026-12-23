@@ -12,7 +12,7 @@
 #include "gameplay/save/SaveForms.hpp"
 #include "gameplay/save/SaveState.hpp"
 
-// The follower data socle (docs/CHANTIER-FOLLOWERS.md). Class curves
+// The follower data socle (docs/FOLLOWERS.md). Class curves
 // resolve into CoreAttributes, perks are ordinary childrenOf records,
 // FollowerState round-trips through the SavedStatsForm name-match bridge,
 // and the minimal `level` attribute rides the overlay.

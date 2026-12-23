@@ -261,7 +261,7 @@ bool WaterSimControl::simApplyPolicy(const Inputs& in) {
             if (simCfg.settleGated) {
                 // A cap-path reveal shows a window still moving — the
                 // shore dip a hard swap can flash (diagnosis lane for
-                // the reveal-gap report, docs/CPU-PERF.md).
+                // the reveal-gap report, docs/archive/chantiers/CPU-PERF.md).
                 LOG_INFO("Water sim: revealed at CAP ({:.1f} s, window "
                          "not calm — {} calm tick(s), last volume "
                          "{:.0f} m3)",

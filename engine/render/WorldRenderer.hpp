@@ -824,7 +824,7 @@ private:
     rhi::UniqueTexture whiteTexture; // albedoTexture = 0 -> plain tint
     rhi::UniqueSampler meshSampler;
     // Per-snapshot-entry GPU state (tiny N; instancing per model+material
-    // is the planned next step of the contract — HORIZONTAL-PASS note).
+    // is the planned next step of the contract — docs/ARCHITECTURE.md).
     // Unique members — vector erase/clear frees the GPU state.
     // std140 ModelUbo mirror, shared by the mesh and skinned draws.
     struct ModelUniforms {

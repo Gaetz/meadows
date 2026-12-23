@@ -248,7 +248,7 @@ void SceneEditor::draw(const EditorContext& ctx) {
             Vec3 ground;
             if (groundUnderMouse(ctx, mouse, ground)) {
                 // The cell under the hit — implicit cells
-                // (docs/IMPLICIT-CELLS.md): no more "authored cell or abort". A virgin
+                // (docs/ARCHITECTURE.md §3.1): no more "authored cell or abort". A virgin
                 // square is materialized live + recorded in the session
                 // (ensureCell), then adopted by the streamer so it is
                 // loaded exactly once. One gesture: Ctrl+Z removes the

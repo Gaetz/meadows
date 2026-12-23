@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U4-landscapescene.md
+// Subsystem map: docs/ARCHITECTURE.md §9
 
 #include <set>
 #include <deque>

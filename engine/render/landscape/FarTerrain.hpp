@@ -123,8 +123,8 @@ public:
     static vector<u8> bakeHorizons(const vector<f32>& heights, u32 n,
                                    f32 cell);
     static constexpr u32 kTreeAtlasUnit = 6; // uTreeAtlas (far_tree.frag)
-    // Draw in the main opaque pass, BEFORE the near terrain (depth does
-    // the layering). `cloudMapGroup` at its own slot (the Vulkan rule).
+    // Draw in the main opaque pass, AFTER the near opaques (they reject
+    // most of its fragments). `cloudMapGroup` at its own slot (the Vulkan rule).
     // `residencyGroup`: the FarResidencyUbo (kFarResidencyUbo) — the
     // resident near chunks the far ground is cut under; 0 = no cut.
     // `treeAtlasGroup`: the impostor atlas (TreeImpostorAtlas) at set 1

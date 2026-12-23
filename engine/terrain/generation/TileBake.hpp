@@ -86,7 +86,7 @@ struct TileBakeParams {
     // gains less than it costs (x4 cells) and 2 m REGRESSES (the
     // routing fragments into parallel rills in the micro-relief).
     f32 hydroTexel { 8.0f };
-    // The map-line lock (MapLine.hpp, docs/BATI.md seam journal): the
+    // The map-line lock (MapLine.hpp, docs/PAYSAGE.md §1.1): the
     // map hydrology cuts nothing within overlapMargin of the map's
     // lines, and the lines themselves are read above the maps (ring,
     // fine lines, held line lakes). Not reflected, so not in the bake

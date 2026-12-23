@@ -7,7 +7,7 @@
 #include "engine/render/landscape/HeightField.hpp"
 
 // Seconds-to-minutes cases (bakes, sims): the "slow" suite, skipped by
-// the fast run (-tse=slow), kept by the full one (docs/AUDIT/U9-tests.md).
+// the fast run (-tse=slow), kept by the full one (docs/TESTS.md).
 TEST_SUITE_BEGIN("slow");
 
 // The shared height pyramid (chantier économie, E3): worker-filled

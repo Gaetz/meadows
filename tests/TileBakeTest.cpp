@@ -10,7 +10,7 @@
 #include "game/TerrainBakeStreamer.hpp"
 
 // Seconds-to-minutes cases (bakes, sims): the "slow" suite, skipped by
-// the fast run (-tse=slow), kept by the full one (docs/AUDIT/U9-tests.md).
+// the fast run (-tse=slow), kept by the full one (docs/TESTS.md).
 TEST_SUITE_BEGIN("slow");
 
 // Sandbox tiles: deterministic bakes, the stage-1/stage-2 seam, and
@@ -281,7 +281,7 @@ TEST_CASE("full tile bake benchmark" * doctest::skip()) {
             r.region.width, "^2 texels, ", r.lakes.size(), " lakes, ",
             r.rivers.size(), " rivers");
     // Content hash over the raw height bytes: the bit-exactness proof
-    // reused by every chantier-économie brick (docs/CPU-PERF.md) — an
+    // reused by every chantier-économie brick (docs/archive/chantiers/CPU-PERF.md) — an
     // optimization that moves this hash changed the terrain.
     u64 h = 1469598103934665603ull; // FNV-1a
     const auto* bytes =

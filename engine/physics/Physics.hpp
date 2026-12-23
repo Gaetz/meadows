@@ -5,7 +5,7 @@
 
 #include "engine/core/Defines.hpp"
 
-// The physics seam (docs/HORIZONTAL-PASS.md): a narrow facade over Jolt. NO
+// The physics seam (docs/ARCHITECTURE.md): a narrow facade over Jolt. NO
 // Jolt type crosses this header (§3.1 pimpl rule) — swapping or upgrading
 // the physics engine stays a .cpp affair. Headless by nature: the physics
 // world belongs to the SIM side and is doctested without any renderer.

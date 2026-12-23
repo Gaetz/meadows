@@ -58,7 +58,7 @@ struct RenderSnapshot {
     // query order within a layer — no depth buffer in the 2D phase).
     vector<Sprite> sprites;
 
-    // 3D meshes (contract: docs/HORIZONTAL-PASS.md). Guids, not GPU
+    // 3D meshes (contract: docs/ARCHITECTURE.md). Guids, not GPU
     // handles: the 3D frontend
     // owns a mesh/material residency cache (the TextureCache pattern) and
     // resolves them at submit — a pending asset draws a placeholder,

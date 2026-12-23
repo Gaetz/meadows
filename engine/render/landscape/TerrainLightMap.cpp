@@ -21,7 +21,7 @@ namespace {
 // pyramid — the ~89 samples per texel then read grids (footprint
 // growing with the march distance) instead of the pointwise function;
 // this is what turned the bake from minutes into ~a second
-// (docs/CPU-PERF.md). Null = the exact path, bit-identical to before.
+// (docs/archive/chantiers/CPU-PERF.md). Null = the exact path, bit-identical to before.
 // `skyIn` (nullable): the texel's sky openness from the previous bake
 // of the same ground — the openness loop is skipped and the value
 // copied (TerrainLightMap::lastPixels).
