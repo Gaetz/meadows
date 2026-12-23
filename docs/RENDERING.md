@@ -657,7 +657,11 @@ MoltenVK exposes no RT anyway).
   the `applyFog(color, pos, cloudVis)` overload (sun lobe × cloudVis,
   gradient dimmed a touch) so the curtains continue to the horizon —
   water/mesh/skinned keep the neutral overload (no cloud map bound in
-  those passes; revisit if the seam shows on the distant sea). Inject computes density (height fog + interior dust with
+  those passes; revisit if the seam shows on the distant sea). Skinned
+  characters shade skin, hair and eyes with their own sun terms in that
+  same forward pass (`character_light.glsl`; models, sources and the
+  lighting contract: `docs/PERSONNAGES.md`, "shaders de peau, de cheveux et
+  d'yeux"). Inject computes density (height fog + interior dust with
   drifting value-noise "wisps") and light (sun × phase × CSM+cloud
   visibility + `giAir` + the cell's cluster-listed local lights, window
   projectors carving dust slabs, key-shadow atlas clipping beams);

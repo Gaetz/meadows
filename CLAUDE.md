@@ -590,6 +590,14 @@ touching the corresponding systems.
 >    `engine/dungeon/`, `world/dungeon/`, `game/scenes/MapDungeons`,
 >    `DungeonBench` ou `DungeonGenTool`.
 >
+> 8. **`docs/PERSONNAGES.md`** — la référence et le journal du chantier
+>    **PERSONNAGES** (ouvert le 2026-12-22) : création détaillée du corps
+>    et de la tête sur la base MakeHuman (CC0), morphs cuits sur le CPU,
+>    squelette recalculé par personnage, retargeting des animations,
+>    écran du créateur. À lire avant de toucher `engine/character/`,
+>    `engine/anim/Retarget`, la cuisson des personnages, `AppearanceForm`,
+>    `CharacterBench` ou `ChargenScreen`.
+>
 > Doc utilisateur/moddeur : `userdoc/README.md` (hub) — à maintenir à
 > chaque verticale livrée. Entrée du dépôt : `README.md`.
 
