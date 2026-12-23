@@ -4,6 +4,7 @@
 #include <map>
 #include <optional>
 
+#include "engine/anim/FootPlant.hpp"
 #include "engine/anim/Anim.hpp"
 #include "engine/anim/Inertialize.hpp"
 #include "engine/anim/Retarget.hpp" // anim::JointPath
@@ -21,6 +22,10 @@ struct WeaponForm;
 }
 namespace rhi {
 class Device;
+}
+
+namespace phys {
+class PhysicsWorld;
 }
 
 namespace game {
@@ -47,7 +52,7 @@ struct PlayerBodyContext {
 //
 // It is built in layers. The BASE is the characters' own graph (idle, and
 // walk, jog, sprint mixed by the speed), its legs turned the way he goes;
-// empty-handed it is all there is. A weapon's clips lie OVER it from the
+// its feet on the ground that is there, empty-handed it is all there is. A weapon's clips lie OVER it from the
 // waist up, and the base's arm swing still reaches the hands in part.
 //
 // What the weapon layer plays is data (data::FirstPersonAnimForm). A clip
@@ -69,6 +74,12 @@ public:
         Vec3 eye { 0.0f }; // the camera the picture is taken from
         Vec3 velocity { 0.0f }; // over the ground, m/s
         bool grounded { true };
+        bool jumping { false }; // off the ground by his own legs
+        bool bentLow { false };
+        // The eye over the feet as this stance has it. Knocked flat,
+        // `eyeHeight` is far less: the body then sinks with the view.
+        f32 stanceEyeHeight { 1.6f };
+        const phys::PhysicsWorld* physics { nullptr }; // under the feet
         // The melee weapon in hand; null = none drawn, or one the body does
         // not animate (fists, a bow: they keep the simulated viewmodel).
         const data::WeaponForm* weapon { nullptr };
@@ -168,6 +179,7 @@ private:
         Mat4 grip { 1.0f };
         f32 leftHandGrip { 0.0f };
         array<f32, 2> sway { 0.0f, 0.0f }; // weapon hand, free hand
+        f32 lookLag { 0.0f };
         Clip idle;
         Clip block;
         Clip heavy;
@@ -184,12 +196,15 @@ private:
     void extractTrail(render::RenderSnapshot& out) const;
     void pose(const Clip& clip, f32 time, anim::Pose& out) const;
     // `view` = the share of the set's raise and offset in force.
-    // `sway` = how far the stride carries each hand off its place.
+    // `sway` = how far the stride carries each hand off its place, `lag` =
+    // how far the hands are behind the view (turns about y and x, radians).
     void reach(const Set& set, const Clip& clip, f32 time, f32 view,
-               const array<Vec3, 2>& sway, anim::Pose& out);
+               const array<Vec3, 2>& sway, const Vec2& lag,
+               anim::Pose& out);
     void buildLocomotion(const PlayerBodyContext& ctx);
     // The base layer this frame, and the arms' swing in it.
     void locomotion(const Frame& frame, f32 dt, anim::Pose& out);
+    void followLook(const Frame& frame, f32 dt);
     void lockHips(anim::Pose& out) const;
     Vec3 handPlace(const anim::Pose& posed, size_t side);
 
@@ -214,10 +229,17 @@ private:
     uptr<anim::GraphInstance> base_;
     vector<f32> weaponLayer_; // per joint: 1 from the waist up
     i32 waist_ { -1 };
-    // Per gait of the moving state: where the hands are on average over the
-    // cycle; their swing is what they do around it.
-    const vector<anim::GraphGait>* gaits_ { nullptr };
+    // Per clip of the base graph: where the hands are on average over it;
+    // their swing is what they do around that.
     vector<array<Vec3, 2>> handMean_;
+    anim::FootPlanter feet_;
+    f32 airSeconds_ { 0.0f };
+    // How far the weapon is behind the view, and how fast it catches up:
+    // turns about the body's y and x, radians, before FirstPersonAnimForm's
+    // share.
+    Vec2 lag_ { 0.0f };
+    Vec2 lagSpeed_ { 0.0f };
+    std::optional<Vec2> lookedAt_; // last frame's yaw and pitch
     array<Vec3, 2> swing_ { Vec3 { 0.0f }, Vec3 { 0.0f } };
     f32 baseTime_ { 0.0f };
     f32 legTurn_ { 0.0f };    // the legs' heading off the body's, radians

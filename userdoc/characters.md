@@ -163,6 +163,7 @@ changes every one-handed weapon at once. Bows and bare fists do not use it.
 | `shoulderOffset` | Moves the shoulders: more arm in view, and as much more reach |
 | `gripTurn`, `gripOffset` | The weapon in the fist (degrees, metres; the blade runs along +y) |
 | `weaponSway`, `freeHandSway` | How much of the arms' swing reaches each hand when the player walks or runs, 0 to 1 |
+| `lookLag` | How far the weapon falls behind a turn of the head: more for a heavy one, 0 = nailed to the view |
 | `leftHandGrip` | Metres below the right hand where the left one holds the handle; 0 = free hand |
 
 Light attacks are `FirstPersonAttackForm` children (`parent`, `clip`,
@@ -194,13 +195,15 @@ How a blow feels is data too:
 | `WeaponForm` | `hitStop` | Seconds the swing, and the one hit, hang at the impact (half as much again for a heavy); 0 = none |
 | player feel tuning | `bladeTrail` | Opacity of the smear behind the blade; 0 = none |
 | player feel tuning | `attackCameraMotion` | How much the view follows the blow; 0 = a still camera. Aim never moves |
+| player feel tuning | `landingDip` | How far the eye dips on landing; 0 = not at all |
 
 The view follows the clip's own `fp_eye` joint: turn it in the animation and
 the picture turns with it.
 
 Try things live in the console: `fp weapon <EditorId>`, `fp attack`,
 `fp clip idle|attack|heavy|block <AnimationName>`,
-`fp move <right> <ahead> [sprint]` to walk without the keys,
+`fp move <right> <ahead> [sprint]`, `fp jump`,
+`fp sneak` and `fp turn <degrees/s>` to move without the keys,
 `fp view <raise> <left> <up> <ahead> <strikeShare>`, and
 `fp hold <attack number|idle|block|heavy> <seconds>` to freeze one moment
 (`1c` = attack 1 as it chains)

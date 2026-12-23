@@ -116,6 +116,9 @@ struct GraphGait {
     u32 clip { 0 };
     f32 speed { 1.0f }; // m/s at rate 1
     f32 phase { 0.0f };
+    // The feet are thrown this much further than the clip has them (whoever
+    // poses the legs does it: FootPlanter), so `speed` counts it in.
+    f32 stride { 1.0f };
 };
 
 struct GraphState {
@@ -123,6 +126,9 @@ struct GraphState {
     f32 speed { 1.0f };
     bool loop { true };
     f32 referenceSpeed { 0.0f }; // > 0: playback *= entitySpeed / this
+    // Its feet stand on the ground: they follow it where it is not level
+    // (FootPlanter). Not a jump, nor a man lying down.
+    bool planted { false };
     // Not empty = a BLENDED state (walk, jog, sprint): the two gaits around
     // the entity's speed are mixed, in step with each other, at the cadence
     // that keeps the feet on the ground. Slowest first. `clip` and
@@ -192,6 +198,18 @@ public:
     void evaluate(Pose& inOut) const;
 
     u32 currentState() const { return current; }
+    // What plays now: `weight` of `to` over `from`, the same state where
+    // nothing fades.
+    struct StateMix {
+        u32 from { 0 };
+        u32 to { 0 };
+        f32 weight { 0.0f };
+    };
+    StateMix stateMix() const;
+    // GraphGait::stride and GraphState::planted (0..1) of what plays now,
+    // mixed as the poses are.
+    f32 stride() const;
+    f32 planted() const;
     // The state being faded to, else the current one.
     u32 leadingState() const { return blendRemaining > 0.0f ? next : current; }
     bool blending() const { return blendRemaining > 0.0f; }

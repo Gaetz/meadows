@@ -245,6 +245,7 @@ new = true
 editorId = "CharStateIdle"
 parent = "2b5e7d10-0000-4000-8000-0000000000f0"
 clip = "2b5e7d10-0000-4000-8000-0000000000e1"
+planted = true
 
 [[records]]
 form = "2b5e7d10-0000-4000-8000-0000000000f2"
@@ -253,6 +254,7 @@ new = true
 [records.fields]
 editorId = "CharStateMove"
 parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+planted = true
 
 # Walk, jog and sprint are gaits of that one state, mixed by the speed; each
 # `speed` is what the clip's planted foot measures.
@@ -292,6 +294,387 @@ parent = "2b5e7d10-0000-4000-8000-0000000000f2"
 clip = "2b5e7d10-0000-4000-8000-00000c4a2310"
 speed = 8.5
 
+# Jumping, falling, landing, and moving bent low. The runtime feeds `jump`
+# (1 = off the ground by his own legs), `air` (seconds off it) and `crouch`.
+# The jump's clip opens on the crouch before it; the game leaves the ground
+# at once, so it is cut in as the legs push.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2311"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "CharJump"
+asset = "2b5e7d10-0000-4000-8000-0000000000e0"
+animationName = "Jump_Start"
+start = 0.15
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2312"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "CharFall"
+asset = "2b5e7d10-0000-4000-8000-0000000000e0"
+animationName = "Jump_Loop"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2313"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "CharLand"
+asset = "2b5e7d10-0000-4000-8000-0000000000e0"
+animationName = "Jump_Land"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2314"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "CharCrouchIdle"
+asset = "2b5e7d10-0000-4000-8000-0000000000e0"
+animationName = "Crouch_Idle_Loop"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2315"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "CharCrouchWalk"
+asset = "2b5e7d10-0000-4000-8000-0000000000e0"
+animationName = "Crouch_Fwd_Loop"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2320"
+type = "AnimStateForm"
+new = true
+[records.fields]
+editorId = "CharStateJump"
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+clip = "2b5e7d10-0000-4000-8000-00000c4a2311"
+speed = 1.3
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2321"
+type = "AnimStateForm"
+new = true
+[records.fields]
+editorId = "CharStateFall"
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+clip = "2b5e7d10-0000-4000-8000-00000c4a2312"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2322"
+type = "AnimStateForm"
+new = true
+[records.fields]
+editorId = "CharStateLand"
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+clip = "2b5e7d10-0000-4000-8000-00000c4a2313"
+speed = 1.6
+planted = true
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2323"
+type = "AnimStateForm"
+new = true
+[records.fields]
+editorId = "CharStateCrouch"
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+clip = "2b5e7d10-0000-4000-8000-00000c4a2314"
+planted = true
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2324"
+type = "AnimStateForm"
+new = true
+[records.fields]
+editorId = "CharStateCrouchMove"
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+planted = true
+
+# The clip creeps; past that the same steps are thrown longer, or the feet
+# would scuttle.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2303"
+type = "AnimGaitForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2324"
+clip = "2b5e7d10-0000-4000-8000-00000c4a2315"
+speed = 0.78
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2304"
+type = "AnimGaitForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2324"
+clip = "2b5e7d10-0000-4000-8000-00000c4a2315"
+speed = 1.48
+stride = 1.9
+
+# File order is priority: these are asked before walking and standing are.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2330"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-0000000000f1"
+to = "2b5e7d10-0000-4000-8000-00000c4a2320"
+param = "jump"
+threshold = 0.5
+blendTime = 0.08
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2331"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-0000000000f2"
+to = "2b5e7d10-0000-4000-8000-00000c4a2320"
+param = "jump"
+threshold = 0.5
+blendTime = 0.08
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2332"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2323"
+to = "2b5e7d10-0000-4000-8000-00000c4a2320"
+param = "jump"
+threshold = 0.5
+blendTime = 0.08
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2333"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2324"
+to = "2b5e7d10-0000-4000-8000-00000c4a2320"
+param = "jump"
+threshold = 0.5
+blendTime = 0.08
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2334"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2322"
+to = "2b5e7d10-0000-4000-8000-00000c4a2320"
+param = "jump"
+threshold = 0.5
+blendTime = 0.08
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2335"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-0000000000f1"
+to = "2b5e7d10-0000-4000-8000-00000c4a2321"
+param = "air"
+threshold = 0.3
+blendTime = 0.15
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2336"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-0000000000f2"
+to = "2b5e7d10-0000-4000-8000-00000c4a2321"
+param = "air"
+threshold = 0.3
+blendTime = 0.15
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2337"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2323"
+to = "2b5e7d10-0000-4000-8000-00000c4a2321"
+param = "air"
+threshold = 0.3
+blendTime = 0.15
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2338"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2324"
+to = "2b5e7d10-0000-4000-8000-00000c4a2321"
+param = "air"
+threshold = 0.3
+blendTime = 0.15
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2339"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2320"
+to = "2b5e7d10-0000-4000-8000-00000c4a2322"
+param = "air"
+compare = "less"
+threshold = 0.001
+blendTime = 0.08
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a233a"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2321"
+to = "2b5e7d10-0000-4000-8000-00000c4a2322"
+param = "air"
+compare = "less"
+threshold = 0.001
+blendTime = 0.08
+
+# Late on purpose: a fade cannot be cut, and one begun just before the ground
+# would hold the landing back.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a233b"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2320"
+to = "2b5e7d10-0000-4000-8000-00000c4a2321"
+param = "air"
+threshold = 1.6
+blendTime = 0.3
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a233c"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-0000000000f1"
+to = "2b5e7d10-0000-4000-8000-00000c4a2323"
+param = "crouch"
+threshold = 0.5
+blendTime = 0.22
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a233d"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-0000000000f2"
+to = "2b5e7d10-0000-4000-8000-00000c4a2324"
+param = "crouch"
+threshold = 0.5
+blendTime = 0.22
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a233e"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2323"
+to = "2b5e7d10-0000-4000-8000-0000000000f1"
+param = "crouch"
+compare = "less"
+threshold = 0.5
+blendTime = 0.22
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a233f"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2324"
+to = "2b5e7d10-0000-4000-8000-0000000000f2"
+param = "crouch"
+compare = "less"
+threshold = 0.5
+blendTime = 0.22
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2340"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2323"
+to = "2b5e7d10-0000-4000-8000-00000c4a2324"
+param = "speed"
+threshold = 0.4
+blendTime = 0.2
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2341"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2324"
+to = "2b5e7d10-0000-4000-8000-00000c4a2323"
+param = "speed"
+compare = "less"
+threshold = 0.35
+blendTime = 0.25
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2342"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2322"
+to = "2b5e7d10-0000-4000-8000-00000c4a2323"
+param = "crouch"
+threshold = 0.5
+blendTime = 0.2
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2343"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2322"
+to = "2b5e7d10-0000-4000-8000-0000000000f2"
+param = "speed"
+threshold = 0.5
+blendTime = 0.3
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2344"
+type = "AnimTransitionForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+from = "2b5e7d10-0000-4000-8000-00000c4a2322"
+to = "2b5e7d10-0000-4000-8000-0000000000f1"
+waitForEnd = true
+blendTime = 0.2
+
 [[records]]
 form = "2b5e7d10-0000-4000-8000-0000000000f4"
 type = "AnimTransitionForm"
@@ -301,7 +684,7 @@ parent = "2b5e7d10-0000-4000-8000-0000000000f0"
 from = "2b5e7d10-0000-4000-8000-0000000000f1"
 to = "2b5e7d10-0000-4000-8000-0000000000f2"
 param = "speed"
-threshold = 0.1
+threshold = 0.4
 blendTime = 0.2
 
 [[records]]
@@ -314,7 +697,7 @@ from = "2b5e7d10-0000-4000-8000-0000000000f2"
 to = "2b5e7d10-0000-4000-8000-0000000000f1"
 param = "speed"
 compare = "less"
-threshold = 0.1
+threshold = 0.35
 blendTime = 0.25
 
 # The player's own body (docs/PERSONNAGES.md): the clips it plays seen
@@ -633,6 +1016,7 @@ new = true
 editorId = "CharStateAttack"
 parent = "2b5e7d10-0000-4000-8000-0000000000f0"
 clip = "2b5e7d10-0000-4000-8000-0000000000e8"
+planted = true
 
 # From ANY state (no `from`): the bandit may be idle or mid-chase when
 # the swing starts.

@@ -73,6 +73,7 @@ add_executable(true-adventurer
     scenes/LooseProps.cpp
     CharacterLibrary.cpp
     scenes/CharacterBench.cpp
+    scenes/FootGround.cpp
     scenes/PlayerBody.cpp
     scenes/ChargenScreen.cpp
     scenes/NpcSpawner.cpp

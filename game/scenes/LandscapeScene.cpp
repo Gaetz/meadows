@@ -2678,6 +2678,10 @@ void LandscapeScene::updatePlayerBody(f32 dt) {
         frame.eye = flyCamera.camera.position;
         frame.velocity = playerController.smoothedVelocity();
         frame.grounded = playerController.body()->onGround();
+        frame.jumping = playerController.jumping();
+        frame.bentLow = playerController.bentLow();
+        frame.stanceEyeHeight = playerController.stanceEyeHeight();
+        frame.physics = physics.get();
         frame.yaw = flyCamera.camera.yaw;
         frame.pitch = flyCamera.camera.pitch;
         frame.eyeHeight =
@@ -4874,6 +4878,20 @@ void LandscapeScene::createConsole() {
             playerController.driveByScript(axis, sprint != 0);
             return "usage: fp move <right -1..1> <ahead -1..1> [sprint 0|1]";
         }
+        if (verb == "jump") {
+            playerController.jumpByScript();
+            return "";
+        }
+        if (verb == "sneak") {
+            playerController.sneakByScript();
+            return "";
+        }
+        if (verb == "turn") {
+            f32 degrees = 0.0f;
+            in >> degrees;
+            playerController.turnByScript(glm::radians(degrees));
+            return "usage: fp turn <degrees a second>, 0 stops";
+        }
         // The weapon put in the bag and in hand, to look at each kind.
         if (verb == "weapon") {
             str name;
@@ -4937,7 +4955,9 @@ void LandscapeScene::createConsole() {
             return playerBody.audition(makePlayerBodyContext(), slot,
                                        animation, sources);
         }
-        return "fp aim <yaw> <pitch> | fp attack | fp move <right> <ahead> [sprint] | "
+        return "fp aim <yaw> <pitch> | fp attack | "
+               "fp move <right> <ahead> [sprint] | fp jump | fp sneak | "
+               "fp turn <degrees/s> | "
                "fp weapon <Name|none> | "
                "fp view <deg> <left> <up> <ahead> <strike> | "
                "fp clip idle|attack|heavy|block <AnimationName> | "

@@ -422,6 +422,39 @@ void GraphInstance::update(f32 dt, f32 entitySpeed) {
     checkTransitions();
 }
 
+GraphInstance::StateMix GraphInstance::stateMix() const {
+    if (blendRemaining <= 0.0f || blendDuration <= 0.0f) {
+        return { current, current, 0.0f };
+    }
+    return { current, next, 1.0f - blendRemaining / blendDuration };
+}
+
+f32 GraphInstance::stride() const {
+    if (desc.states.empty()) {
+        return 1.0f;
+    }
+    const auto of = [&](u32 index) {
+        const GraphState& state = desc.states[index];
+        if (state.gaits.empty()) {
+            return 1.0f;
+        }
+        const GaitMix mix = gaitMixAt(state.gaits, gaitSpeed);
+        return glm::mix(state.gaits[mix.from].stride,
+                        state.gaits[mix.to].stride, mix.weight);
+    };
+    const StateMix mix = stateMix();
+    return glm::mix(of(mix.from), of(mix.to), mix.weight);
+}
+
+f32 GraphInstance::planted() const {
+    if (desc.states.empty()) {
+        return 0.0f;
+    }
+    const StateMix mix = stateMix();
+    return glm::mix(desc.states[mix.from].planted ? 1.0f : 0.0f,
+                    desc.states[mix.to].planted ? 1.0f : 0.0f, mix.weight);
+}
+
 void GraphInstance::sampleState(const GraphState& state, f32 time,
                                 Pose& inOut) const {
     if (state.gaits.empty()) {

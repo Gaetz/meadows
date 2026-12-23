@@ -1,6 +1,7 @@
 #include "game/scenes/PlayerController.hpp"
 
 #include <cmath>
+#include <utility>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
@@ -776,7 +777,8 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
     // Ctrl: sneak toggle — the body CROUCHES to
     // half height (standing back up can be refused by a low ceiling),
     // steps soften, detection halves (State.Sneaking drives it all).
-    if (ctx.actions->pressed(input, InputAction::Sneak)) {
+    if (ctx.actions->pressed(input, InputAction::Sneak) ||
+        std::exchange(scriptSneak_, false)) {
         const bool want = !sneaking_;
         if (body_->setCrouched(want)) {
             sneaking_ = want;
@@ -915,6 +917,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     const f32 yaw = flyCamera.camera.yaw;
     const Vec3 forward { std::sin(yaw), 0.0f, -std::cos(yaw) };
     const Vec3 right { std::cos(yaw), 0.0f, std::sin(yaw) };
+    flyCamera.camera.yaw += scriptTurn_ * dt;
     const Vec2 axis = body.canMove ? platform::moveAxis(input) + scriptAxis_
                                    : Vec2 { 0.0f };
     const Vec3 wish = forward * axis.y + right * axis.x;
@@ -1052,7 +1055,9 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         dodgeTimer -= dt;
         velocity = dodgeDir * (jog * tuning.combat.dodgeSpeedMultiplier);
     }
-    if (ctx.actions->pressed(input, InputAction::Jump) &&
+    bool jumped = false;
+    if ((ctx.actions->pressed(input, InputAction::Jump) ||
+         std::exchange(scriptJump_, false)) &&
         !ctx.overencumbered && body.canJump) {
         // Jump velocity from the jumpPower stat (default sheet 104
         // → the previous hand-tuned 5.0 m/s via jumpPowerScale3D).
@@ -1064,6 +1069,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                    tuning.feel.jumpPowerScale3D;
         }
         body_->jump(jump);
+        jumped = body_->onGround();
     }
     body_->move(velocity, dt);
 
@@ -1072,11 +1078,17 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     // idiom); a lethal height goes through killOutright (the kill-z
     // idiom) so death flows through the normal pipeline.
     const bool grounded = body_->onGround();
+    jumping_ = jumped || (jumping_ && !grounded);
     const f32 feetY = body_->position().y;
     if (!grounded) {
         fallPeakY_ = wasGrounded_ ? feetY : glm::max(fallPeakY_, feetY);
     } else if (!wasGrounded_ && ctx.playerEntity.is_alive()) {
         const f32 fallHeight = fallPeakY_ - feetY;
+        if (fallHeight > 0.25f) {
+            landingDipSpeed_ += tuning.feel.landingDip *
+                                std::min(std::sqrt(19.6f * fallHeight) * 0.45f,
+                                         4.5f); // hand-tuned
+        }
         if (fallHeight >= tuning.combat.fallMinHeight) {
             gameplay::StatBlock block = gameplay::statBlockOf(ctx.playerEntity);
             if (fallHeight >= tuning.combat.fallLethalHeight) {
@@ -1098,7 +1110,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     }
     wasGrounded_ = grounded;
 
-    // The first-person player has no walk clip, so the
+    // The player's own clips fire no events: the
     // footstep AnimEvent is synthesized every strideLength meters of
     // grounded travel (NPCs get theirs from their clips' events).
     if (ctx.eventBus && body_->onGround()) {
@@ -1157,13 +1169,30 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                       ? glm::min(1.0f, kneelBlend_ + dt / kFallSeconds)
                       : glm::max(0.0f, kneelBlend_ - dt / kFallSeconds);
     // On the knees the eye sits at the crouch height.
+    constexpr f32 kCrouchSeconds = 0.22f; // hand-tuned
+    crouchBlend_ = std::clamp(
+        crouchBlend_ + (sneaking_ ? dt : -dt) / kCrouchSeconds, 0.0f, 1.0f);
     const f32 standing =
-        glm::mix(sneaking_ ? 0.5f : 1.0f, 0.5f, kneelBlend_);
+        glm::mix(glm::mix(1.0f, 0.5f, glm::smoothstep(0.0f, 1.0f,
+                                                      crouchBlend_)),
+                 0.5f, kneelBlend_);
+    // The landing: thrown down, pulled back up without a bounce.
+    constexpr f32 kDipRate = 12.0f; // 1/s
+    const f32 dipPull =
+        (landingDipSpeed_ + kDipRate * landingDip_) * std::exp(-kDipRate * dt);
+    const f32 dipped =
+        landingDip_ * std::exp(-kDipRate * dt) + dipPull * dt;
+    landingDipSpeed_ = dipPull - kDipRate * dipped;
+    landingDip_ = dipped;
+    stanceEyeHeight_ =
+        ctx.gameTuning.feel.eyeHeight * standing - landingDip_;
     const f32 eyeFactor = glm::mix(
         standing, ctx.gameTuning.feel.prostrateEyeFactor, prostrateBlend_);
     flyCamera.camera.position =
         body_->position() +
-        Vec3 { 0.0f, ctx.gameTuning.feel.eyeHeight * eyeFactor, 0.0f };
+        Vec3 { 0.0f,
+               ctx.gameTuning.feel.eyeHeight * eyeFactor - landingDip_,
+               0.0f };
     if (ctx.playerEntity.is_alive()) {
         auto& transform = ctx.playerEntity.get_mut<world::Transform>();
         transform.position = body_->position();

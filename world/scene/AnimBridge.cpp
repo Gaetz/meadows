@@ -88,7 +88,8 @@ std::optional<anim::GraphDesc> buildFromForms(const GraphForms& source,
                 gaits.push_back(
                     { *clip, std::max(gait->speed, 0.01f),
                       skeleton ? anim::gaitPhase(*skeleton, desc.clips[*clip])
-                               : 0.0f });
+                               : 0.0f,
+                      std::max(gait->stride, 0.1f) });
             }
         }
         std::stable_sort(gaits.begin(), gaits.end(),
@@ -110,6 +111,7 @@ std::optional<anim::GraphDesc> buildFromForms(const GraphForms& source,
             state->speed * (clipForm && gaits.empty() ? clipForm->rate : 1.0f);
         runtime.loop = clipForm ? clipForm->loop : true;
         runtime.referenceSpeed = state->referenceSpeed;
+        runtime.planted = state->planted;
         runtime.gaits = std::move(gaits);
         stateIndex.emplace(state->id, static_cast<u32>(desc.states.size()));
         desc.states.push_back(runtime);

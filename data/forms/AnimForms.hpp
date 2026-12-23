@@ -71,12 +71,16 @@ struct AnimStateForm : Form {
     // Anti-foot-sliding (in-place animation): playback rate is
     // scaled by (entity speed / referenceSpeed) when > 0.
     f32 referenceSpeed { 0.0f };
+    // The feet follow the ground under them where it is not level: standing,
+    // walking. Leave it off for a jump, a seat, a body lying down.
+    bool planted { false };
 
     REFLECT_BEGIN(AnimStateForm, Form)
         REFLECT_FIELD(parent)
         REFLECT_FIELD(clip)
         REFLECT_FIELD(speed)
         REFLECT_FIELD(referenceSpeed)
+        REFLECT_FIELD(planted)
     REFLECT_END()
 };
 
@@ -89,11 +93,16 @@ struct AnimGaitForm : Form {
     core::Guid parent; // AnimStateForm
     core::Guid clip;   // AnimClipForm, a looping cycle
     f32 speed { 1.0f };
+    // The legs are thrown this much further than the clip has them: a short
+    // cycle made to cover more ground without scuttling. `speed` counts it in
+    // (the clip's own x stride).
+    f32 stride { 1.0f };
 
     REFLECT_BEGIN(AnimGaitForm, Form)
         REFLECT_FIELD(parent)
         REFLECT_FIELD(clip)
         REFLECT_FIELD(speed)
+        REFLECT_FIELD(stride)
     REFLECT_END()
 };
 
@@ -195,6 +204,9 @@ struct FirstPersonAnimForm : Form {
     // runs (0..1): the weapon's, and the free hand's.
     f32 weaponSway { 0.2f };
     f32 freeHandSway { 0.7f };
+    // How far the weapon falls behind a turn of the head before it swings
+    // back: more for a heavier one, 0 = it is nailed to the view.
+    f32 lookLag { 0.35f };
 
     REFLECT_BEGIN(FirstPersonAnimForm, Form)
         REFLECT_FIELD(idle)
@@ -211,6 +223,7 @@ struct FirstPersonAnimForm : Form {
         REFLECT_FIELD(leftHandGrip)
         REFLECT_FIELD(weaponSway)
         REFLECT_FIELD(freeHandSway)
+        REFLECT_FIELD(lookLag)
     REFLECT_END()
 };
 

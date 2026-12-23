@@ -147,6 +147,9 @@ public:
         scriptAxis_ = axis;
         scriptSprint_ = sprint;
     }
+    void jumpByScript() { scriptJump_ = true; }
+    void sneakByScript() { scriptSneak_ = true; }
+    void turnByScript(f32 radiansPerSecond) { scriptTurn_ = radiansPerSecond; }
 
     // Per frame in Play (the scene gates on mode + body): melee on LMB,
     // mouselook, movement, jump, sprint cost, camera + entity-transform
@@ -167,6 +170,12 @@ public:
     // Ctrl toggles sneak: softer, quieter steps and halved detection —
     // at the price of a slow energy drain while moving.
     bool sneaking() const { return sneaking_; }
+    // For the body he sees: in a jump of his own (not a fall), bent low
+    // (sneaking, or on his knees), and how high over his feet the eye of
+    // that stance is — flat on the ground, the camera is far below it.
+    bool jumping() const { return jumping_; }
+    bool bentLow() const { return sneaking_ || kneelBlend_ > 0.5f; }
+    f32 stanceEyeHeight() const { return stanceEyeHeight_; }
 
     // The bow draw — 0..1 while LMB is held on a ranged weapon,
     // -1 when not drawing (the HUD gauge and the viewmodel arrow read
@@ -257,6 +266,9 @@ private:
     uptr<phys::CharacterBody> body_;
     Vec2 scriptAxis_ { 0.0f };
     bool scriptSprint_ { false };
+    bool scriptJump_ { false };  // consumed
+    bool scriptSneak_ { false }; // consumed
+    f32 scriptTurn_ { 0.0f };
     Vec3 velocity { 0.0f };  // smoothed horizontal velocity (m/s)
     f32 jumpSpeed { 5.0f };  // fallback only — the jumpPower stat drives it
     const data::WeaponForm* swingWeapon_ { nullptr };
@@ -287,6 +299,12 @@ private:
     f32 fallPeakY_ { 0.0f };
     // Sneak toggle (Ctrl) + its moving-only drain accumulator.
     bool sneaking_ { false };
+    f32 crouchBlend_ { 0.0f }; // 0 standing -> 1 crouched: the eye's way down
+    bool jumping_ { false };
+    f32 stanceEyeHeight_ { 1.7f };
+    // The eye's dip on landing: a spring, m and m/s.
+    f32 landingDip_ { 0.0f };
+    f32 landingDipSpeed_ { 0.0f };
     f32 sneakCostAccumulator { 0.0f };
     // 0 standing -> 1 lying: the eye drops on a posture break and rises
     // over getUpSeconds.

@@ -888,7 +888,26 @@ que nous n'avons pas, et le contenu est réservé à Unreal
   l'arme, 70 % pour la main libre), presque coupé pendant un coup.
 - `fp move <droite> <devant> [course]` fait marcher sans clavier.
 
-**Pas fait** : pieds posés sur le relief, saut, marche accroupie, pas de côté
-animés (les jambes pivotent), départs et arrêts. **Suite proposée**, dans cet
-ordre : pieds sur le relief (`TwoBoneIk` existe), saut et accroupi, retard de
-l'arme sur le regard.
+### 2026-12-23 — pieds sur le relief, saut, accroupi, retard de l'arme
+
+- **Pieds** (`anim::FootPlanter`, headless ; `game/scenes/FootGround` lance
+  les rayons) : chaque pied suit le sol sous lui, le bassin descend jusqu'où
+  le pied le plus bas l'exige, la semelle se couche sur la pente. PNJ et
+  joueur ; un état le demande par `planted`. PNJ : jusqu'à 18 m, en fondu.
+- **Joueur** : son corps se tient maintenant sur le vrai sol, sous l'œil de sa
+  posture (`stanceEyeHeight`). Avant, il pendait de la caméra, pieds 15 cm
+  trop haut debout et sous terre accroupi.
+- **Accroupi** : deux états de plus, la caméra descend en 0,22 s au lieu de
+  sauter. Le clip rampe à 0,78 m/s pour une marche furtive de 3 m/s :
+  `AnimGaitForm.stride` allonge le pas (x 1,9) plutôt que d'affoler la cadence.
+- **Saut** : départ, chute, réception, sur les paramètres `jump` et `air` ;
+  la vue fléchit à la réception (`landingDip`). Un fondu ne s'interrompt pas :
+  passer à la chute juste avant le sol retardait la réception de 0,3 s, d'où
+  le seuil tardif (1,6 s en l'air).
+- **Arme en retard sur le regard** (`lookLag`) : un ressort peu amorti, 5° au
+  plus à 200°/s, presque coupé pendant un coup.
+- Mesures (M1) : corps du joueur 0,06 ms, pieds d'un PNJ 0,023 ms, main
+  immobile à moins de 0,1 mm d'une image à l'autre.
+
+**Pas fait** : PNJ qui sautent ou s'accroupissent, pas de côté animés, départs
+et arrêts, bruit de pas du joueur calé sur ses pieds (il suit la distance).

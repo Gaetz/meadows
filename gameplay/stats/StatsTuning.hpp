@@ -453,6 +453,8 @@ struct PlayerFeelTuningForm : data::Form {
     // How much the view follows an attack (its clip's own eye motion): 1 = as
     // animated, 0 = a still camera. The picture only: aim never moves.
     f32 attackCameraMotion { 1.0f };
+    // How far the eye dips on landing; 0 = not at all.
+    f32 landingDip { 1.0f };
     // Opacity of the smear behind a swung blade; 0 = none.
     f32 bladeTrail { 0.45f };
     // The defeated player waits for a follower's aid this long before his
@@ -511,6 +513,7 @@ struct PlayerFeelTuningForm : data::Form {
         REFLECT_FIELD(throwMaxSpeed)
         REFLECT_FIELD(throwChargeSeconds)
         REFLECT_FIELD(attackCameraMotion)
+        REFLECT_FIELD(landingDip)
         REFLECT_FIELD(bladeTrail)
         REFLECT_FIELD(aidWaitSeconds)
         REFLECT_FIELD(pickpocketBaseChance)

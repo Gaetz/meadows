@@ -8,6 +8,7 @@
 #include "data/plugins/PluginLoader.hpp"
 #include "data/plugins/Resolver.hpp"
 #include "engine/anim/Anim.hpp"
+#include "engine/anim/FootPlant.hpp"
 #include "engine/anim/Inertialize.hpp"
 #include "engine/anim/Retarget.hpp"
 #include "engine/anim/TwoBoneIk.hpp"
@@ -1153,4 +1154,139 @@ TEST_CASE("a blended state mixes gaits in step, at the speed's cadence") {
     graph.update(0.0f, 9.0f);
     CHECK(lead() == doctest::Approx(0.7f).epsilon(0.02));
     CHECK(anim::gaitMixAt(moving.gaits, 0.2f).weight == doctest::Approx(0.0f));
+}
+
+// --- Feet on the ground ------------------------------------------------------------
+
+namespace {
+
+// Hips at 1 m, a leg of twice 0.5 m each side, slightly bent, feet below.
+anim::Skeleton legged() {
+    anim::Skeleton skeleton;
+    const auto add = [&](const char* name, i32 parent, const Vec3& at) {
+        anim::Joint joint;
+        joint.name = name;
+        joint.parent = parent;
+        joint.bindPosition = at;
+        skeleton.joints.push_back(joint);
+    };
+    add("pelvis", -1, { 0.0f, 1.0f, 0.0f });
+    for (const auto& [side, x] : { std::pair { "l", 0.1f }, { "r", -0.1f } }) {
+        const i32 thigh = static_cast<i32>(skeleton.joints.size());
+        add((str { "thigh_" } + side).c_str(), 0, { x, 0.0f, 0.0f });
+        add((str { "calf_" } + side).c_str(), thigh, { 0.0f, -0.46f, 0.08f });
+        add((str { "foot_" } + side).c_str(), thigh + 1,
+            { 0.0f, -0.46f, -0.08f });
+    }
+    return skeleton;
+}
+
+} // namespace
+
+TEST_CASE("feet follow the ground, the hips only as far as they must") {
+    const anim::Skeleton skeleton = legged();
+    anim::FootPlanter planter;
+    REQUIRE(planter.bind(skeleton));
+    anim::Pose rest;
+    anim::bindPose(skeleton, rest);
+    vector<Mat4> model;
+    const auto placed = [&](const anim::FootPlanter::Stance& stance,
+                            const array<anim::FootPlanter::Ground, 2>& ground) {
+        planter.reset();
+        anim::Pose pose = rest;
+        planter.apply(skeleton, pose, stance, ground, 0.016f);
+        anim::modelMatrices(skeleton, pose, model);
+        return array<Vec3, 3> { Vec3 { model[0][3] }, Vec3 { model[3][3] },
+                                Vec3 { model[6][3] } };
+    };
+    anim::FootPlanter::Stance stance;
+    stance.hips = 0;
+
+    // Level: the pose as it is.
+    auto at = placed(stance, {});
+    CHECK(at[0].y == doctest::Approx(1.0f));
+    CHECK(at[1].y == doctest::Approx(0.08f));
+    CHECK(at[2].z == doctest::Approx(0.0f).epsilon(0.001));
+
+    // One foot down a step: the hips go with it, the other knee bends.
+    anim::FootPlanter::Ground lower;
+    lower.height = -0.2f;
+    at = placed(stance, { lower, {} });
+    CHECK(at[0].y == doctest::Approx(0.8f));
+    CHECK(at[1].y == doctest::Approx(-0.12f).epsilon(0.01));
+    CHECK(at[2].y == doctest::Approx(0.08f).epsilon(0.01));
+
+    // One foot up on it: the hips stay... at the lower foot's height.
+    anim::FootPlanter::Ground higher;
+    higher.height = 0.2f;
+    at = placed(stance, { higher, {} });
+    CHECK(at[0].y == doctest::Approx(1.0f));
+    CHECK(at[1].y == doctest::Approx(0.28f).epsilon(0.01));
+
+    // The sole lies along the slope.
+    anim::FootPlanter::Ground slope;
+    slope.normal = glm::normalize(Vec3 { 0.0f, 1.0f, -0.4f });
+    placed(stance, { slope, slope });
+    CHECK(glm::dot(glm::normalize(Vec3 { model[3][1] }), slope.normal) >
+          0.999f);
+
+    // In the air nothing holds the feet.
+    stance.weight = 0.0f;
+    at = placed(stance, { lower, higher });
+    CHECK(at[0].y == doctest::Approx(1.0f));
+    CHECK(at[1].y == doctest::Approx(0.08f));
+
+    // Bent low under an eye that came down: the whole pose goes up in the
+    // body's space, and the feet with it.
+    stance.weight = 1.0f;
+    stance.floor = 0.3f;
+    at = placed(stance, {});
+    CHECK(at[0].y == doctest::Approx(1.3f));
+    CHECK(at[2].y == doctest::Approx(0.38f));
+}
+
+TEST_CASE("a longer stride goes the way he walks, and counts in the cadence") {
+    const anim::Skeleton skeleton = legged();
+    anim::FootPlanter planter;
+    REQUIRE(planter.bind(skeleton));
+    anim::Pose pose;
+    anim::bindPose(skeleton, pose);
+    pose[1].rotation = glm::angleAxis(-0.3f, Vec3 { 1.0f, 0.0f, 0.0f });
+    anim::FootPlanter::Stance stance;
+    stance.hips = 0;
+    const Vec3 clip = planter.feet(skeleton, pose, stance)[0];
+    stance.stride = 1.5f;
+    const Vec3 longer = planter.feet(skeleton, pose, stance)[0];
+    CHECK(clip.z > 0.1f);
+    CHECK(longer.z == doctest::Approx(clip.z * 1.5f));
+    CHECK(longer.x == doctest::Approx(clip.x));
+    CHECK(longer.y == doctest::Approx(clip.y));
+}
+
+TEST_CASE("a graph says when the feet stand and how far they are thrown") {
+    anim::GraphDesc desc;
+    desc.clips = { stepping(1.0f, 0.3f, 0.0f) };
+    anim::GraphState creeping;
+    creeping.planted = true;
+    creeping.gaits = { { 0, 1.0f, 0.0f, 1.0f }, { 0, 2.0f, 0.0f, 2.0f } };
+    anim::GraphState leaping;
+    desc.states = { creeping, leaping };
+    anim::GraphTransition jump;
+    jump.from = 0;
+    jump.to = 1;
+    jump.param = "jump";
+    jump.threshold = 0.5f;
+    jump.blendTime = 0.2f;
+    desc.transitions = { jump };
+    anim::GraphInstance graph { desc };
+    graph.update(0.1f, 1.5f);
+    CHECK(graph.stride() == doctest::Approx(1.5f));
+    CHECK(graph.planted() == doctest::Approx(1.0f));
+    graph.setParam("jump", 1.0f);
+    graph.update(0.0f, 1.5f);
+    graph.update(0.1f, 1.5f);
+    CHECK(graph.planted() == doctest::Approx(0.5f));
+    CHECK(graph.stateMix().to == 1);
+    graph.update(0.15f, 1.5f);
+    CHECK(graph.planted() == doctest::Approx(0.0f));
 }

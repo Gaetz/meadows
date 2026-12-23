@@ -1,6 +1,8 @@
 #include "game/scenes/NpcDirector.hpp"
 
 #include "engine/anim/Retarget.hpp"
+#include "engine/physics/Physics.hpp"
+#include "game/scenes/FootGround.hpp"
 #include "game/scenes/NpcMovement.hpp"
 
 #include <cmath>
@@ -339,7 +341,15 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             npc.entity.get<gameplay::MeleeSwing>().phase ==
             gameplay::SwingPhase::Charging;
         npc.anim->update(charging ? 0.0f : bodyDt, npc.speed);
-        poseNpc(npc);
+        // Feet on the ground are seen from near only.
+        constexpr f32 kFeetSeen = 18.0f;  // m
+        constexpr f32 kFeetWhole = 13.0f; // m
+        const f32 away =
+            ctx.player && npc.airHeight <= 0.0f
+                ? glm::length(ctx.player->position() - transform.position)
+                : kFeetSeen;
+        poseNpc(npc, bodyDt, away < kFeetSeen ? ctx.physics : nullptr,
+                1.0f - glm::smoothstep(kFeetWhole, kFeetSeen, away));
 
         // The swing machine + the blade-touch hit + the guard
         // roll/mirror — after the pose evaluation (the hit segment
@@ -362,12 +372,37 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
     }
 }
 
-void poseNpc(Npc& npc) {
+void poseNpc(Npc& npc, f32 dt, const phys::PhysicsWorld* physics, f32 share) {
     anim::bindPose(npc.rig->skeleton, npc.pose);
     npc.anim->evaluate(npc.pose);
     if (npc.clipSkeleton) {
         anim::rescaleHips(npc.pose, npc.hipsJoint, *npc.clipSkeleton,
                           npc.rig->skeleton);
+    }
+    if (!physics) {
+        npc.feet.reset();
+    } else {
+        const anim::Skeleton& skeleton = npc.rig->skeleton;
+        if (!npc.feetBound) {
+            npc.feetBound = true;
+            npc.feet.bind(skeleton);
+        }
+        if (npc.feet.ready()) {
+            anim::FootPlanter::Stance stance;
+            stance.hips = npc.hipsJoint >= 0 ? npc.hipsJoint
+                                             : skeleton.findJoint("pelvis");
+            stance.stride = npc.anim->stride();
+            stance.weight = npc.anim->planted() * share;
+            const auto& transform = npc.entity.get<world::Transform>();
+            const Mat4 world =
+                glm::translate(Mat4 { 1.0f }, transform.position) *
+                glm::mat4_cast(transform.rotation);
+            npc.feet.apply(
+                skeleton, npc.pose, stance,
+                groundUnderFeet(*physics, world, transform.position.y,
+                                npc.feet.feet(skeleton, npc.pose, stance)),
+                dt);
+        }
     }
     anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);
 }

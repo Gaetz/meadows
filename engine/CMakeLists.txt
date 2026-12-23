@@ -10,6 +10,7 @@ add_library(meadows STATIC
     Engine.cpp
     Game.cpp
     anim/Anim.cpp
+    anim/FootPlant.cpp
     anim/GltfSkeleton.cpp
     anim/Inertialize.cpp
     anim/Retarget.cpp

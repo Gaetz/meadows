@@ -126,9 +126,18 @@ entity's real speed so feet don't slide). A state with `AnimGaitForm`
 children (`parent`, `clip`, `speed`) plays no clip of its own: it mixes the
 two gaits around the current speed, in step with each other — the base
 game's walk, jog and sprint. `speed` is the ground speed the cycle was made
-for, in m/s; add a gait by adding a record. Timeline events (`AnimEventForm`
-children of a clip: footsteps, hit frames) are the animation→gameplay
-bridge.
+for, in m/s; add a gait by adding a record. `stride` throws the legs
+further than the clip does, for a short cycle that must cover more ground
+(count it in `speed`). On a state, `planted = true` makes the feet follow
+the ground — slopes, steps; leave it off for a jump, a seat, a body lying
+down.
+
+The player's body plays the same graph, on four parameters: `speed` (m/s),
+`crouch` (1 = bent low), `jump` (1 = in a jump of his own) and `air`
+(seconds off the ground). NPCs feed `speed` only.
+
+Timeline events (`AnimEventForm` children of a clip: footsteps, hit
+frames) are the animation→gameplay bridge.
 
 The rest of a character's sheet is child records and appended fields on
 the same `ActorForm`:
