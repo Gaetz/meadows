@@ -915,7 +915,8 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     const f32 yaw = flyCamera.camera.yaw;
     const Vec3 forward { std::sin(yaw), 0.0f, -std::cos(yaw) };
     const Vec3 right { std::cos(yaw), 0.0f, std::sin(yaw) };
-    const Vec2 axis = body.canMove ? platform::moveAxis(input) : Vec2 { 0.0f };
+    const Vec2 axis = body.canMove ? platform::moveAxis(input) + scriptAxis_
+                                   : Vec2 { 0.0f };
     const Vec3 wish = forward * axis.y + right * axis.x;
     const bool moving = glm::dot(wish, wish) > 0.0f;
 
@@ -1013,8 +1014,9 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     // Overencumbered = no sprint, no jump (STATS.md §3 Utility).
     // No sprint behind a raised guard either.
     const bool sprinting = moving &&
-                           ctx.actions->down(input,
-                                             InputAction::SprintDodge) &&
+                           (scriptSprint_ ||
+                            ctx.actions->down(input,
+                                              InputAction::SprintDodge)) &&
                            energy > 1.0f && !ctx.overencumbered &&
                            !blocking && body.canSprint;
     // Crouched, the base pace is the sneakSpeed stat instead of the jog.

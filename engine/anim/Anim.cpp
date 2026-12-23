@@ -110,6 +110,76 @@ void blendPose(const Pose& from, const Pose& to, f32 alpha, Pose& out) {
     }
 }
 
+void layerPose(const Pose& over, const vector<f32>& weights, Pose& inOut) {
+    const size_t joints =
+        std::min({ over.size(), inOut.size(), weights.size() });
+    for (size_t i = 0; i < joints; ++i) {
+        const f32 weight = weights[i];
+        if (weight <= 0.0f) {
+            continue;
+        }
+        inOut[i].position =
+            glm::mix(inOut[i].position, over[i].position, weight);
+        inOut[i].rotation =
+            glm::slerp(inOut[i].rotation, over[i].rotation, weight);
+        inOut[i].scale = glm::mix(inOut[i].scale, over[i].scale, weight);
+    }
+}
+
+void layerPoseUpright(const Skeleton& skeleton, const Pose& over, i32 from,
+                      const vector<f32>& weights, Pose& inOut) {
+    layerPose(over, weights, inOut);
+    if (from < 0 || static_cast<size_t>(from) >= inOut.size() ||
+        over.size() != inOut.size()) {
+        return;
+    }
+    // The turn of everything above `from`, in each pose.
+    const auto above = [&](const Pose& pose) {
+        Quat turn { 1.0f, 0.0f, 0.0f, 0.0f };
+        for (i32 at = skeleton.joints[static_cast<size_t>(from)].parent;
+             at >= 0; at = skeleton.joints[static_cast<size_t>(at)].parent) {
+            turn = pose[static_cast<size_t>(at)].rotation * turn;
+        }
+        return turn;
+    };
+    const size_t joint = static_cast<size_t>(from);
+    const Quat under = above(inOut);
+    const Quat kept = glm::slerp(under * inOut[joint].rotation,
+                                 above(over) * over[joint].rotation,
+                                 weights[joint]);
+    inOut[joint].rotation = glm::normalize(glm::inverse(under) * kept);
+}
+
+f32 gaitPhase(const Skeleton& skeleton, const AnimClip& clip,
+              std::string_view leftFoot, std::string_view rightFoot) {
+    const i32 left = skeleton.findJoint(leftFoot);
+    const i32 right = skeleton.findJoint(rightFoot);
+    if (left < 0 || right < 0 || clip.duration <= 0.0f) {
+        return 0.0f;
+    }
+    // The first harmonic of how far one foot leads the other (a character
+    // faces +z): steadier than looking for the widest step.
+    constexpr u32 kSamples = 32;
+    f32 cosine = 0.0f;
+    f32 sine = 0.0f;
+    Pose pose;
+    vector<Mat4> model;
+    for (u32 i = 0; i < kSamples; ++i) {
+        const f32 share = static_cast<f32>(i) / kSamples;
+        bindPose(skeleton, pose);
+        samplePose(clip, share * clip.duration, pose);
+        modelMatrices(skeleton, pose, model);
+        const f32 lead = model[static_cast<size_t>(left)][3].z -
+                         model[static_cast<size_t>(right)][3].z;
+        cosine += lead * std::cos(share * 6.2831853f);
+        sine += lead * std::sin(share * 6.2831853f);
+    }
+    if (std::abs(cosine) + std::abs(sine) < 1.0e-5f) {
+        return 0.0f;
+    }
+    return glm::fract(std::atan2(sine, cosine) / 6.2831853f);
+}
+
 void modelMatrices(const Skeleton& skeleton, const Pose& pose,
                    vector<Mat4>& out) {
     out.resize(skeleton.joints.size());
@@ -194,9 +264,64 @@ f32 GraphInstance::playbackRate(const GraphState& state,
     return rate;
 }
 
+GaitMix gaitMixAt(const vector<GraphGait>& gaits, f32 speed) {
+    GaitMix mix;
+    for (u32 i = 0; i + 1 < gaits.size(); ++i) {
+        mix = { i, i + 1,
+                std::clamp((speed - gaits[i].speed) /
+                               std::max(gaits[i + 1].speed - gaits[i].speed,
+                                        1.0e-3f),
+                           0.0f, 1.0f) };
+        if (speed <= gaits[i + 1].speed) {
+            break;
+        }
+    }
+    return mix;
+}
+
+void GraphInstance::advanceGait(const GraphState& state, f32& phase, f32 dt,
+                                f32 entitySpeed, bool fireEvents) {
+    const GaitMix mix = gaitMixAt(state.gaits, std::abs(entitySpeed));
+    // Ground covered by one cycle: what keeps a planted foot planted.
+    const auto stride = [&](u32 gait) {
+        const GraphGait& g = state.gaits[gait];
+        return g.speed * desc.clips[g.clip].duration;
+    };
+    const f32 cycle =
+        std::max(glm::mix(stride(mix.from), stride(mix.to), mix.weight),
+                 1.0e-3f);
+    const f32 step = dt * state.speed * entitySpeed / cycle;
+    const f32 before = phase;
+    phase = glm::fract(phase + step);
+    if (!fireEvents || !eventSink || step == 0.0f) {
+        return;
+    }
+    // The heavier gait speaks for both: its feet are the ones seen.
+    const GraphGait& heard =
+        state.gaits[mix.weight < 0.5f ? mix.from : mix.to];
+    if (heard.clip >= desc.clipEvents.size()) {
+        return;
+    }
+    const f32 duration = std::max(desc.clips[heard.clip].duration, 1.0e-3f);
+    for (const AnimEvent& event : desc.clipEvents[heard.clip]) {
+        // How far along the way the event lies, from where the step began.
+        const f32 at = glm::fract(event.time / duration - heard.phase);
+        const f32 ahead = step > 0.0f ? glm::fract(at - before)
+                                      : glm::fract(before - at);
+        if (ahead > 0.0f && ahead <= std::abs(step)) {
+            eventSink(event.name);
+        }
+    }
+}
+
 void GraphInstance::advanceTime(f32 dt, f32 entitySpeed) {
+    gaitSpeed = std::abs(entitySpeed);
     const auto advance = [&](u32 stateIndex, f32& time, bool fireEvents) {
         const GraphState& state = desc.states[stateIndex];
+        if (!state.gaits.empty()) {
+            advanceGait(state, time, dt, entitySpeed, fireEvents);
+            return;
+        }
         const AnimClip& clip = desc.clips[state.clip];
         const f32 previous = time;
         time += dt * playbackRate(state, entitySpeed);
@@ -297,15 +422,46 @@ void GraphInstance::update(f32 dt, f32 entitySpeed) {
     checkTransitions();
 }
 
+void GraphInstance::sampleState(const GraphState& state, f32 time,
+                                Pose& inOut) const {
+    if (state.gaits.empty()) {
+        samplePose(desc.clips[state.clip], time, inOut);
+        return;
+    }
+    // Both gaits at the same point of the stride, whatever their lengths.
+    const auto sample = [&](u32 index, Pose& out) {
+        const GraphGait& gait = state.gaits[index];
+        const AnimClip& clip = desc.clips[gait.clip];
+        samplePose(clip, glm::fract(time + gait.phase) * clip.duration, out);
+    };
+    const GaitMix mix = gaitMixAt(state.gaits, gaitSpeed);
+    if (mix.weight >= 1.0f) {
+        sample(mix.to, inOut);
+        return;
+    }
+    Pose faster;
+    if (mix.weight > 0.0f) {
+        faster = inOut;
+        sample(mix.to, faster);
+    }
+    sample(mix.from, inOut);
+    if (mix.weight > 0.0f) {
+        blendPose(inOut, faster, mix.weight, inOut);
+    }
+}
+
 void GraphInstance::evaluate(Pose& inOut) const {
     if (desc.states.empty()) {
         return;
     }
-    const GraphState& state = desc.states[current];
-    samplePose(desc.clips[state.clip], currentTime, inOut);
-    if (blendRemaining > 0.0f && blendDuration > 0.0f) {
-        Pose target = inOut;
-        samplePose(desc.clips[desc.states[next].clip], nextTime, target);
+    Pose target;
+    const bool blending = blendRemaining > 0.0f && blendDuration > 0.0f;
+    if (blending) {
+        target = inOut;
+    }
+    sampleState(desc.states[current], currentTime, inOut);
+    if (blending) {
+        sampleState(desc.states[next], nextTime, target);
         const f32 alpha = 1.0f - blendRemaining / blendDuration;
         blendPose(inOut, target, alpha, inOut);
     }

@@ -45,7 +45,12 @@ struct PlayerBodyContext {
 // sword is drawn in the animated hand, and the melee hit test follows that
 // same blade (PlayerController reads weaponSocket()), as it does for NPCs.
 //
-// What it plays is data, by weapon (data::FirstPersonAnimForm). A clip
+// It is built in layers. The BASE is the characters' own graph (idle, and
+// walk, jog, sprint mixed by the speed), its legs turned the way he goes;
+// empty-handed it is all there is. A weapon's clips lie OVER it from the
+// waist up, and the base's arm swing still reaches the hands in part.
+//
+// What the weapon layer plays is data (data::FirstPersonAnimForm). A clip
 // gives the turns of the bones and where its hands go before its own eye;
 // the arms are then bent to put this body's hands there, so the reach of a
 // blow is an arm and a blade, whatever the clip.
@@ -62,6 +67,8 @@ public:
         f32 pitch { 0.0f }; // the camera's: the arms turn with the look
         f32 eyeHeight { 1.6f };
         Vec3 eye { 0.0f }; // the camera the picture is taken from
+        Vec3 velocity { 0.0f }; // over the ground, m/s
+        bool grounded { true };
         // The melee weapon in hand; null = none drawn, or one the body does
         // not animate (fists, a bow: they keep the simulated viewmodel).
         const data::WeaponForm* weapon { nullptr };
@@ -160,6 +167,7 @@ private:
         Vec3 shoulderOffset { 0.0f };
         Mat4 grip { 1.0f };
         f32 leftHandGrip { 0.0f };
+        array<f32, 2> sway { 0.0f, 0.0f }; // weapon hand, free hand
         Clip idle;
         Clip block;
         Clip heavy;
@@ -176,8 +184,14 @@ private:
     void extractTrail(render::RenderSnapshot& out) const;
     void pose(const Clip& clip, f32 time, anim::Pose& out) const;
     // `view` = the share of the set's raise and offset in force.
+    // `sway` = how far the stride carries each hand off its place.
     void reach(const Set& set, const Clip& clip, f32 time, f32 view,
-               anim::Pose& out);
+               const array<Vec3, 2>& sway, anim::Pose& out);
+    void buildLocomotion(const PlayerBodyContext& ctx);
+    // The base layer this frame, and the arms' swing in it.
+    void locomotion(const Frame& frame, f32 dt, anim::Pose& out);
+    void lockHips(anim::Pose& out) const;
+    Vec3 handPlace(const anim::Pose& posed, size_t side);
 
     CharacterAssets* assets_ { nullptr };
     bool dirty_ { true };
@@ -195,7 +209,20 @@ private:
     const Clip* playing_ { nullptr }; // last frame's
     vector<Mat4> jointModel_;
     vector<Mat4> palette_;
-    Clip idle_; // empty hands
+    Clip idle_; // empty hands, where the data has no graph for the base
+    uptr<anim::GraphDesc> baseGraph_; // `base_` references it
+    uptr<anim::GraphInstance> base_;
+    vector<f32> weaponLayer_; // per joint: 1 from the waist up
+    i32 waist_ { -1 };
+    // Per gait of the moving state: where the hands are on average over the
+    // cycle; their swing is what they do around it.
+    const vector<anim::GraphGait>* gaits_ { nullptr };
+    vector<array<Vec3, 2>> handMean_;
+    array<Vec3, 2> swing_ { Vec3 { 0.0f }, Vec3 { 0.0f } };
+    f32 baseTime_ { 0.0f };
+    f32 legTurn_ { 0.0f };    // the legs' heading off the body's, radians
+    bool backwards_ { false };
+    f32 swayShare_ { 1.0f };  // eased down while a blow is struck
     std::map<core::Guid, Set> sets_; // by form; addresses are kept
     Set* set_ { nullptr };           // the weapon's in hand
     core::Guid defaultSet_;

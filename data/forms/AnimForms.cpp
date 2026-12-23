@@ -10,6 +10,7 @@ void registerAnimFormTypes(FormTypeRegistry& registry) {
     registry.registerFormType<AnimGraphForm>();
     registry.registerFormType<AnimStateForm>();
     registry.registerFormType<AnimTransitionForm>();
+    registry.registerFormType<AnimGaitForm>();
     registry.registerFormType<RetargetMapForm>();
     registry.registerFormType<RetargetBoneForm>();
     registry.registerFormType<FirstPersonAnimForm>();

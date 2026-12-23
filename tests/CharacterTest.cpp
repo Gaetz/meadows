@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstring>
+#include <array>
 #include <filesystem>
 
 #include "engine/anim/GltfSkeleton.hpp"
@@ -1105,4 +1106,86 @@ twoSided = true
     world::varyDraft(forms, again, 0.7f, 99);
     CHECK(again.hair == varied.hair);
     CHECK(again.hairTint == varied.hairTint);
+}
+
+// What a player sees of a bad mix is feet: planted ones that skate. The base
+// game's own gaits, at the speeds adventure.toml gives them.
+TEST_CASE("walk, jog and sprint mix without the feet skating") {
+    const std::filesystem::path rig = "game/data/base/models/UAL1_Standard.glb";
+    if (!std::filesystem::exists(rig)) {
+        MESSAGE("UAL rig absent: case skipped");
+        return;
+    }
+    const auto skeleton = anim::loadGltfSkeleton(rig);
+    REQUIRE(skeleton.has_value());
+    const auto clips = anim::loadGltfAnimations(rig, *skeleton);
+    const auto desc = [&](bool inStep) {
+        anim::GraphDesc out;
+        anim::GraphState moving;
+        const std::pair<const char*, f32> gaits[] = {
+            { "Walk_Loop", 0.98f }, { "Jog_Fwd_Loop", 5.5f },
+            { "Sprint_Loop", 8.5f }
+        };
+        for (const auto& [name, speed] : gaits) {
+            for (const anim::GltfClip& named : clips) {
+                if (named.name == name) {
+                    moving.gaits.push_back(
+                        { static_cast<u32>(out.clips.size()), speed,
+                          inStep ? anim::gaitPhase(*skeleton, named.clip)
+                                 : 0.0f });
+                    out.clips.push_back(named.clip);
+                    break;
+                }
+            }
+        }
+        out.states = { moving };
+        return out;
+    };
+    // The mean slip of a foot while it is on the ground, as a share of the
+    // speed.
+    const auto gauge = [&](const anim::GraphDesc& graph, f32 speed) {
+        anim::GraphInstance instance { graph };
+        constexpr f32 dt = 1.0f / 240.0f;
+        const size_t balls[2] = {
+            static_cast<size_t>(skeleton->findJoint("ball_l")),
+            static_cast<size_t>(skeleton->findJoint("ball_r"))
+        };
+        vector<std::array<Vec3, 2>> feet;
+        vector<Mat4> model;
+        for (int i = 0; i < 480; ++i) {
+            instance.update(dt, speed);
+            anim::Pose pose;
+            anim::bindPose(*skeleton, pose);
+            instance.evaluate(pose);
+            anim::modelMatrices(*skeleton, pose, model);
+            feet.push_back({ Vec3 { model[balls[0]][3] },
+                             Vec3 { model[balls[1]][3] } });
+        }
+        f32 ground = 1.0e9f;
+        for (const auto& pair : feet) {
+            ground = std::min({ ground, pair[0].y, pair[1].y });
+        }
+        f32 slip = 0.0f;
+        int planted = 0;
+        for (size_t i = 1; i < feet.size(); ++i) {
+            for (int side = 0; side < 2; ++side) {
+                if (feet[i][side].y < ground + 0.025f) {
+                    slip += std::abs(
+                        (feet[i][side].z - feet[i - 1][side].z) / dt + speed);
+                    ++planted;
+                }
+            }
+        }
+        return slip / static_cast<f32>(std::max(planted, 1)) / speed;
+    };
+    const anim::GraphDesc inStep = desc(true);
+    const anim::GraphDesc asTheyCome = desc(false);
+    REQUIRE(inStep.states[0].gaits.size() == 3);
+    for (const f32 speed : { 0.98f, 1.8f, 2.5f, 3.5f, 5.0f, 7.0f, 10.0f }) {
+        const f32 slip = gauge(inStep, speed);
+        const f32 outOfStep = gauge(asTheyCome, speed);
+        MESSAGE(speed, " m/s: slip ", slip, ", out of step ", outOfStep);
+        CHECK(slip < 0.16f);
+        CHECK(slip < outOfStep + 0.02f);
+    }
 }

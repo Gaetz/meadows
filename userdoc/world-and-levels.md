@@ -122,7 +122,11 @@ state machine whose states and transitions are child records (a mod adds
 an animation or retunes a blend threshold with one record). Clips
 reference animations *inside* a glTF by name; they must be authored
 **in-place** (the engine drives movement, and syncs playback to the
-entity's real speed so feet don't slide). Timeline events (`AnimEventForm`
+entity's real speed so feet don't slide). A state with `AnimGaitForm`
+children (`parent`, `clip`, `speed`) plays no clip of its own: it mixes the
+two gaits around the current speed, in step with each other — the base
+game's walk, jog and sprint. `speed` is the ground speed the cycle was made
+for, in m/s; add a gait by adding a record. Timeline events (`AnimEventForm`
 children of a clip: footsteps, hit frames) are the animation→gameplay
 bridge.
 

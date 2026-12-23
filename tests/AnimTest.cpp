@@ -1034,3 +1034,123 @@ TEST_CASE("a changed clip takes over the pose and its speed, then lets go") {
     transition.apply(pose, 0.0f);
     CHECK(angleOf(pose) == doctest::Approx(1.0f));
 }
+
+// --- Gaits ----------------------------------------------------------------------
+
+TEST_CASE("a layer covers the joints it is given, by its weight") {
+    const anim::Skeleton skeleton =
+        armSkeleton({ 1.0f, 0.0f, 0.0f }, false, 1.0f);
+    anim::Pose base;
+    anim::bindPose(skeleton, base);
+    anim::Pose over = base;
+    for (anim::JointPose& joint : over) {
+        joint.rotation = glm::angleAxis(1.0f, Vec3 { 0.0f, 0.0f, 1.0f });
+    }
+    anim::Pose mixed = base;
+    anim::layerPose(over, { 0.0f, 0.0f, 0.5f, 1.0f }, mixed);
+    const auto angle = [](const anim::JointPose& joint) {
+        return 2.0f * std::atan2(joint.rotation.z, joint.rotation.w);
+    };
+    CHECK(angle(mixed[1]) == doctest::Approx(0.0f));
+    CHECK(angle(mixed[2]) == doctest::Approx(0.5f));
+    CHECK(angle(mixed[3]) == doctest::Approx(1.0f));
+
+    // Over a body that leans, an upright layer keeps its own aim.
+    anim::Pose leaning = base;
+    leaning[1].rotation =
+        glm::angleAxis(0.7f, glm::normalize(Vec3 { 1.0f, 1.0f, 0.0f }));
+    anim::Pose aimed = leaning;
+    anim::layerPoseUpright(skeleton, over, 2, { 0.0f, 0.0f, 1.0f, 1.0f },
+                           aimed);
+    vector<Mat4> wanted;
+    vector<Mat4> got;
+    anim::modelMatrices(skeleton, over, wanted);
+    anim::modelMatrices(skeleton, aimed, got);
+    CHECK(std::abs(glm::dot(glm::quat_cast(Mat3 { wanted[3] }),
+                            glm::quat_cast(Mat3 { got[3] }))) > 0.99999f);
+    CHECK(aimed[1].rotation == leaning[1].rotation);
+}
+
+namespace {
+
+// Two legs from the hips, straight, swinging about x: `phase` = the share of
+// the cycle at which the left one leads.
+anim::Skeleton walker() {
+    anim::Skeleton skeleton;
+    for (const char* name : { "pelvis", "foot_l", "foot_r" }) {
+        anim::Joint joint;
+        joint.name = name;
+        joint.parent = skeleton.joints.empty() ? -1 : 0;
+        skeleton.joints.push_back(joint);
+    }
+    skeleton.joints[0].bindPosition = { 0.0f, 1.0f, 0.0f };
+    return skeleton;
+}
+
+anim::AnimClip stepping(f32 duration, f32 reach, f32 phase) {
+    anim::AnimClip clip;
+    clip.duration = duration;
+    clip.tracks.resize(3);
+    for (int i = 0; i <= 32; ++i) {
+        const f32 share = static_cast<f32>(i) / 32.0f;
+        const f32 lead = std::cos((share - phase) * 6.2831853f) * reach;
+        for (int foot = 1; foot <= 2; ++foot) {
+            clip.tracks[foot].positionTimes.push_back(share * duration);
+            clip.tracks[foot].positions.push_back(
+                { 0.0f, -1.0f, foot == 1 ? lead : -lead });
+        }
+    }
+    return clip;
+}
+
+} // namespace
+
+TEST_CASE("a blended state mixes gaits in step, at the speed's cadence") {
+    const anim::Skeleton skeleton = walker();
+    anim::GraphDesc desc;
+    desc.clips = { stepping(1.0f, 0.3f, 0.1f), stepping(0.5f, 0.7f, 0.85f) };
+    desc.clipEvents = { { { 0.1f, "Left" } }, {} };
+    CHECK(anim::gaitPhase(skeleton, desc.clips[0]) ==
+          doctest::Approx(0.1f).epsilon(0.02));
+    CHECK(anim::gaitPhase(skeleton, desc.clips[1]) ==
+          doctest::Approx(0.85f).epsilon(0.02));
+
+    anim::GraphState moving;
+    moving.gaits = { { 0, 1.0f, 0.1f }, { 1, 3.0f, 0.85f } };
+    desc.states = { moving };
+    anim::GraphInstance graph { desc };
+    int lefts = 0;
+    graph.setEventSink([&](std::string_view) { ++lefts; });
+    const auto lead = [&] {
+        anim::Pose pose;
+        anim::bindPose(skeleton, pose);
+        graph.evaluate(pose);
+        return pose[1].position.z;
+    };
+
+    // Its own speed: its own cycle, a metre a second in one second.
+    graph.update(0.0f, 1.0f);
+    CHECK(lead() == doctest::Approx(0.3f).epsilon(0.02));
+    for (int i = 0; i < 10; ++i) {
+        graph.update(0.1f, 1.0f);
+    }
+    CHECK(lead() == doctest::Approx(0.3f).epsilon(0.02));
+    CHECK(lefts == 1);
+
+    // Half way: half of each, and in step — out of it the two would eat
+    // each other up.
+    graph.update(0.0f, 2.0f);
+    CHECK(lead() == doctest::Approx(0.5f).epsilon(0.02));
+    // Strides of 1 and 1.5 m: 1.25 m, taken in 0.625 s.
+    graph.update(0.3125f, 2.0f);
+    CHECK(lead() == doctest::Approx(-0.5f).epsilon(0.03));
+
+    // Backwards, the cycle runs the other way: back where it was.
+    graph.update(0.3125f, -2.0f);
+    CHECK(lead() == doctest::Approx(0.5f).epsilon(0.03));
+
+    // Past the fastest: that one, quicker.
+    graph.update(0.0f, 9.0f);
+    CHECK(lead() == doctest::Approx(0.7f).epsilon(0.02));
+    CHECK(anim::gaitMixAt(moving.gaits, 0.2f).weight == doctest::Approx(0.0f));
+}

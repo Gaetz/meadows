@@ -162,6 +162,7 @@ changes every one-handed weapon at once. Bows and bare fists do not use it.
 | `strikeView` | The share of those two kept during the strike, 0 to 1 |
 | `shoulderOffset` | Moves the shoulders: more arm in view, and as much more reach |
 | `gripTurn`, `gripOffset` | The weapon in the fist (degrees, metres; the blade runs along +y) |
+| `weaponSway`, `freeHandSway` | How much of the arms' swing reaches each hand when the player walks or runs, 0 to 1 |
 | `leftHandGrip` | Metres below the right hand where the left one holds the handle; 0 = free hand |
 
 Light attacks are `FirstPersonAttackForm` children (`parent`, `clip`,
@@ -199,6 +200,7 @@ the picture turns with it.
 
 Try things live in the console: `fp weapon <EditorId>`, `fp attack`,
 `fp clip idle|attack|heavy|block <AnimationName>`,
+`fp move <right> <ahead> [sprint]` to walk without the keys,
 `fp view <raise> <left> <up> <ahead> <strikeShare>`, and
 `fp hold <attack number|idle|block|heavy> <seconds>` to freeze one moment
 (`1c` = attack 1 as it chains)

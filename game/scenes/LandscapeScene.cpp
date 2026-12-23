@@ -2676,6 +2676,8 @@ void LandscapeScene::updatePlayerBody(f32 dt) {
     if (frame.visible) {
         frame.feet = playerController.body()->position();
         frame.eye = flyCamera.camera.position;
+        frame.velocity = playerController.smoothedVelocity();
+        frame.grounded = playerController.body()->onGround();
         frame.yaw = flyCamera.camera.yaw;
         frame.pitch = flyCamera.camera.pitch;
         frame.eyeHeight =
@@ -4863,6 +4865,15 @@ void LandscapeScene::createConsole() {
             playerController.attackNow(makePlayerContext());
             return "swing";
         }
+        // Walks him without a hand on the keys, to look at a gait; zeros
+        // give him back.
+        if (verb == "move") {
+            Vec2 axis { 0.0f };
+            i32 sprint = 0;
+            in >> axis.x >> axis.y >> sprint;
+            playerController.driveByScript(axis, sprint != 0);
+            return "usage: fp move <right -1..1> <ahead -1..1> [sprint 0|1]";
+        }
         // The weapon put in the bag and in hand, to look at each kind.
         if (verb == "weapon") {
             str name;
@@ -4926,7 +4937,8 @@ void LandscapeScene::createConsole() {
             return playerBody.audition(makePlayerBodyContext(), slot,
                                        animation, sources);
         }
-        return "fp aim <yaw> <pitch> | fp attack | fp weapon <Name|none> | "
+        return "fp aim <yaw> <pitch> | fp attack | fp move <right> <ahead> [sprint] | "
+               "fp weapon <Name|none> | "
                "fp view <deg> <left> <up> <ahead> <strike> | "
                "fp clip idle|attack|heavy|block <AnimationName> | "
                "fp hold [slot] [seconds]";

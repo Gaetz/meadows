@@ -23,9 +23,6 @@
 // Planned extension points:
 //  - GPU skinning: skinMatrices() output -> bone-palette SSBO (the RHI
 //    compute/storage extension already exists), skinned vertex shader;
-//  - layers/masks: add an upper-body mask blend on top of blendPose
-//    (blend per joint with a weight array — the data model can grow an
-//    AnimMaskForm then);
 //  - events -> gameplay: route GraphInstance's event callback into the
 //    EventBus / GAS hit windows (AnimEventForm names are the contract).
 
@@ -78,6 +75,20 @@ void bindPose(const Skeleton& skeleton, Pose& out);
 // over another sampled pose). `time` is clamped or wrapped by the caller.
 void samplePose(const AnimClip& clip, f32 time, Pose& inOut);
 void blendPose(const Pose& from, const Pose& to, f32 alpha, Pose& out);
+// A layer: `over` on top of `inOut`, each joint by its own weight (0 = left
+// alone). Local turns: a joint keeps its parent's motion.
+void layerPose(const Pose& over, const vector<f32>& weights, Pose& inOut);
+// The same for a layer that must not lean with what is under it: `from` (the
+// joint it starts at) keeps the turn it has in `over`, in MODEL space. A
+// weapon aimed by the arms stays aimed over hips that twist with the stride.
+void layerPoseUpright(const Skeleton& skeleton, const Pose& over, i32 from,
+                      const vector<f32>& weights, Pose& inOut);
+// Where in its cycle a gait puts the left foot furthest ahead of the right,
+// 0..1: what two gaits are lined up by before they are mixed. 0 when the
+// skeleton lacks a foot.
+f32 gaitPhase(const Skeleton& skeleton, const AnimClip& clip,
+              std::string_view leftFoot = "foot_l",
+              std::string_view rightFoot = "foot_r");
 // Local poses -> model-space joint matrices.
 void modelMatrices(const Skeleton& skeleton, const Pose& pose,
                    vector<Mat4>& out);
@@ -99,12 +110,33 @@ struct AnimEvent {
     str name;
 };
 
+// One gait of a blended state: a cycle, the ground speed it was made for,
+// and where its left foot leads (gaitPhase).
+struct GraphGait {
+    u32 clip { 0 };
+    f32 speed { 1.0f }; // m/s at rate 1
+    f32 phase { 0.0f };
+};
+
 struct GraphState {
     u32 clip { 0 }; // index into GraphDesc::clips
     f32 speed { 1.0f };
     bool loop { true };
     f32 referenceSpeed { 0.0f }; // > 0: playback *= entitySpeed / this
+    // Not empty = a BLENDED state (walk, jog, sprint): the two gaits around
+    // the entity's speed are mixed, in step with each other, at the cadence
+    // that keeps the feet on the ground. Slowest first. `clip` and
+    // `referenceSpeed` are then unused; its time is a share of the cycle.
+    vector<GraphGait> gaits {};
 };
+
+// The two gaits a speed falls between, and how much of the second.
+struct GaitMix {
+    u32 from { 0 };
+    u32 to { 0 };
+    f32 weight { 0.0f };
+};
+GaitMix gaitMixAt(const vector<GraphGait>& gaits, f32 speed);
 
 struct GraphTransition {
     i32 from { -1 }; // state index, -1 = any state
@@ -151,18 +183,25 @@ public:
     void setEventSink(EventSink sink) { eventSink = std::move(sink); }
 
     // Advances time (firing crossed events), evaluates transitions, and
-    // progresses the cross-fade. `entitySpeed` feeds referenceSpeed sync.
+    // progresses the cross-fade. `entitySpeed` feeds referenceSpeed sync and
+    // picks the gaits of a blended state; negative = walking backwards, the
+    // cycle runs the other way.
     void update(f32 dt, f32 entitySpeed = 0.0f);
 
     // Writes the current (possibly blended) pose over `inOut`.
     void evaluate(Pose& inOut) const;
 
     u32 currentState() const { return current; }
+    // The state being faded to, else the current one.
+    u32 leadingState() const { return blendRemaining > 0.0f ? next : current; }
     bool blending() const { return blendRemaining > 0.0f; }
 
 private:
     f32 playbackRate(const GraphState& state, f32 entitySpeed) const;
     void advanceTime(f32 dt, f32 entitySpeed);
+    void advanceGait(const GraphState& state, f32& phase, f32 dt,
+                     f32 entitySpeed, bool fireEvents);
+    void sampleState(const GraphState& state, f32 time, Pose& inOut) const;
     void checkTransitions();
     void startTransition(const GraphTransition& transition);
 
@@ -173,6 +212,7 @@ private:
     f32 nextTime { 0.0f };
     f32 blendRemaining { 0.0f };
     f32 blendDuration { 0.0f };
+    f32 gaitSpeed { 0.0f }; // |entitySpeed| of the last update
     std::unordered_map<str, f32> params;
     TagCheck tagCheck;
     ConditionCheck conditionCheck;

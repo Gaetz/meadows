@@ -13,6 +13,7 @@
 #include "engine/anim/Retarget.hpp"
 #include "engine/anim/TwoBoneIk.hpp"
 #include "engine/core/Log.hpp"
+#include "engine/core/Math.hpp" // kPi
 #include "engine/rhi/Device.hpp"
 #include "game/scenes/NpcDirector.hpp" // kSwordGrip, RigData
 #include "gameplay/actors/CharacterForms.hpp"
@@ -43,6 +44,15 @@ constexpr f32 kShowsCharge = 0.15f;
 constexpr const char* kDefaultSet = "FirstPersonOneHanded";
 // The joint by which a rig says where its first-person clips are seen from.
 constexpr const char* kAuthoredEye = "fp_eye";
+// The graph the base layer plays: the characters'.
+constexpr const char* kBaseGraph = "CharacterGraph";
+// Beyond this off straight ahead one walks backwards, radians; back under
+// the second, forwards again.
+constexpr f32 kTurnsBack = 1.85f;
+constexpr f32 kTurnsAhead = 1.4f;
+constexpr f32 kLegTurnRate = 10.0f; // 1/s
+constexpr f32 kSwingWhole = 1.5f;   // m/s: slower, the arms swing less
+constexpr f32 kSwayInBlow = 0.2f;   // what is left of the sway in a blow
 constexpr const char* kHands[2] = { "hand_r", "hand_l" };
 
 } // namespace
@@ -233,6 +243,7 @@ void PlayerBody::wield(const PlayerBodyContext& ctx,
         set.strikeView = std::clamp(form->strikeView, 0.0f, 1.0f);
         set.shoulderOffset = form->shoulderOffset;
         set.leftHandGrip = form->leftHandGrip;
+        set.sway = { form->weaponSway, form->freeHandSway };
         const Vec3 turn = glm::radians(form->gripTurn);
         set.grip =
             glm::translate(Mat4 { 1.0f }, form->gripOffset) *
@@ -282,8 +293,12 @@ void PlayerBody::pose(const Clip& clip, f32 time, anim::Pose& out) const {
                          out);
         anim::rescaleHips(out, assets_->hips, assets_->reference, skeleton_);
     }
-    // The capsule owns movement: a lunge must not walk the body off from
-    // under the eye.
+    lockHips(out);
+}
+
+// The capsule owns movement: a lunge must not walk the body off from under
+// the eye.
+void PlayerBody::lockHips(anim::Pose& out) const {
     if (assets_->hips >= 0) {
         const size_t hips = static_cast<size_t>(assets_->hips);
         out[hips].position.x = skeleton_.joints[hips].bindPosition.x;
@@ -294,7 +309,7 @@ void PlayerBody::pose(const Clip& clip, f32 time, anim::Pose& out) const {
 // The hands brought where the clip's own eye saw them. The rotations are
 // the clip's; only where the arms take them changes.
 void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
-                       anim::Pose& out) {
+                       const array<Vec3, 2>& sway, anim::Pose& out) {
     if (clip.asAuthored) {
         view = 0.0f;
     }
@@ -312,7 +327,13 @@ void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
     anim::modelMatrices(skeleton_, out, jointModel_);
     const Quat still { 1.0f, 0.0f, 0.0f, 0.0f };
     const Quat turned[2] = {
-        hands_[0] >= 0 ? raise * rotationOf(hands_[0]) : still,
+        // Swung forward, a fist dips its blade; swung in, it leans it.
+        hands_[0] >= 0
+            ? glm::angleAxis(sway[0].z * 0.6f, Vec3 { 1.0f, 0.0f, 0.0f }) *
+                  glm::angleAxis(-sway[0].x * 0.8f,
+                                 Vec3 { 0.0f, 0.0f, 1.0f }) *
+                  raise * rotationOf(hands_[0])
+            : still,
         hands_[1] >= 0 ? rotationOf(hands_[1]) : still
     };
     // The torso is not drawn, and a guard stands side on, crouched: left to
@@ -345,10 +366,11 @@ void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
         };
         // The elbow leans where the clip has it, a little lower: two arms
         // stretched before the eye would otherwise stick out sideways.
-        const Vec3 pole =
-            seen(clip.elbow[side]) - Vec3 { 0.0f, 0.15f, 0.0f };
+        const Vec3 pole = seen(clip.elbow[side]) + sway[side] * 0.5f -
+                          Vec3 { 0.0f, 0.15f, 0.0f };
         anim::reachWithLimb(skeleton_, out, hands_[side],
-                            seen(clip.hand[side]), turned[side], pole,
+                            seen(clip.hand[side]) + sway[side], turned[side],
+                            pole,
                             jointModel_);
     }
     if (set.leftHandGrip <= 0.0f || hands_[0] < 0 || hands_[1] < 0 ||
@@ -435,7 +457,7 @@ void PlayerBody::traceBlade(const Set& set, Clip& clip) {
         const f32 time = clip.strikeStart + static_cast<f32>(k) / kTrailRate;
         pose(clip, time, sampled);
         reach(set, clip, std::min(time, clip.clip.duration), set.strikeView,
-              sampled);
+              {}, sampled);
         anim::modelMatrices(skeleton_, sampled, jointModel_);
         const Mat4 socket = jointModel_[static_cast<size_t>(hands_[0])] *
                             assets_->weaponHandFrame * kSwordGrip * set.grip;
@@ -610,9 +632,160 @@ bool PlayerBody::ensure(const PlayerBodyContext& ctx) {
     const auto* unarmed =
         data::findByEditorId<data::AnimClipForm>(ctx.forms, "CharIdle");
     fetchClip(ctx, unarmed ? unarmed->id : core::Guid {}, nullptr, idle_);
+    buildLocomotion(ctx);
     LOG_INFO("player body built — {} vertices, {} triangles", vertices.size(),
              indices.size() / 3);
     return true;
+}
+
+void PlayerBody::buildLocomotion(const PlayerBodyContext& ctx) {
+    const auto* form =
+        data::findByEditorId<data::AnimGraphForm>(ctx.forms, kBaseGraph);
+    if (!form) {
+        return;
+    }
+    auto graph = world::buildAnimGraph(
+        ctx.forms, form->id,
+        [&](const core::Guid& asset,
+            const str& name) -> std::optional<anim::AnimClip> {
+            const RigData* rig = ctx.rig(asset);
+            if (!rig) {
+                return std::nullopt;
+            }
+            for (const anim::GltfClip& clip : rig->clips) {
+                if (name.empty() || clip.name == name) {
+                    const anim::AnimClip* fitted = ctx.characters.retargeted(
+                        ctx.forms, *assets_, asset, clip.name, rig->skeleton,
+                        clip.clip);
+                    return fitted ? std::optional { *fitted } : std::nullopt;
+                }
+            }
+            return std::nullopt;
+        },
+        &assets_->reference);
+    if (!graph) {
+        return;
+    }
+    baseGraph_ = std::make_unique<anim::GraphDesc>(std::move(*graph));
+    base_ = std::make_unique<anim::GraphInstance>(*baseGraph_);
+
+    weaponLayer_.assign(skeleton_.joints.size(), 0.0f);
+    waist_ = skeleton_.findJoint("spine_01");
+    for (size_t i = 0; i < skeleton_.joints.size(); ++i) {
+        const i32 parent = skeleton_.joints[i].parent;
+        weaponLayer_[i] =
+            static_cast<i32>(i) == waist_ ||
+                    (parent >= 0 &&
+                     weaponLayer_[static_cast<size_t>(parent)] > 0.0f)
+                ? 1.0f
+                : 0.0f;
+    }
+    for (const anim::GraphState& state : baseGraph_->states) {
+        if (!state.gaits.empty()) {
+            gaits_ = &state.gaits;
+            break;
+        }
+    }
+    if (!gaits_ || chest_ < 0) {
+        return;
+    }
+    constexpr u32 kSamples = 24;
+    anim::Pose sampled;
+    for (const anim::GraphGait& gait : *gaits_) {
+        const anim::AnimClip& clip = baseGraph_->clips[gait.clip];
+        array<Vec3, 2> mean { Vec3 { 0.0f }, Vec3 { 0.0f } };
+        for (u32 k = 0; k < kSamples; ++k) {
+            anim::bindPose(skeleton_, sampled);
+            anim::samplePose(clip, clip.duration * static_cast<f32>(k) /
+                                       static_cast<f32>(kSamples), sampled);
+            anim::rescaleHips(sampled, assets_->hips, assets_->reference,
+                              skeleton_);
+            lockHips(sampled);
+            for (size_t side = 0; side < 2; ++side) {
+                mean[side] += handPlace(sampled, side) /
+                              static_cast<f32>(kSamples);
+            }
+        }
+        handMean_.push_back(mean);
+    }
+}
+
+// Where a hand is for the eye's purposes: ahead of and beside the chest,
+// which the eye goes with, but at its true height — the body's rise and fall
+// is felt in what it carries.
+Vec3 PlayerBody::handPlace(const anim::Pose& posed, size_t side) {
+    if (hands_[side] < 0 || chest_ < 0) {
+        return Vec3 { 0.0f };
+    }
+    anim::modelMatrices(skeleton_, posed, jointModel_);
+    const Vec3 hand { jointModel_[static_cast<size_t>(hands_[side])][3] };
+    const Vec3 chest { jointModel_[static_cast<size_t>(chest_)][3] };
+    return { hand.x - chest.x, hand.y, hand.z - chest.z };
+}
+
+void PlayerBody::locomotion(const Frame& frame, f32 dt, anim::Pose& out) {
+    swing_ = { Vec3 { 0.0f }, Vec3 { 0.0f } };
+    if (!base_) {
+        const f32 duration = std::max(idle_.clip.duration, 1.0e-3f);
+        baseTime_ = std::fmod(baseTime_ + dt, duration);
+        pose(idle_, baseTime_, out);
+        return;
+    }
+    const Vec3 ahead { std::sin(frame.yaw), 0.0f, -std::cos(frame.yaw) };
+    const Vec3 left { -std::cos(frame.yaw), 0.0f, -std::sin(frame.yaw) };
+    const f32 speed = glm::length(Vec2 { frame.velocity.x, frame.velocity.z });
+    // The legs go where he goes. Past the side they walk backwards rather
+    // than turn round under him.
+    f32 heading = 0.0f;
+    if (speed > 0.1f) {
+        heading = std::atan2(glm::dot(frame.velocity, left),
+                             glm::dot(frame.velocity, ahead));
+        backwards_ =
+            std::abs(heading) > (backwards_ ? kTurnsAhead : kTurnsBack);
+        if (backwards_) {
+            heading += heading > 0.0f ? -core::kPi : core::kPi;
+        }
+    }
+    legTurn_ += (heading - legTurn_) * (1.0f - std::exp(-kLegTurnRate * dt));
+
+    base_->setParam("speed", speed);
+    // Off the ground the feet only tread air.
+    base_->update(frame.grounded ? dt : dt * 0.25f,
+                  backwards_ ? -speed : speed);
+    anim::bindPose(skeleton_, out);
+    base_->evaluate(out);
+    anim::rescaleHips(out, assets_->hips, assets_->reference, skeleton_);
+    lockHips(out);
+
+    if (gaits_ && handMean_.size() == gaits_->size()) {
+        const anim::GaitMix mix = anim::gaitMixAt(*gaits_, speed);
+        const f32 share = glm::smoothstep(0.0f, kSwingWhole, speed);
+        for (size_t side = 0; side < 2; ++side) {
+            swing_[side] = (handPlace(out, side) -
+                            glm::mix(handMean_[mix.from][side],
+                                     handMean_[mix.to][side], mix.weight)) *
+                           share;
+        }
+    }
+
+    // Turned at the pelvis, the waist turned back: the chest keeps facing
+    // the way he looks.
+    if (assets_->hips >= 0 && waist_ >= 0 && std::abs(legTurn_) > 1.0e-3f) {
+        anim::modelMatrices(skeleton_, out, jointModel_);
+        const auto turnOf = [&](i32 joint) {
+            return joint < 0 ? Quat { 1.0f, 0.0f, 0.0f, 0.0f }
+                             : glm::normalize(glm::quat_cast(Mat3 {
+                                   jointModel_[static_cast<size_t>(joint)] }));
+        };
+        const size_t hips = static_cast<size_t>(assets_->hips);
+        const Quat turned =
+            glm::angleAxis(legTurn_, Vec3 { 0.0f, 1.0f, 0.0f }) *
+            turnOf(assets_->hips);
+        out[static_cast<size_t>(waist_)].rotation =
+            glm::normalize(glm::inverse(turned) * turnOf(waist_));
+        out[hips].rotation = glm::normalize(
+            glm::inverse(turnOf(skeleton_.joints[hips].parent)) * turned);
+    }
 }
 
 str PlayerBody::audition(const PlayerBodyContext& ctx, const str& slot,
@@ -684,6 +857,10 @@ void PlayerBody::destroy(rhi::Device& device) {
     defaultSet_ = {};
     playing_ = nullptr;
     frozen_ = nullptr;
+    base_.reset();
+    baseGraph_.reset();
+    gaits_ = nullptr;
+    handMean_.clear();
     pose_.clear();
     before_.clear();
     transition_.stop();
@@ -787,9 +964,24 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
         transition_.stop();
     }
     anim::Pose target;
-    pose(*clip, time, target);
+    locomotion(frame, dt, target);
     if (held_) {
-        reach(*set_, *clip, time, view, target);
+        anim::Pose over;
+        pose(*clip, time, over);
+        if (base_) {
+            anim::layerPoseUpright(skeleton_, over, waist_, weaponLayer_,
+                                   target);
+        } else {
+            target = std::move(over);
+        }
+        swayShare_ += ((swinging ? kSwayInBlow : 1.0f) - swayShare_) *
+                      (1.0f - std::exp(-kLegTurnRate * dt));
+        array<Vec3, 2> sway;
+        for (size_t side = 0; side < 2; ++side) {
+            sway[side] = frozen_ ? Vec3 { 0.0f }
+                                 : swing_[side] * set_->sway[side] * swayShare_;
+        }
+        reach(*set_, *clip, time, view, sway, target);
     }
     if (fromPose && !frozen_) {
         // Settled by the time the strike opens: the blade that hits is the

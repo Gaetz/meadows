@@ -32,9 +32,12 @@ namespace world {
 using ClipResolver = std::function<std::optional<anim::AnimClip>(
     const core::Guid& asset, const str& animationName)>;
 
+// `skeleton` = the one the resolved clips play on: the gaits of a blended
+// state are lined up on its feet (without it they are mixed as they come).
 std::optional<anim::GraphDesc> buildAnimGraph(
     const data::FormDatabase& forms, const core::Guid& graphId,
-    const ClipResolver& resolveClip);
+    const ClipResolver& resolveClip,
+    const anim::Skeleton* skeleton = nullptr);
 
 // Session-aware variant (anim preview): the SAME mapping, but
 // forms are read through an EditSession so unsaved drafts and
@@ -43,7 +46,8 @@ std::optional<anim::GraphDesc> buildAnimGraph(
 // sorted by (editorId, guid) — deterministic within a session.
 std::optional<anim::GraphDesc> buildAnimGraph(
     const data::EditSession& session, const core::Guid& graphId,
-    const ClipResolver& resolveClip);
+    const ClipResolver& resolveClip,
+    const anim::Skeleton* skeleton = nullptr);
 
 // Actor visual resolution: ActorForm.appearance ->
 // what to draw. v1 picks the FIRST filled slot mesh (a single body mesh);

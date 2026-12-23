@@ -251,20 +251,46 @@ form = "2b5e7d10-0000-4000-8000-0000000000f2"
 type = "AnimStateForm"
 new = true
 [records.fields]
-editorId = "CharStateWalk"
+editorId = "CharStateMove"
 parent = "2b5e7d10-0000-4000-8000-0000000000f0"
-clip = "2b5e7d10-0000-4000-8000-0000000000e2"
-referenceSpeed = 1.5
 
+# Walk, jog and sprint are gaits of that one state, mixed by the speed; each
+# `speed` is what the clip's planted foot measures.
 [[records]]
-form = "2b5e7d10-0000-4000-8000-0000000000f3"
-type = "AnimStateForm"
+form = "2b5e7d10-0000-4000-8000-00000c4a2310"
+type = "AnimClipForm"
 new = true
 [records.fields]
-editorId = "CharStateRun"
-parent = "2b5e7d10-0000-4000-8000-0000000000f0"
+editorId = "CharSprint"
+asset = "2b5e7d10-0000-4000-8000-0000000000e0"
+animationName = "Sprint_Loop"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2300"
+type = "AnimGaitForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f2"
+clip = "2b5e7d10-0000-4000-8000-0000000000e2"
+speed = 0.98
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2301"
+type = "AnimGaitForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f2"
 clip = "2b5e7d10-0000-4000-8000-0000000000e3"
-referenceSpeed = 4.0
+speed = 5.5
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2302"
+type = "AnimGaitForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-0000000000f2"
+clip = "2b5e7d10-0000-4000-8000-00000c4a2310"
+speed = 8.5
 
 [[records]]
 form = "2b5e7d10-0000-4000-8000-0000000000f4"
@@ -289,31 +315,6 @@ to = "2b5e7d10-0000-4000-8000-0000000000f1"
 param = "speed"
 compare = "less"
 threshold = 0.1
-blendTime = 0.25
-
-[[records]]
-form = "2b5e7d10-0000-4000-8000-0000000000f6"
-type = "AnimTransitionForm"
-new = true
-[records.fields]
-parent = "2b5e7d10-0000-4000-8000-0000000000f0"
-from = "2b5e7d10-0000-4000-8000-0000000000f2"
-to = "2b5e7d10-0000-4000-8000-0000000000f3"
-param = "speed"
-threshold = 3.0
-blendTime = 0.2
-
-[[records]]
-form = "2b5e7d10-0000-4000-8000-0000000000f7"
-type = "AnimTransitionForm"
-new = true
-[records.fields]
-parent = "2b5e7d10-0000-4000-8000-0000000000f0"
-from = "2b5e7d10-0000-4000-8000-0000000000f3"
-to = "2b5e7d10-0000-4000-8000-0000000000f2"
-param = "speed"
-compare = "less"
-threshold = 3.0
 blendTime = 0.25
 
 # The player's own body (docs/PERSONNAGES.md): the clips it plays seen

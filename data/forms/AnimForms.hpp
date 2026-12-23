@@ -80,6 +80,23 @@ struct AnimStateForm : Form {
     REFLECT_END()
 };
 
+// One gait of a BLENDED state: a state with such children plays no clip of
+// its own, it mixes the two gaits around the entity's speed, in step with
+// each other (their left feet are lined up when the graph is built). `speed`
+// = the ground speed the cycle was made for, m/s: get it right and no foot
+// slides, at any speed in between.
+struct AnimGaitForm : Form {
+    core::Guid parent; // AnimStateForm
+    core::Guid clip;   // AnimClipForm, a looping cycle
+    f32 speed { 1.0f };
+
+    REFLECT_BEGIN(AnimGaitForm, Form)
+        REFLECT_FIELD(parent)
+        REFLECT_FIELD(clip)
+        REFLECT_FIELD(speed)
+    REFLECT_END()
+};
+
 // A transition between two states of the same graph. Fires when the float
 // param crosses the threshold (compare: "greater" | "less") AND the
 // optional tag gate passes. `blendTime` = cross-fade seconds.
@@ -174,6 +191,10 @@ struct FirstPersonAnimForm : Form {
     // Metres below the right hand where the left one holds the grip; 0 =
     // the left hand is free and plays the clip.
     f32 leftHandGrip { 0.0f };
+    // How much of the arms' swing reaches the hands when the player walks or
+    // runs (0..1): the weapon's, and the free hand's.
+    f32 weaponSway { 0.2f };
+    f32 freeHandSway { 0.7f };
 
     REFLECT_BEGIN(FirstPersonAnimForm, Form)
         REFLECT_FIELD(idle)
@@ -188,6 +209,8 @@ struct FirstPersonAnimForm : Form {
         REFLECT_FIELD(gripTurn)
         REFLECT_FIELD(gripOffset)
         REFLECT_FIELD(leftHandGrip)
+        REFLECT_FIELD(weaponSway)
+        REFLECT_FIELD(freeHandSway)
     REFLECT_END()
 };
 

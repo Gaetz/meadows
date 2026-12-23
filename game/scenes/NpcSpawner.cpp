@@ -176,7 +176,8 @@ void NpcSpawner::refreshNpcs(
                     LOG_WARN("no animation '{}' in rig {}", name,
                              asset.toString());
                     return std::nullopt;
-                });
+                },
+                body ? &body->reference : &rig->skeleton);
             if (!graph) {
                 return;
             }

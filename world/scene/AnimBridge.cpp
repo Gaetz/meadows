@@ -29,6 +29,7 @@ struct GraphForms {
         states;
     std::function<vector<const data::AnimTransitionForm*>(const core::Guid&)>
         transitions;
+    std::function<vector<const data::AnimGaitForm*>(const core::Guid&)> gaits;
     // Whether a transition record carries ConditionForm children (the §2.11
     // shared predicate engine): decided at BUILD time so ungated
     // transitions never pay the runtime condition callback.
@@ -37,7 +38,8 @@ struct GraphForms {
 
 std::optional<anim::GraphDesc> buildFromForms(const GraphForms& source,
                                               const core::Guid& graphId,
-                                              const ClipResolver& resolveClip) {
+                                              const ClipResolver& resolveClip,
+                                              const anim::Skeleton* skeleton) {
     const data::AnimGraphForm* graph = source.graph(graphId);
     if (!graph) {
         LOG_ERROR("AnimBridge: no AnimGraphForm {}", graphId.toString());
@@ -80,7 +82,22 @@ std::optional<anim::GraphDesc> buildFromForms(const GraphForms& source,
     };
 
     for (const data::AnimStateForm* state : source.states(graphId)) {
-        const auto clip = clipFor(state->clip);
+        vector<anim::GraphGait> gaits;
+        for (const data::AnimGaitForm* gait : source.gaits(state->id)) {
+            if (const auto clip = clipFor(gait->clip)) {
+                gaits.push_back(
+                    { *clip, std::max(gait->speed, 0.01f),
+                      skeleton ? anim::gaitPhase(*skeleton, desc.clips[*clip])
+                               : 0.0f });
+            }
+        }
+        std::stable_sort(gaits.begin(), gaits.end(),
+                         [](const anim::GraphGait& a, const anim::GraphGait& b) {
+                             return a.speed < b.speed;
+                         });
+        const auto clip = gaits.empty()
+                              ? clipFor(state->clip)
+                              : std::optional<u32> { gaits.front().clip };
         if (!clip) {
             LOG_WARN("AnimBridge: state '{}' skipped (clip missing)",
                      state->editorId);
@@ -89,9 +106,11 @@ std::optional<anim::GraphDesc> buildFromForms(const GraphForms& source,
         const data::AnimClipForm* clipForm = source.clip(state->clip);
         anim::GraphState runtime;
         runtime.clip = *clip;
-        runtime.speed = state->speed * (clipForm ? clipForm->rate : 1.0f);
+        runtime.speed =
+            state->speed * (clipForm && gaits.empty() ? clipForm->rate : 1.0f);
         runtime.loop = clipForm ? clipForm->loop : true;
         runtime.referenceSpeed = state->referenceSpeed;
+        runtime.gaits = std::move(gaits);
         stateIndex.emplace(state->id, static_cast<u32>(desc.states.size()));
         desc.states.push_back(runtime);
     }
@@ -175,7 +194,7 @@ vector<const T*> visibleChildren(const data::EditSession& session,
 
 std::optional<anim::GraphDesc> buildAnimGraph(
     const data::FormDatabase& forms, const core::Guid& graphId,
-    const ClipResolver& resolveClip) {
+    const ClipResolver& resolveClip, const anim::Skeleton* skeleton) {
     const GraphForms source {
         .graph = [&](const core::Guid& id) {
             return forms.find<data::AnimGraphForm>(id);
@@ -192,17 +211,20 @@ std::optional<anim::GraphDesc> buildAnimGraph(
         .transitions = [&](const core::Guid& id) {
             return data::collectChildren<data::AnimTransitionForm>(forms, id);
         },
+        .gaits = [&](const core::Guid& id) {
+            return data::collectChildren<data::AnimGaitForm>(forms, id);
+        },
         .hasConditions = [&](const core::Guid& id) {
             return !data::collectChildren<gameplay::ConditionForm>(forms, id)
                         .empty();
         },
     };
-    return buildFromForms(source, graphId, resolveClip);
+    return buildFromForms(source, graphId, resolveClip, skeleton);
 }
 
 std::optional<anim::GraphDesc> buildAnimGraph(
     const data::EditSession& session, const core::Guid& graphId,
-    const ClipResolver& resolveClip) {
+    const ClipResolver& resolveClip, const anim::Skeleton* skeleton) {
     const GraphForms source {
         .graph = [&](const core::Guid& id) {
             return viewAs<data::AnimGraphForm>(session, id);
@@ -219,12 +241,15 @@ std::optional<anim::GraphDesc> buildAnimGraph(
         .transitions = [&](const core::Guid& id) {
             return visibleChildren<data::AnimTransitionForm>(session, id);
         },
+        .gaits = [&](const core::Guid& id) {
+            return visibleChildren<data::AnimGaitForm>(session, id);
+        },
         .hasConditions = [&](const core::Guid& id) {
             return !visibleChildren<gameplay::ConditionForm>(session, id)
                         .empty();
         },
     };
-    return buildFromForms(source, graphId, resolveClip);
+    return buildFromForms(source, graphId, resolveClip, skeleton);
 }
 
 std::optional<ActorVisual> resolveActorVisual(const data::FormDatabase& forms,

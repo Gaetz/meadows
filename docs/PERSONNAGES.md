@@ -859,3 +859,36 @@ posé avant que le joueur et la caméra ne bougent (une image de retard, que
 l'ancienne course du rendu compensait en partie), et loin de l'origine les
 positions perdent leur demi-millimètre. Voir `docs/RENDERING.md`, « held
 before the eye ». La lame lue par le test de touche est la même pose.
+
+### 2026-12-23 — marche, footing, course : allures mélangées et calques
+
+Demande du dev, avec une question : garder la machine à états, ou passer à un
+système procédural et de mélange comme GASPALS (Unreal) ?
+
+**Position retenue** (à confirmer par le dev) : la machine à états reste pour
+les états francs (assis, à terre, mort, attaque) ; le déplacement devient UN
+état mélangé ; les calques et le procédural viennent par-dessus. De GASPALS
+on prend l'idée des calques par partie du corps, héritée d'ALS, pas le
+« motion matching » : il choisit ses images dans une base de clips capturés
+que nous n'avons pas, et le contenu est réservé à Unreal
+(docs.polygonhive.com/gaspals, page « credits »).
+
+- **État mélangé** : `AnimGaitForm`, `anim::GraphGait`. Les deux allures qui
+  encadrent la vitesse, calées sur le même pas (`gaitPhase` : le pied gauche
+  mène à 6 % du cycle en marche, 90 % en footing), à la cadence qui garde le
+  pied au sol. PNJ et joueur. Vitesses mesurées sur les clips : 0,98, 5,5 et
+  8,5 m/s ; les anciennes (1,5 et 4,0) faisaient glisser les pieds d'environ
+  35 %. Mesuré maintenant : 5 à 13 % de 1 à 10 m/s (test).
+- **Calques** (`anim::layerPose`) : la base du joueur est le graphe des
+  personnages ; l'arme couvre le corps depuis la taille, orientée par rapport
+  au corps et non au bassin (`layerPoseUpright`), sinon la foulée fausse
+  l'angle de la lame, donc la touche.
+- **Procédural** : les jambes tournent vers la direction du pas, à reculons
+  au-delà de 106° ; le balancement des bras passe dans les mains (20 % pour
+  l'arme, 70 % pour la main libre), presque coupé pendant un coup.
+- `fp move <droite> <devant> [course]` fait marcher sans clavier.
+
+**Pas fait** : pieds posés sur le relief, saut, marche accroupie, pas de côté
+animés (les jambes pivotent), départs et arrêts. **Suite proposée**, dans cet
+ordre : pieds sur le relief (`TwoBoneIk` existe), saut et accroupi, retard de
+l'arme sur le regard.

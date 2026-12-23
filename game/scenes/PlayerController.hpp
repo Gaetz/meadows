@@ -142,6 +142,11 @@ public:
 
     // Dev-panel readout (m/s, smoothed horizontal).
     const Vec3& smoothedVelocity() const { return velocity; }
+    // Movement held by a script (console `fp move`), on top of the keys.
+    void driveByScript(const Vec2& axis, bool sprint) {
+        scriptAxis_ = axis;
+        scriptSprint_ = sprint;
+    }
 
     // Per frame in Play (the scene gates on mode + body): melee on LMB,
     // mouselook, movement, jump, sprint cost, camera + entity-transform
@@ -250,6 +255,8 @@ private:
                       const Vec3& playerEye);
 
     uptr<phys::CharacterBody> body_;
+    Vec2 scriptAxis_ { 0.0f };
+    bool scriptSprint_ { false };
     Vec3 velocity { 0.0f };  // smoothed horizontal velocity (m/s)
     f32 jumpSpeed { 5.0f };  // fallback only — the jumpPower stat drives it
     const data::WeaponForm* swingWeapon_ { nullptr };
