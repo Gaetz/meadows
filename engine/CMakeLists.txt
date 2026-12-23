@@ -12,6 +12,7 @@ add_library(meadows STATIC
     anim/Anim.cpp
     anim/GltfSkeleton.cpp
     anim/Retarget.cpp
+    anim/TwoBoneIk.cpp
     assets/AssetDatabase.cpp
     assets/CookedMesh.cpp
     assets/CookedTexture.cpp

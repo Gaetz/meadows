@@ -10,7 +10,8 @@
 // How: rotations are carried over in MODEL space, where the axes of a
 // joint no longer matter, then brought back to the target's local frames.
 // The rest poses are aligned bone by bone, on the direction each bone
-// points in, so a source at rest in a T shows a T on the target.
+// points in, so a source at rest in a T shows a T on the target. A hand is
+// aligned on its knuckles, roll included: what it grips depends on it.
 //
 // Assumptions: both skeletons face the same way and stand on y = 0; the
 // target's joints are unscaled. A target bone the table leaves out keeps
@@ -48,6 +49,19 @@ AnimClip retargetClip(const Skeleton& source, const AnimClip& clip,
 // joint is not mapped.
 Quat retargetSourceFrame(const Skeleton& source, const Skeleton& target,
                          const RetargetMap& map, i32 targetJoint);
+
+// Where a joint of the SOURCE goes over a clip, from `origin` (a point of
+// its model space: its eye), scaled. Retargeting carries rotations, so on a
+// body of other proportions the hands end up elsewhere before the eyes;
+// this is what brings them back (TwoBoneIk). The travel of the skeleton's
+// first joint is left out: the character controller owns movement.
+struct JointPath {
+    f32 rate { 30.0f }; // keys a second
+    vector<Vec3> keys;
+    Vec3 at(f32 time) const; // clamped to the path
+};
+JointPath jointPath(const Skeleton& source, const AnimClip& clip, i32 joint,
+                    const Vec3& origin, f32 scale, f32 rate = 30.0f);
 
 // Fits the hips of a pose evaluated from clips retargeted onto `reference`
 // to a skeleton of the same joints and other proportions: the travel of

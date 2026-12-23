@@ -442,6 +442,24 @@ struct UiSystem::Impl {
     UiModelEventHandler eventHandler;
     bool rowTypeRegistered { false };
 
+    // An input is being handed to the context: what separates the player
+    // moving a slider from the document filling one in (a form control
+    // dispatches `change` in both cases, and passes through clamped
+    // values on the way). `change` reaches the models only under it.
+    bool playerInput { false };
+
+    struct InputScope {
+        Impl& impl;
+        bool before;
+        InputScope(Impl& target, bool input)
+            : impl { target }, before { target.playerInput } {
+            impl.playerInput = input;
+        }
+        ~InputScope() { impl.playerInput = before; }
+        InputScope(const InputScope&) = delete;
+        InputScope& operator=(const InputScope&) = delete;
+    };
+
     // Modifier state for Rml key events (tracked from processKey).
     bool shiftDown { false };
     bool ctrlDown { false };
@@ -582,6 +600,9 @@ bool UiSystem::showDocument(const str& path) {
     if (!pimpl || !pimpl->context) {
         return false;
     }
+    // Often shown from a click: the document filling its own controls in is
+    // no input of the player's.
+    const Impl::InputScope scope { *pimpl, false };
     if (const auto it = pimpl->documents.find(path);
         it != pimpl->documents.end()) {
         it->second->Show();
@@ -655,12 +676,14 @@ void UiSystem::render(rhi::CommandBuffer& cmd, rhi::Device& device,
 
 void UiSystem::processMouseMove(i32 x, i32 y) {
     if (pimpl && pimpl->context) {
+        const Impl::InputScope scope { *pimpl, true };
         pimpl->context->ProcessMouseMove(x, y, 0);
     }
 }
 
 void UiSystem::processMouseButton(i32 button, bool down) {
     if (pimpl && pimpl->context) {
+        const Impl::InputScope scope { *pimpl, true };
         if (down) {
             pimpl->context->ProcessMouseButtonDown(button, 0);
         } else {
@@ -671,6 +694,7 @@ void UiSystem::processMouseButton(i32 button, bool down) {
 
 void UiSystem::processMouseWheel(f32 delta) {
     if (pimpl && pimpl->context) {
+        const Impl::InputScope scope { *pimpl, true };
         pimpl->context->ProcessMouseWheel(-delta, 0);
     }
 }
@@ -688,6 +712,7 @@ void UiSystem::processKey(platform::Key key, bool down) {
     if (rmlKey == Rml::Input::KI_UNKNOWN) {
         return;
     }
+    const Impl::InputScope scope { *pimpl, true };
     if (down) {
         pimpl->context->ProcessKeyDown(rmlKey, pimpl->rmlModifiers());
     } else {
@@ -697,6 +722,7 @@ void UiSystem::processKey(platform::Key key, bool down) {
 
 void UiSystem::processTextInput(const str& utf8) {
     if (pimpl && pimpl->context && !utf8.empty()) {
+        const Impl::InputScope scope { *pimpl, true };
         pimpl->context->ProcessTextInput(Rml::String { utf8 });
     }
 }
@@ -789,6 +815,7 @@ bool UiSystem::activateFocused() {
     for (Rml::Element* e = pimpl->context->GetFocusElement(); e;
          e = e->GetParentNode()) {
         if (isNavigable(e)) {
+            const Impl::InputScope scope { *pimpl, true };
             e->Click(); // the same click event a mouse press dispatches
             return true;
         }
@@ -845,9 +872,10 @@ bool UiSystem::createModel(const UiModelDesc& desc) {
         Impl* impl = pimpl.get();
         constructor.BindEventCallback(
             event,
-            [impl, modelName, event](Rml::DataModelHandle, Rml::Event&,
+            [impl, modelName, event](Rml::DataModelHandle, Rml::Event& source,
                                      const Rml::VariantList& variants) {
-                if (!impl->eventHandler) {
+                if (!impl->eventHandler ||
+                    (source == Rml::EventId::Change && !impl->playerInput)) {
                     return;
                 }
                 vector<str> args;

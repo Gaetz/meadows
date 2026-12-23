@@ -12,6 +12,8 @@ void registerAnimFormTypes(FormTypeRegistry& registry) {
     registry.registerFormType<AnimTransitionForm>();
     registry.registerFormType<RetargetMapForm>();
     registry.registerFormType<RetargetBoneForm>();
+    registry.registerFormType<FirstPersonAnimForm>();
+    registry.registerFormType<FirstPersonAttackForm>();
 }
 
 } // namespace data

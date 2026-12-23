@@ -137,6 +137,73 @@ struct RetargetBoneForm : Form {
     REFLECT_END()
 };
 
+// How a weapon is wielded seen from the player's own eyes
+// (docs/PERSONNAGES.md, "première personne"): the clips its body plays,
+// where their eye is, how the hands hold the grip. WeaponForm names one;
+// a weapon that names none takes the one called "FirstPersonOneHanded".
+// The light attacks are FirstPersonAttackForm children, chained in order.
+struct FirstPersonAnimForm : Form {
+    core::Guid idle;  // AnimClipForm
+    core::Guid block; // AnimClipForm, its last pose held
+    core::Guid heavy; // AnimClipForm of the charged swing; none = the light's
+    // The eye the clips are seen from, in their own rig at rest: a joint
+    // (a camera bone, the head) and an offset from it, metres.
+    str eyeJoint { "head" };
+    Vec3 eyeOffset { 0.0f };
+    // For clips posed to be seen from outside, which hold the hands low:
+    // raises the weapon's about the eye (degrees), then moves it (metres; x
+    // left, y up, z ahead). The arm bends to follow and never grows: past
+    // its length the hand stays short.
+    f32 viewRaise { 0.0f };
+    Vec3 viewOffset { 0.0f };
+    // The share of both left during a strike (0..1): such clips guard low
+    // but strike before the eye already, and a raised strike passes over
+    // its target's head.
+    f32 strikeView { 1.0f };
+    // Where the shoulders sit, off their place at rest (metres, the same
+    // axes): brought forward, more of the arms shows and they reach as much
+    // further.
+    Vec3 shoulderOffset { 0.0f };
+    // The weapon in the fist, on top of the common grip: turned (degrees,
+    // about x, then y, then z), then moved (metres), in the weapon's own
+    // axes — the blade runs along +y.
+    Vec3 gripTurn { 0.0f };
+    Vec3 gripOffset { 0.0f };
+    // Metres below the right hand where the left one holds the grip; 0 =
+    // the left hand is free and plays the clip.
+    f32 leftHandGrip { 0.0f };
+
+    REFLECT_BEGIN(FirstPersonAnimForm, Form)
+        REFLECT_FIELD(idle)
+        REFLECT_FIELD(block)
+        REFLECT_FIELD(heavy)
+        REFLECT_FIELD(eyeJoint)
+        REFLECT_FIELD(eyeOffset)
+        REFLECT_FIELD(viewRaise)
+        REFLECT_FIELD(viewOffset)
+        REFLECT_FIELD(strikeView)
+        REFLECT_FIELD(shoulderOffset)
+        REFLECT_FIELD(gripTurn)
+        REFLECT_FIELD(gripOffset)
+        REFLECT_FIELD(leftHandGrip)
+    REFLECT_END()
+};
+
+// One light attack of a FirstPersonAnimForm. The strike runs from the
+// clip's "HitOpen" event to its "HitClose"; a clip without them strikes
+// where its blade moves fastest.
+struct FirstPersonAttackForm : Form {
+    core::Guid parent; // FirstPersonAnimForm
+    core::Guid clip;   // AnimClipForm
+    i32 order { 0 };   // place in the chain
+
+    REFLECT_BEGIN(FirstPersonAttackForm, Form)
+        REFLECT_FIELD(parent)
+        REFLECT_FIELD(clip)
+        REFLECT_FIELD(order)
+    REFLECT_END()
+};
+
 void registerAnimFormTypes(FormTypeRegistry& registry);
 
 } // namespace data

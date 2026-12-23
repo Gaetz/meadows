@@ -17,6 +17,9 @@ void setSwingPhase(MeleeSwing& swing, SwingPhase phase) {
         swing.kind = SwingKind::Light;
         swing.charge = 0.0f;
     }
+    if (phase == SwingPhase::Windup || phase == SwingPhase::Active) {
+        swing.bladeKnown = false;
+    }
     swing.phase = phase;
     swing.t = 0.0f;
 }
@@ -248,6 +251,49 @@ bool segmentHitsActor(const Vec3& a0, const Vec3& a1, const Vec3& feet,
                       bool crouched) {
     const CapsuleSegment capsule = humanoidCapsule(feet, crouched);
     return segmentHitsCapsule(a0, a1, capsule.a, capsule.b, capsule.radius);
+}
+
+BladeSweep advanceBlade(MeleeSwing& swing, const Vec3& grip,
+                        const Vec3& tip) {
+    const BladeSweep sweep { swing.bladeKnown ? swing.bladeGrip : grip,
+                             swing.bladeKnown ? swing.bladeTip : tip, grip,
+                             tip };
+    swing.bladeKnown = true;
+    swing.bladeGrip = grip;
+    swing.bladeTip = tip;
+    return sweep;
+}
+
+bool sweepHitsActor(const BladeSweep& sweep, const Vec3& feet,
+                    bool crouched) {
+    // Steps shorter than the capsule's radius cannot straddle it. The cap
+    // bounds a teleport (a load, a door), which is no strike.
+    constexpr f32 kStep = 0.2f;
+    constexpr u32 kMaxSteps = 32;
+    const Vec3 from = sweep.fromTip - sweep.fromGrip;
+    const Vec3 to = sweep.tip - sweep.grip;
+    const f32 fromLength = glm::length(from);
+    const f32 toLength = glm::length(to);
+    const f32 travel = std::max(glm::length(sweep.tip - sweep.fromTip),
+                                glm::length(sweep.grip - sweep.fromGrip));
+    const u32 steps = std::clamp(
+        static_cast<u32>(std::ceil(std::min(travel / kStep, 1.0e3f))), 1u,
+        kMaxSteps);
+    for (u32 i = 1; i <= steps; ++i) {
+        const f32 t = static_cast<f32>(i) / static_cast<f32>(steps);
+        const Vec3 grip = glm::mix(sweep.fromGrip, sweep.grip, t);
+        // The blade turns, it does not shrink: the chord between the two
+        // directions is brought back to the blade's length.
+        Vec3 blade = glm::mix(from, to, t);
+        const f32 length = glm::length(blade);
+        if (length > 1.0e-4f) {
+            blade *= glm::mix(fromLength, toLength, t) / length;
+        }
+        if (segmentHitsActor(grip, grip + blade, feet, crouched)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool segmentHitsHead(const Vec3& a0, const Vec3& a1, const Vec3& feet,

@@ -45,6 +45,30 @@ i32 Skeleton::findJoint(std::string_view name) const {
     return -1;
 }
 
+Quat shortestArc(Vec3 from, Vec3 to) {
+    const f32 fromLength = glm::length(from);
+    const f32 toLength = glm::length(to);
+    if (fromLength < 1.0e-6f || toLength < 1.0e-6f) {
+        return Quat { 1.0f, 0.0f, 0.0f, 0.0f };
+    }
+    from /= fromLength;
+    to /= toLength;
+    const f32 cosine = glm::dot(from, to);
+    if (cosine > 0.999999f) {
+        return Quat { 1.0f, 0.0f, 0.0f, 0.0f };
+    }
+    if (cosine < -0.999999f) {
+        // Opposite: half a turn about any axis square to `from`.
+        Vec3 axis = glm::cross(from, Vec3 { 1.0f, 0.0f, 0.0f });
+        if (glm::length(axis) < 1.0e-3f) {
+            axis = glm::cross(from, Vec3 { 0.0f, 1.0f, 0.0f });
+        }
+        return glm::angleAxis(3.14159265f, glm::normalize(axis));
+    }
+    const Vec3 axis = glm::cross(from, to);
+    return glm::normalize(Quat { 1.0f + cosine, axis.x, axis.y, axis.z });
+}
+
 void bindPose(const Skeleton& skeleton, Pose& out) {
     out.resize(skeleton.joints.size());
     for (size_t i = 0; i < skeleton.joints.size(); ++i) {

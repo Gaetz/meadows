@@ -9,6 +9,7 @@
 #include "data/plugins/Resolver.hpp"
 #include "engine/anim/Anim.hpp"
 #include "engine/anim/Retarget.hpp"
+#include "engine/anim/TwoBoneIk.hpp"
 #include "engine/core/Hash.hpp"
 #include "gameplay/condition/Condition.hpp"
 #include "world/scene/AnimBridge.hpp"
@@ -870,4 +871,118 @@ TEST_CASE("a retargeted joint gives back the frame of the source joint") {
     partial.bones = { { "shoulder", "shoulder" } };
     const Quat none = anim::retargetSourceFrame(source, target, partial, 3);
     CHECK(none.w == doctest::Approx(1.0f));
+}
+
+// --- Hands ----------------------------------------------------------------------
+
+namespace {
+
+// wrist chain with three knuckles; `roll` turns the hand about the forearm
+// (+x) at rest, `turned` gives the wrist joint axes of its own.
+anim::Skeleton handSkeleton(f32 roll, const Quat& turned) {
+    anim::Skeleton skeleton;
+    const Quat rolled = glm::angleAxis(roll, Vec3 { 1.0f, 0.0f, 0.0f });
+    const auto add = [&](const char* name, i32 parent, Vec3 at) {
+        anim::Joint joint;
+        joint.name = name;
+        joint.parent = parent;
+        joint.bindPosition = at;
+        skeleton.joints.push_back(joint);
+    };
+    add("root", -1, {});
+    add("upperarm", 0, { 0.0f, 1.4f, 0.0f });
+    add("lowerarm", 1, { 0.3f, 0.0f, 0.0f });
+    add("hand", 2, { 0.25f, 0.0f, 0.0f });
+    skeleton.joints[3].bindRotation = turned;
+    const Quat local = glm::inverse(turned) * rolled;
+    add("index_01", 3, local * Vec3 { 0.09f, 0.0f, 0.03f });
+    add("middle_01", 3, local * Vec3 { 0.09f, 0.0f, 0.0f });
+    add("pinky_01", 3, local * Vec3 { 0.08f, 0.0f, -0.04f });
+    return skeleton;
+}
+
+} // namespace
+
+TEST_CASE("a retargeted palm faces where the source's does") {
+    const anim::Skeleton source = handSkeleton(
+        1.2f, glm::angleAxis(0.7f, glm::normalize(Vec3 { 1.0f, 2.0f, 0.5f })));
+    const anim::Skeleton target =
+        handSkeleton(0.0f, Quat { 1.0f, 0.0f, 0.0f, 0.0f });
+    anim::AnimClip still;
+    still.duration = 0.0f;
+    still.tracks.resize(source.joints.size());
+    const anim::AnimClip retargeted = anim::retargetClip(
+        source, still, target, sameNames(source));
+    const auto from = jointPositions(source, still, 0.0f);
+    const auto to = jointPositions(target, retargeted, 0.0f);
+    for (size_t knuckle = 4; knuckle < 7; ++knuckle) {
+        CHECK(glm::length((from[knuckle] - from[3]) -
+                          (to[knuckle] - to[3])) < 0.002f);
+    }
+}
+
+TEST_CASE("a joint path is seen from its origin, the root's travel left out") {
+    const anim::Skeleton source =
+        armSkeleton({ 1.0f, 0.0f, 0.0f }, false, 1.0f);
+    anim::AnimClip walk;
+    walk.duration = 1.0f;
+    walk.tracks.resize(4);
+    walk.tracks[0].positionTimes = { 0.0f, 1.0f };
+    walk.tracks[0].positions = { Vec3 { 0.0f }, Vec3 { 0.0f, 0.0f, 3.0f } };
+    walk.tracks[1].positionTimes = { 0.0f, 1.0f };
+    walk.tracks[1].positions = { { 0.0f, 1.0f, 0.0f }, { 0.0f, 1.2f, 0.0f } };
+    const anim::JointPath path = anim::jointPath(
+        source, walk, 3, Vec3 { 0.0f, 1.5f, 0.0f }, 2.0f);
+    CHECK(glm::length(path.at(0.0f) - Vec3 { 1.2f, -1.0f, 0.0f }) < 1.0e-4f);
+    CHECK(glm::length(path.at(0.5f) - Vec3 { 1.2f, -0.8f, 0.0f }) < 1.0e-3f);
+    CHECK(glm::length(path.at(9.0f) - Vec3 { 1.2f, -0.6f, 0.0f }) < 1.0e-4f);
+}
+
+TEST_CASE("an arm reaches its target, or as far as it is long") {
+    const Vec3 root { 0.0f, 1.4f, 0.0f };
+    const Vec3 mid { 0.3f, 1.4f, 0.0f };
+    const Vec3 end { 0.55f, 1.4f, 0.0f };
+    const Vec3 below { 0.0f, 0.0f, 0.0f };
+
+    const Vec3 near { 0.1f, 1.3f, 0.35f };
+    const auto bent = anim::solveTwoBone(root, mid, end, near, below);
+    CHECK(glm::length(bent.end - near) < 1.0e-4f);
+    CHECK(glm::length(bent.mid - root) == doctest::Approx(0.3f));
+    CHECK(glm::length(bent.end - bent.mid) == doctest::Approx(0.25f));
+    // The elbow hangs on the pole's side of the shoulder-hand line.
+    const Vec3 line = glm::normalize(near - root);
+    const Vec3 elbow = bent.mid - root;
+    CHECK((elbow - line * glm::dot(elbow, line)).y < -0.01f);
+
+    const auto far =
+        anim::solveTwoBone(root, mid, end, { 0.0f, 1.4f, 3.0f }, below);
+    CHECK(glm::length(far.end - root) < 0.5501f);
+    CHECK(glm::length(far.end - root) > 0.545f);
+    CHECK(glm::normalize(far.end - root).z == doctest::Approx(1.0f));
+
+    // Onto the shoulder itself: finite, bones whole.
+    const auto folded = anim::solveTwoBone(root, mid, end, root, below);
+    CHECK(glm::length(folded.mid - root) == doctest::Approx(0.3f));
+    CHECK(glm::length(folded.end - folded.mid) == doctest::Approx(0.25f));
+}
+
+TEST_CASE("a posed limb is bent onto a target, its hand turned as asked") {
+    for (const bool twisted : { false, true }) {
+        const anim::Skeleton skeleton =
+            armSkeleton({ 1.0f, -0.5f, 0.0f }, twisted, 1.4f);
+        anim::Pose pose;
+        anim::bindPose(skeleton, pose);
+        const Vec3 target { 0.15f, 1.3f, 0.4f };
+        const Quat turned =
+            glm::angleAxis(0.8f, glm::normalize(Vec3 { 0.2f, 1.0f, 0.4f }));
+        vector<Mat4> matrices;
+        anim::reachWithLimb(skeleton, pose, 3, target, turned,
+                            Vec3 { 0.2f, 0.5f, 0.0f }, matrices);
+        anim::modelMatrices(skeleton, pose, matrices);
+        CHECK(glm::length(Vec3 { matrices[3][3] } - target) < 1.0e-3f);
+        CHECK(std::abs(glm::dot(glm::quat_cast(Mat3 { matrices[3] }),
+                                turned)) > 0.9999f);
+        CHECK(glm::length(Vec3 { matrices[1][3] } -
+                          Vec3 { 0.0f, 1.4f, 0.0f }) < 1.0e-5f);
+    }
 }

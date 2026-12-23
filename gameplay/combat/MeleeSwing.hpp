@@ -53,6 +53,11 @@ struct MeleeSwing {
     bool holdCharge { false };
     SwingKind kind { SwingKind::Light };
     f32 charge { 0.0f }; // charge fraction at release (0..1), kept to Idle
+    // Where the blade was at the last hit test of this Active window (see
+    // advanceBlade); none yet when `bladeKnown` is false.
+    bool bladeKnown { false };
+    Vec3 bladeGrip { 0.0f };
+    Vec3 bladeTip { 0.0f };
 };
 
 // Per-frame guard clock (call from the same place that decides
@@ -124,6 +129,24 @@ CapsuleSegment humanoidCapsule(const Vec3& feet, bool crouched = false);
 // The two above composed: does the blade/arrow segment touch the actor?
 bool segmentHitsActor(const Vec3& a0, const Vec3& a1, const Vec3& feet,
                       bool crouched = false);
+
+// What the blade crossed since the last hit test. A frame may cover a third
+// of a strike: testing only where the blade stands lets it jump over a
+// target.
+struct BladeSweep {
+    Vec3 fromGrip {};
+    Vec3 fromTip {};
+    Vec3 grip {};
+    Vec3 tip {};
+};
+// Records where the blade stands (world space) and returns the stretch
+// since the previous call of the same Active window — no stretch on the
+// first. Call it once per frame of the window, whoever is in reach.
+BladeSweep advanceBlade(MeleeSwing& swing, const Vec3& grip, const Vec3& tip);
+// segmentHitsActor over the whole stretch, the blade turning about its
+// grip between the two ends.
+bool sweepHitsActor(const BladeSweep& sweep, const Vec3& feet,
+                    bool crouched = false);
 
 // The head: a sphere at the top of the humanoid capsule (an arrow
 // headshot, docs/STATS.md §4). [cpp-tuning] radius 0.15.

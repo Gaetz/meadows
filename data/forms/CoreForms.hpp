@@ -64,7 +64,9 @@ struct WeaponForm : ItemForm {
     core::Guid material;
     // The blade-touch
     // combat (docs/CHANTIER-P0.md — the VISIBLE blade is what hits).
-    f32 bladeLength { 0.9f };     // grip -> tip (m): the hit segment
+    // grip -> tip (m): the hit segment. The default is the default sword's
+    // (game/WeaponMeshes, kSwordBladeLength).
+    f32 bladeLength { 1.1f };
     f32 hitTolerance { 1.2f };    // blade-length multiplier for the test
     f32 swingWindup { 0.25f };    // seconds: raise
     f32 swingActive { 0.20f };    // seconds: the damaging sweep
@@ -88,6 +90,9 @@ struct WeaponForm : ItemForm {
     // follower's base-kit item for (§2.2: Forms never mutate — an upgrade
     // IS a different Form).
     core::Guid upgradesTo;
+    // FirstPersonAnimForm: how the player's body wields it. Invalid = the
+    // common one-handed set.
+    core::Guid firstPersonAnims;
 
     REFLECT_BEGIN(WeaponForm, ItemForm)
         REFLECT_FIELD(displayName)
@@ -119,6 +124,7 @@ struct WeaponForm : ItemForm {
         REFLECT_FIELD(ammo)
         REFLECT_FIELD(attackCooldown)
         REFLECT_FIELD(upgradesTo)
+        REFLECT_FIELD(firstPersonAnims)
     REFLECT_END()
 };
 

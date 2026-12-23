@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 #include <glm/gtc/quaternion.hpp>
 
@@ -35,31 +36,6 @@ vector<Vec3> modelPositions(const Skeleton& skeleton, const Pose& pose) {
     return positions;
 }
 
-// The shortest rotation taking direction `from` onto `to`.
-Quat arc(Vec3 from, Vec3 to) {
-    const f32 fromLength = glm::length(from);
-    const f32 toLength = glm::length(to);
-    if (fromLength < 1.0e-6f || toLength < 1.0e-6f) {
-        return kIdentity;
-    }
-    from /= fromLength;
-    to /= toLength;
-    const f32 cosine = glm::dot(from, to);
-    if (cosine > 0.999999f) {
-        return kIdentity;
-    }
-    if (cosine < -0.999999f) {
-        // Opposite: half a turn about any axis square to `from`.
-        Vec3 axis = glm::cross(from, Vec3 { 1.0f, 0.0f, 0.0f });
-        if (glm::length(axis) < 1.0e-3f) {
-            axis = glm::cross(from, Vec3 { 0.0f, 1.0f, 0.0f });
-        }
-        return glm::angleAxis(3.14159265f, glm::normalize(axis));
-    }
-    const Vec3 axis = glm::cross(from, to);
-    return glm::normalize(Quat { 1.0f + cosine, axis.x, axis.y, axis.z });
-}
-
 bool descendsFrom(const Skeleton& skeleton, i32 joint, i32 ancestor) {
     for (i32 at = skeleton.joints[static_cast<size_t>(joint)].parent; at >= 0;
          at = skeleton.joints[static_cast<size_t>(at)].parent) {
@@ -68,6 +44,34 @@ bool descendsFrom(const Skeleton& skeleton, i32 joint, i32 ancestor) {
         }
     }
     return false;
+}
+
+// The three knuckles a palm's frame is built on, by the joint names of the
+// rig retargeted onto.
+struct Palm {
+    i32 index { -1 };
+    i32 middle { -1 };
+    i32 pinky { -1 };
+    bool complete() const { return index >= 0 && middle >= 0 && pinky >= 0; }
+};
+
+// The palm as a rotation: +y toward the middle knuckle, +x from the little
+// finger's to the index's. nullopt when the knuckles are in line with the
+// wrist.
+std::optional<Quat> palmFrame(const Vec3& wrist, const Vec3& index,
+                              const Vec3& middle, const Vec3& pinky) {
+    const Vec3 forward = middle - wrist;
+    if (glm::length(forward) < 1.0e-5f) {
+        return std::nullopt;
+    }
+    const Vec3 y = glm::normalize(forward);
+    Vec3 x = index - pinky;
+    x -= y * glm::dot(x, y);
+    if (glm::length(x) < 1.0e-4f) {
+        return std::nullopt;
+    }
+    x = glm::normalize(x);
+    return glm::normalize(glm::quat_cast(Mat3 { x, y, glm::cross(x, y) }));
 }
 
 // What the two skeletons and the table settle once, before any frame.
@@ -128,11 +132,55 @@ Binding bind(const Skeleton& source, const Skeleton& target,
         ++mappedChildren[static_cast<size_t>(parent)];
         onlyChild[static_cast<size_t>(parent)] = static_cast<i32>(t);
     }
+    // The hands: a wrist branches, so no single direction says how it lies —
+    // but its knuckles do, roll included.
+    vector<Palm> palms(targets);
+    for (size_t t = 0; t < targets; ++t) {
+        const i32 parent = target.joints[t].parent;
+        if (parent < 0 || binding.sourceOf[t] < 0 ||
+            binding.sourceOf[static_cast<size_t>(parent)] < 0) {
+            continue;
+        }
+        const str& name = target.joints[t].name;
+        Palm& palm = palms[static_cast<size_t>(parent)];
+        if (name.starts_with("index_01")) {
+            palm.index = static_cast<i32>(t);
+        } else if (name.starts_with("middle_01")) {
+            palm.middle = static_cast<i32>(t);
+        } else if (name.starts_with("pinky_01")) {
+            palm.pinky = static_cast<i32>(t);
+        }
+    }
+    vector<u8> ofHand(targets, 0); // the wrist and all that hangs from it
     for (size_t t = 0; t < targets; ++t) {
         const i32 parent = target.joints[t].parent;
         const i32 s = binding.sourceOf[t];
+        const bool inHand = parent >= 0 && ofHand[static_cast<size_t>(parent)];
+        ofHand[t] = inHand;
         if (s < 0) {
             continue;
+        }
+        if (palms[t].complete()) {
+            const auto from = [&](i32 joint) {
+                return binding.targetRestPosition[static_cast<size_t>(joint)];
+            };
+            const auto onto = [&](i32 joint) {
+                return binding.sourceRestPosition[static_cast<size_t>(
+                    binding.sourceOf[static_cast<size_t>(joint)])];
+            };
+            const Palm& palm = palms[t];
+            const auto own = palmFrame(from(static_cast<i32>(t)),
+                                       from(palm.index), from(palm.middle),
+                                       from(palm.pinky));
+            const auto wanted = palmFrame(onto(static_cast<i32>(t)),
+                                          onto(palm.index), onto(palm.middle),
+                                          onto(palm.pinky));
+            if (own && wanted) {
+                binding.restCorrection[t] =
+                    glm::normalize(*wanted * glm::inverse(*own));
+                ofHand[t] = 1;
+                continue;
+            }
         }
         if (mappedChildren[t] == 1) {
             const size_t child = static_cast<size_t>(onlyChild[t]);
@@ -145,7 +193,17 @@ Binding bind(const Skeleton& source, const Skeleton& target,
                                          binding.targetRestPosition[t];
             // Applied to the target's rest, it lays the target bone along
             // the source's.
-            binding.restCorrection[t] = arc(targetDirection, sourceDirection);
+            if (inHand) {
+                // A finger rolls with its palm, then points its own way.
+                const Quat palm =
+                    binding.restCorrection[static_cast<size_t>(parent)];
+                binding.restCorrection[t] = glm::normalize(
+                    shortestArc(palm * targetDirection, sourceDirection) *
+                    palm);
+            } else {
+                binding.restCorrection[t] =
+                    shortestArc(targetDirection, sourceDirection);
+            }
         } else if (parent >= 0) {
             binding.restCorrection[t] =
                 binding.restCorrection[static_cast<size_t>(parent)];
@@ -180,6 +238,42 @@ Binding bind(const Skeleton& source, const Skeleton& target,
 }
 
 } // namespace
+
+Vec3 JointPath::at(f32 time) const {
+    if (keys.empty()) {
+        return Vec3 { 0.0f };
+    }
+    const f32 key = std::clamp(time * rate, 0.0f,
+                               static_cast<f32>(keys.size() - 1));
+    const size_t before = static_cast<size_t>(key);
+    const size_t after = std::min(before + 1, keys.size() - 1);
+    return glm::mix(keys[before], keys[after],
+                    key - static_cast<f32>(before));
+}
+
+JointPath jointPath(const Skeleton& source, const AnimClip& clip, i32 joint,
+                    const Vec3& origin, f32 scale, f32 rate) {
+    JointPath path;
+    path.rate = std::max(rate, 1.0f);
+    if (joint < 0 || static_cast<size_t>(joint) >= source.joints.size()) {
+        return path;
+    }
+    Pose pose;
+    bindPose(source, pose);
+    const Vec3 rootRest = modelPositions(source, pose)[0];
+    const u32 keys = 1 + static_cast<u32>(std::ceil(
+                             std::max(clip.duration, 0.0f) * path.rate));
+    path.keys.reserve(keys);
+    for (u32 k = 0; k < keys; ++k) {
+        bindPose(source, pose);
+        samplePose(clip, std::min(static_cast<f32>(k) / path.rate,
+                                  clip.duration), pose);
+        const vector<Vec3> positions = modelPositions(source, pose);
+        path.keys.push_back((positions[static_cast<size_t>(joint)] -
+                             (positions[0] - rootRest) - origin) * scale);
+    }
+    return path;
+}
 
 i32 retargetHips(const Skeleton& source, const Skeleton& target,
                  const RetargetMap& map) {

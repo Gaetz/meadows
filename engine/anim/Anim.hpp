@@ -69,6 +69,10 @@ struct AnimClip {
     vector<JointTrack> tracks; // indexed like Skeleton::joints
 };
 
+// The shortest rotation taking direction `from` onto `to` (any lengths;
+// identity when either is null).
+Quat shortestArc(Vec3 from, Vec3 to);
+
 void bindPose(const Skeleton& skeleton, Pose& out);
 // Samples animated channels over `inOut` (call bindPose first, or blend
 // over another sampled pose). `time` is clamped or wrapped by the caller.

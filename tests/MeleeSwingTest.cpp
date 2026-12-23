@@ -382,3 +382,33 @@ TEST_CASE("projectile ballistics: gravity arc, plant, expiry") {
     gameplay::stepProjectile(stuck, 0.4f);
     CHECK(gameplay::projectileExpired(stuck));
 }
+
+TEST_CASE("a blade that crosses a target between two frames hits it") {
+    MeleeSwing swing;
+    gameplay::startSwing(swing);
+    gameplay::setSwingPhase(swing, SwingPhase::Active);
+    const Vec3 grip { 0.0f, 1.2f, 0.0f };
+    const Vec3 feet { 0.0f, 0.0f, 1.0f }; // straight ahead (+z)
+    const f32 length = 1.0f;
+    // From the right to the left, a quarter turn and more in one frame:
+    // neither end touches.
+    const Vec3 right = grip + glm::normalize(Vec3 { 1.0f, 0.0f, 0.2f }) * length;
+    const Vec3 left = grip + glm::normalize(Vec3 { -1.0f, 0.0f, 0.2f }) * length;
+    CHECK(!gameplay::segmentHitsActor(grip, right, feet));
+    CHECK(!gameplay::segmentHitsActor(grip, left, feet));
+
+    const auto first = gameplay::advanceBlade(swing, grip, right);
+    CHECK(!gameplay::sweepHitsActor(first, feet)); // no stretch yet
+    const auto second = gameplay::advanceBlade(swing, grip, left);
+    CHECK(gameplay::sweepHitsActor(second, feet));
+    // The blade turned; it did not reach further than it is long.
+    CHECK(!gameplay::sweepHitsActor(second, { 0.0f, 0.0f, 1.5f }));
+
+    // A new window knows nothing of the last one's blade.
+    gameplay::setSwingPhase(swing, SwingPhase::Recovery);
+    gameplay::setSwingPhase(swing, SwingPhase::Idle);
+    gameplay::startSwing(swing);
+    gameplay::setSwingPhase(swing, SwingPhase::Active);
+    CHECK(!gameplay::sweepHitsActor(
+        gameplay::advanceBlade(swing, grip, right), feet));
+}

@@ -82,12 +82,16 @@ struct CharacterBaseForm : data::Form {
     core::Guid macroPack;  // .mmorph asset: the macro targets
     core::Guid detailPack; // .mmorph asset: the detail targets
     core::Guid eyeTexture; // albedo of the eyes; its alpha masks the tint
+    // glTF asset: the rig whose hand the weapon grips were set against.
+    // Weapons sit in this base's hand the way they sit in that one's.
+    core::Guid gripRig;
 
     REFLECT_BEGIN(CharacterBaseForm, data::Form)
         REFLECT_FIELD(base)
         REFLECT_FIELD(macroPack)
         REFLECT_FIELD(detailPack)
         REFLECT_FIELD(eyeTexture)
+        REFLECT_FIELD(gripRig)
     REFLECT_END()
 };
 

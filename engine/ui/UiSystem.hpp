@@ -44,7 +44,9 @@ struct UiModelDesc {
 };
 
 // Callback for data-event bindings: model name, event name, stringified
-// arguments (e.g. <div data-event-click="pick(row.id)">).
+// arguments (e.g. <div data-event-click="pick(row.id)">). A `change` event
+// arrives only when the player's input caused it, never when the model
+// moved the control.
 using UiModelEventHandler = std::function<void(
     const str& model, const str& event, const vector<str>& args)>;
 
