@@ -944,3 +944,20 @@ tête. La caméra pivotait sur place, juste au-dessus.
   dépend plus de sa taille.
 - Mesuré sur tous les angles, le bord du cou reste à 15° au moins hors de
   l'image pour les gabarits extrêmes du créateur (10 cm d'arc ne suffisent pas).
+
+### 2026-12-23 — le coup lourd, fait pour l'œil
+
+Retour du dev : un coup bizarre après l'attaque puissante. La simulation n'en
+donnait qu'un ; c'était le retour du clip Quaternius (`Sword_Attack`, posé
+pour être vu de dehors), dont la pointe retraversait toute la vue en 0,2 s.
+Pendant la charge, la main passait aussi derrière l'œil.
+
+- `FP_Sword_Heavy`, dans `gen_first_person_anims.py` : épée levée au-dessus de
+  la tête, coup droit de haut en bas, la lame pèse devant puis remonte par où
+  elle est venue. **Règle retenue : un retour qui traverse la vue se lit
+  comme un second coup.**
+- La fin de l'élan se joue pendant la charge (`kChargeDraw`) : la lame recule
+  au lieu de rester figée, et un coup lâché tôt part de là où elle en est.
+- `fp heavy` charge et lâche le coup sans la souris.
+
+Seule la garde levée vient encore d'un clip fait pour la vue extérieure.

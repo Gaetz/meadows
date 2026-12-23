@@ -149,6 +149,11 @@ public:
     }
     void jumpByScript() { scriptJump_ = true; }
     void sneakByScript() { scriptSneak_ = true; }
+    // Holds the attack back to a full charge, then lets it go.
+    void heavyByScript(const PlayerContext& ctx) {
+        scriptHold_ = true;
+        attackNow(ctx);
+    }
     void turnByScript(f32 radiansPerSecond) { scriptTurn_ = radiansPerSecond; }
 
     // Per frame in Play (the scene gates on mode + body): melee on LMB,
@@ -271,6 +276,7 @@ private:
     bool scriptJump_ { false };  // consumed
     bool scriptSneak_ { false }; // consumed
     f32 scriptTurn_ { 0.0f };
+    bool scriptHold_ { false };
     Vec3 velocity { 0.0f };  // smoothed horizontal velocity (m/s)
     f32 jumpSpeed { 5.0f };  // fallback only — the jumpPower stat drives it
     const data::WeaponForm* swingWeapon_ { nullptr };

@@ -310,9 +310,13 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
     // The charged heavy (docs/STATS.md §4): the attack still held when the
     // windup ends holds the blade back; releasing a FULL charge pays the
     // heavy's extra cost — refused, or released early, it lands light.
+    if (swing.phase == gameplay::SwingPhase::Active ||
+        gameplay::chargeFraction(swing, timing) >= 1.0f) {
+        scriptHold_ = false;
+    }
     const bool attackHeld =
         chargeHeld_ && ctx.actions &&
-        ctx.actions->down(ctx.input, InputAction::Attack);
+        (scriptHold_ || ctx.actions->down(ctx.input, InputAction::Attack));
     chargeHeld_ = attackHeld;
     if (finishTarget_.id() == 0) {
         swing.holdCharge = attackHeld && ctx.heavyAttackAbility;

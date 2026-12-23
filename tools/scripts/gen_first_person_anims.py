@@ -145,6 +145,47 @@ CLIPS = {
             eye=(-0.1, 0.25, -0.2)),
         key(1.09),
     ]),
+    # The charged blow: from over the head straight down before him. The last
+    # of the wind-up is what the charge draws out (PlayerBody), the blade
+    # sinking behind the shoulder. It ends low and ahead, stays there under
+    # its own weight, and is lifted home the way it came: a way home that
+    # crosses the view reads as a second blow. It is a narrow blow: it must
+    # fall where he looks, the blade in line with the eye.
+    "FP_Sword_Heavy": dict(strike=(0.55, 0.75), keys=[
+        key(0.0),
+        key(0.09, fist=(-0.215, -0.31, 0.42), open=27,
+            left=(0.31, -0.42, 0.24)),
+        key(0.26, fist=(-0.29, 0.05, 0.37), palm=(1.0, 0.15, 0.0), open=66,
+            elbow=(-1.0, -0.5, -0.1), left=(0.29, -0.26, 0.41),
+            eye=(-1.0, -0.6, 0.5)),
+        key(0.55, fist=(-0.18, 0.135, 0.33), palm=(1.0, 0.05, -0.1), open=84,
+            elbow=(-1.0, -0.35, 0.1), left=(0.27, -0.20, 0.45),
+            eye=(-2.2, -0.7, 0.6)),
+        key(0.61, fist=(-0.165, 0.09, 0.43), palm=(1.0, 0.0, 0.0), open=78,
+            elbow=(-0.6, -0.60, 0.0), left=(0.30, -0.27, 0.37),
+            eye=(-1.2, -0.4, 0.3)),
+        key(0.665, fist=(-0.15, -0.05, 0.53), palm=(1.0, 0.0, 0.0), open=44,
+            elbow=(-0.35, -0.30, 0.0), left=(0.35, -0.41, 0.20),
+            eye=(1.2, 0.1, -0.2)),
+        key(0.71, fist=(-0.14, -0.19, 0.54), palm=(1.0, 0.0, 0.0), open=14,
+            elbow=(-0.40, 0.20, 0.0), left=(0.38, -0.49, 0.08),
+            eye=(2.8, 0.4, -0.5)),
+        key(0.76, fist=(-0.13, -0.29, 0.50), palm=(1.0, 0.0, 0.0), open=2,
+            elbow=(-0.50, 0.50, -0.1), left=(0.40, -0.53, 0.02),
+            eye=(3.6, 0.5, -0.6)),
+        key(0.90, fist=(-0.125, -0.325, 0.475), palm=(1.0, 0.0, 0.0), open=-2,
+            elbow=(-0.55, 0.60, -0.1), left=(0.40, -0.54, 0.01),
+            eye=(3.3, 0.5, -0.6)),
+        key(1.08, fist=(-0.13, -0.315, 0.47), palm=(1.0, 0.0, 0.0), open=1,
+            elbow=(-0.55, 0.50, -0.1), left=(0.39, -0.53, 0.03),
+            eye=(2.5, 0.4, -0.4)),
+        key(1.34, fist=(-0.175, -0.33, 0.445), palm=(1.0, 0.03, 0.0), open=17,
+            elbow=(-0.8, -0.20, -0.1), left=(0.34, -0.51, 0.10),
+            eye=(0.8, 0.1, -0.1)),
+        key(1.54, fist=(-0.232, -0.28, 0.427), open=32,
+            left=(0.295, -0.49, 0.17), eye=(-0.2, 0.0, 0.0)),
+        key(1.68),
+    ]),
 }
 
 

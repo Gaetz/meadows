@@ -271,6 +271,7 @@ private:
     gameplay::SwingPhase lastPhase_ { gameplay::SwingPhase::Idle };
     u32 lastCombo_ { 0 };
     bool charged_ { false };   // the swing in flight was held back
+    f32 cockedAt_ { 0.0f };    // how far into its clip, seconds
     array<i32, 2> hands_ { -1, -1 };
     Mat4 handFrame_ { 1.0f }; // hand joint -> grip (CharacterAssets)
     array<i32, 2> knuckles_ { -1, -1 }; // the middle finger's

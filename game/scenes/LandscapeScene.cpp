@@ -4872,6 +4872,10 @@ void LandscapeScene::createConsole() {
             playerController.attackNow(makePlayerContext());
             return "swing";
         }
+        if (verb == "heavy" && mode == SceneMode::Play) {
+            playerController.heavyByScript(makePlayerContext());
+            return "charging";
+        }
         // Walks him without a hand on the keys, to look at a gait; zeros
         // give him back.
         if (verb == "move") {
@@ -4958,7 +4962,7 @@ void LandscapeScene::createConsole() {
             return playerBody.audition(makePlayerBodyContext(), slot,
                                        animation, sources);
         }
-        return "fp aim <yaw> <pitch> | fp attack | "
+        return "fp aim <yaw> <pitch> | fp attack | fp heavy | "
                "fp move <right> <ahead> [sprint] | fp jump | fp sneak | "
                "fp turn <degrees/s> | "
                "fp weapon <Name|none> | "

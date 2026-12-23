@@ -747,9 +747,27 @@ type = "AnimClipForm"
 new = true
 [records.fields]
 editorId = "PlayerSwordHeavy"
-asset = "2b5e7d10-0000-4000-8000-0000000000e0"
-animationName = "Sword_Attack"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_Heavy"
 loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2118"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f5"
+time = 0.55
+name = "HitOpen"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2119"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f5"
+time = 0.75
+name = "HitClose"
 
 [[records]]
 form = "2b5e7d10-0000-4000-8000-00000c4a2110"
@@ -845,10 +863,10 @@ time = 0.45
 name = "HitClose"
 
 # How a one-handed weapon is wielded: the set of every weapon that names
-# none (WeaponForm.firstPersonAnims). The guard and the cuts are made for the
-# eye (tools/scripts/gen_first_person_anims.py) and shown as they are. The
-# view fields are for the two that are not, the raised guard and the heavy:
-# posed to be seen from outside, the hand by the hip.
+# none (WeaponForm.firstPersonAnims). The guard and the blows are made for
+# the eye (tools/scripts/gen_first_person_anims.py) and shown as they are. The
+# view fields are for the one that is not, the raised block: posed to be seen
+# from outside, the hand by the hip.
 [[records]]
 form = "2b5e7d10-0000-4000-8000-00000c4a2100"
 type = "FirstPersonAnimForm"

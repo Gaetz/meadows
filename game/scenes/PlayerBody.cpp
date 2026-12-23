@@ -44,6 +44,9 @@ constexpr f32 kEyeRate = 60.0f;
 // A blow held back this long shows as the heavy one, seconds: a press a
 // little slow to let go stays the light one it is. [cpp-tuning]
 constexpr f32 kShowsCharge = 0.15f;
+// The end of the heavy's wind-up, clip seconds, is drawn out over the charge:
+// a blade held back is never quite still.
+constexpr f32 kChargeDraw = 0.29f;
 // The set of a weapon that names none.
 constexpr const char* kDefaultSet = "FirstPersonOneHanded";
 // The joint by which a rig says where its first-person clips are seen from.
@@ -1099,11 +1102,25 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
                                             through(timing.windup)));
             break;
         case gameplay::SwingPhase::Charging:
-            time = clip->strikeStart; // held cocked
+            // Held cocked, the heavy drawn back to its last as it fills.
+            time = clip->strikeStart;
+            if (clip == &set_->heavy) {
+                const f32 filled =
+                    (swing.t - kShowsCharge) /
+                    std::max(timing.charge - kShowsCharge, 1.0e-3f);
+                time = std::max(
+                    time - kChargeDraw *
+                               (1.0f - glm::smoothstep(0.0f, 1.0f, filled)),
+                    0.0f);
+            }
+            cockedAt_ = time;
             view = set_->strikeView;
             break;
         case gameplay::SwingPhase::Active:
-            time = glm::mix(clip->strikeStart, clip->strikeEnd,
+            // Let go early, the blow starts from as far back as it got.
+            time = glm::mix(clip == &set_->heavy ? cockedAt_
+                                                 : clip->strikeStart,
+                            clip->strikeEnd,
                             gameplay::swingSweepT(swing, timing));
             view = set_->strikeView;
             break;

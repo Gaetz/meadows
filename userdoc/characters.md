@@ -203,7 +203,7 @@ the picture turns with it.
 
 Try things live in the console: `fp weapon <EditorId>`, `fp attack`,
 `fp clip idle|attack|heavy|block <AnimationName>`,
-`fp move <right> <ahead> [sprint]`, `fp jump`,
+`fp heavy` for a charged blow, `fp move <right> <ahead> [sprint]`, `fp jump`,
 `fp sneak` and `fp turn <degrees/s>` to move without the keys,
 `fp view <raise> <left> <up> <ahead> <strikeShare>`, and
 `fp hold <attack number|idle|block|heavy> <seconds>` to freeze one moment
