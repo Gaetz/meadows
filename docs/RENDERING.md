@@ -679,6 +679,18 @@ MoltenVK exposes no RT anyway).
   PAIR and held — the 8 slab fetches were the step's dominant cost and
   the field is trilinear over metre-scale probes, so a one-step hold
   stays under its own filtering radius. Measured ~0.5 ms (M1 Debug).
+- **Metal** (`metal_light.glsl`, `MaterialForm.metal`): a placed mesh whose
+  uv is metalness and roughness, its colour the metal's reflectance; the
+  first user is the default sword (`game/WeaponMeshes`). One evaluation in
+  `mesh_surface.glsl`, no pass, no cube map. Contract: the sky is
+  `skyGradient` along the reflected ray, greyed by the cloud cover
+  (`uCloudInfo.x`) since the clouds themselves are not in it; everything
+  below the horizon, and all of an interior, is the GI already there
+  (`giAmbient`, `screenGiAmbient`) read along that ray; the sun is one GGX
+  highlight, capped, under the far terrain shadow only (no cascades on this
+  path, as for every placed mesh); local lights are their diffuse term
+  turned to the reflected ray. Fog unchanged. Classic look only: the cel
+  look keeps its ramp. Trees and props are not mirrored.
 - Screen-space god rays remain (foliage, sunsets — taste call),
   deliberately CLOUD-BLIND (a cloud coupling was tried 2026-07-30 and
   reverted: it overpowered and drowned the tree/ground occluders). The

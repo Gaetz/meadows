@@ -102,6 +102,12 @@ model = "GUID-BARREL-MODEL"
 material = "GUID-BARREL-MATERIAL"
 ```
 
+`metal = true` makes the surface mirror its surroundings. The mesh then
+carries no texture: its uv is metalness and roughness (0 to 1), its vertex
+colour the metal's reflectance. The base game's sword uses it
+(`WeaponSteel` in `base/combat.toml`); name your own in a `WeaponForm`'s
+`material`.
+
 Model conventions: meters, the engine recenters the footprint and drops
 the base to the ground (references place the base on the terrain);
 per-instance size comes from the reference's `scale`. While a model

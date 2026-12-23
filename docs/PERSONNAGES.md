@@ -683,3 +683,73 @@ sort du `.gitignore`. Le script reste l'outil pour tout régénérer. À
 faire plus tard : cuire les peaux et les cheveux (106 Mo de PNG) au format
 compressé du moteur, ce qui allégera aussi la mémoire GPU.
 
+### 2026-12-23 — première personne : bugs, IK des bras, clips par arme
+
+Relecture du code à la reprise, puis plan approuvé par le dev. Le pack
+Unreal acheté est fait pour la première personne ; ce qui suit ne l'attend
+pas.
+
+**Bugs corrigés** :
+- La lame qui touche chez les PNJ n'était pas celle affichée : le repère de
+  main manquait dans le test. Une seule définition, `npcWeaponSocket`.
+- Poings et arc suivaient la main animée au repos. Le corps ne rend une lame
+  que pour une arme de mêlée qu'il anime ; sinon l'ancien trajet simulé.
+- Le repère de l'arme dépendait du premier clip chargé. Il vient de
+  `CharacterBaseForm.gripRig`. L'arme est posée au centre du poing fermé
+  (mesuré sur la garde Quaternius), plus au poignet : change aussi les PNJ.
+- Créateur : RmlUi émet `change` quand c'est le modèle qui déplace un
+  curseur, avec des valeurs transitoires fausses (vu dans le journal : une
+  vingtaine à l'ouverture). `UiSystem` ne transmet `change` que pendant une
+  saisie du joueur. Vérifié par clics simulés ; **annuler et l'asymétrie
+  restent à jouer**.
+- À 60 ms par image, une frappe n'avait que 3 ou 4 échantillons : le test
+  balaye la lame entre deux images (`advanceBlade`, `sweepHitsActor`).
+
+**Bras** : `engine/anim/TwoBoneIk`. Un clip donne ses rotations et le trajet
+de ses mains vu de son œil (`anim::jointPath`) ; les bras sont pliés pour y
+amener les mains de ce corps. Le buste, non dessiné, reste au repos face à
+la vue. `carryForward` (0,75 m) disparaît : allonge mesurée 1,4 m, contre
+2,3 m avant et 1,45 m pour le trajet simulé.
+
+**Paume** : `Retarget` aligne la main sur ses phalanges, torsion comprise.
+
+**Données** : `FirstPersonAnimForm`, `FirstPersonAttackForm` (coups
+enchaînés), `WeaponForm.firstPersonAnims`. `strikeView` existe parce que le
+relevé qui amène la garde Quaternius dans le champ faisait passer la frappe
+au-dessus des têtes.
+
+**Mesuré** (M1, Release) : `PlayerBody::update` 0,03 ms ; 8 637 sommets
+envoyés au lieu du corps entier.
+
+**Vu en capture et au journal** : garde, frappes, arc, poings ; un bandit
+touche et est touché, une fois par coup. Rien n'a été joué à la main.
+
+**Pack Unreal, à faire** : exporter UN clip avec
+`tools/scripts/unreal_export_anims.py` sur la machine où Unreal est installé
+(la partie Unreal du script n'a jamais tourné : noms d'options lus dans la
+documentation 5.8), le lire avec `describe`, puis écrire la table du
+squelette et `mods/first-person-pack.toml` (ignoré par git jusqu'à lecture
+de la licence).
+
+**Relevé, non corrigé** : un bandit prêt à frapper, entre sa portée
+d'attaque et sa portée préférée, tourne sans fin autour d'un joueur immobile
+(`chooseCombatMove`).
+
+| Différé | Décision proposée |
+|---|---|
+| Ombres du soleil reçues par les personnages | Prochaine brique de rendu, avec son contrat (cascades, coût) |
+| Peaux et cheveux en `.mtex` | Planifier : 106 Mo de PNG, 22 Mo GPU par peau |
+| Ombre complète du joueur | Planifier avec les ombres reçues |
+| Main gauche sur la poignée (`leftHandGrip`) | Codé, à régler avec la première arme à deux mains ou le pack |
+| Bords des cheveux | Inchangé (revue du 22/12) |
+
+### 2026-12-23 — nouvelle épée
+
+Demande du dev : un modèle d'acier, d'aspect dangereux, plus long.
+`makeSwordMesh` : lame de 1,10 m (0,90 avant) à deux tranchants affûtés,
+gouttière puis arête, pointe effilée ; garde de fer aux pointes relevées,
+fusée de cuir cordé, pommeau à facettes. Reflet métallique :
+`docs/RENDERING.md`, « Metal ». `WeaponForm.bladeLength` vaut 1,10 par
+défaut, comme le modèle par défaut (un test tient les deux ensemble) :
+toutes les épées sans modèle propre, celles des PNJ comprises, **portent
+plus loin** (0,24 m de plus, `hitTolerance` inclus).

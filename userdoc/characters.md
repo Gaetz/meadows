@@ -143,6 +143,44 @@ joint maps to the rig joint of the same name, ignoring case and the table's
 joints of an animation file is used for it. The rig's joint names are those
 of the base game's Mixamo table in `base/characters.toml`.
 
+Hands are aligned on their knuckles (`index_01`, `middle_01`, `pinky_01`),
+roll included: map those three on each side if the pack has them, or a held
+weapon may sit twisted.
+
+## First-person weapon animations
+
+What the player's own body plays is a `FirstPersonAnimForm`. A `WeaponForm`
+names one in `firstPersonAnims`; a weapon that names none uses
+`FirstPersonOneHanded` (`base/adventure.toml`), so patching that record
+changes every one-handed weapon at once. Bows and bare fists do not use it.
+
+| Field | Meaning |
+|---|---|
+| `idle`, `block`, `heavy` | `AnimClipForm`s: the guard, the raised guard (its last pose is held), the charged swing |
+| `eyeJoint`, `eyeOffset` | Where the clips are seen from, in their own rig at rest: a camera bone or the head, plus metres |
+| `viewRaise`, `viewOffset` | For clips made to be seen from outside: raises the weapon hand (degrees), then moves it (metres; left, up, ahead). Leave at 0 for real first-person clips |
+| `strikeView` | The share of those two kept during the strike, 0 to 1 |
+| `shoulderOffset` | Moves the shoulders: more arm in view, and as much more reach |
+| `gripTurn`, `gripOffset` | The weapon in the fist (degrees, metres; the blade runs along +y) |
+| `leftHandGrip` | Metres below the right hand where the left one holds the handle; 0 = free hand |
+
+Light attacks are `FirstPersonAttackForm` children (`parent`, `clip`,
+`order`), chained when the player strikes again quickly. The weapon's
+`swingWindup`, `swingActive` and `swingRecovery` stay the clock: the clip is
+stretched onto them. Give the clip two `AnimEventForm`s, `HitOpen` and
+`HitClose`, to say where its strike is; without them it is taken where the
+blade moves fastest.
+
+The blade you see is the blade that hits, and the arms never stretch: reach
+is the arm plus the weapon's `bladeLength`.
+
+Try things live in the console: `fp weapon <EditorId>`, `fp attack`,
+`fp clip idle|attack|heavy|block <AnimationName>`,
+`fp view <raise> <left> <up> <ahead> <strikeShare>`.
+
+To bring animations over from Unreal, see
+`tools/scripts/unreal_export_anims.py`.
+
 ## The player's look
 
 The creator opens before a new game. What you make is saved with the game:
