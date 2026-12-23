@@ -11,6 +11,7 @@ add_library(meadows STATIC
     Game.cpp
     anim/Anim.cpp
     anim/GltfSkeleton.cpp
+    anim/Retarget.cpp
     assets/AssetDatabase.cpp
     assets/CookedMesh.cpp
     assets/CookedTexture.cpp
@@ -21,6 +22,9 @@ add_library(meadows STATIC
     assets/StbImpl.cpp
     assets/VertexAo.cpp
     assets/VertexAoCache.cpp
+    character/CharacterBake.cpp
+    character/CookedCharacter.cpp
+    character/FittedPart.cpp
     core/Bezier.cpp
     core/DetMath.cpp
     core/Guid.cpp
