@@ -42,7 +42,8 @@ struct ModelUniforms {
     Mat4 model { 1.0f };
     Vec4 tint { 1.0f };
     Vec4 info { 0.0f }; // x = emissive, y = tint masked by albedo alpha
-    Vec4 info2 { 0.0f }; // x = character material (skinned.frag)
+    // x = character material (skinned.frag), or 1 = metal (mesh_surface).
+    Vec4 info2 { 0.0f };
 };
 
 // World-space AABB of a mesh instance: the local bounds through the
@@ -887,6 +888,7 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
         uniforms.model = instance.transform;
         uniforms.tint = instance.tint;
         uniforms.info.x = instance.emissive;
+        uniforms.info2.x = instance.metal ? 1.0f : 0.0f;
         rhi::TextureHandle albedo = whiteTexture;
         if (instance.albedoTexture.isValid()) {
             const rhi::TextureHandle resolved =

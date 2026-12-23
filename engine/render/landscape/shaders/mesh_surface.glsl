@@ -11,6 +11,7 @@
 #include "gi.glsl"
 #include "screengi.glsl"
 #include "surface_light.glsl"
+#include "metal_light.glsl"
 
 layout(binding = 0) uniform sampler2D uAlbedo;
 
@@ -20,6 +21,8 @@ layout(std140, binding = 1) uniform ModelUbo {
     // x = emissive, y = 1: the albedo's alpha masks the tint, z = alpha
     // cutout threshold (0 = opaque), w = 1: two-sided.
     vec4 uMeshInfo;
+    // x = 1: metal — the uv is metalness and roughness (metal_light.glsl).
+    vec4 uMeshInfo2;
 };
 
 layout(location = 0) in vec3 vNormal;
@@ -54,5 +57,9 @@ void main() {
                          uSunColor.rgb * ((diffuse + spec) * tl.x) +
                          localLights(vWorldPos, n)) +
                albedo * uMeshInfo.x;
+    // The cel look keeps its own ramp, as for characters.
+    if (uMeshInfo2.x > 0.5 && uAmbientColor.w < 0.5) {
+        lit = mix(lit, metalLit(vWorldPos, n, albedo, vUv.y, tl), vUv.x);
+    }
     fragColor = vec4(applyFog(lit, vWorldPos), 1.0);
 }

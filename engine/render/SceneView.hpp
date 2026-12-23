@@ -87,6 +87,9 @@ struct RenderSnapshot {
         bool dungeon { false };
         f32 surfaceTile { 0.0f };
         bool worldProjected { false }; // either library, projected from world
+        // The mesh's uv is metalness and roughness, not texture coordinates
+        // (metal_light.glsl).
+        bool metal { false };
     };
     vector<MeshInstance> meshes;
 

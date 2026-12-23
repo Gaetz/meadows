@@ -13,6 +13,7 @@ layout(std140, binding = 1) uniform ModelUbo {
     mat4 uModel;
     vec4 uTint;      // MaterialForm.tint
     vec4 uMeshInfo;  // x = emissive
+    vec4 uMeshInfo2; // x = 1: metal (mesh_surface.glsl)
 };
 
 layout(location = 0) out vec3 vNormal;

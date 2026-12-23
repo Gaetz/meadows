@@ -588,3 +588,15 @@ attribute = "energy"
 op = "add"
 magnitude = -1.5
 duration = "instant"
+
+# --- Weapon materials ----------------------------------------------------------
+
+# The default sword's (game/WeaponMeshes, weaponSteelGuid): bare metal, its
+# polish and colour painted on the mesh.
+[[records]]
+form = "a2b1ade0-0000-4000-8000-000000005030"
+type = "MaterialForm"
+new = true
+[records.fields]
+editorId = "WeaponSteel"
+metal = true

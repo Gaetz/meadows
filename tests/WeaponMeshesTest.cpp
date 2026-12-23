@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include "data/forms/CoreForms.hpp"
 #include "game/WeaponMeshes.hpp"
 
 // The procedural sword: grip at the origin, blade along
@@ -22,8 +23,43 @@ TEST_CASE("the procedural sword spans grip to bladeLength along +Y") {
     CHECK(hi.y == doctest::Approx(0.9f));
     CHECK(lo.y < -0.1f);
     // Slim profile: the guard is the widest part.
-    CHECK(hi.x == doctest::Approx(0.095f));
-    CHECK(hi.z < 0.1f);
+    CHECK(hi.x == doctest::Approx(0.135f));
+    CHECK(lo.x == doctest::Approx(-0.135f));
+    CHECK(hi.z < 0.03f);
+
+    // The blade is steel, thinner than wide, its edges sharp: the vertices
+    // farthest out along x stand in the blade's own plane.
+    f32 wide = 0.0f;
+    f32 thick = 0.0f;
+    f32 edgeZ = 1.0f;
+    for (const render::MeshVertex& v : sword.vertices) {
+        if (v.position.y < 0.2f) {
+            continue;
+        }
+        CHECK(v.uv.x == doctest::Approx(1.0f)); // metalness
+        CHECK(v.uv.y < 0.5f);                   // polished
+        thick = std::max(thick, std::abs(v.position.z));
+        if (std::abs(v.position.x) > wide) {
+            wide = std::abs(v.position.x);
+            edgeZ = std::abs(v.position.z);
+        }
+    }
+    CHECK(wide > thick * 4.0f);
+    CHECK(edgeZ == doctest::Approx(0.0f));
+
+    // Every face looks the way its normals do (culling keeps it), and the
+    // normals are whole, the point included.
+    for (size_t i = 0; i + 2 < sword.indices.size(); i += 3) {
+        const auto& a = sword.vertices[sword.indices[i]];
+        const auto& b = sword.vertices[sword.indices[i + 1]];
+        const auto& c = sword.vertices[sword.indices[i + 2]];
+        CHECK(glm::length(a.normal) == doctest::Approx(1.0f));
+        const Vec3 face =
+            glm::cross(b.position - a.position, c.position - a.position);
+        if (glm::length(face) > 1.0e-7f) {
+            CHECK(glm::dot(face, a.normal + b.normal + c.normal) > 0.0f);
+        }
+    }
 
     // Every index points at a vertex.
     for (const u32 index : sword.indices) {
@@ -40,6 +76,19 @@ TEST_CASE("the procedural sword spans grip to bladeLength along +Y") {
     CHECK(!game::makeSwordMesh(0.0f).vertices.empty());
 
     CHECK(game::swordMeshGuid().isValid());
+}
+
+TEST_CASE("a weapon that names no model shows the sword it hits with") {
+    const data::WeaponForm plain;
+    CHECK(plain.bladeLength == doctest::Approx(game::kSwordBladeLength));
+    const game::WeaponVisual sword = game::weaponVisual(plain);
+    CHECK(sword.model == game::swordMeshGuid());
+    CHECK(sword.material == game::weaponSteelGuid());
+
+    data::WeaponForm club;
+    club.model = game::clubMeshGuid();
+    CHECK(game::weaponVisual(club).model == game::clubMeshGuid());
+    CHECK(!game::weaponVisual(club).material.isValid());
 }
 
 TEST_CASE("the procedural club is a shaft with a fatter metal head") {

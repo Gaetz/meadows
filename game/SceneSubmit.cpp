@@ -171,8 +171,9 @@ void extractWaterVolumes(const ecs::World& world, RenderSnapshot& out) {
 }
 
 void resolveMeshMaterials(const data::FormDatabase& forms,
-                          RenderSnapshot& out) {
-    for (RenderSnapshot::MeshInstance& mesh : out.meshes) {
+                          RenderSnapshot& out, size_t first) {
+    for (size_t i = first; i < out.meshes.size(); ++i) {
+        RenderSnapshot::MeshInstance& mesh = out.meshes[i];
         if (const auto* material =
                 forms.find<data::MaterialForm>(mesh.material)) {
             mesh.tint = material->tint;
@@ -183,6 +184,7 @@ void resolveMeshMaterials(const data::FormDatabase& forms,
             mesh.surfaceTile = material->surfaceTile;
             mesh.worldProjected =
                 material->worldProjected || material->dungeon;
+            mesh.metal = material->metal;
         }
     }
 }
