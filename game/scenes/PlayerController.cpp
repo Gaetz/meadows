@@ -83,9 +83,21 @@ const data::WeaponForm* PlayerController::equippedWeapon(
     return wieldedWeapon(ctx.forms, ctx.playerEntity, ctx.fallbackWeapon);
 }
 
-void PlayerController::tryAttack(const PlayerContext& ctx) {
-    if (!ctx.playerEntity.is_alive() || !body_) {
+void PlayerController::pressAttack(const PlayerContext& ctx) {
+    attackBuffer_ = tryAttack(ctx) ? 0.0f
+                                   : ctx.gameTuning.combat.attackBufferSeconds;
+}
+
+void PlayerController::updateAttackBuffer(f32 dt, const PlayerContext& ctx) {
+    if (attackBuffer_ <= 0.0f) {
         return;
+    }
+    attackBuffer_ = tryAttack(ctx) ? 0.0f : attackBuffer_ - dt;
+}
+
+bool PlayerController::tryAttack(const PlayerContext& ctx) {
+    if (!ctx.playerEntity.is_alive() || !body_) {
+        return false;
     }
     // The first press on a holstered weapon DRAWS instead — that
     // path now lives in updateStance (the one weaponDrawn_ writer); the
@@ -96,11 +108,16 @@ void PlayerController::tryAttack(const PlayerContext& ctx) {
         weapon = ctx.fistsWeapon;
     }
     if (!weapon) {
-        return;
+        return false;
     }
     auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
-    if (swing.phase != gameplay::SwingPhase::Idle) {
-        return; // one swing in flight
+    // Committed until the recovery opens, and until the blow's last stretch
+    // has been tested. A blow that finishes a body off chains into nothing.
+    const gameplay::SwingTiming timing = gameplay::swingTimingOf(*weapon);
+    const bool chains = weapon == swingWeapon_ && strikeTail_ == 0 &&
+                        gameplay::chainOpen(swing, timing);
+    if (swing.phase != gameplay::SwingPhase::Idle && !chains) {
+        return false;
     }
     if (ctx.attackAbility) {
         auto& set = ctx.playerEntity.get_mut<gameplay::AttributeSet>();
@@ -109,11 +126,14 @@ void PlayerController::tryAttack(const PlayerContext& ctx) {
                 *ctx.attackAbility, set, system, set, system,
                 ctx.playerEntity.try_get_mut<gameplay::StatusBuildup>(),
                 playerAbilityContext(ctx))) {
-            return; // on cooldown or exhausted
+            return false; // on cooldown or exhausted
         }
     }
     swingWeapon_ = weapon;
-    gameplay::startSwing(swing);
+    strikeTail_ = 0;
+    chargeHeld_ = true;
+    return chains ? gameplay::chainSwing(swing, timing)
+                  : gameplay::startSwing(swing);
 }
 
 void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
@@ -247,6 +267,7 @@ void PlayerController::beginFinish(const PlayerContext& ctx, Npc& target) {
     swingWeapon_ = weapon;
     finishTarget_ = target.entity;
     finishCharge_ = 0.0f;
+    strikeTail_ = 0;
     gameplay::startSwing(swing);
 }
 
@@ -261,10 +282,7 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
         finishTarget_ = ecs::Entity {};
         return;
     }
-    const gameplay::SwingTiming timing { swingWeapon_->swingWindup,
-                                         swingWeapon_->swingActive,
-                                         swingWeapon_->swingRecovery,
-                                         swingWeapon_->heavyChargeSeconds };
+    const gameplay::SwingTiming timing = gameplay::swingTimingOf(*swingWeapon_);
     // The finishing blow: [F] holds the charge, a full one strikes as a
     // heavy, an early release calls it off — as does the body getting up
     // or dying meanwhile.
@@ -292,7 +310,9 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
     // windup ends holds the blade back; releasing a FULL charge pays the
     // heavy's extra cost — refused, or released early, it lands light.
     const bool attackHeld =
-        ctx.actions && ctx.actions->down(ctx.input, InputAction::Attack);
+        chargeHeld_ && ctx.actions &&
+        ctx.actions->down(ctx.input, InputAction::Attack);
+    chargeHeld_ = attackHeld;
     if (finishTarget_.id() == 0) {
         swing.holdCharge = attackHeld && ctx.heavyAttackAbility;
     }
@@ -309,8 +329,8 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
         }
         gameplay::releaseCharge(swing, timing, heavy);
     }
-    const bool wasActive = swing.phase == gameplay::SwingPhase::Active;
     gameplay::updateSwing(swing, dt, timing);
+    const bool tailPending = strikeTail_ > 0;
     if (swing.phase == gameplay::SwingPhase::Charging) {
         meleeCharge_ = gameplay::chargeFraction(swing, timing);
     }
@@ -345,10 +365,16 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
             }
         }
     }
-    // The body is posed after the player: its blade is the previous frame's,
-    // so the frame that closes the window still has its last stretch to
-    // test.
-    if (swing.phase == gameplay::SwingPhase::Active || wasActive) {
+    // The body is posed after the player: the blade read here is the
+    // previous frame's. The window's last stretch, up to the pose it closes
+    // on, is therefore seen two frames after its last active one.
+    if (swing.phase == gameplay::SwingPhase::Active) {
+        strikeTail_ = 2;
+    } else if (strikeTail_ > 0) {
+        --strikeTail_;
+    }
+    if (swing.phase == gameplay::SwingPhase::Active ||
+        (swing.phase == gameplay::SwingPhase::Recovery && tailPending)) {
         const render::Camera3D& cam = ctx.flyCamera.camera;
         const Vec3 fwd = cam.forward();
         const Vec3 right = cam.right();
@@ -816,10 +842,18 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         if (bowCharge_ >= 0.0f) {
             bowCharge_ = -1.0f; // weapon swapped mid-draw: let it down
         }
-        if (frame.action == gameplay::PlayerAction::Idle &&
-            !staggered && !drewThisFrame &&
-            ctx.actions->pressed(input, InputAction::Attack)) {
-            tryAttack(ctx);
+        // A swing in flight answers a press itself: committed, open to a
+        // chain, or nearly (pressAttack). A guard or a stagger drops it.
+        const bool mayAttack =
+            (frame.action == gameplay::PlayerAction::Idle ||
+             frame.action == gameplay::PlayerAction::Swinging) &&
+            !staggered && !drewThisFrame;
+        if (!mayAttack) {
+            attackBuffer_ = 0.0f;
+        } else if (ctx.actions->pressed(input, InputAction::Attack)) {
+            pressAttack(ctx);
+        } else {
+            updateAttackBuffer(dt, ctx);
         }
     }
     updateSwing(dt, ctx);

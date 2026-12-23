@@ -157,7 +157,7 @@ public:
     bool weaponDrawn() const { return weaponDrawn_; }
     // An attack as the attack key starts it (console `fp attack`: a swing
     // by script, to look at it).
-    void attackNow(const PlayerContext& ctx) { tryAttack(ctx); }
+    void attackNow(const PlayerContext& ctx) { pressAttack(ctx); }
 
     // Ctrl toggles sneak: softer, quieter steps and halved detection —
     // at the price of a slow energy drain while moving.
@@ -193,7 +193,13 @@ private:
     // Drops the guard and the bow draw, and what else `control` takes
     // from the hands (the weapon away, the crouch, the finishing target).
     void releaseHands(const PlayerContext& ctx, gameplay::BodyControl control);
-    void tryAttack(const PlayerContext& ctx);
+    // An attack press on a melee weapon: starts a swing, chains one onto an
+    // open recovery, or waits a moment for either (attackBufferSeconds).
+    void pressAttack(const PlayerContext& ctx);
+    // The attack that waits, each frame.
+    void updateAttackBuffer(f32 dt, const PlayerContext& ctx);
+    // False = the swing in flight allows none, or the ability refused.
+    bool tryAttack(const PlayerContext& ctx);
     // The equipped weapon (inventory), or the context fallback.
     const data::WeaponForm* equippedWeapon(const PlayerContext& ctx) const;
     // The charged shot — LMB held draws (gauge + drain), release
@@ -247,6 +253,11 @@ private:
     Vec3 velocity { 0.0f };  // smoothed horizontal velocity (m/s)
     f32 jumpSpeed { 5.0f };  // fallback only — the jumpPower stat drives it
     const data::WeaponForm* swingWeapon_ { nullptr };
+    f32 attackBuffer_ { 0.0f }; // seconds a kept press has left
+    // The attack button is still down from the press that started this swing:
+    // what charges it. A later press does not.
+    bool chargeHeld_ { false };
+    i32 strikeTail_ { 0 }; // hit tests left after the window closed
     f32 meleeCharge_ { -1.0f }; // the heavy charge gauge (-1 = not charging)
     f32 sprintCostAccumulator { 0.0f };
     f32 strideAccumulator { 0.0f }; // grounded meters since last step

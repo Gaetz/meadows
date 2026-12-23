@@ -238,6 +238,10 @@ struct CombatTuningForm : data::Form {
     // move direction, backward when none. Speed = jog × the multiplier;
     // the i-frames/cost/cooldown are the Dodge ability's effects.
     f32 dodgeTapSeconds { 0.25f };
+    // An attack pressed this little before one may start (the swing's end,
+    // its recovery opening) is kept and starts then; pressed earlier in the
+    // swing it is lost.
+    f32 attackBufferSeconds { 0.12f };
     f32 dodgeDurationSeconds { 0.28f }; // match DodgeIFrames.durationSeconds
     f32 dodgeSpeedMultiplier { 2.08f }; // hand-tuned
     // STATS.md §4: holding the guard is effortful — energy regen halves
@@ -296,6 +300,7 @@ struct CombatTuningForm : data::Form {
         REFLECT_FIELD(perfectParryWindow)
         REFLECT_FIELD(perfectParryPosture)
         REFLECT_FIELD(dodgeTapSeconds)
+        REFLECT_FIELD(attackBufferSeconds)
         REFLECT_FIELD(dodgeDurationSeconds)
         REFLECT_FIELD(dodgeSpeedMultiplier)
         REFLECT_FIELD(blockEnergyRegenFactor)

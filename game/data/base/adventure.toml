@@ -27,6 +27,7 @@ name = "true-adventurer-adventure"
 # Its sequel, Universal Animation Library 2 (CC0, in-place export): the
 # SAME 65-joint skeleton, so its clips play on the UAL1 mannequin.
 "2b5e7d10-0000-4000-8000-000000000101" = "models/UAL2_Standard.glb"
+"2b5e7d10-0000-4000-8000-00000c4a2200" = "models/fp_sword.glb"
 
 # --- World structure (chantier 2, B1) ---------------------------------------
 
@@ -323,8 +324,8 @@ type = "AnimClipForm"
 new = true
 [records.fields]
 editorId = "PlayerSwordIdle"
-asset = "2b5e7d10-0000-4000-8000-0000000000e0"
-animationName = "Sword_Idle"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_Guard"
 
 [[records]]
 form = "2b5e7d10-0000-4000-8000-00000c4a20f1"
@@ -332,8 +333,8 @@ type = "AnimClipForm"
 new = true
 [records.fields]
 editorId = "PlayerSwordAttack"
-asset = "2b5e7d10-0000-4000-8000-000000000101"
-animationName = "Sword_Regular_A"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_CutLeft"
 loop = false
 
 [[records]]
@@ -352,18 +353,8 @@ type = "AnimClipForm"
 new = true
 [records.fields]
 editorId = "PlayerSwordAttackB"
-asset = "2b5e7d10-0000-4000-8000-000000000101"
-animationName = "Sword_Regular_B"
-loop = false
-
-[[records]]
-form = "2b5e7d10-0000-4000-8000-00000c4a20f4"
-type = "AnimClipForm"
-new = true
-[records.fields]
-editorId = "PlayerSwordAttackC"
-asset = "2b5e7d10-0000-4000-8000-000000000101"
-animationName = "Sword_Regular_C"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_CutRight"
 loop = false
 
 [[records]]
@@ -376,9 +367,104 @@ asset = "2b5e7d10-0000-4000-8000-0000000000e0"
 animationName = "Sword_Attack"
 loop = false
 
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2110"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f1"
+time = 0.25
+name = "HitOpen"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2111"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f1"
+time = 0.45
+name = "HitClose"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2112"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f3"
+time = 0.25
+name = "HitOpen"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2113"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f3"
+time = 0.45
+name = "HitClose"
+
+# The same two cuts wound up from the end of the other: a chain.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a20f6"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerSwordAttackChain"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_CutLeft_Chain"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2114"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f6"
+time = 0.25
+name = "HitOpen"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2115"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f6"
+time = 0.45
+name = "HitClose"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a20f7"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerSwordAttackBChain"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_CutRight_Chain"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2116"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f7"
+time = 0.25
+name = "HitOpen"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2117"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f7"
+time = 0.45
+name = "HitClose"
+
 # How a one-handed weapon is wielded: the set of every weapon that names
-# none (WeaponForm.firstPersonAnims). These clips were posed to be seen from
-# outside, the hand by the hip: the view raises and brings it forward.
+# none (WeaponForm.firstPersonAnims). The guard and the cuts are made for the
+# eye (tools/scripts/gen_first_person_anims.py) and shown as they are. The
+# view fields are for the two that are not, the raised guard and the heavy:
+# posed to be seen from outside, the hand by the hip.
 [[records]]
 form = "2b5e7d10-0000-4000-8000-00000c4a2100"
 type = "FirstPersonAnimForm"
@@ -393,6 +479,10 @@ eyeOffset = [0.0, 0.08, 0.1]
 viewRaise = 35.0
 viewOffset = [0.14, 0.42, 0.5]
 strikeView = 0.3
+# The blade leans to the knuckles (GRIP_LEAN in the script), turned about
+# the middle of the fist.
+gripTurn = [-30.0, 0.0, 0.0]
+gripOffset = [0.0, -0.0074, -0.0275]
 shoulderOffset = [0.0, 0.0, 0.12]
 
 [[records]]
@@ -402,6 +492,7 @@ new = true
 [records.fields]
 parent = "2b5e7d10-0000-4000-8000-00000c4a2100"
 clip = "2b5e7d10-0000-4000-8000-00000c4a20f1"
+chainClip = "2b5e7d10-0000-4000-8000-00000c4a20f6"
 order = 0
 
 [[records]]
@@ -411,19 +502,9 @@ new = true
 [records.fields]
 parent = "2b5e7d10-0000-4000-8000-00000c4a2100"
 clip = "2b5e7d10-0000-4000-8000-00000c4a20f3"
+chainClip = "2b5e7d10-0000-4000-8000-00000c4a20f7"
 order = 1
 
-[[records]]
-form = "2b5e7d10-0000-4000-8000-00000c4a2103"
-type = "FirstPersonAttackForm"
-new = true
-[records.fields]
-parent = "2b5e7d10-0000-4000-8000-00000c4a2100"
-clip = "2b5e7d10-0000-4000-8000-00000c4a20f4"
-order = 2
-
-# Sitting (chantier 3 B3): a tag-gated state — the runtime raises
-# State.Sitting (furniture use) and the graph blends in/out of the chair.
 [[records]]
 form = "2b5e7d10-0000-4000-8000-0000000000e6"
 type = "AnimClipForm"

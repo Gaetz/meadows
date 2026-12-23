@@ -11,7 +11,7 @@ namespace game {
 
 // The procedural sword (the VISIBLE blade is what hits).
 // Grip at the ORIGIN, blade along +Y up to `bladeLength`
-// meters at the tip, its edges along ±X; vertex colors carry the look
+// meters at the tip, its edges along ±Z; vertex colors carry the look
 // (ground steel, black iron, leather) and the uv metalness and roughness:
 // drawn under a MaterialForm with `metal`, matte otherwise. Built on any
 // thread, headless-testable.

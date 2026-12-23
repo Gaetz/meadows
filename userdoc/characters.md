@@ -165,18 +165,33 @@ changes every one-handed weapon at once. Bows and bare fists do not use it.
 | `leftHandGrip` | Metres below the right hand where the left one holds the handle; 0 = free hand |
 
 Light attacks are `FirstPersonAttackForm` children (`parent`, `clip`,
-`order`), chained when the player strikes again quickly. The weapon's
+`order`, `chainClip`). An attack has three times: the wind-up and the strike
+are committed, no other attack starts; the recovery plays out by itself, but
+from `swingChain` seconds into it a new press cuts it short and starts the
+next attack of the list. That one plays its `chainClip`, wound up from where
+the one before ended (its `clip` starts from the guard, and serves when there
+is no `chainClip`). A press a hair early is kept
+(`attackBufferSeconds`, on the combat tuning); earlier, it is lost. The weapon's
 `swingWindup`, `swingActive` and `swingRecovery` stay the clock: the clip is
 stretched onto them. Give the clip two `AnimEventForm`s, `HitOpen` and
 `HitClose`, to say where its strike is; without them it is taken where the
 blade moves fastest.
+
+A rig that holds a joint named `fp_eye` says itself where its clips are seen
+from: they are shown exactly as made, and `eyeJoint`, `eyeOffset`,
+`viewRaise`, `viewOffset` and `strikeView` do not apply to them. The base
+game's guard and cuts work that way; the script that writes them,
+`tools/scripts/gen_first_person_anims.py`, is a starting point for more.
 
 The blade you see is the blade that hits, and the arms never stretch: reach
 is the arm plus the weapon's `bladeLength`.
 
 Try things live in the console: `fp weapon <EditorId>`, `fp attack`,
 `fp clip idle|attack|heavy|block <AnimationName>`,
-`fp view <raise> <left> <up> <ahead> <strikeShare>`.
+`fp view <raise> <left> <up> <ahead> <strikeShare>`, and
+`fp hold <attack number|idle|block|heavy> <seconds>` to freeze one moment
+(`1c` = attack 1 as it chains)
+(`fp hold` alone lets go).
 
 To bring animations over from Unreal, see
 `tools/scripts/unreal_export_anims.py`.

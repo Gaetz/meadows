@@ -271,6 +271,15 @@ render::MeshData makeSwordMesh(f32 bladeLength) {
                            ovalOutline(8, s.y, s.z) });
     }
     addLoft(mesh, pommel, [&](size_t) { return kBlackIron; });
+
+    // Built with its edges along x, held with them along z: that axis is
+    // the fist's knuckles (kSwordGrip), the side a cut leads with.
+    for (render::MeshVertex& vertex : mesh.vertices) {
+        const Vec3 p = vertex.position;
+        const Vec3 n = vertex.normal;
+        vertex.position = { -p.z, p.y, p.x };
+        vertex.normal = { -n.z, n.y, n.x };
+    }
     return mesh;
 }
 

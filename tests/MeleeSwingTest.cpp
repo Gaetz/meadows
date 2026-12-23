@@ -412,3 +412,45 @@ TEST_CASE("a blade that crosses a target between two frames hits it") {
     CHECK(!gameplay::sweepHitsActor(
         gameplay::advanceBlade(swing, grip, right), feet));
 }
+
+TEST_CASE("an attack is committed until its recovery opens, then chains") {
+    const SwingTiming timing { 0.25f, 0.20f, 0.50f, 0.8f, 0.1f };
+    MeleeSwing swing;
+    CHECK(gameplay::startSwing(swing));
+    CHECK(swing.combo == 0);
+
+    // The preparation and the blow take no other attack.
+    CHECK(!gameplay::chainSwing(swing, timing));
+    gameplay::updateSwing(swing, 0.25f, timing);
+    REQUIRE(swing.phase == SwingPhase::Active);
+    CHECK(!gameplay::chainSwing(swing, timing));
+    gameplay::registerStrike(swing, 7);
+
+    // Nor does the follow-through; the rest of the recovery does.
+    gameplay::updateSwing(swing, 0.20f, timing);
+    REQUIRE(swing.phase == SwingPhase::Recovery);
+    gameplay::updateSwing(swing, 0.05f, timing);
+    CHECK(!gameplay::chainSwing(swing, timing));
+    gameplay::updateSwing(swing, 0.06f, timing);
+    CHECK(!gameplay::startSwing(swing)); // not a fresh one
+    CHECK(gameplay::chainSwing(swing, timing));
+    CHECK(swing.phase == SwingPhase::Windup);
+    CHECK(swing.combo == 1);
+    CHECK(gameplay::registerStrike(swing, 7)); // hits the same man again
+
+    // Left alone, a recovery ends the chain: the next starts over.
+    gameplay::updateSwing(swing, 0.25f, timing);
+    gameplay::updateSwing(swing, 0.20f, timing);
+    gameplay::updateSwing(swing, 0.50f, timing);
+    REQUIRE(swing.phase == SwingPhase::Idle);
+    CHECK(!gameplay::chainSwing(swing, timing));
+    CHECK(gameplay::startSwing(swing));
+    CHECK(swing.combo == 0);
+
+    // A recovery shorter than the opening is not a trap.
+    const SwingTiming brisk { 0.1f, 0.1f, 0.06f, 0.8f, 0.1f };
+    gameplay::setSwingPhase(swing, SwingPhase::Recovery);
+    CHECK(!gameplay::chainOpen(swing, brisk));
+    swing.t = 0.06f;
+    CHECK(gameplay::chainOpen(swing, brisk));
+}

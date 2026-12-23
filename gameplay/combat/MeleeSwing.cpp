@@ -7,9 +7,15 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "data/forms/CoreForms.hpp" // WeaponForm
 #include "gameplay/stats/Damage.hpp" // DamageEvent (applyBlock)
 
 namespace gameplay {
+
+SwingTiming swingTimingOf(const data::WeaponForm& weapon) {
+    return { weapon.swingWindup, weapon.swingActive, weapon.swingRecovery,
+             weapon.heavyChargeSeconds, weapon.swingChain };
+}
 
 void setSwingPhase(MeleeSwing& swing, SwingPhase phase) {
     if (phase == SwingPhase::Windup) {
@@ -28,6 +34,21 @@ bool startSwing(MeleeSwing& swing) {
     if (swing.phase != SwingPhase::Idle) {
         return false;
     }
+    swing.combo = 0;
+    setSwingPhase(swing, SwingPhase::Windup);
+    return true;
+}
+
+bool chainOpen(const MeleeSwing& swing, const SwingTiming& timing) {
+    return swing.phase == SwingPhase::Recovery &&
+           swing.t >= std::min(timing.chain, timing.recovery);
+}
+
+bool chainSwing(MeleeSwing& swing, const SwingTiming& timing) {
+    if (!chainOpen(swing, timing)) {
+        return false;
+    }
+    ++swing.combo;
     setSwingPhase(swing, SwingPhase::Windup);
     return true;
 }

@@ -753,3 +753,75 @@ fusée de cuir cordé, pommeau à facettes. Reflet métallique :
 défaut, comme le modèle par défaut (un test tient les deux ensemble) :
 toutes les épées sans modèle propre, celles des PNJ comprises, **portent
 plus loin** (0,24 m de plus, `hitTolerance` inclus).
+
+### 2026-12-23 — trois clips faits maison : garde, taille à gauche, revers
+
+Accord du dev : animations écrites ici pour la vue subjective, l'animation
+gardant l'autorité sur la lame.
+
+- **`tools/scripts/gen_first_person_anims.py`** écrit `fp_sword.glb` (mêmes
+  octets à chaque passage), lu comme n'importe quel pack. Une clé dit où est
+  le poing, où regarde la paume, l'ouverture entre l'avant-bras et la lame,
+  où penche le coude : la lame découle du bras, donc pas de poignet
+  impossible (49° de flexion au plus). `--report` donne trajet et vitesse.
+- **`fp_eye`** : une articulation de ce nom dit d'où le clip est vu ; il est
+  montré tel quel. Les réglages de vue ne servent plus qu'au blocage et au
+  coup chargé, encore en Quaternius.
+- **Tranchant** : mesuré sur les coups Quaternius, la main mène du côté des
+  phalanges et la lame penche de 30° vers elles. L'épée présentait son plat :
+  modèle tourné (PNJ compris), inclinaison dans `gripTurn` (joueur seul).
+- **Fenêtre de frappe** : la fin du trajet, jusqu'à la pose de fermeture,
+  n'était pas testée à basse fréquence d'image. Corrigé pour le joueur et
+  les PNJ.
+- Retargeting à 60 clés par seconde (30 avant) : la pointe dépasse 15 m/s.
+- `fp hold <coup> <secondes>` fige un instant.
+
+**Vérifié** : images figées des deux coups ; deux combats scriptés, chaque
+coup touche une fois. **Le mouvement n'a été jugé que sur images fixes et
+sur vitesses** : le rythme et le poids sont à juger en jeu par le dev.
+
+**Suite proposée** : blocage, coup chargé, coup vertical, estoc, dégainer.
+
+### 2026-12-23 — enchaînement des attaques, et les 12 principes
+
+Retour du dev : à clics répétés, la seconde attaque légère bugue ; il faut
+préparation, exécution engagée, et une fin qu'un nouveau clic interrompt
+pour enchaîner.
+
+**Causes** : un clic encore enfoncé à la fin de l'armé passait en charge et
+montrait le clip lourd ; le fondu figeait la pose quittée ; les clics de la
+fin du coup étaient perdus.
+
+**Règle, dans la simulation** (`MeleeSwing`, testée) : `Windup` et `Active`
+engagés ; `Recovery` ouverte après `WeaponForm.swingChain` (0,1 s, le temps du
+dépassement) ; `chainSwing` reprend en `Windup` avec `combo + 1` ; une fin
+jouée entière remet la chaîne au premier coup. Un clic donné moins de
+`attackBufferSeconds` (0,12 s) trop tôt est gardé. Seul le bouton tenu depuis
+le clic de départ charge un coup. Les PNJ n'enchaînent pas.
+
+**Transitions** : `engine/anim/Inertialize` remplace le fondu. L'écart de pose
+s'éteint sur le nouveau clip en gardant sa vitesse : le geste coupé file au
+lieu de s'arrêter.
+
+**Armés d'enchaînement** : un armé calculé faisait filer la pointe à 50 m/s,
+plus vite que le coup. Deux clips les écrivent (`…_Chain`), la lame passant
+par-dessus la main ; pointe à 19 m/s au plus dans l'armé, 23 à 33 au coup.
+
+| Principe | Sur l'attaque légère |
+|---|---|
+| Anticipation | Petit contre-mouvement, puis armé ; la fin d'un coup sert d'armé au suivant |
+| Mise en scène | Main et garde en vue, impact au milieu de l'écran |
+| Pose à pose | Huit à dix poses clés par coup ; la respiration de la garde aussi |
+| Continuité, chevauchement | `DRAG` : coude en avance, poing, paume, lame en retard, bras libre en dernier ; dépassement avant le retour |
+| Ralentis | Points serrés à l'armé et en fin, écartés à l'impact |
+| Arcs | Pointe et poing en arcs, les deux coups dessinent un huit |
+| Action secondaire | Main libre qui vise, puis part en arrière |
+| Rythme | 0,25 s, 0,20 s, 0,52 s interruptible |
+| Exagération | Armé plus haut, coup de fouet du poignet, fin plus basse |
+| Dessin en volume | Longueurs de bras tenues, poignet plié de 51° au plus |
+| Attrait | Deux coups différents, main retournée entre les deux |
+| Écrasement, étirement | **Non traité** : une lame ne s'étire pas ; l'équivalent est une traînée de vitesse |
+
+**Vérifié** : clics toutes les 0,09 s, trace image par image ; combat
+scripté. Rythme et poids à juger en jeu par le dev. **Idées** : traînée de
+lame, bref arrêt à l'impact, léger mouvement de caméra.

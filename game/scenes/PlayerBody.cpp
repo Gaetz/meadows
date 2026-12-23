@@ -27,13 +27,16 @@ constexpr u64 kPlayerBodyId = 0xC4A2AC70B0D10000ull;
 // The body stands a little behind the eye: its chest out of the near
 // plane, its arms still in view. [cpp-tuning]
 constexpr f32 kBodyBack = 0.16f;
-constexpr f32 kStateFade = 0.12f; // seconds from one clip to the next
+constexpr f32 kStateFade = 0.25f; // seconds from one clip to the next
+constexpr f32 kGuardFade = 0.14f; // a guard is raised in a hurry
 constexpr f32 kDrawFade = 0.2f;   // seconds for the arms to join the look
-// A light attack started within this of the last one is the next of the
-// chain, seconds. [cpp-tuning]
-constexpr f32 kChainWindow = 0.8f;
+// A blow held back this long shows as the heavy one, seconds: a press a
+// little slow to let go stays the light one it is. [cpp-tuning]
+constexpr f32 kShowsCharge = 0.15f;
 // The set of a weapon that names none.
 constexpr const char* kDefaultSet = "FirstPersonOneHanded";
+// The joint by which a rig says where its first-person clips are seen from.
+constexpr const char* kAuthoredEye = "fp_eye";
 constexpr const char* kHands[2] = { "hand_r", "hand_l" };
 
 } // namespace
@@ -72,13 +75,17 @@ bool PlayerBody::fitClip(const PlayerBodyContext& ctx, const core::Guid& asset,
     const auto restAt = [&](i32 joint) {
         return Vec3 { restModel[static_cast<size_t>(joint)][3] };
     };
-    const i32 eyeJoint = source.findJoint(set->eyeJoint);
+    const i32 ownEye = source.findJoint(kAuthoredEye);
+    out.asAuthored = ownEye >= 0;
+    const i32 eyeJoint =
+        out.asAuthored ? ownEye : source.findJoint(set->eyeJoint);
     if (eyeJoint < 0) {
         LOG_WARN("player body: no joint '{}' in the rig of '{}', its hands "
                  "stay where the body carries them", set->eyeJoint, animation);
         return true;
     }
-    const Vec3 eye = restAt(eyeJoint) + set->eyeOffset;
+    const Vec3 eye =
+        restAt(eyeJoint) + (out.asAuthored ? Vec3 { 0.0f } : set->eyeOffset);
     const anim::RetargetMap map =
         world::resolveRetargetMap(ctx.forms, source, assets_->reference);
     const auto sourceOf = [&](i32 joint) {
@@ -159,8 +166,10 @@ bool PlayerBody::fetchClip(const PlayerBodyContext& ctx, const core::Guid& id,
 
 void PlayerBody::wield(const PlayerBodyContext& ctx,
                        const data::WeaponForm* weapon) {
+    const Set* before = set_;
     set_ = nullptr;
     if (!ready() || !weapon) {
+        frozen_ = nullptr;
         return;
     }
     const auto* form = ctx.forms.find<data::FirstPersonAnimForm>(
@@ -206,13 +215,15 @@ void PlayerBody::wield(const PlayerBodyContext& ctx,
                              return a->order < b->order;
                          });
         for (const data::FirstPersonAttackForm* attack : attacks) {
-            Clip clip;
-            if (fetchClip(ctx, attack->clip, &set, clip)) {
+            Attack loaded;
+            const Clip& clip = loaded.clip;
+            if (fetchClip(ctx, attack->clip, &set, loaded.clip)) {
+                fetchClip(ctx, attack->chainClip, &set, loaded.chained);
                 LOG_INFO("player body: '{}' attack {} — {:.2f} s, strike "
                          "from {:.2f} to {:.2f} s", form->editorId,
                          set.attacks.size(), clip.clip.duration,
                          clip.strikeStart, clip.strikeEnd);
-                set.attacks.push_back(std::move(clip));
+                set.attacks.push_back(std::move(loaded));
             }
         }
     }
@@ -220,6 +231,9 @@ void PlayerBody::wield(const PlayerBodyContext& ctx,
         return; // nothing to fight with: the simulated blade serves
     }
     set_ = &set;
+    if (set_ != before) {
+        frozen_ = nullptr;
+    }
 }
 
 void PlayerBody::pose(const Clip& clip, f32 time, anim::Pose& out) const {
@@ -242,6 +256,9 @@ void PlayerBody::pose(const Clip& clip, f32 time, anim::Pose& out) const {
 // the clip's; only where the arms take them changes.
 void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
                        anim::Pose& out) {
+    if (clip.asAuthored) {
+        view = 0.0f;
+    }
     const Vec3 eye { 0.0f, bodyEyeHeight_, kBodyBack };
     // The character faces +z: raising is a turn about -x.
     const Quat raise =
@@ -542,7 +559,7 @@ str PlayerBody::audition(const PlayerBodyContext& ctx, const str& slot,
         return "draw a melee weapon first";
     }
     Clip* target = slot == "idle"     ? &set_->idle
-                   : slot == "attack" ? &set_->attacks.front()
+                   : slot == "attack" ? &set_->attacks.front().clip
                    : slot == "heavy"  ? &set_->heavy
                    : slot == "block"  ? &set_->block
                                       : nullptr;
@@ -572,6 +589,7 @@ str PlayerBody::audition(const PlayerBodyContext& ctx, const str& slot,
             *target = std::move(tried);
             if (slot == "attack") {
                 set_->attacks.resize(1); // it alone, swing after swing
+                set_->attacks.front().chained = {};
             }
             playing_ = nullptr;
             char line[160];
@@ -601,8 +619,10 @@ void PlayerBody::destroy(rhi::Device& device) {
     set_ = nullptr;
     defaultSet_ = {};
     playing_ = nullptr;
+    frozen_ = nullptr;
     pose_.clear();
-    blend_ = 1.0f;
+    before_.clear();
+    transition_.stop();
 }
 
 void PlayerBody::update(const Frame& frame, f32 dt) {
@@ -619,28 +639,31 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
     const bool guarding = held_ && !swinging && frame.swing &&
                           frame.swing->guardSeconds >= 0.0f &&
                           set_->block.clip.duration > 0.0f;
-    if (phase == gameplay::SwingPhase::Windup &&
-        lastPhase_ != gameplay::SwingPhase::Windup) {
-        attack_ = sinceSwing_ < kChainWindow ? attack_ + 1 : 0;
+    const u32 combo = swinging ? frame.swing->combo : 0;
+    const bool newSwing =
+        phase == gameplay::SwingPhase::Windup &&
+        (lastPhase_ != gameplay::SwingPhase::Windup || combo != lastCombo_);
+    if (newSwing) {
         charged_ = false;
     }
-    charged_ |= phase == gameplay::SwingPhase::Charging;
+    charged_ |= phase == gameplay::SwingPhase::Charging &&
+                frame.swing->t >= kShowsCharge;
     lastPhase_ = phase;
-    sinceSwing_ = swinging ? 0.0f : sinceSwing_ + dt;
+    lastCombo_ = combo;
 
     const Clip* clip = &idle_;
     if (swinging) {
-        clip = charged_ && set_->heavy.clip.duration > 0.0f
-                   ? &set_->heavy
-                   : &set_->attacks[attack_ % set_->attacks.size()];
+        const Attack& attack = set_->attacks[combo % set_->attacks.size()];
+        clip = charged_ && set_->heavy.clip.duration > 0.0f ? &set_->heavy
+               : combo > 0 && attack.chained.clip.duration > 0.0f
+                   ? &attack.chained
+                   : &attack.clip;
     } else if (held_) {
         clip = guarding ? &set_->block : &set_->idle;
     }
-    if (clip != playing_) {
-        if (playing_ && !pose_.empty()) {
-            blendFrom_ = pose_;
-            blend_ = 0.0f;
-        }
+    const bool changed = clip != playing_ || newSwing;
+    const bool fromPose = changed && playing_ && !pose_.empty();
+    if (changed) {
         time_ = 0.0f;
         playing_ = clip;
     }
@@ -687,17 +710,30 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
                : guarding       ? std::min(time_, duration)
                                 : std::fmod(time_, duration);
     }
+    if (frozen_ && held_) {
+        clip = playing_ = frozen_;
+        time = frozenAt_;
+        view = clip == &set_->idle || clip == &set_->block ? 1.0f
+                                                           : set_->strikeView;
+        transition_.stop();
+    }
     anim::Pose target;
     pose(*clip, time, target);
     if (held_) {
         reach(*set_, *clip, time, view, target);
     }
-    if (blend_ < 1.0f && blendFrom_.size() == target.size()) {
-        blend_ = std::min(blend_ + dt / kStateFade, 1.0f);
-        anim::blendPose(blendFrom_, target, blend_, pose_);
-    } else {
-        pose_ = std::move(target);
+    if (fromPose && !frozen_) {
+        // Settled by the time the strike opens: the blade that hits is the
+        // clip's own.
+        const f32 seconds = swinging ? frame.timing.windup * 0.95f
+                            : guarding ? kGuardFade
+                                       : kStateFade;
+        transition_.start(pose_, before_, beforeDt_, target, seconds);
     }
+    transition_.apply(target, dt);
+    before_ = std::move(pose_);
+    beforeDt_ = dt;
+    pose_ = std::move(target);
 
     // Armed, the arms turn with the look, about the eye: seen from it they
     // stay where the clip put them whether one looks up or down, as a
@@ -753,6 +789,31 @@ std::optional<Mat4> PlayerBody::weaponSocket() const {
     }
     return world_ * jointModel_[static_cast<size_t>(hands_[0])] *
            assets_->weaponHandFrame * kSwordGrip * set_->grip;
+}
+
+bool PlayerBody::hold(const str& slot, f32 seconds) {
+    frozen_ = nullptr;
+    if (slot.empty() || !set_) {
+        return slot.empty();
+    }
+    const Clip* clip = slot == "idle"    ? &set_->idle
+                       : slot == "block" ? &set_->block
+                       : slot == "heavy" ? &set_->heavy
+                                         : nullptr;
+    if (!clip) {
+        const size_t attack = static_cast<size_t>(std::atoi(slot.c_str()));
+        if (attack >= set_->attacks.size()) {
+            return false;
+        }
+        clip = slot.ends_with('c') ? &set_->attacks[attack].chained
+                                   : &set_->attacks[attack].clip;
+        if (clip->clip.duration <= 0.0f) {
+            return false;
+        }
+    }
+    frozen_ = clip;
+    frozenAt_ = seconds;
+    return true;
 }
 
 bool PlayerBody::setView(f32 raiseDegrees, const Vec3& offset,

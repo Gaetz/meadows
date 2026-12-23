@@ -71,6 +71,9 @@ struct WeaponForm : ItemForm {
     f32 swingWindup { 0.25f };    // seconds: raise
     f32 swingActive { 0.20f };    // seconds: the damaging sweep
     f32 swingRecovery { 0.35f };  // seconds: back to guard
+    // Seconds into the recovery from which the player's next attack may cut
+    // it short and chain.
+    f32 swingChain { 0.1f };
     // The charged heavy swing (docs/STATS.md §4): holding the attack past
     // the windup charges it; released after heavyChargeSeconds it lands
     // as a heavy — the only strike that executes a critical. The two
@@ -116,6 +119,7 @@ struct WeaponForm : ItemForm {
         REFLECT_FIELD(swingWindup)
         REFLECT_FIELD(swingActive)
         REFLECT_FIELD(swingRecovery)
+        REFLECT_FIELD(swingChain)
         REFLECT_FIELD(heavyChargeSeconds)
         REFLECT_FIELD(heavyDamageMult)
         REFLECT_FIELD(heavyPostureMult)

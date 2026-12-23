@@ -734,13 +734,11 @@ void NpcCombatController::updateSwing(
     // concepts; NPCs don't dodge yet).
     auto& swing = npc.entity.get_mut<gameplay::MeleeSwing>();
     if (swing.phase != gameplay::SwingPhase::Idle && npcWeapon) {
+        const bool wasActive = swing.phase == gameplay::SwingPhase::Active;
         for (const str& name : npc.pendingAnimEvents) {
             gameplay::onSwingAnimEvent(swing, name);
         }
-        const gameplay::SwingTiming timing {
-            npcWeapon->swingWindup, npcWeapon->swingActive,
-            npcWeapon->swingRecovery, npcWeapon->heavyChargeSeconds
-        };
+        const gameplay::SwingTiming timing = gameplay::swingTimingOf(*npcWeapon);
         // A full charge releases at once; the heavy's extra cost refused
         // (exhausted) = the swing lands light.
         if (swing.phase == gameplay::SwingPhase::Charging &&
@@ -784,7 +782,10 @@ void NpcCombatController::updateSwing(
                             ctx.playerEntity.is_alive() && !ctx.godMode &&
                             (!playerOutOfFight(ctx) || npc.finishing));
         const std::optional<Mat4> socket =
-            swing.phase == gameplay::SwingPhase::Active && ctx.playMode
+            // The frame that closes the window is posed past its end: the
+            // blade's last stretch is still to test.
+            (swing.phase == gameplay::SwingPhase::Active || wasActive) &&
+                    ctx.playMode
                 ? npcWeaponSocket(npc, jointScratch)
                 : std::nullopt;
         gameplay::BladeSweep blade;

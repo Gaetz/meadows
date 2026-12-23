@@ -150,6 +150,8 @@ struct FirstPersonAnimForm : Form {
     // (a camera bone, the head) and an offset from it, metres.
     str eyeJoint { "head" };
     Vec3 eyeOffset { 0.0f };
+    // A rig that carries a joint named "fp_eye" says it itself: its clips
+    // are shown as they are, and the view fields below are not for them.
     // For clips posed to be seen from outside, which hold the hands low:
     // raises the weapon's about the eye (degrees), then moves it (metres; x
     // left, y up, z ahead). The arm bends to follow and never grows: past
@@ -194,12 +196,16 @@ struct FirstPersonAnimForm : Form {
 // where its blade moves fastest.
 struct FirstPersonAttackForm : Form {
     core::Guid parent; // FirstPersonAnimForm
-    core::Guid clip;   // AnimClipForm
+    core::Guid clip;   // AnimClipForm, wound up from the guard
     i32 order { 0 };   // place in the chain
+    // AnimClipForm: the same blow wound up from the end of the one before,
+    // played when it cuts in on it. None = `clip`.
+    core::Guid chainClip;
 
     REFLECT_BEGIN(FirstPersonAttackForm, Form)
         REFLECT_FIELD(parent)
         REFLECT_FIELD(clip)
+        REFLECT_FIELD(chainClip)
         REFLECT_FIELD(order)
     REFLECT_END()
 };

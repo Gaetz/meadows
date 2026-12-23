@@ -11,6 +11,7 @@ add_library(meadows STATIC
     Game.cpp
     anim/Anim.cpp
     anim/GltfSkeleton.cpp
+    anim/Inertialize.cpp
     anim/Retarget.cpp
     anim/TwoBoneIk.cpp
     assets/AssetDatabase.cpp

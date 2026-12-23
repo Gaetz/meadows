@@ -23,29 +23,29 @@ TEST_CASE("the procedural sword spans grip to bladeLength along +Y") {
     CHECK(hi.y == doctest::Approx(0.9f));
     CHECK(lo.y < -0.1f);
     // Slim profile: the guard is the widest part.
-    CHECK(hi.x == doctest::Approx(0.135f));
-    CHECK(lo.x == doctest::Approx(-0.135f));
-    CHECK(hi.z < 0.03f);
+    CHECK(hi.z == doctest::Approx(0.135f));
+    CHECK(lo.z == doctest::Approx(-0.135f));
+    CHECK(hi.x < 0.03f);
 
     // The blade is steel, thinner than wide, its edges sharp: the vertices
-    // farthest out along x stand in the blade's own plane.
+    // farthest out along z stand in the blade's own plane.
     f32 wide = 0.0f;
     f32 thick = 0.0f;
-    f32 edgeZ = 1.0f;
+    f32 edgeX = 1.0f;
     for (const render::MeshVertex& v : sword.vertices) {
         if (v.position.y < 0.2f) {
             continue;
         }
         CHECK(v.uv.x == doctest::Approx(1.0f)); // metalness
         CHECK(v.uv.y < 0.5f);                   // polished
-        thick = std::max(thick, std::abs(v.position.z));
-        if (std::abs(v.position.x) > wide) {
-            wide = std::abs(v.position.x);
-            edgeZ = std::abs(v.position.z);
+        thick = std::max(thick, std::abs(v.position.x));
+        if (std::abs(v.position.z) > wide) {
+            wide = std::abs(v.position.z);
+            edgeX = std::abs(v.position.x);
         }
     }
     CHECK(wide > thick * 4.0f);
-    CHECK(edgeZ == doctest::Approx(0.0f));
+    CHECK(edgeX == doctest::Approx(0.0f));
 
     // Every face looks the way its normals do (culling keeps it), and the
     // normals are whole, the point included.

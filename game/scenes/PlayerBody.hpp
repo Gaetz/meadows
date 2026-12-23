@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "engine/anim/Anim.hpp"
+#include "engine/anim/Inertialize.hpp"
 #include "engine/anim/Retarget.hpp" // anim::JointPath
 #include "engine/core/Defines.hpp"
 #include "engine/render/SceneView.hpp"
@@ -88,6 +89,12 @@ public:
     str audition(const PlayerBodyContext& ctx, const str& slot,
                  const str& animation, const vector<core::Guid>& assets);
 
+    // Freezes a slot of the set in hand at a moment of its clip (idle,
+    // block, heavy, or an attack's number, with a "c" for it chained), to
+    // look at it; an empty slot
+    // lets go. Console `fp hold`. false = no such clip.
+    bool hold(const str& slot, f32 seconds);
+
     void update(const Frame& frame, f32 dt);
     void extract(render::RenderSnapshot& out) const;
 
@@ -115,6 +122,14 @@ private:
         // body's arm length. Empty = the body's pose stands.
         array<anim::JointPath, 2> hand;
         array<anim::JointPath, 2> elbow;
+        // Made for the first person: its rig holds the eye it is seen from
+        // (a joint "fp_eye"), and it is shown as it is.
+        bool asAuthored { false };
+    };
+    // One light attack: from the guard, and from the end of the one before.
+    struct Attack {
+        Clip clip;
+        Clip chained;
     };
     // A FirstPersonAnimForm, ready to play.
     struct Set {
@@ -129,7 +144,7 @@ private:
         Clip idle;
         Clip block;
         Clip heavy;
-        vector<Clip> attacks;
+        vector<Attack> attacks;
     };
     bool fitClip(const PlayerBodyContext& ctx, const core::Guid& asset,
                  const str& animation, f32 start, f32 end, const Set* set,
@@ -147,8 +162,9 @@ private:
     bool failed_ { false };
     anim::Skeleton skeleton_;
     anim::Pose pose_;
-    anim::Pose blendFrom_; // the pose a state change fades out of
-    f32 blend_ { 1.0f };   // 0 -> 1 across the fade
+    anim::Pose before_; // the frame before: the speed a new clip inherits
+    f32 beforeDt_ { 0.0f };
+    anim::Inertializer transition_;
     const Clip* playing_ { nullptr }; // last frame's
     vector<Mat4> jointModel_;
     vector<Mat4> palette_;
@@ -157,9 +173,10 @@ private:
     Set* set_ { nullptr };           // the weapon's in hand
     core::Guid defaultSet_;
     f32 time_ { 0.0f };
+    const Clip* frozen_ { nullptr }; // `fp hold`
+    f32 frozenAt_ { 0.0f };
     gameplay::SwingPhase lastPhase_ { gameplay::SwingPhase::Idle };
-    size_t attack_ { 0 };      // place in the chain of light attacks
-    f32 sinceSwing_ { 1.0e3f };
+    u32 lastCombo_ { 0 };
     bool charged_ { false };   // the swing in flight was held back
     f32 armed_ { 0.0f };       // 0 -> 1 as the arms join the look
     array<i32, 2> hands_ { -1, -1 };

@@ -8,6 +8,7 @@
 #include "data/plugins/PluginLoader.hpp"
 #include "data/plugins/Resolver.hpp"
 #include "engine/anim/Anim.hpp"
+#include "engine/anim/Inertialize.hpp"
 #include "engine/anim/Retarget.hpp"
 #include "engine/anim/TwoBoneIk.hpp"
 #include "engine/core/Hash.hpp"
@@ -985,4 +986,51 @@ TEST_CASE("a posed limb is bent onto a target, its hand turned as asked") {
         CHECK(glm::length(Vec3 { matrices[1][3] } -
                           Vec3 { 0.0f, 1.4f, 0.0f }) < 1.0e-5f);
     }
+}
+
+TEST_CASE("a changed clip takes over the pose and its speed, then lets go") {
+    // One joint, turning about y at 4 rad/s and rising at 1 m/s.
+    const auto at = [](f32 angle, f32 height) {
+        return anim::Pose { anim::JointPose {
+            { 0.0f, height, 0.0f },
+            glm::angleAxis(angle, Vec3 { 0.0f, 1.0f, 0.0f }) } };
+    };
+    const auto angleOf = [](const anim::Pose& pose) {
+        return 2.0f * std::atan2(pose[0].rotation.y, pose[0].rotation.w);
+    };
+    constexpr f32 dt = 0.01f;
+    const anim::Pose before = at(0.96f, 0.49f);
+    const anim::Pose shown = at(1.00f, 0.50f);
+    const anim::Pose target = at(0.0f, 0.0f); // the new clip stands still
+    anim::Inertializer transition;
+    transition.start(shown, before, dt, target, 0.25f);
+    REQUIRE(transition.active());
+
+    anim::Pose pose = target;
+    transition.apply(pose, dt);
+    // It coasts on: no jump back, no halt.
+    CHECK(angleOf(pose) == doctest::Approx(1.04f).epsilon(0.01));
+    CHECK(pose[0].position.y == doctest::Approx(0.51f).epsilon(0.01));
+
+    f32 highest = 0.0f;
+    f32 last = angleOf(pose);
+    f32 fastest = 0.0f;
+    while (transition.active()) {
+        pose = target;
+        transition.apply(pose, dt);
+        highest = std::max(highest, angleOf(pose));
+        fastest = std::max(fastest, std::abs(angleOf(pose) - last));
+        last = angleOf(pose);
+    }
+    CHECK(highest < 1.2f);               // carried, not thrown
+    CHECK(fastest < 0.12f);              // no step anywhere
+    CHECK(std::abs(angleOf(pose)) < 0.001f); // the clip's own at the end
+
+    // Another rig, or no time at all: the new clip as it is.
+    transition.start({}, {}, dt, target, 0.25f);
+    CHECK(!transition.active());
+    transition.start(shown, before, 0.0f, target, 0.25f);
+    pose = target;
+    transition.apply(pose, 0.0f);
+    CHECK(angleOf(pose) == doctest::Approx(1.0f));
 }

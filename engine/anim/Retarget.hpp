@@ -36,10 +36,11 @@ i32 retargetHips(const Skeleton& source, const Skeleton& target,
                  const RetargetMap& map);
 
 // The clip resampled at `sampleRate` keys a second onto `target`. Tracks
-// are indexed like target.joints.
+// are indexed like target.joints. The rate is a sword cut's need: its tip
+// covers half a metre in a sixtieth of a second.
 AnimClip retargetClip(const Skeleton& source, const AnimClip& clip,
                       const Skeleton& target, const RetargetMap& map,
-                      f32 sampleRate = 30.0f);
+                      f32 sampleRate = 60.0f);
 
 // What to turn a retargeted joint's frame by to get the frame the SOURCE
 // joint has in the same pose: `targetJointRotation * retargetSourceFrame`
@@ -56,12 +57,12 @@ Quat retargetSourceFrame(const Skeleton& source, const Skeleton& target,
 // this is what brings them back (TwoBoneIk). The travel of the skeleton's
 // first joint is left out: the character controller owns movement.
 struct JointPath {
-    f32 rate { 30.0f }; // keys a second
+    f32 rate { 60.0f }; // keys a second
     vector<Vec3> keys;
     Vec3 at(f32 time) const; // clamped to the path
 };
 JointPath jointPath(const Skeleton& source, const AnimClip& clip, i32 joint,
-                    const Vec3& origin, f32 scale, f32 rate = 30.0f);
+                    const Vec3& origin, f32 scale, f32 rate = 60.0f);
 
 // Fits the hips of a pose evaluated from clips retargeted onto `reference`
 // to a skeleton of the same joints and other proportions: the travel of

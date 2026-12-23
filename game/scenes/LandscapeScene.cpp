@@ -2050,10 +2050,7 @@ void LandscapeScene::extractViewmodel() {
         return;
     }
     const data::WeaponForm& weapon = *shown;
-    const gameplay::SwingTiming timing { weapon.swingWindup,
-                                         weapon.swingActive,
-                                         weapon.swingRecovery,
-                                         weapon.heavyChargeSeconds };
+    const gameplay::SwingTiming timing = gameplay::swingTimingOf(weapon);
     const auto& swing = playerEntity.get<gameplay::MeleeSwing>();
     // A raised guard shows the parry pose (sword oblique across the
     // front); otherwise the socket follows the swing arc.
@@ -2669,9 +2666,7 @@ void LandscapeScene::updatePlayerBody(f32 dt) {
             frame.swing = &playerEntity.get<gameplay::MeleeSwing>();
         }
         if (weapon) {
-            frame.timing = { weapon->swingWindup, weapon->swingActive,
-                             weapon->swingRecovery,
-                             weapon->heavyChargeSeconds };
+            frame.timing = gameplay::swingTimingOf(*weapon);
         }
     }
     playerBody.update(frame, dt);
@@ -4878,6 +4873,14 @@ void LandscapeScene::createConsole() {
                        ? "view set"
                        : "draw a melee weapon first";
         }
+        if (verb == "hold") {
+            str slot;
+            f32 seconds = 0.0f;
+            in >> slot >> seconds;
+            return playerBody.hold(slot, seconds)
+                       ? (slot.empty() ? "let go" : "held")
+                       : "usage: fp hold idle|block|heavy|<attack>[c] <seconds>";
+        }
         if (verb == "clip") {
             str slot;
             str animation;
@@ -4896,7 +4899,8 @@ void LandscapeScene::createConsole() {
         }
         return "fp aim <yaw> <pitch> | fp attack | fp weapon <Name|none> | "
                "fp view <deg> <left> <up> <ahead> <strike> | "
-               "fp clip idle|attack|heavy|block <AnimationName>";
+               "fp clip idle|attack|heavy|block <AnimationName> | "
+               "fp hold [slot] [seconds]";
     });
     panel.addCommand("dungeonview", [this](const str& args) -> str {
         return dungeonBench.view(makeDungeonBenchContext(), args);
