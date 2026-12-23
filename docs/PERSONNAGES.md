@@ -961,3 +961,14 @@ Pendant la charge, la main passait aussi derrière l'œil.
 - `fp heavy` charge et lâche le coup sans la souris.
 
 Seule la garde levée vient encore d'un clip fait pour la vue extérieure.
+
+**Repris le même jour** : trop lent, et pas assez bas. La lame passait la
+moitié de la fenêtre de frappe à démarrer et s'arrêtait 0,6 m sous l'œil.
+
+- Le coup reprend la diagonale du clip Quaternius : de l'épaule droite
+  jusqu'à côté du pied gauche (pointe 1,36 m sous l'œil), au centre de la vue
+  0,08 s après le lâcher, à 42 m/s (23 pour un coup léger).
+- Il remonte par la gauche en 0,4 s, cinq fois moins vite qu'il n'est tombé.
+  Lame en bas, elle est hors de l'image 0,3 s ; la tête plonge avec elle.
+- **Main gauche à l'envers** dans tous les clips du script : les deux mains du
+  squelette UAL sont en miroir, la paume gauche est sur +x et la droite sur -x.
