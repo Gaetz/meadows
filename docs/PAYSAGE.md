@@ -207,7 +207,7 @@ l'exécutable :
 | Constante | Quand la monter |
 |---|---|
 | `kTileBakeVersion` (`TileBake.hpp`) | dès qu'une sortie de carte change, défaut C++ compris |
-| `kContinentFormatVersion` (`ContinentGround.hpp`) | quand le **code** des contrôles, de l'érosion ou du percement change ; réseau et continent sont recuits. **Monter aussi `kTileBakeVersion`** : la clé de carte ne contient pas la version du continent, une vieille carte resterait valide |
+| `kContinentFormatVersion` (`ContinentGround.hpp`) | quand le **code** des contrôles, de l'érosion ou du percement change ; réseau, continent et cartes sont recuits : la clé d'une carte contient celle du continent dont elle est découpée |
 | `kMapBakeVersion` (`MapBaker.hpp`) | quand la forme du manifeste change |
 
 Un réglage modifié n'a pas besoin de montée de version : `mapBakeKey` et
@@ -694,7 +694,8 @@ simulation 257² à 2 m.
 | — dont tracé des chemins | 11 s |
 | — dont anneau des voisines | 7 s |
 
-Pas de relevé équivalent sur le MacBook Air. Le détail et les pistes fermées par la
+Sur le MacBook Air (8 fils, Release, continent en cache) : 14 à 28 s par carte,
+2 Go au plus fort. Le détail et les pistes fermées par la
 mesure (SIMD, chemins en parallèle, cache des lignes ou des étages) :
 `docs/archive/chantiers/CPU-PERF.md`.
 
@@ -750,11 +751,12 @@ Une seule liste. Les validations en jeu sont au §5.7.
   sur le nouveau sol.
 - **Prochain format de tranche** : retirer les champs d'eau morts ; publier calme,
   dépôt, dureté si un lecteur existe.
-- **Clé de carte** : y mêler `kContinentFormatVersion`, pour que l'oubli décrit au §1.3
-  devienne impossible.
 - Champs de `WorldspaceForm` jamais lus : les brancher ou les retirer.
 - Preuve du déterminisme sur un second compilateur (`docs/DETERMINISM.md`).
-- Mesurer un continent et une carte sur le MacBook Air (temps, mémoire).
+- Mesurer la cuisson d'un continent sur le MacBook Air (temps, mémoire).
+- **Ménage du cache** : rien n'efface les tranches des anciennes versions ni les
+  réseaux périmés (18 Go accumulés sur une machine de dev, dont 9 de vieilles
+  tranches).
 
 ### 6.2 Végétation et sol
 

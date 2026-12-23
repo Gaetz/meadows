@@ -102,7 +102,8 @@ bool readMapSettlements(const std::filesystem::path& mapDir,
 // The bake KEY of a map: every DATA input that can differ between two
 // bakes of the same binary — the world seed, the sea level, the recurve
 // knobs, the slice size and layout, the border lattice — plus
-// kTileBakeVersion for the C++ defaults. Stored in the manifest and
+// kTileBakeVersion for the C++ defaults and the key of the continent it
+// is cut from (its own code version included). Stored in the manifest and
 // compared on read, so a changed landscape.toml can never be judged on
 // a stale cache (the seed-only cache key was the trap: a sea-level
 // change reached the player only after a hand-cleared terrain-cache).

@@ -1,6 +1,7 @@
 #include "game/MapBaker.hpp"
 
 #include "engine/terrain/TerrainBase.hpp"
+#include "engine/terrain/generation/ContinentGround.hpp"
 #include "engine/terrain/generation/GridOps.hpp"
 #include "engine/terrain/generation/MapLine.hpp"
 
@@ -83,6 +84,11 @@ u64 mapBakeKey(const TileBakeParams& params, i32 tilesPerSide) {
     core::Fnv64 h;
     h.mix(kTileBakeVersion);
     h.mix(static_cast<u32>(tilesPerSide));
+    // The continent the map is cut from: its key carries the version of
+    // the code behind it (kContinentFormatVersion), so a re-cooked
+    // continent never leaves a map of the old one valid.
+    h.mix(render::terraingen::continentGroundKey(
+        params, params.tileSize * static_cast<f32>(tilesPerSide)));
     // Every data input of the bake, nested params and the archetype
     // table included (the params' reflected keys): an edited pupitre
     // knob is a different map, re-baked on demand.

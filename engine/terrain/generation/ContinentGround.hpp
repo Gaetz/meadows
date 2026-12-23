@@ -34,8 +34,9 @@ struct TileBakeParams;
 // The version of what the controls' CODE feeds — the master network
 // files and the continent ground — bumped when a kernel, a zone rule
 // or a draw table changes without a param change (the continent key
-// and networkFileKey mix it; a bump re-cooks both). A finalize-only
-// change bumps kTileBakeVersion alone and leaves the continent alone.
+// and networkFileKey mix it, and the map key mixes the continent's: a
+// bump re-cooks all three). A finalize-only change bumps
+// kTileBakeVersion alone and leaves the continent alone.
 constexpr u32 kContinentFormatVersion = 20; // 20: long forms taper inside their footprint
 
 struct ContinentGroundParams {
