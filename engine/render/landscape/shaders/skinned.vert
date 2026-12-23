@@ -16,7 +16,8 @@ layout(location = 5) in vec4 aWeights;
 layout(std140, binding = 1) uniform ModelUbo {
     mat4 uModel;
     vec4 uTint;      // MaterialForm.tint
-    vec4 uMeshInfo;  // x = emissive
+    vec4 uMeshInfo;  // x = emissive, y = tint masked by the albedo's alpha
+    vec4 uMeshInfo2; // x = character material (skinned.frag)
 };
 
 layout(std430, binding = 2) readonly buffer BonePalette {

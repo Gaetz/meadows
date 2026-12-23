@@ -41,7 +41,8 @@ constexpr const char* kTonemapShader = "tonemap";
 struct ModelUniforms {
     Mat4 model { 1.0f };
     Vec4 tint { 1.0f };
-    Vec4 info { 0.0f }; // x = emissive
+    Vec4 info { 0.0f }; // x = emissive, y = tint masked by albedo alpha
+    Vec4 info2 { 0.0f }; // x = character material (skinned.frag)
 };
 
 // World-space AABB of a mesh instance: the local bounds through the
@@ -991,7 +992,8 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
 // --- First-person player -----------------------------------------------------
 
 void WorldRenderer::drawSkinned(engine::FrameContext& frame,
-                                    const render::RenderSnapshot& snapshot) {
+                                    const render::RenderSnapshot& snapshot,
+                                    const RenderView& view) {
     if (snapshot.skinned.empty() && skinnedDraws.empty()) {
         return;
     }
@@ -1000,6 +1002,7 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
         draw.seen = false;
     }
     bool any = false;
+    bool twoSidedBound = false; // which of the two pipelines is set
     for (const render::RenderSnapshot::SkinnedInstance& instance :
          snapshot.skinned) {
         SkinnedDraw* slot = nullptr;
@@ -1043,15 +1046,75 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
         frame.device.updateBuffer(slot->paletteSsbo,
                                   instance.palette.data(),
                                   instance.palette.size() * sizeof(Mat4), 0);
-        if (!any) {
+        if (!any || twoSidedBound) {
             frame.cmd.setPipeline(skinnedPipeline);
             frame.cmd.setBindGroup(0, frameBindGroup);
             any = true;
+            twoSidedBound = false;
         }
-        frame.cmd.setBindGroup(1, slot->group);
         frame.cmd.setVertexBuffer(0, instance.vertices);
         frame.cmd.setIndexBuffer(instance.indices, rhi::IndexFormat::U32);
-        frame.cmd.drawIndexed(instance.indexCount);
+        if (instance.parts.empty()) {
+            frame.cmd.setBindGroup(1, slot->group);
+            frame.cmd.drawIndexed(instance.indexCount);
+            continue;
+        }
+        if (slot->parts.size() < instance.parts.size()) {
+            slot->parts.resize(instance.parts.size());
+        }
+        for (size_t p = 0; p < instance.parts.size(); ++p) {
+            const render::RenderSnapshot::SkinnedPart& part =
+                instance.parts[p];
+            SkinnedDraw::Part& state = slot->parts[p];
+            rhi::TextureHandle albedo = whiteTexture;
+            if (part.albedoTexture.isValid() && view.materialTextures) {
+                const rhi::TextureHandle resolved =
+                    view.materialTextures->resolve(part.albedoTexture);
+                if (resolved.id != 0) {
+                    albedo = resolved;
+                }
+            }
+            if (state.ubo.id() == 0) {
+                state.ubo = { frame.device, frame.device.createBuffer(
+                    { .usage = rhi::BufferUsage::Uniform,
+                      .size = sizeof(ModelUniforms),
+                      .dynamic = true },
+                    nullptr) };
+            }
+            // The albedo arrives late (async residency): rebind when the
+            // placeholder gives way to the texture.
+            if (state.group.id() == 0 || state.boundTexture.id != albedo.id) {
+                state.group = { frame.device, frame.device.createBindGroup(
+                    { .entries = { { .binding = 1, .buffer = state.ubo },
+                                   { .binding = 0,
+                                     .texture = albedo,
+                                     .sampler = meshSampler },
+                                   { .binding = 2,
+                                     .buffer = slot->paletteSsbo,
+                                     .storage = true } } }) };
+                state.boundTexture = albedo;
+            }
+            ModelUniforms partUniforms;
+            partUniforms.model = instance.transform;
+            partUniforms.tint = part.tint;
+            partUniforms.info.y = part.tintByAlpha ? 1.0f : 0.0f;
+            partUniforms.info.z = part.alphaCutout;
+            partUniforms.info.w = part.twoSided ? 1.0f : 0.0f;
+            partUniforms.info2.x = static_cast<f32>(part.material);
+            if (part.twoSided != twoSidedBound) {
+                frame.cmd.setPipeline(part.twoSided ? skinnedTwoSidedPipeline
+                                                    : skinnedPipeline);
+                frame.cmd.setBindGroup(0, frameBindGroup);
+                frame.cmd.setVertexBuffer(0, instance.vertices);
+                frame.cmd.setIndexBuffer(instance.indices,
+                                         rhi::IndexFormat::U32);
+                twoSidedBound = part.twoSided;
+            }
+            frame.device.updateBuffer(state.ubo, &partUniforms,
+                                      sizeof(partUniforms), 0);
+            frame.cmd.setBindGroup(1, state.group);
+            frame.cmd.drawIndexed(part.indexCount, 1, part.firstIndex);
+        }
     }
     // Sweep draws whose NPC was pruned (cell unload / death cleanup).
     for (auto it = skinnedDraws.begin(); it != skinnedDraws.end();) {
@@ -1064,7 +1127,7 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
 }
 
 void WorldRenderer::ensureSkinnedPipeline(rhi::Device& device) {
-    skinnedPipeline.ensure(device, *shaders, [&] {
+    const auto make = [&](rhi::CullMode cull) {
         return device.createPipeline(
             { .shader = shaders->get("skinned"),
               .vertexBuffers =
@@ -1091,8 +1154,12 @@ void WorldRenderer::ensureSkinnedPipeline(rhi::Device& device) {
                               .offset =
                                   offsetof(render::SkinnedVertex, weights) } } } },
               .depth = render::kDepthOpaque,
-              .cull = rhi::CullMode::Back });
-    });
+              .cull = cull });
+    };
+    skinnedPipeline.ensure(device, *shaders,
+                           [&] { return make(rhi::CullMode::Back); });
+    skinnedTwoSidedPipeline.ensure(device, *shaders,
+                                   [&] { return make(rhi::CullMode::None); });
 }
 
 f32 WorldRenderer::effectiveWaterSurfaceY(
@@ -1722,7 +1789,7 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
             render::GpuProbe::Scope sub { subProbe, subDevice, "mainMeshes" };
             drawSceneMeshes(frame, snapshot, view,
                             &viewFrustum); // RenderSnapshot.meshes
-            drawSkinned(frame, snapshot); // the Forms-driven skinned NPCs
+            drawSkinned(frame, snapshot, view); // the Forms-driven skinned NPCs
         }
         if (!view.interiorMode && mounted.terrain && tuning.farTerrain) {
             render::GpuProbe::Scope sub { subProbe, subDevice, "mainFar" };

@@ -132,6 +132,26 @@ struct RenderSnapshot {
     // geometry is residency state built once per NPC by the director; the
     // renderer owns the per-entity draw state (palette SSBO, model UBO,
     // bind groups) keyed by entityId, mark/swept against this list.
+    // A run of a skinned mesh's triangles drawn with its own material
+    // (skin, eyes, teeth...). The runs a mesh holds but no part names are
+    // not drawn.
+    struct SkinnedPart {
+        u32 firstIndex { 0 };
+        u32 indexCount { 0 };
+        Vec4 tint { 1.0f };
+        core::Guid albedoTexture {}; // asset guid; 0 = white
+        // The tint colours only where the albedo's alpha is 1 (an iris).
+        bool tintByAlpha { false };
+        // Texels whose alpha is under this are not drawn (hair cards,
+        // lashes, the clear shell of an eye). 0 = opaque.
+        f32 alphaCutout { 0.0f };
+        // Drawn from both sides, lit from the side it is seen from.
+        bool twoSided { false };
+        // What it is made of, for the character shading (skinned.frag):
+        // 0 plain, 1 skin, 2 hair, 3 eye. Skin reads the curvature the
+        // bake left in the vertex colour's first channel.
+        u8 material { 0 };
+    };
     struct SkinnedInstance {
         u64 entityId { 0 };
         Mat4 transform { 1.0f }; // translate(position) × rotation
@@ -140,6 +160,9 @@ struct RenderSnapshot {
         rhi::BufferHandle indices {};
         u32 indexCount { 0 };
         vector<Mat4> palette; // skin matrices, this frame's pose
+        // Empty = the whole mesh in one draw, under `tint`. The shadow pass
+        // always casts the whole mesh.
+        vector<SkinnedPart> parts;
     };
     vector<SkinnedInstance> skinned;
 };

@@ -622,7 +622,8 @@ private:
                         const render::FrameUniforms& uniforms,
                         bool clustered);
     void drawSkinned(engine::FrameContext& frame,
-                     const render::RenderSnapshot& snapshot);
+                     const render::RenderSnapshot& snapshot,
+                     const RenderView& view);
     void drawWaterVolumes(engine::FrameContext& frame,
                           const render::RenderSnapshot& snapshot);
     // `cull` = the target volume's frustum (cascade ortho / key tile /
@@ -850,9 +851,17 @@ private:
         rhi::UniqueBuffer modelUbo {};
         rhi::UniqueBindGroup group {};
         rhi::UniqueBindGroup casterGroup {}; // ubo b4 + palette b2
+        // One per SkinnedPart: its tint and its albedo.
+        struct Part {
+            rhi::UniqueBuffer ubo {};
+            rhi::UniqueBindGroup group {};
+            rhi::TextureHandle boundTexture {};
+        };
+        vector<Part> parts;
     };
     vector<SkinnedDraw> skinnedDraws;
     WatchedPipeline skinnedPipeline;
+    WatchedPipeline skinnedTwoSidedPipeline; // hair cards, lashes
 
     // Placed water volumes — one alpha-blended
     // surface quad per volume.

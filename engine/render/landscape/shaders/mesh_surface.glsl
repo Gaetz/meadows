@@ -17,7 +17,9 @@ layout(binding = 0) uniform sampler2D uAlbedo;
 layout(std140, binding = 1) uniform ModelUbo {
     mat4 uModel;
     vec4 uTint;
-    vec4 uMeshInfo; // x = emissive
+    // x = emissive, y = 1: the albedo's alpha masks the tint, z = alpha
+    // cutout threshold (0 = opaque), w = 1: two-sided.
+    vec4 uMeshInfo;
 };
 
 layout(location = 0) in vec3 vNormal;
@@ -27,9 +29,19 @@ layout(location = 3) in vec3 vColor;
 layout(location = 0) out vec4 fragColor;
 
 void main() {
-    vec3 albedo =
-        texture(uAlbedo, vUv).rgb * uTint.rgb * vColor * rainWetness();
+    vec4 texel = texture(uAlbedo, vUv);
+    if (uMeshInfo.z > 0.0 && texel.a < uMeshInfo.z) {
+        discard;
+    }
+    // A masked tint colours only where the texture's alpha says so (the
+    // iris of an eye, not its white).
+    vec3 tint = mix(uTint.rgb, mix(vec3(1.0), uTint.rgb, texel.a),
+                    uMeshInfo.y);
+    vec3 albedo = texel.rgb * tint * vColor * rainWetness();
     vec3 n = normalize(vNormal);
+    if (uMeshInfo.w > 0.5 && !gl_FrontFacing) {
+        n = -n; // a card seen from behind is lit from behind
+    }
     float ndl = dot(n, uSunDirection.xyz);
     float diffuse = stylizedDiffuse(ndl, max(ndl, 0.0));
     // Long-range terrain sun shadow (x) + sky openness (y).
