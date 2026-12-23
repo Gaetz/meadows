@@ -238,6 +238,10 @@ struct CombatTuningForm : data::Form {
     // move direction, backward when none. Speed = jog × the multiplier;
     // the i-frames/cost/cooldown are the Dodge ability's effects.
     f32 dodgeTapSeconds { 0.25f };
+    // An attack pressed this little before one may start (the swing's end,
+    // its recovery opening) is kept and starts then; pressed earlier in the
+    // swing it is lost.
+    f32 attackBufferSeconds { 0.12f };
     f32 dodgeDurationSeconds { 0.28f }; // match DodgeIFrames.durationSeconds
     f32 dodgeSpeedMultiplier { 2.08f }; // hand-tuned
     // STATS.md §4: holding the guard is effortful — energy regen halves
@@ -296,6 +300,7 @@ struct CombatTuningForm : data::Form {
         REFLECT_FIELD(perfectParryWindow)
         REFLECT_FIELD(perfectParryPosture)
         REFLECT_FIELD(dodgeTapSeconds)
+        REFLECT_FIELD(attackBufferSeconds)
         REFLECT_FIELD(dodgeDurationSeconds)
         REFLECT_FIELD(dodgeSpeedMultiplier)
         REFLECT_FIELD(blockEnergyRegenFactor)
@@ -445,6 +450,13 @@ struct PlayerFeelTuningForm : data::Form {
     f32 throwMinSpeed { 4.0f };
     f32 throwMaxSpeed { 14.0f };
     f32 throwChargeSeconds { 1.0f };
+    // How much the view follows an attack (its clip's own eye motion): 1 = as
+    // animated, 0 = a still camera. The picture only: aim never moves.
+    f32 attackCameraMotion { 1.0f };
+    // How far the eye dips on landing; 0 = not at all.
+    f32 landingDip { 1.0f };
+    // Opacity of the smear behind a swung blade; 0 = none.
+    f32 bladeTrail { 0.45f };
     // The defeated player waits for a follower's aid this long before his
     // time skip.
     f32 aidWaitSeconds { 30.0f };
@@ -468,6 +480,9 @@ struct PlayerFeelTuningForm : data::Form {
     f32 jumpPowerScale3D { 1.0f / 20.8f };     // jumpPower stat -> jump m/s
     f32 accelerationRate3D { 0.12f };          // acceleration stat -> 1/s ramp
     f32 eyeHeight { 1.7f };             // first-person eye above the feet (m)
+    // From the nape to the eye (m): looking down, the eye goes round it,
+    // forward and down, and back when looking up. 0 = it turns on the spot.
+    f32 headArc { 0.16f };
     f32 interactionRange { 3.0f };      // [E] prompt reach (m)
     f32 travelFadeSeconds { 0.3f };     // door/travel fade to black (s)
     // Footsteps: the first-person player has no walk anim, so they fire
@@ -500,6 +515,9 @@ struct PlayerFeelTuningForm : data::Form {
         REFLECT_FIELD(throwMinSpeed)
         REFLECT_FIELD(throwMaxSpeed)
         REFLECT_FIELD(throwChargeSeconds)
+        REFLECT_FIELD(attackCameraMotion)
+        REFLECT_FIELD(landingDip)
+        REFLECT_FIELD(bladeTrail)
         REFLECT_FIELD(aidWaitSeconds)
         REFLECT_FIELD(pickpocketBaseChance)
         REFLECT_FIELD(pickpocketPerStealth)
@@ -514,6 +532,7 @@ struct PlayerFeelTuningForm : data::Form {
         REFLECT_FIELD(jumpPowerScale3D)
         REFLECT_FIELD(accelerationRate3D)
         REFLECT_FIELD(eyeHeight)
+        REFLECT_FIELD(headArc)
         REFLECT_FIELD(interactionRange)
         REFLECT_FIELD(travelFadeSeconds)
         REFLECT_FIELD(strideLength)

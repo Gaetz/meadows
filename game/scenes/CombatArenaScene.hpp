@@ -20,7 +20,7 @@ struct WeaponForm;
 
 namespace game {
 
-// Phase 8 — the playable "village + arena" scene (docs/PHASE-8.md).
+// Phase 8 — the playable "village + arena" scene (docs/archive/phases/PHASE-8.md).
 //
 // Step 1 (foundation): a player + training dummies, all driven by the full
 // `tickCharacter` pipeline every frame — a live multi-combatant simulation.

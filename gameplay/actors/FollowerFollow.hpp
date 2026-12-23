@@ -4,7 +4,7 @@
 
 #include "engine/core/Defines.hpp"
 
-// The follow decision (docs/CHANTIER-FOLLOWERS.md). Pure and
+// The follow decision (docs/FOLLOWERS.md). Pure and
 // headless (§2.10): position in, intent out — the game-side AI package
 // (NpcScheduleController::followPlayer) executes the intent through the
 // existing goTo/moveNpcAlongPath idiom. All feel knobs live in

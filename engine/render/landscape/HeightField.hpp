@@ -6,7 +6,7 @@
 
 namespace render {
 
-// The SHARED height sampling layer (chantier économie, docs/CPU-PERF.md):
+// The SHARED height sampling layer (chantier économie, docs/archive/chantiers/CPU-PERF.md):
 // a camera-centered three-level pyramid of height grids the coarse
 // visual consumers (light/shade/mist/pool maps, occlusion, far terrain,
 // minimap) sample instead of each re-evaluating terrain::height()
@@ -20,7 +20,7 @@ namespace render {
 // The snapshot's height() falls back to the exact function outside
 // every level, so a consumer is never wrong — at worst slow. NOT for
 // the golden-hash consumers (scatter, grass, collision, meshing, nav,
-// water sim): those keep terrain::height() exactly (docs/CPU-PERF.md,
+// water sim): those keep terrain::height() exactly (docs/archive/chantiers/CPU-PERF.md,
 // contraintes dures).
 class HeightField {
 public:

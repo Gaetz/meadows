@@ -1,6 +1,7 @@
 #include "world/scene/AnimBridge.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <tuple>
 #include <unordered_map>
 
@@ -28,6 +29,7 @@ struct GraphForms {
         states;
     std::function<vector<const data::AnimTransitionForm*>(const core::Guid&)>
         transitions;
+    std::function<vector<const data::AnimGaitForm*>(const core::Guid&)> gaits;
     // Whether a transition record carries ConditionForm children (the §2.11
     // shared predicate engine): decided at BUILD time so ungated
     // transitions never pay the runtime condition callback.
@@ -36,7 +38,8 @@ struct GraphForms {
 
 std::optional<anim::GraphDesc> buildFromForms(const GraphForms& source,
                                               const core::Guid& graphId,
-                                              const ClipResolver& resolveClip) {
+                                              const ClipResolver& resolveClip,
+                                              const anim::Skeleton* skeleton) {
     const data::AnimGraphForm* graph = source.graph(graphId);
     if (!graph) {
         LOG_ERROR("AnimBridge: no AnimGraphForm {}", graphId.toString());
@@ -79,7 +82,23 @@ std::optional<anim::GraphDesc> buildFromForms(const GraphForms& source,
     };
 
     for (const data::AnimStateForm* state : source.states(graphId)) {
-        const auto clip = clipFor(state->clip);
+        vector<anim::GraphGait> gaits;
+        for (const data::AnimGaitForm* gait : source.gaits(state->id)) {
+            if (const auto clip = clipFor(gait->clip)) {
+                gaits.push_back(
+                    { *clip, std::max(gait->speed, 0.01f),
+                      skeleton ? anim::gaitPhase(*skeleton, desc.clips[*clip])
+                               : 0.0f,
+                      std::max(gait->stride, 0.1f) });
+            }
+        }
+        std::stable_sort(gaits.begin(), gaits.end(),
+                         [](const anim::GraphGait& a, const anim::GraphGait& b) {
+                             return a.speed < b.speed;
+                         });
+        const auto clip = gaits.empty()
+                              ? clipFor(state->clip)
+                              : std::optional<u32> { gaits.front().clip };
         if (!clip) {
             LOG_WARN("AnimBridge: state '{}' skipped (clip missing)",
                      state->editorId);
@@ -88,9 +107,12 @@ std::optional<anim::GraphDesc> buildFromForms(const GraphForms& source,
         const data::AnimClipForm* clipForm = source.clip(state->clip);
         anim::GraphState runtime;
         runtime.clip = *clip;
-        runtime.speed = state->speed * (clipForm ? clipForm->rate : 1.0f);
+        runtime.speed =
+            state->speed * (clipForm && gaits.empty() ? clipForm->rate : 1.0f);
         runtime.loop = clipForm ? clipForm->loop : true;
         runtime.referenceSpeed = state->referenceSpeed;
+        runtime.planted = state->planted;
+        runtime.gaits = std::move(gaits);
         stateIndex.emplace(state->id, static_cast<u32>(desc.states.size()));
         desc.states.push_back(runtime);
     }
@@ -174,7 +196,7 @@ vector<const T*> visibleChildren(const data::EditSession& session,
 
 std::optional<anim::GraphDesc> buildAnimGraph(
     const data::FormDatabase& forms, const core::Guid& graphId,
-    const ClipResolver& resolveClip) {
+    const ClipResolver& resolveClip, const anim::Skeleton* skeleton) {
     const GraphForms source {
         .graph = [&](const core::Guid& id) {
             return forms.find<data::AnimGraphForm>(id);
@@ -191,17 +213,20 @@ std::optional<anim::GraphDesc> buildAnimGraph(
         .transitions = [&](const core::Guid& id) {
             return data::collectChildren<data::AnimTransitionForm>(forms, id);
         },
+        .gaits = [&](const core::Guid& id) {
+            return data::collectChildren<data::AnimGaitForm>(forms, id);
+        },
         .hasConditions = [&](const core::Guid& id) {
             return !data::collectChildren<gameplay::ConditionForm>(forms, id)
                         .empty();
         },
     };
-    return buildFromForms(source, graphId, resolveClip);
+    return buildFromForms(source, graphId, resolveClip, skeleton);
 }
 
 std::optional<anim::GraphDesc> buildAnimGraph(
     const data::EditSession& session, const core::Guid& graphId,
-    const ClipResolver& resolveClip) {
+    const ClipResolver& resolveClip, const anim::Skeleton* skeleton) {
     const GraphForms source {
         .graph = [&](const core::Guid& id) {
             return viewAs<data::AnimGraphForm>(session, id);
@@ -218,12 +243,15 @@ std::optional<anim::GraphDesc> buildAnimGraph(
         .transitions = [&](const core::Guid& id) {
             return visibleChildren<data::AnimTransitionForm>(session, id);
         },
+        .gaits = [&](const core::Guid& id) {
+            return visibleChildren<data::AnimGaitForm>(session, id);
+        },
         .hasConditions = [&](const core::Guid& id) {
             return !visibleChildren<gameplay::ConditionForm>(session, id)
                         .empty();
         },
     };
-    return buildFromForms(source, graphId, resolveClip);
+    return buildFromForms(source, graphId, resolveClip, skeleton);
 }
 
 std::optional<ActorVisual> resolveActorVisual(const data::FormDatabase& forms,
@@ -233,7 +261,8 @@ std::optional<ActorVisual> resolveActorVisual(const data::FormDatabase& forms,
     }
     const auto* appearance =
         forms.find<gameplay::AppearanceForm>(actor.appearance);
-    if (!appearance || !appearance->skeleton.isValid()) {
+    if (!appearance || (!appearance->skeleton.isValid() &&
+                        !appearance->character.isValid())) {
         LOG_WARN("resolveActorVisual: actor '{}' has no usable appearance",
                  actor.editorId);
         return std::nullopt;
@@ -251,12 +280,68 @@ std::optional<ActorVisual> resolveActorVisual(const data::FormDatabase& forms,
             break;
         }
     }
-    if (!visual.mesh.isValid()) {
+    // A morphed character needs no slot mesh: its body is baked.
+    if (!visual.mesh.isValid() && !appearance->character.isValid()) {
         return std::nullopt;
     }
     visual.tint = appearance->skinTint;
     visual.animGraph = actor.animGraph;
     return visual;
+}
+
+namespace {
+
+str lowered(std::string_view text) {
+    str out { text };
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return out;
+}
+
+} // namespace
+
+anim::RetargetMap resolveRetargetMap(const data::FormDatabase& forms,
+                                     const anim::Skeleton& source,
+                                     const anim::Skeleton& target) {
+    std::unordered_map<str, str> targetByLowered;
+    for (const anim::Joint& joint : target.joints) {
+        targetByLowered.emplace(lowered(joint.name), joint.name);
+    }
+    anim::RetargetMap best;
+    data::forEach<data::RetargetMapForm>(
+        forms, [&](const data::RetargetMapForm& table) {
+            std::unordered_map<str, str> exceptions;
+            data::childrenOf<data::RetargetBoneForm>(
+                forms, table.id, [&](const data::RetargetBoneForm& bone) {
+                    exceptions[lowered(bone.source)] = bone.target;
+                });
+            const str prefix = lowered(table.sourcePrefix);
+            anim::RetargetMap map;
+            for (const anim::Joint& joint : source.joints) {
+                str name = lowered(joint.name);
+                if (!prefix.empty()) {
+                    if (!name.starts_with(prefix)) {
+                        continue; // not a joint of this family
+                    }
+                    name.erase(0, prefix.size());
+                }
+                if (const auto it = exceptions.find(name);
+                    it != exceptions.end()) {
+                    if (!it->second.empty() &&
+                        target.findJoint(it->second) >= 0) {
+                        map.bones.emplace_back(joint.name, it->second);
+                    }
+                } else if (const auto same = targetByLowered.find(name);
+                           same != targetByLowered.end()) {
+                    map.bones.emplace_back(joint.name, same->second);
+                }
+            }
+            if (map.bones.size() > best.bones.size()) {
+                best = std::move(map);
+            }
+        });
+    return best;
 }
 
 } // namespace world

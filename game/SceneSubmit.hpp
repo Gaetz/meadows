@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U5-runtime-scenes-ui.md
+// Subsystem map: docs/ARCHITECTURE.md
 
 #include "engine/render/SceneView.hpp" // the snapshot types (render::)
 #include "engine/render/SpriteRenderer.hpp" // render::Sprite, rhi::TextureHandle
@@ -72,12 +72,13 @@ vector<SceneLight> collectLights(const ecs::World& world, const Vec3& focus,
 //   `shadowLights` (every castsShadow light — key-shadow candidates);
 // - extractWaterVolumes fills `waterVolumes`;
 // - resolveMeshMaterials folds each mesh's MaterialForm fields into the
-//   instance (tint/emissive/albedo guid), so the draw needs no Forms.
+//   instance (tint/emissive/albedo guid), so the draw needs no Forms;
+//   `first` = the first instance to do, for those pushed later.
 void extractLights(const ecs::World& world, const Vec3& focus, u32 maxLights,
                    RenderSnapshot& out, const Mat4* viewProj = nullptr);
 void extractWaterVolumes(const ecs::World& world, RenderSnapshot& out);
 void resolveMeshMaterials(const data::FormDatabase& forms,
-                          RenderSnapshot& out);
+                          RenderSnapshot& out, size_t first = 0);
 
 // Kicks the decode of every sprite asset in the world without drawing anything,
 // so a loading gate can wait for them to become resident before the first frame

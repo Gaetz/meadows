@@ -7,6 +7,7 @@
     AudioTest.cpp
     AssetsTest.cpp
     BarterTest.cpp
+    CharacterTest.cpp
     BrainScriptTest.cpp
     BezierTest.cpp
     DetMathTest.cpp
@@ -189,7 +190,7 @@ target_precompile_headers(meadows-tests PRIVATE
 # Main.cpp defines DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN before the include.
 set_source_files_properties(Main.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 add_test(NAME meadows COMMAND meadows-tests)
-# The suite in two speeds (docs/AUDIT/U9-tests.md): "fast" = everything
+# The suite in two speeds (docs/TESTS.md): "fast" = everything
 # but the "slow" doctest suite (bakes and sims, minutes in Debug), the
 # per-brick run; "slow" = those alone. `meadows` stays the whole thing.
 add_test(NAME meadows-fast COMMAND meadows-tests -tse=slow)
@@ -206,7 +207,7 @@ target_link_libraries(meadows-simlink PRIVATE
 meadows_set_warnings(meadows-simlink)
 add_test(NAME simlink COMMAND meadows-simlink)
 
-# The layer audit as a test (docs/ARCHITECTURE-LAYERS.md §5): the include
+# The layer audit as a test (docs/ARCHITECTURE.md §1): the include
 # graph between modules must show no upward edge and no cycle beyond the
 # tolerated baseline. A new one fails the suite; a resolved one is removed
 # from the baseline (a stale line fails too). Skipped without a Python 3.

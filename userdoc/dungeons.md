@@ -77,7 +77,7 @@ tool flat).
 | `built` | Masonry instead of rock; set the noise amplitudes to 0 with it |
 | `noiseAmplitude`, `voidNoise`, `concretions` | How rough the rock is, and how hung with stalactites |
 | `torchSpacing`, `timberSpacing` | Meters between torches, between timber sets; 0 = none |
-| `wallLayer`, `floorLayer`, ... | Material layers: of `dungeons/materials.toml` for rock, of `buildings/materials.toml` for a built theme |
+| `wallLayer`, `floorLayer`, ... | Material layers of `dungeons/materials.toml`, for rock and for a built theme alike |
 
 ## Who lives there: spawns
 

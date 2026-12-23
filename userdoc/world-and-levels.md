@@ -102,6 +102,12 @@ model = "GUID-BARREL-MODEL"
 material = "GUID-BARREL-MATERIAL"
 ```
 
+`metal = true` makes the surface mirror its surroundings. The mesh then
+carries no texture: its uv is metalness and roughness (0 to 1), its vertex
+colour the metal's reflectance. The base game's sword uses it
+(`WeaponSteel` in `base/combat.toml`); name your own in a `WeaponForm`'s
+`material`.
+
 Model conventions: meters, the engine recenters the footprint and drops
 the base to the ground (references place the base on the terrain);
 per-instance size comes from the reference's `scale`. While a model
@@ -116,9 +122,22 @@ state machine whose states and transitions are child records (a mod adds
 an animation or retunes a blend threshold with one record). Clips
 reference animations *inside* a glTF by name; they must be authored
 **in-place** (the engine drives movement, and syncs playback to the
-entity's real speed so feet don't slide). Timeline events (`AnimEventForm`
-children of a clip: footsteps, hit frames) are the animation→gameplay
-bridge.
+entity's real speed so feet don't slide). A state with `AnimGaitForm`
+children (`parent`, `clip`, `speed`) plays no clip of its own: it mixes the
+two gaits around the current speed, in step with each other — the base
+game's walk, jog and sprint. `speed` is the ground speed the cycle was made
+for, in m/s; add a gait by adding a record. `stride` throws the legs
+further than the clip does, for a short cycle that must cover more ground
+(count it in `speed`). On a state, `planted = true` makes the feet follow
+the ground — slopes, steps; leave it off for a jump, a seat, a body lying
+down.
+
+The player's body plays the same graph, on four parameters: `speed` (m/s),
+`crouch` (1 = bent low), `jump` (1 = in a jump of his own) and `air`
+(seconds off the ground). NPCs feed `speed` only.
+
+Timeline events (`AnimEventForm` children of a clip: footsteps, hit
+frames) are the animation→gameplay bridge.
 
 The rest of a character's sheet is child records and appended fields on
 the same `ActorForm`:
@@ -164,15 +183,18 @@ editor (F3 → Sculpt terrain), or generate a leveled pad offline with
 their `StaticForm` (absolute heights on a leveled pad); loose props keep
 the default (their `y` is an offset above the ground).
 
-## Hand-made world, procedural helpers
+## A generated world you can edit
 
-The game world is authored by hand. Procedural tools exist to *assist*
-authoring (terrain starting points, scatter brushes, dungeon-base
-generators) — their output is always ordinary records you can edit.
+The world of the game is generated from a seed: terrain, villages, houses,
+dungeons. What comes out is ordinary records, so a mod can patch it, and a
+whole map can be exported and retouched by hand
+([Bounded maps](maps.md)).
 
-## Generated dungeons (mines)
+## Generated dungeons
 
-The editor's **Dungeon generation** panel bakes a mine from a seed:
+They stand on the generated maps by themselves; [Dungeons](dungeons.md) tells
+how to write their themes. To place one yourself, the editor's **Dungeon
+generation** panel bakes it from a seed:
 a cyclic layout (two ways around, locks and keys, hidden shortcuts)
 carved as organic cavern meshes across several floors — ramps, shafts
 and tall rooms included. **Accept** places the entrance door where the
@@ -186,8 +208,7 @@ layer on top and survive. **Export** ships the dungeon as a normal mod.
 
 ## Bounded maps
 
-The overworld itself is one **bounded map** in a graph of 24 km maps —
-mountain or sea borders, cols to cross, and whole new maps shippable as
-mods. That story has its own page: [Bounded maps](maps.md).
+The overworld is one **bounded map** in an endless graph of 8 km maps, and a
+mod can ship its own. That story has its page: [Bounded maps](maps.md).
 
 Related: [The data model](data-model.md) · [In-game tools](tools.md)

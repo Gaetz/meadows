@@ -1,8 +1,13 @@
+#include <cmath>
 #include <cstring>
+#include <memory>
 
 #include <doctest/doctest.h>
 
+#include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/render/landscape/VegetationSystem.hpp"
+#include "engine/terrain/HeightPatches.hpp"
+#include "engine/terrain/TerrainNoise.hpp"
 
 // The prop scatter's RNG draw ORDER is a contract: every candidate draws
 // (position, filters, variant, scale, yaw, tint, phase) in a fixed
@@ -192,4 +197,74 @@ TEST_CASE("far cliffs: a tile's shell stands on its blocks, within budget" *
     CHECK(again.mesh.indices == shell.mesh.indices);
     MESSAGE("far cliff tile " << tx << " 0: " << triangles << " triangles, "
                               << shell.milliseconds << " ms");
+}
+
+TEST_CASE("cliffs: no block stands over ground levelled by hand") {
+    // A village pad cut flat into a hillside, one chunk of it: its banks
+    // are as steep as any cliff.
+    constexpr i32 kCx = 0;
+    constexpr i32 kCz = 5;
+    constexpr f32 kPad = 109.6f;
+    constexpr u32 kSamples = 65;
+    const f32 size = render::TerrainSystem::kChunkSize;
+    render::TerrainParams params;
+    auto patches = std::make_shared<render::HeightPatches>();
+    patches->chunkSize = size;
+    render::HeightPatch pad { .samples = kSamples };
+    const f32 x0 = static_cast<f32>(kCx) * size;
+    const f32 z0 = static_cast<f32>(kCz) * size;
+    for (u32 row = 0; row < kSamples; ++row) {
+        for (u32 col = 0; col < kSamples; ++col) {
+            const f32 x = x0 + size * static_cast<f32>(col) / (kSamples - 1);
+            const f32 z = z0 + size * static_cast<f32>(row) / (kSamples - 1);
+            pad.deltas.push_back(kPad -
+                                 render::terrain::height(params, x, z));
+        }
+    }
+    patches->chunks.emplace(render::HeightPatches::keyOf(kCx, kCz),
+                            std::move(pad));
+    params.patches = patches;
+    CHECK(!render::terrain::handShaped(params, x0 - 20.0f, z0 + 30.0f));
+
+    u32 shaped = 0;
+    u32 covered = 0;
+    u32 triangles = 0;
+    for (i32 cz = kCz - 1; cz <= kCz + 1; ++cz) {
+        for (i32 cx = kCx - 1; cx <= kCx + 1; ++cx) {
+            const auto solid =
+                VegetationSystem::chunkCliffSolid(params, {}, cx, cz);
+            triangles += static_cast<u32>(solid.indices.size() / 3);
+            for (f32 z = z0 + 3.0f; z < z0 + size - 2.0f; z += 4.0f) {
+                for (f32 x = x0 + 3.0f; x < x0 + size - 2.0f; x += 4.0f) {
+                    if (!render::terrain::handShaped(params, x, z)) {
+                        continue;
+                    }
+                    ++shaped;
+                    for (size_t i = 0; i + 2 < solid.indices.size(); i += 3) {
+                        const Vec3& a = solid.vertices[solid.indices[i]];
+                        const Vec3& b = solid.vertices[solid.indices[i + 1]];
+                        const Vec3& c = solid.vertices[solid.indices[i + 2]];
+                        const f32 area = (b.x - a.x) * (c.z - a.z) -
+                                         (b.z - a.z) * (c.x - a.x);
+                        if (std::abs(area) < 1.0e-6f) {
+                            continue;
+                        }
+                        const f32 u = ((x - a.x) * (c.z - a.z) -
+                                       (z - a.z) * (c.x - a.x)) / area;
+                        const f32 v = ((b.x - a.x) * (z - a.z) -
+                                       (b.z - a.z) * (x - a.x)) / area;
+                        if (u < 0.0f || v < 0.0f || u + v > 1.0f) {
+                            continue;
+                        }
+                        const f32 y =
+                            a.y + (b.y - a.y) * u + (c.y - a.y) * v;
+                        covered += y > kPad + 1.0f ? 1u : 0u;
+                    }
+                }
+            }
+        }
+    }
+    CHECK(shaped > 500);
+    CHECK(triangles > 0); // the hillside around it is masoned still
+    CHECK(covered == 0);
 }

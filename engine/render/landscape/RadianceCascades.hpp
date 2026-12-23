@@ -97,7 +97,7 @@ struct RcTuning {
     i32 updateInterval { 1 }; // inject every N frames (1 = every frame)
     // Camera drift (fraction of the tile span) before the CPU terrain
     // tile rebakes. The tile bake is the dominant CPU worker cost while
-    // moving (55% of a walk, docs/CPU-PERF.md); the old tile keeps
+    // moving (55% of a walk, docs/archive/chantiers/CPU-PERF.md); the old tile keeps
     // applying while the fresh one bakes, so a larger drift only lets
     // the GI ground sample lag the camera by that many meters.
     f32 tileRebakeDrift { 0.25f };
@@ -106,7 +106,7 @@ struct RcTuning {
     // tile's sampling, ~÷4 on the bake). Per-facet texel differences
     // BANDED the grazing-sun bounce once; the wide smooth stencil was
     // A/B-validated indistinguishable from the analytic normals
-    // (docs/CPU-PERF.md) — OFF remains the exact reference path.
+    // (docs/archive/chantiers/CPU-PERF.md) — OFF remains the exact reference path.
     bool gridNormals { true };
     i32 debugView { 0 };      // 0 off, 1 fine clip, 2 coarse clip,
                               // 3 merged cascade-0 irradiance

@@ -240,7 +240,7 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
     std::filesystem::remove_all(root.parent_path(), ec);
 }
 
-// The seam guard (the line rule, docs/BATI.md): two neighbour maps,
+// The seam guard (the line rule, docs/PAYSAGE.md §1.1): two neighbour maps,
 // each baked on its own against the continent ground, publish the same
 // ground in the band of their shared line and the same courses across
 // it — every crossing on both maps, at the same place, level and width.

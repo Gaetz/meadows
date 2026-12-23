@@ -101,7 +101,7 @@ struct LandscapeTuningForm : Form {
     f32 wetSheen { 0.5f };
     f32 snowSheen { 0.04f };
     // Cooked terrain material arrays (.mtex asset guids, one per map —
-    // docs/AUDIT/TERRAIN-TEXTURING.md §4). 0 = procedural splat tiles.
+    // docs/archive/audits/2026-07/TERRAIN-TEXTURING.md §4). 0 = procedural splat tiles.
     // Vulkan-only path (caps.textureCompressionBC).
     core::Guid terrainAlbedoArray;
     core::Guid terrainNormalArray;
@@ -261,7 +261,7 @@ struct LandscapeTuningForm : Form {
     f32 grassPresenceHi { 0.40f };
     f32 grassMaterialCutoff { 0.72f };
     // Root tint from a coarse ~8 m lattice instead of one macro-shading
-    // eval per corner (A/B — docs/CPU-PERF.md).
+    // eval per corner (A/B — docs/archive/chantiers/CPU-PERF.md).
     bool grassCoarseTint { true };
     // Ground mist structure (mist.frag; density/coverage are per-weather
     // — WeatherForm). Scales in 1/m, lift/reach in meters.
@@ -1322,7 +1322,7 @@ struct WeatherForm : Form {
     // counter-clockwise from above); the crossfade takes the short arc.
     f32 windDirectionDeg { 20.0f };
     f32 waveChop { 1.0f };      // water surface roughness
-    // Horizon cumulonimbus towers, 0-1 (Storm = 1).
+    // Horizon cumulonimbus towers, 0-1. No shader reads it.
     f32 stormFront { 0.0f };
     // Rain streaks + wetness, 0-1.
     f32 rainIntensity { 0.0f };

@@ -1,5 +1,5 @@
-# Plugin load order for the game AND the editor (chantier 4 B1: everything
-# goes through data::loadPluginStack — écart n°1 of HORIZONTAL-PASS closed).
+# Plugin load order for the game AND the editor (everything goes
+# through data::loadPluginStack).
 # Later plugins override earlier ones per FIELD (last writer wins, §5).
 # Paths are relative to this data/ directory. Managed by the in-game plugin
 # manager; hand-editing is fine too.
@@ -14,6 +14,17 @@ file = "base/buildings.toml"
 # Rock types (docs/PAYSAGE.md): what the rock generator draws.
 [[plugins]]
 file = "base/rocks.toml"
+
+# Characters (docs/PERSONNAGES.md): the retargeting tables, then the
+# sliders and appearances of the character creator.
+[[plugins]]
+file = "base/characters.toml"
+
+[[plugins]]
+file = "base/character-sliders.toml"
+
+[[plugins]]
+file = "base/character-wear.toml"
 
 [[plugins]]
 file = "base/adventure.toml"
@@ -113,3 +124,9 @@ file = "mods/tree-types.toml"
 # RockLookForm record of rocks.toml). Absent until the first save.
 [[plugins]]
 file = "mods/rock-look.toml"
+
+# The first-person animation pack (tools/scripts/unreal_export_anims.py):
+# its .glb files, their skeleton's table and a patch on the
+# "FirstPersonOneHanded" set. Machine-local; skipped where absent.
+[[plugins]]
+file = "mods/first-person-pack.toml"

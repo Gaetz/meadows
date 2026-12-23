@@ -111,6 +111,11 @@ struct PlayerContext {
     // The charged heavy's extra cost, paid on releasing a FULL charge
     // (refused = the swing lands light). Null = no heavy swing.
     const gameplay::AbilityForm* heavyAttackAbility { nullptr };
+    // The blade in the player's animated hand, in world space (grip at
+    // the origin, blade along +y): what the melee hit test follows when
+    // the body is drawn (PlayerBody). Absent or empty = the simulated
+    // socket of gameplay::swingSocketLocal.
+    std::function<std::optional<Mat4>()> weaponSocket {};
 };
 
 // The first-person Play-mode controller extracted from LandscapeScene
@@ -137,6 +142,19 @@ public:
 
     // Dev-panel readout (m/s, smoothed horizontal).
     const Vec3& smoothedVelocity() const { return velocity; }
+    // Movement held by a script (console `fp move`), on top of the keys.
+    void driveByScript(const Vec2& axis, bool sprint) {
+        scriptAxis_ = axis;
+        scriptSprint_ = sprint;
+    }
+    void jumpByScript() { scriptJump_ = true; }
+    void sneakByScript() { scriptSneak_ = true; }
+    // Holds the attack back to a full charge, then lets it go.
+    void heavyByScript(const PlayerContext& ctx) {
+        scriptHold_ = true;
+        attackNow(ctx);
+    }
+    void turnByScript(f32 radiansPerSecond) { scriptTurn_ = radiansPerSecond; }
 
     // Per frame in Play (the scene gates on mode + body): melee on LMB,
     // mouselook, movement, jump, sprint cost, camera + entity-transform
@@ -150,10 +168,21 @@ public:
     // R toggles drawn/sheathed; sheathed = no viewmodel, no guard, and
     // the first LMB draws instead of swinging.
     bool weaponDrawn() const { return weaponDrawn_; }
+    // An attack as the attack key starts it (console `fp attack`: a swing
+    // by script, to look at it).
+    void attackNow(const PlayerContext& ctx) { pressAttack(ctx); }
 
     // Ctrl toggles sneak: softer, quieter steps and halved detection —
     // at the price of a slow energy drain while moving.
     bool sneaking() const { return sneaking_; }
+    // For the body he sees: in a jump of his own (not a fall), bent low
+    // (sneaking, or on his knees), and how high over his feet the eye of
+    // that stance is — flat on the ground, the camera is far below it.
+    bool jumping() const { return jumping_; }
+    bool bentLow() const { return sneaking_ || kneelBlend_ > 0.5f; }
+    f32 stanceEyeHeight() const { return stanceEyeHeight_; }
+    // How far the tilt of his head has carried the eye: ahead, and up (m).
+    Vec2 headShift() const { return headShift_; }
 
     // The bow draw — 0..1 while LMB is held on a ranged weapon,
     // -1 when not drawing (the HUD gauge and the viewmodel arrow read
@@ -185,7 +214,13 @@ private:
     // Drops the guard and the bow draw, and what else `control` takes
     // from the hands (the weapon away, the crouch, the finishing target).
     void releaseHands(const PlayerContext& ctx, gameplay::BodyControl control);
-    void tryAttack(const PlayerContext& ctx);
+    // An attack press on a melee weapon: starts a swing, chains one onto an
+    // open recovery, or waits a moment for either (attackBufferSeconds).
+    void pressAttack(const PlayerContext& ctx);
+    // The attack that waits, each frame.
+    void updateAttackBuffer(f32 dt, const PlayerContext& ctx);
+    // False = the swing in flight allows none, or the ability refused.
+    bool tryAttack(const PlayerContext& ctx);
     // The equipped weapon (inventory), or the context fallback.
     const data::WeaponForm* equippedWeapon(const PlayerContext& ctx) const;
     // The charged shot — LMB held draws (gauge + drain), release
@@ -236,9 +271,20 @@ private:
                       const Vec3& playerEye);
 
     uptr<phys::CharacterBody> body_;
+    Vec2 scriptAxis_ { 0.0f };
+    bool scriptSprint_ { false };
+    bool scriptJump_ { false };  // consumed
+    bool scriptSneak_ { false }; // consumed
+    f32 scriptTurn_ { 0.0f };
+    bool scriptHold_ { false };
     Vec3 velocity { 0.0f };  // smoothed horizontal velocity (m/s)
     f32 jumpSpeed { 5.0f };  // fallback only — the jumpPower stat drives it
     const data::WeaponForm* swingWeapon_ { nullptr };
+    f32 attackBuffer_ { 0.0f }; // seconds a kept press has left
+    // The attack button is still down from the press that started this swing:
+    // what charges it. A later press does not.
+    bool chargeHeld_ { false };
+    i32 strikeTail_ { 0 }; // hit tests left after the window closed
     f32 meleeCharge_ { -1.0f }; // the heavy charge gauge (-1 = not charging)
     f32 sprintCostAccumulator { 0.0f };
     f32 strideAccumulator { 0.0f }; // grounded meters since last step
@@ -261,6 +307,13 @@ private:
     f32 fallPeakY_ { 0.0f };
     // Sneak toggle (Ctrl) + its moving-only drain accumulator.
     bool sneaking_ { false };
+    f32 crouchBlend_ { 0.0f }; // 0 standing -> 1 crouched: the eye's way down
+    bool jumping_ { false };
+    f32 stanceEyeHeight_ { 1.7f };
+    Vec2 headShift_ { 0.0f };
+    // The eye's dip on landing: a spring, m and m/s.
+    f32 landingDip_ { 0.0f };
+    f32 landingDipSpeed_ { 0.0f };
     f32 sneakCostAccumulator { 0.0f };
     // 0 standing -> 1 lying: the eye drops on a posture break and rises
     // over getUpSeconds.

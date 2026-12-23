@@ -8,7 +8,7 @@
 namespace render {
 
 // Resolves a model asset GUID to GPU vertex/index buffers — the consumer
-// side of `RenderSnapshot.meshes` (contract: docs/HORIZONTAL-PASS.md).
+// side of `RenderSnapshot.meshes` (contract: docs/ARCHITECTURE.md).
 // The async-residency machinery lives in ResidencyCache; this file keeps only the
 // mesh specifics: the magenta placeholder box, the glTF decode + grounding,
 // the buffer upload and the retained CPU geometry (collision cooking and

@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U1-foundations.md
+// Subsystem map: docs/ARCHITECTURE.md
 
 #include <functional>
 

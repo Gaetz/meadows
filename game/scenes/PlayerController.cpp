@@ -1,6 +1,7 @@
 #include "game/scenes/PlayerController.hpp"
 
 #include <cmath>
+#include <utility>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
@@ -83,9 +84,21 @@ const data::WeaponForm* PlayerController::equippedWeapon(
     return wieldedWeapon(ctx.forms, ctx.playerEntity, ctx.fallbackWeapon);
 }
 
-void PlayerController::tryAttack(const PlayerContext& ctx) {
-    if (!ctx.playerEntity.is_alive() || !body_) {
+void PlayerController::pressAttack(const PlayerContext& ctx) {
+    attackBuffer_ = tryAttack(ctx) ? 0.0f
+                                   : ctx.gameTuning.combat.attackBufferSeconds;
+}
+
+void PlayerController::updateAttackBuffer(f32 dt, const PlayerContext& ctx) {
+    if (attackBuffer_ <= 0.0f) {
         return;
+    }
+    attackBuffer_ = tryAttack(ctx) ? 0.0f : attackBuffer_ - dt;
+}
+
+bool PlayerController::tryAttack(const PlayerContext& ctx) {
+    if (!ctx.playerEntity.is_alive() || !body_) {
+        return false;
     }
     // The first press on a holstered weapon DRAWS instead — that
     // path now lives in updateStance (the one weaponDrawn_ writer); the
@@ -96,11 +109,16 @@ void PlayerController::tryAttack(const PlayerContext& ctx) {
         weapon = ctx.fistsWeapon;
     }
     if (!weapon) {
-        return;
+        return false;
     }
     auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
-    if (swing.phase != gameplay::SwingPhase::Idle) {
-        return; // one swing in flight
+    // Committed until the recovery opens, and until the blow's last stretch
+    // has been tested. A blow that finishes a body off chains into nothing.
+    const gameplay::SwingTiming timing = gameplay::swingTimingOf(*weapon);
+    const bool chains = weapon == swingWeapon_ && strikeTail_ == 0 &&
+                        gameplay::chainOpen(swing, timing);
+    if (swing.phase != gameplay::SwingPhase::Idle && !chains) {
+        return false;
     }
     if (ctx.attackAbility) {
         auto& set = ctx.playerEntity.get_mut<gameplay::AttributeSet>();
@@ -109,11 +127,14 @@ void PlayerController::tryAttack(const PlayerContext& ctx) {
                 *ctx.attackAbility, set, system, set, system,
                 ctx.playerEntity.try_get_mut<gameplay::StatusBuildup>(),
                 playerAbilityContext(ctx))) {
-            return; // on cooldown or exhausted
+            return false; // on cooldown or exhausted
         }
     }
     swingWeapon_ = weapon;
-    gameplay::startSwing(swing);
+    strikeTail_ = 0;
+    chargeHeld_ = true;
+    return chains ? gameplay::chainSwing(swing, timing)
+                  : gameplay::startSwing(swing);
 }
 
 void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
@@ -247,6 +268,7 @@ void PlayerController::beginFinish(const PlayerContext& ctx, Npc& target) {
     swingWeapon_ = weapon;
     finishTarget_ = target.entity;
     finishCharge_ = 0.0f;
+    strikeTail_ = 0;
     gameplay::startSwing(swing);
 }
 
@@ -261,10 +283,7 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
         finishTarget_ = ecs::Entity {};
         return;
     }
-    const gameplay::SwingTiming timing { swingWeapon_->swingWindup,
-                                         swingWeapon_->swingActive,
-                                         swingWeapon_->swingRecovery,
-                                         swingWeapon_->heavyChargeSeconds };
+    const gameplay::SwingTiming timing = gameplay::swingTimingOf(*swingWeapon_);
     // The finishing blow: [F] holds the charge, a full one strikes as a
     // heavy, an early release calls it off — as does the body getting up
     // or dying meanwhile.
@@ -291,8 +310,14 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
     // The charged heavy (docs/STATS.md §4): the attack still held when the
     // windup ends holds the blade back; releasing a FULL charge pays the
     // heavy's extra cost — refused, or released early, it lands light.
+    if (swing.phase == gameplay::SwingPhase::Active ||
+        gameplay::chargeFraction(swing, timing) >= 1.0f) {
+        scriptHold_ = false;
+    }
     const bool attackHeld =
-        ctx.actions && ctx.actions->down(ctx.input, InputAction::Attack);
+        chargeHeld_ && ctx.actions &&
+        (scriptHold_ || ctx.actions->down(ctx.input, InputAction::Attack));
+    chargeHeld_ = attackHeld;
     if (finishTarget_.id() == 0) {
         swing.holdCharge = attackHeld && ctx.heavyAttackAbility;
     }
@@ -310,6 +335,7 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
         gameplay::releaseCharge(swing, timing, heavy);
     }
     gameplay::updateSwing(swing, dt, timing);
+    const bool tailPending = strikeTail_ > 0;
     if (swing.phase == gameplay::SwingPhase::Charging) {
         meleeCharge_ = gameplay::chargeFraction(swing, timing);
     }
@@ -344,7 +370,16 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
             }
         }
     }
+    // The body is posed after the player: the blade read here is the
+    // previous frame's. The window's last stretch, up to the pose it closes
+    // on, is therefore seen two frames after its last active one.
     if (swing.phase == gameplay::SwingPhase::Active) {
+        strikeTail_ = 2;
+    } else if (strikeTail_ > 0) {
+        --strikeTail_;
+    }
+    if (swing.phase == gameplay::SwingPhase::Active ||
+        (swing.phase == gameplay::SwingPhase::Recovery && tailPending)) {
         const render::Camera3D& cam = ctx.flyCamera.camera;
         const Vec3 fwd = cam.forward();
         const Vec3 right = cam.right();
@@ -352,12 +387,19 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
         const Mat4 basis { Vec4 { right, 0.0f }, Vec4 { up, 0.0f },
                            Vec4 { -fwd, 0.0f },
                            Vec4 { cam.position, 1.0f } };
+        // The animated blade where the body is drawn: the blade that hits
+        // is the blade you see.
+        const std::optional<Mat4> animated =
+            ctx.weaponSocket ? ctx.weaponSocket() : std::nullopt;
         const Mat4 socket =
-            basis * gameplay::swingSocketLocal(swing, timing);
+            animated ? *animated
+                     : basis * gameplay::swingSocketLocal(swing, timing);
         const Vec3 grip { socket[3] };
         const Vec3 bladeDir = glm::normalize(Vec3 { socket[1] });
         const Vec3 tip = grip + bladeDir * (swingWeapon_->bladeLength *
                                             swingWeapon_->hitTolerance);
+        const gameplay::BladeSweep blade =
+            gameplay::advanceBlade(swing, grip, tip);
         for (auto& npcPtr : ctx.npcs) {
             Npc& npc = *npcPtr;
             // An unconscious actor IS a target — the hit finishes him
@@ -375,11 +417,17 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
                 continue;
             }
             const Vec3 feet = npc.entity.get<world::Transform>().position;
-            if (!gameplay::segmentHitsActor(grip, tip, feet)) {
+            if (!gameplay::sweepHitsActor(blade, feet)) {
                 continue;
             }
             if (gameplay::registerStrike(swing, npc.entity.id())) {
                 applyHit(ctx, npc, *swingWeapon_);
+                const f32 hang =
+                    swingWeapon_->hitStop *
+                    (swing.kind == gameplay::SwingKind::Heavy ? 1.5f : 1.0f);
+                gameplay::stopOnHit(swing, hang);
+                gameplay::stopOnHit(
+                    npc.entity.get_mut<gameplay::MeleeSwing>(), hang);
             }
         }
     }
@@ -733,7 +781,8 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
     // Ctrl: sneak toggle — the body CROUCHES to
     // half height (standing back up can be refused by a low ceiling),
     // steps soften, detection halves (State.Sneaking drives it all).
-    if (ctx.actions->pressed(input, InputAction::Sneak)) {
+    if (ctx.actions->pressed(input, InputAction::Sneak) ||
+        std::exchange(scriptSneak_, false)) {
         const bool want = !sneaking_;
         if (body_->setCrouched(want)) {
             sneaking_ = want;
@@ -805,10 +854,18 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         if (bowCharge_ >= 0.0f) {
             bowCharge_ = -1.0f; // weapon swapped mid-draw: let it down
         }
-        if (frame.action == gameplay::PlayerAction::Idle &&
-            !staggered && !drewThisFrame &&
-            ctx.actions->pressed(input, InputAction::Attack)) {
-            tryAttack(ctx);
+        // A swing in flight answers a press itself: committed, open to a
+        // chain, or nearly (pressAttack). A guard or a stagger drops it.
+        const bool mayAttack =
+            (frame.action == gameplay::PlayerAction::Idle ||
+             frame.action == gameplay::PlayerAction::Swinging) &&
+            !staggered && !drewThisFrame;
+        if (!mayAttack) {
+            attackBuffer_ = 0.0f;
+        } else if (ctx.actions->pressed(input, InputAction::Attack)) {
+            pressAttack(ctx);
+        } else {
+            updateAttackBuffer(dt, ctx);
         }
     }
     updateSwing(dt, ctx);
@@ -864,7 +921,9 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     const f32 yaw = flyCamera.camera.yaw;
     const Vec3 forward { std::sin(yaw), 0.0f, -std::cos(yaw) };
     const Vec3 right { std::cos(yaw), 0.0f, std::sin(yaw) };
-    const Vec2 axis = body.canMove ? platform::moveAxis(input) : Vec2 { 0.0f };
+    flyCamera.camera.yaw += scriptTurn_ * dt;
+    const Vec2 axis = body.canMove ? platform::moveAxis(input) + scriptAxis_
+                                   : Vec2 { 0.0f };
     const Vec3 wish = forward * axis.y + right * axis.x;
     const bool moving = glm::dot(wish, wish) > 0.0f;
 
@@ -962,8 +1021,9 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     // Overencumbered = no sprint, no jump (STATS.md §3 Utility).
     // No sprint behind a raised guard either.
     const bool sprinting = moving &&
-                           ctx.actions->down(input,
-                                             InputAction::SprintDodge) &&
+                           (scriptSprint_ ||
+                            ctx.actions->down(input,
+                                              InputAction::SprintDodge)) &&
                            energy > 1.0f && !ctx.overencumbered &&
                            !blocking && body.canSprint;
     // Crouched, the base pace is the sneakSpeed stat instead of the jog.
@@ -999,7 +1059,9 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         dodgeTimer -= dt;
         velocity = dodgeDir * (jog * tuning.combat.dodgeSpeedMultiplier);
     }
-    if (ctx.actions->pressed(input, InputAction::Jump) &&
+    bool jumped = false;
+    if ((ctx.actions->pressed(input, InputAction::Jump) ||
+         std::exchange(scriptJump_, false)) &&
         !ctx.overencumbered && body.canJump) {
         // Jump velocity from the jumpPower stat (default sheet 104
         // → the previous hand-tuned 5.0 m/s via jumpPowerScale3D).
@@ -1011,6 +1073,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                    tuning.feel.jumpPowerScale3D;
         }
         body_->jump(jump);
+        jumped = body_->onGround();
     }
     body_->move(velocity, dt);
 
@@ -1019,11 +1082,17 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     // idiom); a lethal height goes through killOutright (the kill-z
     // idiom) so death flows through the normal pipeline.
     const bool grounded = body_->onGround();
+    jumping_ = jumped || (jumping_ && !grounded);
     const f32 feetY = body_->position().y;
     if (!grounded) {
         fallPeakY_ = wasGrounded_ ? feetY : glm::max(fallPeakY_, feetY);
     } else if (!wasGrounded_ && ctx.playerEntity.is_alive()) {
         const f32 fallHeight = fallPeakY_ - feetY;
+        if (fallHeight > 0.25f) {
+            landingDipSpeed_ += tuning.feel.landingDip *
+                                std::min(std::sqrt(19.6f * fallHeight) * 0.45f,
+                                         4.5f); // hand-tuned
+        }
         if (fallHeight >= tuning.combat.fallMinHeight) {
             gameplay::StatBlock block = gameplay::statBlockOf(ctx.playerEntity);
             if (fallHeight >= tuning.combat.fallLethalHeight) {
@@ -1045,7 +1114,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     }
     wasGrounded_ = grounded;
 
-    // The first-person player has no walk clip, so the
+    // The player's own clips fire no events: the
     // footstep AnimEvent is synthesized every strideLength meters of
     // grounded travel (NPCs get theirs from their clips' events).
     if (ctx.eventBus && body_->onGround()) {
@@ -1104,13 +1173,38 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
                       ? glm::min(1.0f, kneelBlend_ + dt / kFallSeconds)
                       : glm::max(0.0f, kneelBlend_ - dt / kFallSeconds);
     // On the knees the eye sits at the crouch height.
+    constexpr f32 kCrouchSeconds = 0.22f; // hand-tuned
+    crouchBlend_ = std::clamp(
+        crouchBlend_ + (sneaking_ ? dt : -dt) / kCrouchSeconds, 0.0f, 1.0f);
     const f32 standing =
-        glm::mix(sneaking_ ? 0.5f : 1.0f, 0.5f, kneelBlend_);
+        glm::mix(glm::mix(1.0f, 0.5f, glm::smoothstep(0.0f, 1.0f,
+                                                      crouchBlend_)),
+                 0.5f, kneelBlend_);
+    // The landing: thrown down, pulled back up without a bounce.
+    constexpr f32 kDipRate = 12.0f; // 1/s
+    const f32 dipPull =
+        (landingDipSpeed_ + kDipRate * landingDip_) * std::exp(-kDipRate * dt);
+    const f32 dipped =
+        landingDip_ * std::exp(-kDipRate * dt) + dipPull * dt;
+    landingDipSpeed_ = dipPull - kDipRate * dipped;
+    landingDip_ = dipped;
+    stanceEyeHeight_ =
+        ctx.gameTuning.feel.eyeHeight * standing - landingDip_;
     const f32 eyeFactor = glm::mix(
         standing, ctx.gameTuning.feel.prostrateEyeFactor, prostrateBlend_);
+    // The eye goes round the nape as the head tilts. Flat on the ground
+    // there is no room for it.
+    const f32 arc =
+        ctx.gameTuning.feel.headArc * (1.0f - prostrateBlend_);
+    const f32 pitch = flyCamera.camera.pitch;
+    headShift_ = { -std::sin(pitch) * arc, (std::cos(pitch) - 1.0f) * arc };
+    const f32 facing = flyCamera.camera.yaw;
     flyCamera.camera.position =
         body_->position() +
-        Vec3 { 0.0f, ctx.gameTuning.feel.eyeHeight * eyeFactor, 0.0f };
+        Vec3 { std::sin(facing) * headShift_.x,
+               ctx.gameTuning.feel.eyeHeight * eyeFactor - landingDip_ +
+                   headShift_.y,
+               -std::cos(facing) * headShift_.x };
     if (ctx.playerEntity.is_alive()) {
         auto& transform = ctx.playerEntity.get_mut<world::Transform>();
         transform.position = body_->position();

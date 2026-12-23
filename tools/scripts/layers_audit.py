@@ -1,6 +1,6 @@
 """Include-graph audit between modules (top-level dirs; engine/<sub> split).
 
-Reference: docs/ARCHITECTURE-LAYERS.md. Each module has an intended rank
+Reference: docs/ARCHITECTURE.md §1. Each module has an intended rank
 (lower = lower layer); an include from a lower-ranked module into a
 higher-ranked one is an UPWARD edge, and any strongly connected component
 of the module graph is a CYCLE. Both are layer violations.
@@ -188,7 +188,7 @@ def read_baseline(path):
 
 def write_baseline(path, keys, edges, examples):
     lines = [
-        '# Tolerated layer violations (docs/ARCHITECTURE-LAYERS.md §5).',
+        '# Tolerated layer violations (docs/ARCHITECTURE.md §1).',
         '# One per line: "A -> B" = upward include, "A <-> B" = cycle.',
         '# A violation missing here fails the layers_audit test; a line whose',
         '# violation is resolved fails it too — remove the line with the fix.',

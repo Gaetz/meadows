@@ -4,7 +4,7 @@
 
 #include "engine/terrain/generation/MapLine.hpp"
 
-// The map-line contract (docs/BATI.md, seam journal): what crosses a
+// The map-line contract (docs/PAYSAGE.md §1.1): what crosses a
 // line is read on the continent ground alone, so the two maps a line
 // separates get the same gates by construction.
 TEST_SUITE_BEGIN("slow");

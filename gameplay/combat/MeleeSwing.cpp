@@ -7,15 +7,24 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "data/forms/CoreForms.hpp" // WeaponForm
 #include "gameplay/stats/Damage.hpp" // DamageEvent (applyBlock)
 
 namespace gameplay {
+
+SwingTiming swingTimingOf(const data::WeaponForm& weapon) {
+    return { weapon.swingWindup, weapon.swingActive, weapon.swingRecovery,
+             weapon.heavyChargeSeconds, weapon.swingChain };
+}
 
 void setSwingPhase(MeleeSwing& swing, SwingPhase phase) {
     if (phase == SwingPhase::Windup) {
         swing.struck.clear(); // a fresh swing hits everyone once again
         swing.kind = SwingKind::Light;
         swing.charge = 0.0f;
+    }
+    if (phase == SwingPhase::Windup || phase == SwingPhase::Active) {
+        swing.bladeKnown = false;
     }
     swing.phase = phase;
     swing.t = 0.0f;
@@ -25,12 +34,37 @@ bool startSwing(MeleeSwing& swing) {
     if (swing.phase != SwingPhase::Idle) {
         return false;
     }
+    swing.combo = 0;
     setSwingPhase(swing, SwingPhase::Windup);
     return true;
 }
 
+bool chainOpen(const MeleeSwing& swing, const SwingTiming& timing) {
+    return swing.phase == SwingPhase::Recovery &&
+           swing.t >= std::min(timing.chain, timing.recovery);
+}
+
+bool chainSwing(MeleeSwing& swing, const SwingTiming& timing) {
+    if (!chainOpen(swing, timing)) {
+        return false;
+    }
+    ++swing.combo;
+    setSwingPhase(swing, SwingPhase::Windup);
+    return true;
+}
+
+void stopOnHit(MeleeSwing& swing, f32 seconds) {
+    swing.hitStop = std::max(swing.hitStop, seconds);
+}
+
+f32 passHitStop(MeleeSwing& swing, f32 dt) {
+    const f32 held = std::clamp(swing.hitStop, 0.0f, std::max(dt, 0.0f));
+    swing.hitStop -= held;
+    return dt - held;
+}
+
 void updateSwing(MeleeSwing& swing, f32 dt, const SwingTiming& timing) {
-    swing.t += dt;
+    swing.t += passHitStop(swing, dt);
     switch (swing.phase) {
     case SwingPhase::Idle:
         swing.t = 0.0f;
@@ -248,6 +282,49 @@ bool segmentHitsActor(const Vec3& a0, const Vec3& a1, const Vec3& feet,
                       bool crouched) {
     const CapsuleSegment capsule = humanoidCapsule(feet, crouched);
     return segmentHitsCapsule(a0, a1, capsule.a, capsule.b, capsule.radius);
+}
+
+BladeSweep advanceBlade(MeleeSwing& swing, const Vec3& grip,
+                        const Vec3& tip) {
+    const BladeSweep sweep { swing.bladeKnown ? swing.bladeGrip : grip,
+                             swing.bladeKnown ? swing.bladeTip : tip, grip,
+                             tip };
+    swing.bladeKnown = true;
+    swing.bladeGrip = grip;
+    swing.bladeTip = tip;
+    return sweep;
+}
+
+bool sweepHitsActor(const BladeSweep& sweep, const Vec3& feet,
+                    bool crouched) {
+    // Steps shorter than the capsule's radius cannot straddle it. The cap
+    // bounds a teleport (a load, a door), which is no strike.
+    constexpr f32 kStep = 0.2f;
+    constexpr u32 kMaxSteps = 32;
+    const Vec3 from = sweep.fromTip - sweep.fromGrip;
+    const Vec3 to = sweep.tip - sweep.grip;
+    const f32 fromLength = glm::length(from);
+    const f32 toLength = glm::length(to);
+    const f32 travel = std::max(glm::length(sweep.tip - sweep.fromTip),
+                                glm::length(sweep.grip - sweep.fromGrip));
+    const u32 steps = std::clamp(
+        static_cast<u32>(std::ceil(std::min(travel / kStep, 1.0e3f))), 1u,
+        kMaxSteps);
+    for (u32 i = 1; i <= steps; ++i) {
+        const f32 t = static_cast<f32>(i) / static_cast<f32>(steps);
+        const Vec3 grip = glm::mix(sweep.fromGrip, sweep.grip, t);
+        // The blade turns, it does not shrink: the chord between the two
+        // directions is brought back to the blade's length.
+        Vec3 blade = glm::mix(from, to, t);
+        const f32 length = glm::length(blade);
+        if (length > 1.0e-4f) {
+            blade *= glm::mix(fromLength, toLength, t) / length;
+        }
+        if (segmentHitsActor(grip, grip + blade, feet, crouched)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool segmentHitsHead(const Vec3& a0, const Vec3& a1, const Vec3& feet,

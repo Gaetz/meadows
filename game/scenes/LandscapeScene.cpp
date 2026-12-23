@@ -1,7 +1,7 @@
 ﻿// LandscapeScene — the 3D demo scene, kept as a THIN ORCHESTRATOR: every
 // subsystem lives in its own controller (game/scenes/*), the scene owns
 // them, wires them through make*Context() adapters and sequences the frame.
-// Monolith audit + decomposition map: docs/AUDIT/U4-landscapescene.md.
+// Monolith audit + decomposition map: docs/ARCHITECTURE.md §9.
 //
 // Table of contents (file order — grep the method name):
 //   1. Lifecycle   onEnter -> bootstrapData / createRenderResources /
@@ -138,7 +138,7 @@ void LandscapeScene::onEnter() {
         std::filesystem::remove(savePath(bootLoadSlot), removeErr);
         bootLoadSlot.clear();
     }
-    // One line per load step (docs/CPU-PERF.md): where a slow load
+    // One line per load step (docs/archive/chantiers/CPU-PERF.md): where a slow load
     // goes, Debug or Release alike.
     auto stepStart = std::chrono::steady_clock::now();
     const auto step = [&](const char* name) {
@@ -273,7 +273,7 @@ void LandscapeScene::bootstrapData() {
     sandboxWorld.publishWaterBodies(makeSandboxContext());
     terrainParams.biomes = world::buildBiomeSet(forms, assetDb);
     activeSnowLine = tuning.snowLine;
-    // Boot clocks (docs/CPU-PERF.md): the steps of the data bootstrap
+    // Boot clocks (docs/archive/chantiers/CPU-PERF.md): the steps of the data bootstrap
     // that touch the terrain and the renderer.
     auto bootStep = std::chrono::steady_clock::now();
     const auto bootLap = [&](const char* name) {
@@ -524,7 +524,7 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
     // The procedural weapons — the sword is the default
     // (WeaponForms without a `model` fall back to it); the club is what
     // BanditClub's `model` points at in data.
-    meshCache->injectProcedural(swordMeshGuid(), makeSwordMesh(0.9f));
+    meshCache->injectProcedural(swordMeshGuid(), makeSwordMesh(kSwordBladeLength));
     meshCache->injectProcedural(clubMeshGuid(), makeClubMesh(0.8f));
     meshCache->injectProcedural(bowMeshGuid(), makeBowMesh(1.3f));   // A7
     meshCache->injectProcedural(arrowMeshGuid(), makeArrowMesh(0.6f));
@@ -542,7 +542,7 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
     // RendererAssets, shared with TreeCreationScene).
     render::RendererConfig config;
     applyCookedTerrainPaths(config, forms, assetDb);
-    // One line per slow step (docs/CPU-PERF.md).
+    // One line per slow step (docs/archive/chantiers/CPU-PERF.md).
     core::TimePoint stepStart = core::clockNow();
     const auto step = [&](const char* name) {
         LOG_INFO("Load: resources {} {:.1f} ms", name,
@@ -1169,6 +1169,12 @@ void LandscapeScene::setupWorldAndStreaming() {
     // the end of onEnter, after the start-spot heuristic).
     loadedWorldState.reset();
     visitedPlaces.clear();
+    playerLook.reset();
+    playerBody.invalidate();
+    if (const auto* look = forms.find<gameplay::AppearanceForm>(
+            world::kPlayerAppearanceId)) {
+        playerLook = world::draftOf(forms, *look);
+    }
     if (saveController.loadedFromSave()) {
         data::forEach<world::VisitedPlaceForm>(
             forms, [&](const world::VisitedPlaceForm& visited) {
@@ -1434,6 +1440,9 @@ void LandscapeScene::onExit() {
     // Leave Play/Edit through the funnel while the systems it touches
     // (capsule, screens, console, editor selection) are still alive.
     restoreMode(SceneMode::Spectator);
+    // Before the NPC teardown drops the character library it points into.
+    characterBench.close(makeCharacterBenchContext());
+    playerBody.destroy(device);
     // The fire, the gestures and the ambient emitters die with the
     // world — while the lane, the physics and the renderer they hand
     // things back to are still alive. A reload is onExit + onEnter:
@@ -1552,15 +1561,24 @@ void LandscapeScene::update(f32 dt) {
     if (!gates.simPaused) {
         updateSim(dt);
     }
+    // The bench poses its character even with the simulation paused: it
+    // is looked at from the spectator view.
+    characterBench.update(makeCharacterBenchContext(), dt);
     extractScene();
     if (!gates.simPaused) {
         updateActorsAndFx(dt);
     }
     updateAmbientAndAudio(dt);
     extractFx();
-    extractViewmodel();
     updateAtmosphere(dt);
     updateInput(dt, gates.uiPaused);
+    // What the player holds before his eye is placed once the eye is where
+    // the frame is drawn from. Placed any earlier it is a frame late, by as
+    // much as he moved or turned: the hand shakes. (The blade the next hit
+    // test reads is this same pose.)
+    updatePlayerBody(gates.simPaused ? 0.0f : dt);
+    playerBody.extract(snapshot);
+    extractViewmodel();
     // Remember the active gameplay mode (outside menus) so a menu returns here
     // on Escape. Defaults to Play, so the boot main menu closes into Play.
     if (!(uiCreated && screenStack.modalOpen())) {
@@ -1955,6 +1973,7 @@ void LandscapeScene::extractFx() {
     snapshot.fxAdditive.clear();
     snapshot.fxFlames.clear();
     snapshot.fxHaze.clear();
+    snapshot.fxTrails.clear();
     snapshot.flameSheet = {};
     fxSim.forEachRaw([&](const fx::Particle& p, f32 t) {
         if (p.haze) {
@@ -2000,7 +2019,10 @@ void LandscapeScene::extractFx() {
     // The skinned extract runs AFTER the NPC update so the packet
     // carries this frame's pose (paused sim: the last pose, still valid).
     snapshot.skinned.clear();
+    const size_t firstWeapon = snapshot.meshes.size();
     npcDirector.extract(snapshot);
+    resolveMeshMaterials(forms, snapshot, firstWeapon);
+    characterBench.extract(snapshot);
     projectileDirector.extract(snapshot); // Arrows in flight/planted
 }
 
@@ -2020,7 +2042,7 @@ void LandscapeScene::extractViewmodel() {
     const Vec3 up = glm::normalize(glm::cross(right, fwd));
     const Mat4 basis { Vec4 { right, 0.0f }, Vec4 { up, 0.0f },
                        Vec4 { -fwd, 0.0f },
-                       Vec4 { cam.position, 1.0f } };
+                       Vec4 { 0.0f, 0.0f, 0.0f, 1.0f } };
     // The viewmodel shows the EQUIPPED weapon (loot a club, equip
     // it, see it) — the swing's weapon while one is in flight, the
     // scene fallback only without any equipment.
@@ -2033,21 +2055,32 @@ void LandscapeScene::extractViewmodel() {
         return;
     }
     const data::WeaponForm& weapon = *shown;
-    const gameplay::SwingTiming timing { weapon.swingWindup,
-                                         weapon.swingActive,
-                                         weapon.swingRecovery,
-                                         weapon.heavyChargeSeconds };
+    const gameplay::SwingTiming timing = gameplay::swingTimingOf(weapon);
     const auto& swing = playerEntity.get<gameplay::MeleeSwing>();
     // A raised guard shows the parry pose (sword oblique across the
     // front); otherwise the socket follows the swing arc.
+    // In the animated hand where the body is drawn; on the simulated
+    // socket otherwise (no character base on this machine).
+    const std::optional<Mat4> inHand = playerBody.weaponSocketFromEye();
     const Mat4 pose =
-        basis * (swing.guardSeconds >= 0.0f
-                     ? gameplay::guardSocketLocal()
-                     : gameplay::swingSocketLocal(swing, timing));
-    const core::Guid model =
-        weapon.model.isValid() ? weapon.model : swordMeshGuid();
-    snapshot.meshes.push_back({ model, core::Guid {}, pose });
-    snapshot.meshes.back().giOccluder = false; // viewmodel (see seam)
+        inHand ? *inHand
+               : basis * (swing.guardSeconds >= 0.0f
+                              ? gameplay::guardSocketLocal()
+                              : gameplay::swingSocketLocal(swing, timing));
+    // Everything here is placed from the eye (MeshInstance::fromEye).
+    const auto hold = [&](const core::Guid& model, const core::Guid& material,
+                          const Mat4& fromEye) {
+        snapshot.meshes.push_back(
+            { model, material,
+              glm::translate(Mat4 { 1.0f }, cam.position) * fromEye });
+        render::RenderSnapshot::MeshInstance& held = snapshot.meshes.back();
+        held.giOccluder = false; // viewmodel (see seam)
+        held.fromEye = true;
+        held.eyeTransform = fromEye;
+    };
+    const WeaponVisual visual = weaponVisual(weapon);
+    hold(visual.model, visual.material, pose);
+    resolveMeshMaterials(forms, snapshot, snapshot.meshes.size() - 1);
     // While the bow is drawn, a nocked arrow rides the viewmodel
     // and slides BACK with the charge — Rx(-90°)
     // turns the +Y shaft toward -Z (the aim direction).
@@ -2059,9 +2092,7 @@ void LandscapeScene::extractViewmodel() {
                                   -0.42f + charge * 0.22f }) *
             glm::rotate(Mat4 { 1.0f }, glm::radians(-90.0f),
                         Vec3 { 1.0f, 0.0f, 0.0f });
-        snapshot.meshes.push_back(
-            { arrowMeshGuid(), core::Guid {}, basis * arrowLocal });
-        snapshot.meshes.back().giOccluder = false; // viewmodel
+        hold(arrowMeshGuid(), core::Guid {}, basis * arrowLocal);
     }
 }
 
@@ -2605,6 +2636,139 @@ void LandscapeScene::reloadStagedCells(const vector<data::FormHandle>& cells) {
         refreshNpcs(engine->getDevice());
         streaming.refreshNavObstacles(sctx);
     }
+}
+
+PlayerBodyContext LandscapeScene::makePlayerBodyContext() {
+    return PlayerBodyContext {
+        engine->getDevice(),
+        forms,
+        assetDb,
+        npcDirector.characters(),
+        playerLook ? &*playerLook : nullptr,
+        [this](const core::Guid& asset) {
+            return npcDirector.rig(assetDb, asset);
+        },
+        gameTuning.feel.eyeHeight,
+    };
+}
+
+// The camera the frame is drawn from: the player's, moved by what his body
+// does. A copy — aim, hits and mouse look never see it.
+render::Camera3D LandscapeScene::pictureCamera() const {
+    render::Camera3D camera = flyCamera.camera;
+    if (mode == SceneMode::Play) {
+        const Vec3 felt =
+            playerBody.eyeMotion() * gameTuning.feel.attackCameraMotion;
+        camera.pitch = glm::clamp(camera.pitch + felt.x, -1.55f, 1.55f);
+        camera.yaw += felt.y;
+        camera.roll = felt.z;
+    }
+    return camera;
+}
+
+// The body follows the capsule and the camera, and plays what the swing
+// says. Runs right after they moved; the player's own update of the next
+// frame reads the blade.
+void LandscapeScene::updatePlayerBody(f32 dt) {
+    PlayerBody::Frame frame;
+    frame.visible = mode == SceneMode::Play && playerController.body() &&
+                    playerEntity.is_alive() &&
+                    playerBody.ensure(makePlayerBodyContext());
+    if (frame.visible) {
+        frame.feet = playerController.body()->position();
+        frame.eye = flyCamera.camera.position;
+        frame.velocity = playerController.smoothedVelocity();
+        frame.grounded = playerController.body()->onGround();
+        frame.jumping = playerController.jumping();
+        frame.bentLow = playerController.bentLow();
+        frame.stanceEyeHeight = playerController.stanceEyeHeight();
+        frame.standingEyeHeight = gameTuning.feel.eyeHeight;
+        frame.physics = physics.get();
+        frame.yaw = flyCamera.camera.yaw;
+        frame.pitch = flyCamera.camera.pitch;
+        frame.eyeHeight =
+            flyCamera.camera.position.y - frame.feet.y -
+            playerController.headShift().y; // crouch included
+        frame.headShift = playerController.headShift();
+        const data::WeaponForm* weapon =
+            playerController.swingWeapon()
+                ? playerController.swingWeapon()
+                : wieldedWeapon(forms, playerEntity, playerWeapon);
+        const bool drawn = playerController.weaponDrawn() && weapon &&
+                           weapon != fistsWeapon;
+        const bool ranged = weapon && weapon->projectileSpeed > 0.0f;
+        frame.weapon = drawn && !ranged ? weapon : nullptr;
+        playerBody.wield(makePlayerBodyContext(), frame.weapon);
+        frame.trail = gameTuning.feel.bladeTrail;
+        if (playerEntity.has<gameplay::MeleeSwing>()) {
+            frame.swing = &playerEntity.get<gameplay::MeleeSwing>();
+        }
+        if (weapon) {
+            frame.timing = gameplay::swingTimingOf(*weapon);
+        }
+    }
+    playerBody.update(frame, dt);
+}
+
+CharacterBenchContext LandscapeScene::makeCharacterBenchContext() {
+    return CharacterBenchContext {
+        engine->getDevice(),
+        forms,
+        assetDb,
+        npcDirector.characters(),
+        [this] { return flyCamera.camera.position; },
+        [this] { return flyCamera.camera.forward(); },
+        [this](const Vec3& eye, const Vec3& target) {
+            if (mode == SceneMode::Play) {
+                restoreMode(SceneMode::Spectator);
+            }
+            const Vec3 look = glm::normalize(target - eye);
+            flyCamera.camera.position = eye;
+            flyCamera.camera.yaw = std::atan2(look.x, -look.z);
+            flyCamera.camera.pitch = std::asin(look.y);
+        },
+        [this](f32 x, f32 z) {
+            return render::terrain::height(terrainParams, x, z);
+        },
+        [this](const str& line) { sceneConsole.execute(line); },
+        [this]() -> const world::CharacterDraft* {
+            return playerLook ? &*playerLook : nullptr;
+        },
+        [this](const world::CharacterDraft& draft) {
+            playerLook = draft;
+            playerBody.invalidate();
+        },
+    };
+}
+
+ChargenScreenContext LandscapeScene::makeChargenScreenContext() {
+    return ChargenScreenContext {
+        uiSystem,
+        screenStack,
+        texts,
+        characterBench,
+        makeCharacterBenchContext(),
+        [this](bool accepted) {
+            if (accepted) {
+                playerLook = characterBench.draft();
+                playerBody.invalidate();
+            }
+            characterBench.close(makeCharacterBenchContext());
+            beginPlay(chargenBoot);
+        },
+    };
+}
+
+// The creator before a new game. false = no creator on this machine (the
+// character base is not cooked): the caller starts the game directly.
+bool LandscapeScene::openCharacterCreator(BootMode boot) {
+    chargenBoot = boot;
+    screenStack.closeAll();
+    if (!chargenScreen.open(makeChargenScreenContext())) {
+        return false;
+    }
+    syncScreens();
+    return true;
 }
 
 DungeonBenchContext LandscapeScene::makeDungeonBenchContext() {
@@ -3229,8 +3393,28 @@ void LandscapeScene::createGameUi(rhi::Device& device) {
     // raster before the screen ever shows.
     const u8 mapPlaceholder[4] = { 20, 22, 26, 255 };
     uiSystem.setRuntimeTexture("map", mapPlaceholder, 1, 1);
+    // The character creator: the sliders of the current category as
+    // rows, the categories as the rows of a second model.
+    uiSystem.createModel({ .name = "chargen",
+                           .strings = { "categoryText", "symText",
+                                        "skinText", "eyesText", "hairText",
+                                        "eyebrowsText", "eyelashesText",
+                                        "hairColourText" },
+                           .rows = true,
+                           .events = { "slide", "slideRight", "toggleSym",
+                                       "wear", "hairColour",
+                                       "random", "reset", "undo", "view",
+                                       "turn", "light", "done", "skip" } });
+    uiSystem.createModel({ .name = "chargenTabs",
+                           .rows = true,
+                           .events = { "tab" } });
     uiSystem.setModelEventHandler(
         [this](const str& model, const str& event, const vector<str>& args) {
+            if (model == "chargen" || model == "chargenTabs") {
+                chargenScreen.handleEvent(makeChargenScreenContext(), model,
+                                          event, args);
+                return;
+            }
             if (model == "options") { // settings territory
                 optionsController.handleEvent(makeOptionsContext(), event,
                                               args);
@@ -3652,6 +3836,17 @@ SaveContext LandscapeScene::makeSaveContext() {
                     core::Guid::combine(
                         place, core::Guid { 1, 0x76697369746564ull })));
             }
+            const data::Form* playerForm =
+                playerLook && playerEntity.is_alive() &&
+                        playerEntity.has<world::RefId>()
+                    ? forms.get(playerEntity.get<world::RefId>().base)
+                    : nullptr;
+            if (playerForm) {
+                for (data::Record& record : world::playerLookRecords(
+                         forms, *playerLook, playerForm->id)) {
+                    records.push_back(std::move(record));
+                }
+            }
             return records;
         },
         // The reshaped ground rides with the save: saves/<slot>/terrain/.
@@ -3858,7 +4053,13 @@ UiRouterContext LandscapeScene::makeUiRouterContext() {
         // The main menu's world pick IS the game entry: one body with
         // the boot override (beginPlay).
         [this](bool sandbox) {
-            beginPlay(sandbox ? BootMode::Sandbox : BootMode::Story);
+            const BootMode boot =
+                sandbox ? BootMode::Sandbox : BootMode::Story;
+            // A new game makes its character first; a loaded one has it.
+            if (!playerLook && openCharacterCreator(boot)) {
+                return;
+            }
+            beginPlay(boot);
         },
         [this] { engine->requestQuit(); },
         // MenuAction("options") — fresh values, then the screen.
@@ -4637,6 +4838,138 @@ void LandscapeScene::createConsole() {
     // `dungeonview <place>` flies the camera to a named place of the last
     // dungeon (DungeonBench::view lists them); `dungeonlight <0..1>` adds
     // the bench's inspection light.
+    // `chargen ...` drives the character bench (CharacterBench::command
+    // lists the verbs): stand a character, move a slider, frame the face.
+    panel.addCommand("chargen", [this](const str& args) -> str {
+        if (args == "screen") { // the creator screen, as a new game opens it
+            return openCharacterCreator(sandboxActive ? BootMode::Sandbox
+                                                      : BootMode::Story)
+                       ? "creator screen open"
+                       : "the character base is not cooked on this machine";
+        }
+        return characterBench.command(makeCharacterBenchContext(), args);
+    });
+    // `fp aim <yaw> <pitch>` turns the player's look (degrees), `fp attack`
+    // swings: the first-person body by script.
+    panel.addCommand("fp", [this](const str& args) -> str {
+        std::istringstream in { args };
+        str verb;
+        in >> verb;
+        if (verb == "aim") {
+            f32 yaw = 0.0f;
+            f32 pitch = 0.0f;
+            if (!(in >> yaw >> pitch)) {
+                return "usage: fp aim <yawDegrees> <pitchDegrees>";
+            }
+            flyCamera.camera.yaw = glm::radians(yaw);
+            flyCamera.camera.pitch = glm::radians(glm::clamp(pitch, -89.0f, 89.0f));
+            return "aimed";
+        }
+        if (verb == "attack") {
+            if (mode != SceneMode::Play) {
+                return "not playing";
+            }
+            playerController.attackNow(makePlayerContext());
+            return "swing";
+        }
+        if (verb == "heavy" && mode == SceneMode::Play) {
+            playerController.heavyByScript(makePlayerContext());
+            return "charging";
+        }
+        // Walks him without a hand on the keys, to look at a gait; zeros
+        // give him back.
+        if (verb == "move") {
+            Vec2 axis { 0.0f };
+            i32 sprint = 0;
+            in >> axis.x >> axis.y >> sprint;
+            playerController.driveByScript(axis, sprint != 0);
+            return "usage: fp move <right -1..1> <ahead -1..1> [sprint 0|1]";
+        }
+        if (verb == "jump") {
+            playerController.jumpByScript();
+            return "";
+        }
+        if (verb == "sneak") {
+            playerController.sneakByScript();
+            return "";
+        }
+        if (verb == "turn") {
+            f32 degrees = 0.0f;
+            in >> degrees;
+            playerController.turnByScript(glm::radians(degrees));
+            return "usage: fp turn <degrees a second>, 0 stops";
+        }
+        // The weapon put in the bag and in hand, to look at each kind.
+        if (verb == "weapon") {
+            str name;
+            in >> name;
+            if (!playerEntity.is_alive() ||
+                !playerEntity.has<gameplay::Equipment>() ||
+                !playerEntity.has<gameplay::Inventory>()) {
+                return "no player";
+            }
+            auto& equipment = playerEntity.get_mut<gameplay::Equipment>();
+            if (name == "none") {
+                gameplay::unequip(equipment);
+                return "bare hands";
+            }
+            const auto* weapon =
+                data::findByEditorId<data::WeaponForm>(forms, name);
+            if (!weapon) {
+                return "no weapon named '" + name + "'";
+            }
+            auto& bag = playerEntity.get_mut<gameplay::Inventory>();
+            if (gameplay::itemCount(bag, weapon->id) <= 0) {
+                gameplay::addItem(bag, weapon->id);
+            }
+            gameplay::equip(equipment, weapon->id);
+            return "wielding " + name;
+        }
+        if (verb == "view") {
+            f32 degrees = 0.0f;
+            Vec3 offset { 0.0f };
+            f32 strike = 1.0f;
+            if (!(in >> degrees >> offset.x >> offset.y >> offset.z >>
+                  strike)) {
+                return "usage: fp view <raiseDegrees> <left> <up> <ahead> "
+                       "<strikeShare>";
+            }
+            return playerBody.setView(degrees, offset, strike)
+                       ? "view set"
+                       : "draw a melee weapon first";
+        }
+        if (verb == "hold") {
+            str slot;
+            f32 seconds = 0.0f;
+            in >> slot >> seconds;
+            return playerBody.hold(slot, seconds)
+                       ? (slot.empty() ? "let go" : "held")
+                       : "usage: fp hold idle|block|heavy|<attack>[c] <seconds>";
+        }
+        if (verb == "clip") {
+            str slot;
+            str animation;
+            in >> slot >> animation;
+            // Every glTF the data's clips come from.
+            vector<core::Guid> sources;
+            data::forEach<data::AnimClipForm>(
+                forms, [&](const data::AnimClipForm& clip) {
+                    if (std::find(sources.begin(), sources.end(),
+                                  clip.asset) == sources.end()) {
+                        sources.push_back(clip.asset);
+                    }
+                });
+            return playerBody.audition(makePlayerBodyContext(), slot,
+                                       animation, sources);
+        }
+        return "fp aim <yaw> <pitch> | fp attack | fp heavy | "
+               "fp move <right> <ahead> [sprint] | fp jump | fp sneak | "
+               "fp turn <degrees/s> | "
+               "fp weapon <Name|none> | "
+               "fp view <deg> <left> <up> <ahead> <strike> | "
+               "fp clip idle|attack|heavy|block <AnimationName> | "
+               "fp hold [slot] [seconds]";
+    });
     panel.addCommand("dungeonview", [this](const str& args) -> str {
         return dungeonBench.view(makeDungeonBenchContext(), args);
     });
@@ -5120,6 +5453,7 @@ PlayerContext LandscapeScene::makePlayerContext() {
         },
         [this] { spiritDirector.cast(makeSpiritContext()); },
         heavyAttackAbility,
+        [this] { return playerBody.weaponSocket(); },
     };
 }
 
@@ -5588,7 +5922,7 @@ void LandscapeScene::render(engine::FrameContext& frame) {
     // compression (applyFog) keeps the horizon readable from altitude
     // with the real weather — the map reads under its true haze.
     const render::RenderView view {
-        .camera = flyCamera.camera,
+        .camera = pictureCamera(),
         .atmos = atmos,
         .interiorMode = worldKind() == WorldKind::Interior,
         .interiorReach = interiorReach,
@@ -5836,6 +6170,7 @@ void LandscapeScene::drawUi() {
         barToggle("Map", uiMapOpen);
         barToggle("Buildings", uiBuildingsOpen);
         barToggle("Dungeons", uiDungeonBenchOpen);
+        barToggle("Characters", uiCharacterBenchOpen);
     } else { // Edit: editing-related (the SceneEditor windows draw on
              // their own; these are the extras).
         barToggle("Gameplay", uiGameplayOpen);
@@ -5844,6 +6179,7 @@ void LandscapeScene::drawUi() {
         barToggle("Map", uiMapOpen);
         barToggle("Buildings", uiBuildingsOpen);
         barToggle("Dungeons", uiDungeonBenchOpen);
+        barToggle("Characters", uiCharacterBenchOpen);
     }
     ImGui::SameLine();
     if (ImGui::SmallButton(sceneConsole.visible() ? "Console*"
@@ -5943,6 +6279,10 @@ void LandscapeScene::drawUi() {
     });
     if (uiBuildingsOpen) {
         buildingGen.drawPanel(makeBuildingGenContext(), &uiBuildingsOpen);
+    }
+    if (uiCharacterBenchOpen) {
+        characterBench.drawPanel(makeCharacterBenchContext(),
+                                 &uiCharacterBenchOpen);
     }
     if (uiDungeonBenchOpen) {
         if (ImGui::Begin("Map dungeons")) {

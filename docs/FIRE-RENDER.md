@@ -17,7 +17,7 @@
 |---|---|---|
 | Champ de feu 2 m (chaleur / combustible / état) | `engine/terrain/FireField`, `world/spirit/SpiritFire` | la vérité CPU, 10 Hz |
 | Masque de scorch R16F, 1 texel / cellule, unité 10 | `engine/render/landscape/FireScorchMap`, `firescorch.glsl` | terrain charbonné, herbe brûlée |
-| Émetteurs CPU billboards alpha/additif, 24 flammes « transplantées » | `engine/fx/Particles`, `LandscapeScene::updateSpiritFire` | les flammes v0 |
+| Émetteurs CPU billboards alpha/additif, 24 flammes « transplantées » | `engine/fx/Particles`, `FireDirector` | les flammes v0 |
 | Forward+ clusterisé, lumières ponctuelles du snapshot | `RenderSnapshot.lights`, `locallights.glsl` | l'éclairage du feu |
 | Cascades de radiance (GI), bloom HDR | `gi.glsl`, tonemap | le rebond orangé, la lueur |
 | Volume de bruit 3D (brume volumétrique) | `noiseVolumeGroup` | bruit des flammes, du liseré, de la distorsion |
@@ -107,7 +107,7 @@ angle.
   ×2). Pas de cookies : le bruit d'intensité fait le même effet à l'œil.
 - Far Cry 2 : budget fixe d'émetteurs et de lumières, téléportés de
   derrière la caméra vers l'avant, plus denses près du joueur (ce que
-  `updateSpiritFire` fait déjà pour les 24 flammes).
+  `FireDirector` fait déjà pour les 24 flammes).
 
 ## 5. Liseré de braises, sol brûlé, herbe
 

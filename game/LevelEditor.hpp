@@ -49,7 +49,7 @@ public:
     core::Guid duplicateReference(const core::Guid& reference,
                                   const Vec3& offset);
 
-    // Implicit cells (docs/IMPLICIT-CELLS.md): "place anywhere". Ensures
+    // Implicit cells (docs/ARCHITECTURE.md §3.1): "place anywhere". Ensures
     // grid square (gx, gy) of `worldspace` exists BOTH live
     // (WorldModel::materializeCell — the streamer starts resolving it)
     // and in the EditSession (a created CellForm under the deterministic

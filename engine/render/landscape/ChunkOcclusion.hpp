@@ -67,7 +67,7 @@ public:
     // Camera drift (m, 3D — climbing counts) before the horizon rebakes.
     // The verdicts err toward "keep drawing" PER POSITION; the drift only
     // ages them — a crest walked past the hysteresis can pop late, which
-    // is what the panel knob A/B validates (docs/CPU-PERF.md).
+    // is what the panel knob A/B validates (docs/archive/chantiers/CPU-PERF.md).
     f32 rebuildDistance { 24.0f };
 
     // Main thread, once per frame: drains finished worker results.

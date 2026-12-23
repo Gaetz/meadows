@@ -63,12 +63,20 @@ struct WeaponForm : ItemForm {
     core::Guid model;
     core::Guid material;
     // The blade-touch
-    // combat (docs/CHANTIER-P0.md — the VISIBLE blade is what hits).
-    f32 bladeLength { 0.9f };     // grip -> tip (m): the hit segment
+    // combat (docs/ARCHITECTURE.md §4.2 — the VISIBLE blade is what hits).
+    // grip -> tip (m): the hit segment. The default is the default sword's
+    // (game/WeaponMeshes, kSwordBladeLength).
+    f32 bladeLength { 1.1f };
     f32 hitTolerance { 1.2f };    // blade-length multiplier for the test
     f32 swingWindup { 0.25f };    // seconds: raise
     f32 swingActive { 0.20f };    // seconds: the damaging sweep
     f32 swingRecovery { 0.35f };  // seconds: back to guard
+    // Seconds into the recovery from which the player's next attack may cut
+    // it short and chain.
+    f32 swingChain { 0.1f };
+    // The player's blow hangs this long on what it hits, and so does the one
+    // hit (seconds; half as much again for a heavy). 0 = cuts straight on.
+    f32 hitStop { 0.07f };
     // The charged heavy swing (docs/STATS.md §4): holding the attack past
     // the windup charges it; released after heavyChargeSeconds it lands
     // as a heavy — the only strike that executes a critical. The two
@@ -88,6 +96,9 @@ struct WeaponForm : ItemForm {
     // follower's base-kit item for (§2.2: Forms never mutate — an upgrade
     // IS a different Form).
     core::Guid upgradesTo;
+    // FirstPersonAnimForm: how the player's body wields it. Invalid = the
+    // common one-handed set.
+    core::Guid firstPersonAnims;
 
     REFLECT_BEGIN(WeaponForm, ItemForm)
         REFLECT_FIELD(displayName)
@@ -111,6 +122,8 @@ struct WeaponForm : ItemForm {
         REFLECT_FIELD(swingWindup)
         REFLECT_FIELD(swingActive)
         REFLECT_FIELD(swingRecovery)
+        REFLECT_FIELD(swingChain)
+        REFLECT_FIELD(hitStop)
         REFLECT_FIELD(heavyChargeSeconds)
         REFLECT_FIELD(heavyDamageMult)
         REFLECT_FIELD(heavyPostureMult)
@@ -119,6 +132,7 @@ struct WeaponForm : ItemForm {
         REFLECT_FIELD(ammo)
         REFLECT_FIELD(attackCooldown)
         REFLECT_FIELD(upgradesTo)
+        REFLECT_FIELD(firstPersonAnims)
     REFLECT_END()
 };
 
@@ -255,7 +269,7 @@ struct ActorForm : Form {
     // called on low-frequency decision ticks. Empty = the C++ brain
     // (chooseCombatMove). Works for ANY hostile actor, boss or mugger.
     str brainScript;
-    // The authored follower identity (docs/CHANTIER-FOLLOWERS.md).
+    // The authored follower identity (docs/FOLLOWERS.md).
     // All optional (empty/0 = not a follower); the
     // runtime state lives in gameplay::FollowerState, never here (§2.2).
     str followerCategory;      // "" | "major" | "minor" | "mount"

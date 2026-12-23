@@ -1,5 +1,36 @@
 # Followers
 
+> Le design des compagnons (§1 à §8) et, au §0, ce qui est construit.
+> Le plan d'exécution et son protocole de test :
+> `docs/archive/chantiers/CHANTIER-FOLLOWERS.md`, `FOLLOWERS-TEST.md`.
+
+## 0. État
+
+Construit en juillet 2026 sur trois compagnons d'essai du village (Aldric,
+Maela, Corvin), jamais validé de bout en bout en jeu :
+recrutement et renvoi par dialogue, suivi, combat, inconscience et soin,
+affinité, classes et niveaux, pouvoir et perks, équipement, mort et tombe,
+consignes de groupe, échanges ambiants, contrats de mercenaire, monture
+(chevaucher et descendre seulement).
+
+Comment ça tient dans le moteur :
+- un compagnon est un `ActorForm` ordinaire ; actif, sa référence n'a **pas de
+  cellule**, donc elle persiste et se sauvegarde sans rien de particulier ;
+- les règles sont pures et testées : `gameplay/actors/Follower*.hpp` ;
+  `game/scenes/FollowerController` les applique (`FollowerCombat`,
+  `FollowerSocial` pour le reste) ;
+- les conditions de recrutement et de dialogue sont des `ConditionForm`
+  (`FollowerAffinityAtLeast`, `FollowerActive`, `FollowerConvalescent`). Les
+  deux dernières parlent **du partenaire du dialogue** : un tag posé sur le
+  joueur ferait basculer les dialogues de tous ;
+- l'affinité n'est pas un attribut : elle vit dans `FollowerState`.
+
+Reste : porter la dépouille pour l'enterrer ailleurs, menu radial, affinité
+entre compagnons qui évolue, persistance des anti-répétitions, réputation dans
+le prix des mercenaires, tout le reste des montures. Dans le jeu généré, un
+compagnon est un habitant recrutable : le générateur devra fournir ce que ces
+trois fiches ont d'écrit à la main (classe, pouvoir, dialogues).
+
 Les suivants (*Followers* en anglais) sont des personnages qui peuvent accompagner le joueur dans ses aventures. Ils peuvent développer une relation avec le joueur et évoluer.
 
 ## 1. Intention

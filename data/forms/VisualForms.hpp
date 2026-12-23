@@ -36,6 +36,10 @@ struct MaterialForm : Form {
     // A building-contract mesh cut into several (generated masonry, one
     // mesh per cell): project its materials from world space too.
     bool worldProjected { false };
+    // The mesh's uv carries metalness (u) and roughness (v), and its colour
+    // is the metal's own: such surfaces mirror the sky and the lights
+    // around them. For meshes without a texture (game/WeaponMeshes).
+    bool metal { false };
 
     REFLECT_BEGIN(MaterialForm, Form)
         REFLECT_FIELD(albedoTexture)
@@ -47,6 +51,7 @@ struct MaterialForm : Form {
         REFLECT_FIELD(dungeon)
         REFLECT_FIELD(surfaceTile)
         REFLECT_FIELD(worldProjected)
+        REFLECT_FIELD(metal)
     REFLECT_END()
 };
 

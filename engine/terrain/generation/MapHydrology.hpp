@@ -29,8 +29,8 @@ namespace render::terraingen {
 // separates then place their water on the same ground on both sides of
 // it. Pure: reads only the referenced inputs, which must outlive the
 // sampler. It never reads another map's bake: a map is a function of the
-// seed and the params alone, whatever was baked before it (docs/BATI.md,
-// seam measures).
+// seed and the params alone, whatever was baked before it (docs/PAYSAGE.md
+// §1.1).
 struct MapGroundSampler {
     const TileStage1& mapS1;
     const vector<const FinalizeResult*>& groundSlices;

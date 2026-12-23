@@ -87,7 +87,7 @@ struct TerrainBase {
     // a published region's buffers are never mutated in place (sculpt
     // rides HeightPatches; a re-bake replaces the handle), so copying a
     // TerrainBase on publish copies handles, not the ~18 MB of buffers
-    // per region (docs/CPU-PERF.md).
+    // per region (docs/archive/chantiers/CPU-PERF.md).
     vector<sptr<const TerrainRegion>> regions;
 
     // Optional accelerator over the per-sample region scan: world-lattice

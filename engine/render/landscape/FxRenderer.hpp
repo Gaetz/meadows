@@ -29,7 +29,7 @@ class ShaderLibrary;
 //
 // Renderer-side only: the SIM stays fx::ParticleSim (headless); the
 // scene's extract copies live particles into FxInstance PODs on the
-// snapshot — this class never sees the sim or the world (the docs/PHASE-5.md
+// snapshot — this class never sees the sim or the world (the docs/ARCHITECTURE.md §7
 // seam). FxInstance itself lives in FxInstance.hpp so snapshot
 // carriers include the POD without this renderer header.
 class FxRenderer {
@@ -45,6 +45,7 @@ public:
               const vector<FxInstance>& additive,
               const vector<FxInstance>& flames,
               const vector<FxInstance>& haze,
+              const vector<FxInstance>& trails,
               rhi::TextureHandle flameSheet = {},
               rhi::BindGroupHandle sceneGroup = {});
 
@@ -62,12 +63,14 @@ private:
     WatchedPipeline additivePipeline;
     WatchedPipeline flamePipeline;
     WatchedPipeline hazePipeline;
+    WatchedPipeline trailPipeline;
     rhi::UniqueBuffer instances;
     rhi::UniqueBindGroup group;
     rhi::UniqueSampler sheetSampler;
     rhi::UniqueBindGroup sheetGroup; // uFlameSheet (binding 3)
     rhi::TextureHandle boundSheet {};
-    u32 capacity { 0 }; // FxInstance slots in the SSBO
+    u32 capacity { 0 }; // FxInstance slots in one frame's slice
+    u32 slice { 0 };    // the slice this frame writes (see draw)
 };
 
 } // namespace render

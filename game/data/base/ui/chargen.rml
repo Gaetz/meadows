@@ -1,0 +1,202 @@
+<rml>
+<head>
+	<link type="text/rcss" href="theme.rcss"/>
+	<link type="text/rcss" href="menus.rcss"/>
+	<style>
+		/* The creator leaves the left of the screen to the character: the
+		   panel hugs the right edge, full height. */
+		#chargen {
+			position: absolute;
+			top: 24dp;
+			right: 24dp;
+			bottom: 24dp;
+			width: 430dp;
+			text-align: left;
+		}
+		#chargen-tabs {
+			position: absolute;
+			top: 24dp;
+			right: 478dp;
+			width: 150dp;
+			max-height: 92%;
+			overflow-y: auto;
+			text-align: left;
+		}
+		#chargen-tabs .tab {
+			display: block;
+			padding: 4dp 10dp;
+			margin: 1dp 0;
+			cursor: pointer;
+			nav-right: #btn-chargen-done;
+		}
+		#chargen-tabs .tab:hover {
+			background-color: #23262ce0;
+		}
+		#chargen-tabs .tab.current {
+			border-left: 2dp #d9b96c;
+			color: #f5f2e9;
+			background-color: #2c2a20e0;
+		}
+		.bar {
+			display: block;
+			margin: 4dp 0;
+		}
+		.bar button {
+			padding: 2dp 9dp;
+			margin: 1dp 2dp;
+		}
+		.section {
+			font-size: 17dp;
+			color: #d9b96c;
+			letter-spacing: 1dp;
+			margin: 8dp 0 4dp 0;
+		}
+		.wear {
+			display: block;
+			margin: 1dp 0;
+		}
+		.wear .label {
+			display: inline-block;
+			width: 96dp;
+			color: #b9bdc4;
+		}
+		.wear .value {
+			display: inline-block;
+			width: 170dp;
+			text-align: center;
+		}
+		.wear button.step {
+			padding: 1dp 8dp;
+			margin: 1dp 2dp;
+		}
+		#sliders {
+			position: absolute;
+			top: 392dp;
+			bottom: 56dp;
+			left: 12dp;
+			right: 12dp;
+			overflow-y: auto;
+			border: 1dp #2c2f34;
+		}
+		#sliders .slider {
+			display: block;
+			padding: 3dp 8dp;
+		}
+		#sliders .name {
+			display: block;
+			color: #b9bdc4;
+			font-size: 14dp;
+		}
+		input.range {
+			display: block;
+			width: 370dp;
+			height: 16dp;
+			margin: 2dp 0;
+			tab-index: auto;
+			nav: auto;
+			nav-left: none;
+			nav-right: none;
+		}
+		input.range slidertrack {
+			background-color: #2c2f34;
+			height: 4dp;
+			margin-top: 6dp;
+		}
+		input.range sliderbar {
+			width: 12dp;
+			height: 16dp;
+			background-color: #b9bdc4;
+			border-radius: 3dp;
+		}
+		input.range:focus sliderbar, input.range sliderbar:hover {
+			background-color: #f0ede4;
+		}
+		input.range sliderarrowdec, input.range sliderarrowinc {
+			width: 0dp;
+			height: 0dp;
+		}
+		.side {
+			color: #7f848c;
+			font-size: 12dp;
+		}
+		#chargen-foot {
+			position: absolute;
+			bottom: 10dp;
+			left: 12dp;
+			right: 12dp;
+			text-align: right;
+		}
+	</style>
+</head>
+<body>
+	<div id="chargen-tabs" class="panel" data-model="chargenTabs">
+		<div class="tab" data-for="t : rows" data-class-current="t.selected" data-event-click="tab(t.id)">{{ t.c0 }}</div>
+	</div>
+	<div id="chargen" class="panel" data-model="chargen">
+		<div class="title" data-loc="ui.chargen.title">Your character</div>
+
+		<div class="section" data-loc="ui.chargen.look">Look at</div>
+		<div class="bar">
+			<button data-event-click="view('face')" data-loc="ui.chargen.face">Face</button>
+			<button data-event-click="view('profile')" data-loc="ui.chargen.profile">Profile</button>
+			<button data-event-click="view('bust')" data-loc="ui.chargen.bust">Bust</button>
+			<button data-event-click="view('body')" data-loc="ui.chargen.body">Body</button>
+			<button data-event-click="view('side')" data-loc="ui.chargen.side">Side</button>
+			<button data-event-click="view('back')" data-loc="ui.chargen.back">Back</button>
+		</div>
+		<div class="bar">
+			<button data-event-click="turn('-30')">&lt;</button>
+			<button data-event-click="turn('30')">&gt;</button>
+			<button data-event-click="light('8')" data-loc="ui.chargen.morning">Morning</button>
+			<button data-event-click="light('12')" data-loc="ui.chargen.noon">Noon</button>
+			<button data-event-click="light('18.5')" data-loc="ui.chargen.dusk">Dusk</button>
+			<button data-event-click="light('23')" data-loc="ui.chargen.night">Night</button>
+		</div>
+
+		<div class="section" data-loc="ui.chargen.wear">Skin, eyes and hair</div>
+		<div class="wear">
+			<span class="label" data-loc="ui.chargen.skin">Skin</span>
+			<button class="step" data-event-click="wear('skin','-')">&lt;</button><span class="value">{{ skinText }}</span><button class="step" data-event-click="wear('skin','+')">&gt;</button>
+		</div>
+		<div class="wear">
+			<span class="label" data-loc="ui.chargen.eyes">Eyes</span>
+			<button class="step" data-event-click="wear('eyes','-')">&lt;</button><span class="value">{{ eyesText }}</span><button class="step" data-event-click="wear('eyes','+')">&gt;</button>
+		</div>
+		<div class="wear">
+			<span class="label" data-loc="ui.chargen.hair">Hair</span>
+			<button class="step" data-event-click="wear('hair','-')">&lt;</button><span class="value">{{ hairText }}</span><button class="step" data-event-click="wear('hair','+')">&gt;</button>
+			<button class="step" data-event-click="hairColour()">{{ hairColourText }}</button>
+		</div>
+		<div class="wear">
+			<span class="label" data-loc="ui.chargen.eyebrows">Eyebrows</span>
+			<button class="step" data-event-click="wear('eyebrows','-')">&lt;</button><span class="value">{{ eyebrowsText }}</span><button class="step" data-event-click="wear('eyebrows','+')">&gt;</button>
+		</div>
+		<div class="wear">
+			<span class="label" data-loc="ui.chargen.eyelashes">Eyelashes</span>
+			<button class="step" data-event-click="wear('eyelashes','-')">&lt;</button><span class="value">{{ eyelashesText }}</span><button class="step" data-event-click="wear('eyelashes','+')">&gt;</button>
+		</div>
+
+		<div class="section">{{ categoryText }}</div>
+		<div class="bar">
+			<button data-event-click="toggleSym()">{{ symText }}</button>
+			<button data-event-click="random()" data-loc="ui.chargen.random">Random</button>
+			<button data-event-click="undo()" data-loc="ui.chargen.undo">Undo</button>
+			<button data-event-click="reset()" data-loc="ui.chargen.reset">Reset</button>
+		</div>
+
+		<div id="sliders">
+			<div class="slider" data-for="s : rows">
+				<span class="name">{{ s.c0 }}</span>
+				<input type="range" class="range" min="0" max="1000" step="5" data-value="s.c1" data-event-change="slide(s.id, ev.value)"/>
+				<span class="side" data-if="s.tag == 'sided'">{{ s.c3 }}</span>
+				<input type="range" class="range" min="0" max="1000" step="5" data-if="s.tag == 'sided'" data-value="s.c2" data-event-change="slideRight(s.id, ev.value)"/>
+			</div>
+		</div>
+
+		<div id="chargen-foot">
+			<button data-event-click="skip()" data-loc="ui.chargen.skip">Skip</button>
+			<button id="btn-chargen-done" data-event-click="done()" data-loc="ui.chargen.done">Begin</button>
+		</div>
+	</div>
+</body>
+</rml>

@@ -1,7 +1,9 @@
 #include "game/WeaponMeshes.hpp"
 
+#include <algorithm>
 #include <cmath>
 
+#include "data/forms/CoreForms.hpp" // WeaponForm
 #include "engine/building/Furniture.hpp"
 
 namespace game {
@@ -59,28 +61,225 @@ void addTip(render::MeshData& mesh, f32 baseY, f32 tipY, f32 halfX,
     }
 }
 
+// What one side of a lofted section is made of. A mesh drawn as metal reads
+// its uv as metalness and roughness (MaterialForm.metal).
+struct Finish {
+    Vec3 color { 1.0f };
+    f32 metalness { 0.0f };
+    f32 roughness { 1.0f };
+};
+
+// One cross-section of a loft: where it stands, its two axes, its outline.
+// Outlines run from `u` toward `v`, with u x v against the loft's direction,
+// so every side faces out.
+struct Station {
+    Vec3 center;
+    Vec3 u;
+    Vec3 v;
+    vector<Vec2> outline;
+    f32 shade { 1.0f }; // multiplies the finish's colour
+};
+
+// A skin over the stations, hard-edged between the sides of the outline and
+// smooth along the loft: the way ground steel and carved wood catch light.
+// `finish(side)` picks each side's. Ends close by shrinking to a point.
+template <typename FinishFn>
+void addLoft(render::MeshData& mesh, const vector<Station>& stations,
+             FinishFn&& finish) {
+    const size_t sides = stations.front().outline.size();
+    const size_t count = stations.size();
+    const auto at = [&](size_t station, size_t corner) {
+        const Station& s = stations[station];
+        const Vec2& p = s.outline[corner % sides];
+        return s.center + s.u * p.x + s.v * p.y;
+    };
+    for (size_t side = 0; side < sides; ++side) {
+        const Finish look = finish(side);
+        const u32 base = static_cast<u32>(mesh.vertices.size());
+        Vec3 last { 0.0f, 1.0f, 0.0f };
+        vector<Vec3> normals(count);
+        vector<bool> flat(count, false); // shrunk to a point: no normal
+        for (size_t i = 0; i < count; ++i) {
+            const size_t before = i > 0 ? i - 1 : i;
+            const size_t after = std::min(i + 1, count - 1);
+            const Vec3 along = (at(after, side) + at(after, side + 1)) -
+                               (at(before, side) + at(before, side + 1));
+            Vec3 across = at(i, side + 1) - at(i, side);
+            if (glm::length(across) < 1.0e-6f) {
+                const size_t wide = i > 0 ? before : after;
+                across = at(wide, side + 1) - at(wide, side);
+            }
+            const Vec3 normal = glm::cross(along, across);
+            const f32 length = glm::length(normal);
+            flat[i] = length < 1.0e-12f;
+            normals[i] = flat[i] ? last : normal / length;
+            last = normals[i];
+        }
+        for (size_t i = count; i-- > 1;) {
+            if (flat[i - 1]) {
+                normals[i - 1] = normals[i];
+            }
+        }
+        for (size_t i = 0; i < count; ++i) {
+            for (size_t corner = side; corner < side + 2; ++corner) {
+                mesh.vertices.push_back(
+                    { at(i, corner), normals[i],
+                      { look.metalness, look.roughness },
+                      look.color * stations[i].shade });
+            }
+        }
+        for (u32 i = 0; i + 1 < count; ++i) {
+            const u32 a = base + i * 2;
+            mesh.indices.insert(mesh.indices.end(),
+                                { a, a + 2, a + 3, a, a + 3, a + 1 });
+        }
+    }
+}
+
+// An outline of `sides` corners on an ellipse, flats facing the axes.
+vector<Vec2> ovalOutline(u32 sides, f32 halfU, f32 halfV) {
+    vector<Vec2> outline(sides);
+    for (u32 i = 0; i < sides; ++i) {
+        const f32 angle = (static_cast<f32>(i) + 0.5f) * 6.2831853f /
+                          static_cast<f32>(sides);
+        outline[i] = { std::cos(angle) * halfU, std::sin(angle) * halfV };
+    }
+    return outline;
+}
+
+constexpr Vec3 kX { 1.0f, 0.0f, 0.0f };
+constexpr Vec3 kY { 0.0f, 1.0f, 0.0f };
+constexpr Vec3 kZ { 0.0f, 0.0f, 1.0f };
+
 } // namespace
 
 render::MeshData makeSwordMesh(f32 bladeLength) {
     const f32 length = glm::max(bladeLength, 0.4f);
-    const Vec3 kSteel { 0.72f, 0.74f, 0.78f };
-    const Vec3 kDark { 0.16f, 0.14f, 0.12f };
-    const Vec3 kLeather { 0.34f, 0.22f, 0.12f };
+    // Reflectances, not paints: the steel shows what stands around it.
+    const Finish kEdge { { 0.84f, 0.85f, 0.87f }, 1.0f, 0.14f };
+    const Finish kFace { { 0.50f, 0.52f, 0.55f }, 1.0f, 0.30f };
+    const Finish kFuller { { 0.27f, 0.28f, 0.31f }, 1.0f, 0.44f };
+    const Finish kBlackIron { { 0.20f, 0.19f, 0.19f }, 0.9f, 0.40f };
+    const Finish kLeather { { 0.085f, 0.045f, 0.03f }, 0.0f, 1.0f };
 
     render::MeshData mesh;
-    // Grip: below the origin (the hand holds the origin), pommel at the end.
-    addBox(mesh, { 0.0f, -0.075f, 0.0f }, { 0.022f, 0.075f, 0.022f },
-           kLeather);
-    addBox(mesh, { 0.0f, -0.165f, 0.0f }, { 0.032f, 0.018f, 0.032f },
-           kDark);
-    // Cross guard.
-    addBox(mesh, { 0.0f, 0.02f, 0.0f }, { 0.095f, 0.014f, 0.022f }, kDark);
-    // Blade body up to the tip taper.
-    const f32 tipLen = glm::min(0.14f, length * 0.2f);
-    const f32 bodyTop = length - tipLen;
-    addBox(mesh, { 0.0f, (0.034f + bodyTop) * 0.5f, 0.0f },
-           { 0.028f, (bodyTop - 0.034f) * 0.5f, 0.007f }, kSteel);
-    addTip(mesh, bodyTop, length, 0.028f, 0.007f, kSteel);
+
+    // --- The blade: two ground edges, flats, a fuller, a long point. It
+    // starts inside the guard and narrows all the way.
+    const f32 root = 0.02f;
+    const f32 pointLength = glm::min(0.24f, length * 0.25f);
+    const f32 pointStart = length - pointLength;
+    const f32 fullerEnd = root + (pointStart - root) * 0.72f;
+    vector<f32> heights;
+    for (const f32 share : { 0.0f, 0.12f, 0.24f, 0.36f, 0.48f, 0.60f, 0.72f,
+                             0.80f, 0.90f }) {
+        heights.push_back(root + (pointStart - root) * share);
+    }
+    for (const f32 share : { 0.0f, 0.2f, 0.4f, 0.58f, 0.74f, 0.87f, 0.95f,
+                             1.0f }) {
+        heights.push_back(pointStart + pointLength * share);
+    }
+    vector<Station> blade;
+    for (size_t i = 0; i < heights.size(); ++i) {
+        const f32 y = heights[i];
+        const f32 down = (y - root) / (pointStart - root);
+        const f32 point =
+            glm::clamp((y - pointStart) / pointLength, 0.0f, 1.0f);
+        const f32 taper = 1.0f - std::pow(point, 1.7f);
+        const f32 wide = glm::mix(0.0285f, 0.0195f, glm::min(down, 1.0f)) *
+                         taper;
+        const f32 thick = glm::mix(0.0046f, 0.0032f, glm::min(down, 1.0f)) *
+                          (1.0f - point * point);
+        // The bevel keeps its width down the blade and takes the point over.
+        const f32 bevel = glm::min(0.0075f, wide * 0.55f);
+        const f32 groove = glm::min(0.0075f, (wide - bevel) * 0.8f);
+        // Hollow along the fuller, a ridge past it.
+        const f32 hollow =
+            1.0f - glm::smoothstep(fullerEnd - 0.05f, fullerEnd + 0.03f, y);
+        const f32 middle = thick * glm::mix(1.22f, 0.45f, hollow);
+        const f32 b = wide - bevel;
+        const f32 shoulder = thick * 0.82f;
+        blade.push_back({ kY * y, kX, kZ,
+                          { { wide, 0.0f }, { b, shoulder }, { groove, thick },
+                            { 0.0f, middle }, { -groove, thick },
+                            { -b, shoulder }, { -wide, 0.0f },
+                            { -b, -shoulder }, { -groove, -thick },
+                            { 0.0f, -middle }, { groove, -thick },
+                            { b, -shoulder } },
+                          // Uneven as hand-ground steel is.
+                          1.0f + 0.06f * std::sin(static_cast<f32>(i) * 2.4f) });
+    }
+    addLoft(mesh, blade, [&](size_t side) {
+        const size_t half = side % 6;
+        return half == 0 || half == 5   ? kEdge
+               : half == 1 || half == 4 ? kFace
+                                        : kFuller;
+    });
+
+    // --- The guard: one bar bowed toward the point, its ends drawn out
+    // into spikes, a block of iron where the blade goes through.
+    vector<Station> guard;
+    for (const f32 x : { -0.135f, -0.118f, -0.100f, -0.06f, -0.025f, 0.025f,
+                         0.06f, 0.100f, 0.118f, 0.135f }) {
+        const f32 out = std::abs(x) / 0.135f;
+        const f32 swell = out > 0.99f    ? 0.0f
+                          : out > 0.80f  ? 1.15f - (out - 0.80f) * 3.0f
+                                         : 1.0f - out * 0.35f;
+        guard.push_back({ Vec3 { x, 0.012f + 0.045f * out * out, 0.0f }, kZ, kY,
+                          ovalOutline(6, 0.0105f * swell, 0.0095f * swell) });
+    }
+    addLoft(mesh, guard, [&](size_t) { return kBlackIron; });
+    vector<Station> block;
+    const Vec3 blockShape[] = { { -0.006f, 0.0f, 0.0f },
+                                { -0.005f, 0.018f, 0.013f },
+                                { 0.012f, 0.028f, 0.0155f },
+                                { 0.030f, 0.024f, 0.012f },
+                                { 0.052f, 0.007f, 0.0062f },
+                                { 0.056f, 0.0f, 0.0f } };
+    for (const Vec3& s : blockShape) {
+        block.push_back({ kY * s.x, kX, kZ, ovalOutline(8, s.y, s.z) });
+    }
+    addLoft(mesh, block, [&](size_t) { return kBlackIron; });
+
+    // --- The grip, below the origin: leather wound over the wood, a raised
+    // cord every turn, thicker in the middle where the palm fills.
+    const f32 gripEnd = -0.172f;
+    vector<Station> grip;
+    constexpr u32 kTurns = 14;
+    for (u32 i = 0; i <= kTurns * 2; ++i) {
+        const f32 t = static_cast<f32>(i) / static_cast<f32>(kTurns * 2);
+        const bool cord = i % 2 == 1;
+        const f32 swell = 1.0f + 0.12f * std::sin(t * 3.1415927f) +
+                          (cord ? 0.09f : 0.0f);
+        grip.push_back({ kY * (gripEnd * t), -kX, kZ,
+                         ovalOutline(8, 0.0145f * swell, 0.0115f * swell),
+                         cord ? 1.5f : 0.75f });
+    }
+    addLoft(mesh, grip, [&](size_t) { return kLeather; });
+
+    // --- The pommel: faceted iron, drawn to a blunt spike.
+    vector<Station> pommel;
+    const Vec3 pommelShape[] = { { 0.004f, 0.0f, 0.0f },
+                                 { 0.003f, 0.013f, 0.012f },
+                                 { -0.010f, 0.021f, 0.016f },
+                                 { -0.026f, 0.023f, 0.0175f },
+                                 { -0.040f, 0.014f, 0.012f },
+                                 { -0.052f, 0.006f, 0.006f },
+                                 { -0.058f, 0.0f, 0.0f } };
+    for (const Vec3& s : pommelShape) {
+        pommel.push_back({ kY * (gripEnd + s.x), -kX, kZ,
+                           ovalOutline(8, s.y, s.z) });
+    }
+    addLoft(mesh, pommel, [&](size_t) { return kBlackIron; });
+
+    // Built with its edges along x, held with them along z: that axis is
+    // the fist's knuckles (kSwordGrip), the side a cut leads with.
+    for (render::MeshVertex& vertex : mesh.vertices) {
+        const Vec3 p = vertex.position;
+        const Vec3 n = vertex.normal;
+        vertex.position = { -p.z, p.y, p.x };
+        vertex.normal = { -n.z, n.y, n.x };
+    }
     return mesh;
 }
 
@@ -88,6 +287,20 @@ const core::Guid& swordMeshGuid() {
     static const core::Guid guid =
         *core::Guid::fromString("a2b1ade0-0000-4000-8000-00000000501d");
     return guid;
+}
+
+const core::Guid& weaponSteelGuid() {
+    static const core::Guid guid =
+        *core::Guid::fromString("a2b1ade0-0000-4000-8000-000000005030");
+    return guid;
+}
+
+WeaponVisual weaponVisual(const data::WeaponForm& weapon) {
+    if (weapon.model.isValid()) {
+        return { weapon.model, weapon.material };
+    }
+    return { swordMeshGuid(),
+             weapon.material.isValid() ? weapon.material : weaponSteelGuid() };
 }
 
 render::MeshData makeClubMesh(f32 length) {

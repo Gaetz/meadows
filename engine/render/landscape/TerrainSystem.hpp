@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U3-renderer-landscape.md
+// Subsystem map: docs/RENDERING.md
 
 #include <unordered_map>
 #include <unordered_set>

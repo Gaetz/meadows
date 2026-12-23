@@ -13,7 +13,7 @@ namespace render {
 // Authored terrain overrides: per-chunk DELTA grids added
 // on top of the procedural base — final height = noise + bilinear(delta).
 // The world layer builds this from TerrainPatchForm records + `.ter`
-// assets (the engine never sees Forms — docs/HORIZONTAL-PASS.md);
+// assets (the engine never sees Forms — docs/ARCHITECTURE.md);
 // sculpting edits grids then publishes a NEW immutable instance, so
 // workers holding the old pointer stay race-free.
 // HeightPatch / HeightPatches live in engine/terrain/HeightPatches.hpp
@@ -275,6 +275,11 @@ inline f32 treeLine(const TerrainParams& params) {
 // metres of (x, z) — the scatter rules keep their props off it.
 bool onPath(const TerrainParams& params, f32 x, f32 z, f32 clearance);
 
+// True where the ground was given its height by hand (params.patches: a
+// levelled pad, a sculpted bank) rather than touched up: what stands there
+// was placed for it, no generator builds over it.
+bool handShaped(const TerrainParams& params, f32 x, f32 z);
+
 // The slope the ground's rule reads at (x, z) where a path's bench lies:
 // the slope of the hillside the bench was cut in, 0 off every bench
 // (PathField::Sample::benchSlope — pathmap.glsl's pathBenchSlope).
@@ -338,7 +343,7 @@ RegionFields regionFieldsAt(const TerrainParams& params, f32 x, f32 z);
 // per point). The table's own maximum where a point of the grown rect
 // may fall off the baked masks. The scatter skips a rule whose grass
 // threshold no candidate of the chunk can reach (grass <= presence by
-// the weight rule) — docs/CPU-PERF.md Z3.
+// the weight rule) — docs/archive/chantiers/CPU-PERF.md Z3.
 f32 grassPresenceCeiling(const TerrainParams& params, f32 minX, f32 minZ,
                          f32 maxX, f32 maxZ);
 

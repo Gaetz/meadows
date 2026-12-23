@@ -128,7 +128,7 @@ bool mapBakedAndValid(const std::filesystem::path& cacheDir, i32 mapX,
                           nullptr);
 
 // The SEAM of two adjacent baked maps, read off their caches (the
-// line rule's measure, docs/BATI.md): what the two maps a line separates
+// line rule's measure, docs/PAYSAGE.md §1.1): what the two maps a line separates
 // must publish alike. The ground is compared over the band both carry
 // (+-overlapMargin); the water where a published course crosses the line
 // itself — beside the line each map draws its own side alone.

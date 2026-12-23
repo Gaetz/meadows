@@ -16,7 +16,7 @@ class FormDatabase;
 namespace game {
 
 // The SoundForm resolver, the data half of the audio seam
-// (docs/HORIZONTAL-PASS.md): picks a WEIGHTED child variant
+// (docs/ARCHITECTURE.md): picks a WEIGHTED child variant
 // (SoundVariantForm — a mod adds
 // one without touching the parent), applies volume/pitch jitter,
 // resolves the asset through the plugin VFS and hands flat SoundParams

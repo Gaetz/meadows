@@ -2,9 +2,9 @@
 
 > Référence canonique du système de sortilèges (chantier ESPRITS,
 > `docs/CHANTIER-ESPRITS.md`). Cadre posé par le dev le 2026-09-27 ; la
-> mise en œuvre v1 (les deux sorts CRÉER + EAU) est décrite ici telle
-> qu'elle est codée. **À lire avant de toucher `world/spirit/Spells`,
-> `LandscapeScene::castSpirit/executeSpell` ou `spirits.toml`.**
+> mise en œuvre est décrite ici, avec les deux premiers sorts en exemple ; la
+> liste de tous les sorts est dans `docs/CHANTIER-ESPRITS.md` §4. **À lire avant de toucher `world/spirit/Spells`,
+> `SpiritDirector::cast/executeSpell` ou `spirits.toml`.**
 > Doc moddeur (anglais) : `userdoc/spirits.md`.
 
 ---
@@ -121,7 +121,7 @@ AbilityForm (l'activation : coût, cooldown, tags, conditions, skill)
 Une case hors matrice refuse le cast (toast, log) **avant** de payer :
 l'auteur du sort sait qu'il lui faut un script ou attendre la brique.
 
-### Exécution (`LandscapeScene::castSpirit` → `executeSpell`)
+### Exécution (`SpiritDirector::cast` → `executeSpell`)
 
 1. Résolution : le premier enfant `SpellForm` de l'ability courante, compilé.
 2. **Pré-vérifications géométriques avant de payer** (`tryActivate` n'a
@@ -136,7 +136,7 @@ l'auteur du sort sait qu'il lui faut un script ou attendre la brique.
    Créer + `stream` → un **jet** (`world/spirit/SpiritJets`, transitoire :
    un geste, jamais sauvé) dont la vitesse vient de `range`, le débit de
    `intensity`, la vie de `duration`, le maintien de `channeled`.
-5. Tout passe par la file `pendingSpiritActions` et le point sûr de la
+5. Tout passe par la file `pendingActions` de `SpiritDirector` et le point sûr de la
    frame (jamais d'action monde au milieu d'une itération ECS).
 
 ### Détruire × Eau et le pin des lacs (règle noyau)
@@ -204,8 +204,8 @@ parent = "5b1e1700-0000-4000-8000-000000000063"
 form = "create"
 element = "Water"
 trajectory = "point"
-range = 24.0        # m de visée
-intensity = 3.0     # m³/s
+range = 72.0        # m de visée
+intensity = 24.0    # m³/s
 duration = 10.0     # s-sim
 areaShape = "disc"
 areaRadius = 4.0
@@ -224,13 +224,14 @@ parent = "5b1e1700-0000-4000-8000-000000000066"   # SpiritWaterJet
 form = "create"
 element = "Water"
 trajectory = "stream"
-range = 20.0        # ⇒ 14 m/s à 45°
-intensity = 2.0     # m³/s au point de chute
+range = 60.0        # donne la vitesse du jet
+intensity = 16.0    # m³/s au point de chute
 duration = 6.0      # maintien maximal
 areaShape = "disc"
 areaRadius = 2.0
 channeled = true
 costPeriod = 1.0
+upkeepScale = 0.25
 ```
 
 En jeu : **Q** lance le sort courant ; la **molette** fait tourner le

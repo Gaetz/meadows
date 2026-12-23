@@ -48,6 +48,12 @@ inline constexpr std::string_view kParticleBlendNames[] = {
     "alpha", "additive", "flame", "haze" };
 inline constexpr reflect::EnumTable kParticleBlends { kParticleBlendNames };
 
+// What a character slider drives (gameplay::MorphSliderForm.kind).
+inline constexpr std::string_view kMorphSliderKindNames[] = {
+    "detail", "axis", "blend" };
+inline constexpr reflect::EnumTable kMorphSliderKinds {
+    kMorphSliderKindNames };
+
 inline constexpr std::string_view kAnimCompareNames[] = { "greater", "less" };
 inline constexpr reflect::EnumTable kAnimCompares { kAnimCompareNames };
 

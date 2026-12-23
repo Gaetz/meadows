@@ -1,45 +1,33 @@
-# Bounded maps — the world as a graph of 24 km lands
+# Bounded maps — the world as a graph of lands
 
-The overworld is not one endless plane: it is a **graph of bounded
-maps**, each a 24.6 × 24.6 km land, connected at their borders. Each
-map is eroded **globally in one solve** — rivers, lakes and valleys are
-consistent across the whole map, with no seams inside it. What lies
-beyond a border is another map: another worldspace, swapped in when you
-travel there.
+The overworld is a **graph of bounded maps**, each a square of 8 192 m, laid
+side by side without end. One world seed decides them all. Land comes in
+**continents** some forty kilometres wide, with ocean between them: rivers,
+valleys and ranges run on from one map to the next.
 
-## What a border looks like
+A map is generated the first time the player comes near, then kept in a cache.
+Another map is another worldspace, swapped in as you walk over the line.
 
-Every border line between two maps has a **style**, decided by the
-world seed and resolved against the terrain it crosses:
+## What a line between two maps looks like
 
-- **Mountains** — a range rises progressively on both sides of the
-  border, its crest varying along the line so that natural **cols**
-  (saddles) emerge. Crossing happens at a col.
-- **Sea** — a genuine sea arm separates the two maps, with coasts on
-  both sides and occasional islets mid-channel. Sea borders only occur
-  where the world is actually coastal; deep inland a sea proposal
-  resolves to mountains instead.
+- **Open** — the landscape simply goes on. The usual case inside a continent.
+- **Ridges** — the line runs along a mountain range.
+- **Sea** — water separates the two maps, at the edge of a continent.
 
-Borders meander (no ruler-straight coastlines), compose naturally at
-corners (a range diving into a sea arm makes coastal cliffs), and both
-neighbouring maps agree on the shared border by construction.
+What crosses a line (a river, a lake, a path) crosses it at the same place and
+the same height on both sides.
 
 ## Traveling between maps
 
-Crossing is a **travel** (a door-style fade): the whole world —
-terrain, water, streaming, collisions — swaps to the destination map.
-A crossing point is pure data: a pair of persistent `TriggerForm`
-records whose script calls the Lua binding
+Walking over the line is enough: the next map is prepared as you come near it,
+and it takes over with what is already loaded. A map that was never generated
+is made behind a loading veil.
+
+A script can also send the player to a map, for instance from a `TriggerForm`:
 
 ```lua
 travelToMap(mapX, mapZ, arrivalX, arrivalZ)
 ```
-
-See `base/passes.toml` for a complete working col (two triggers, one
-per direction, arrival points past the twin trigger). If the
-destination map was never baked, it bakes in the background behind the
-loading veil (about two minutes); approaching a col also pre-bakes the
-neighbour map ahead of time.
 
 The in-game map screen (M) shows the full extent of the current
 bounded map, its villages as pale square markers and the paths between
@@ -61,7 +49,6 @@ bounded = true
 mapX = 1          # grid coords: the rect is map(X,Z) * mapSize
 mapZ = 0
 mapSize = 8192.0
-mapSeed = 0       # 0 = derived from the world seed + coords
 ```
 
 Its terrain is the set of `TerrainRegionForm` records scoped to it

@@ -382,3 +382,95 @@ TEST_CASE("projectile ballistics: gravity arc, plant, expiry") {
     gameplay::stepProjectile(stuck, 0.4f);
     CHECK(gameplay::projectileExpired(stuck));
 }
+
+TEST_CASE("a blade that crosses a target between two frames hits it") {
+    MeleeSwing swing;
+    gameplay::startSwing(swing);
+    gameplay::setSwingPhase(swing, SwingPhase::Active);
+    const Vec3 grip { 0.0f, 1.2f, 0.0f };
+    const Vec3 feet { 0.0f, 0.0f, 1.0f }; // straight ahead (+z)
+    const f32 length = 1.0f;
+    // From the right to the left, a quarter turn and more in one frame:
+    // neither end touches.
+    const Vec3 right = grip + glm::normalize(Vec3 { 1.0f, 0.0f, 0.2f }) * length;
+    const Vec3 left = grip + glm::normalize(Vec3 { -1.0f, 0.0f, 0.2f }) * length;
+    CHECK(!gameplay::segmentHitsActor(grip, right, feet));
+    CHECK(!gameplay::segmentHitsActor(grip, left, feet));
+
+    const auto first = gameplay::advanceBlade(swing, grip, right);
+    CHECK(!gameplay::sweepHitsActor(first, feet)); // no stretch yet
+    const auto second = gameplay::advanceBlade(swing, grip, left);
+    CHECK(gameplay::sweepHitsActor(second, feet));
+    // The blade turned; it did not reach further than it is long.
+    CHECK(!gameplay::sweepHitsActor(second, { 0.0f, 0.0f, 1.5f }));
+
+    // A new window knows nothing of the last one's blade.
+    gameplay::setSwingPhase(swing, SwingPhase::Recovery);
+    gameplay::setSwingPhase(swing, SwingPhase::Idle);
+    gameplay::startSwing(swing);
+    gameplay::setSwingPhase(swing, SwingPhase::Active);
+    CHECK(!gameplay::sweepHitsActor(
+        gameplay::advanceBlade(swing, grip, right), feet));
+}
+
+TEST_CASE("an attack is committed until its recovery opens, then chains") {
+    const SwingTiming timing { 0.25f, 0.20f, 0.50f, 0.8f, 0.1f };
+    MeleeSwing swing;
+    CHECK(gameplay::startSwing(swing));
+    CHECK(swing.combo == 0);
+
+    // The preparation and the blow take no other attack.
+    CHECK(!gameplay::chainSwing(swing, timing));
+    gameplay::updateSwing(swing, 0.25f, timing);
+    REQUIRE(swing.phase == SwingPhase::Active);
+    CHECK(!gameplay::chainSwing(swing, timing));
+    gameplay::registerStrike(swing, 7);
+
+    // Nor does the follow-through; the rest of the recovery does.
+    gameplay::updateSwing(swing, 0.20f, timing);
+    REQUIRE(swing.phase == SwingPhase::Recovery);
+    gameplay::updateSwing(swing, 0.05f, timing);
+    CHECK(!gameplay::chainSwing(swing, timing));
+    gameplay::updateSwing(swing, 0.06f, timing);
+    CHECK(!gameplay::startSwing(swing)); // not a fresh one
+    CHECK(gameplay::chainSwing(swing, timing));
+    CHECK(swing.phase == SwingPhase::Windup);
+    CHECK(swing.combo == 1);
+    CHECK(gameplay::registerStrike(swing, 7)); // hits the same man again
+
+    // Left alone, a recovery ends the chain: the next starts over.
+    gameplay::updateSwing(swing, 0.25f, timing);
+    gameplay::updateSwing(swing, 0.20f, timing);
+    gameplay::updateSwing(swing, 0.50f, timing);
+    REQUIRE(swing.phase == SwingPhase::Idle);
+    CHECK(!gameplay::chainSwing(swing, timing));
+    CHECK(gameplay::startSwing(swing));
+    CHECK(swing.combo == 0);
+
+    // A recovery shorter than the opening is not a trap.
+    const SwingTiming brisk { 0.1f, 0.1f, 0.06f, 0.8f, 0.1f };
+    gameplay::setSwingPhase(swing, SwingPhase::Recovery);
+    CHECK(!gameplay::chainOpen(swing, brisk));
+    swing.t = 0.06f;
+    CHECK(gameplay::chainOpen(swing, brisk));
+}
+
+TEST_CASE("a blow hangs on what it hits, then goes on where it was") {
+    const SwingTiming timing { 0.25f, 0.20f, 0.35f };
+    MeleeSwing swing;
+    gameplay::startSwing(swing);
+    gameplay::updateSwing(swing, 0.25f, timing);
+    gameplay::updateSwing(swing, 0.10f, timing);
+    REQUIRE(swing.phase == SwingPhase::Active);
+
+    gameplay::stopOnHit(swing, 0.07f);
+    gameplay::stopOnHit(swing, 0.05f); // a second man: no longer for it
+    gameplay::updateSwing(swing, 0.05f, timing);
+    CHECK(swing.t == doctest::Approx(0.10f));
+    // The frame that ends the hang keeps its remainder, at any frame rate.
+    gameplay::updateSwing(swing, 0.05f, timing);
+    CHECK(swing.t == doctest::Approx(0.13f));
+    CHECK(swing.hitStop == doctest::Approx(0.0f));
+    gameplay::updateSwing(swing, 0.05f, timing);
+    CHECK(swing.t == doctest::Approx(0.18f));
+}

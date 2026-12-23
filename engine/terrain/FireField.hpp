@@ -5,12 +5,12 @@
 #include "engine/core/Defines.hpp"
 #include "engine/terrain/generation/WaterSolve.hpp" // terraingen::GridSpec
 
-// Chantier ESPRITS E3 — the fire field: a camera window of 2 m cells
-// (the water sim's footprint) where heat spreads over fuel. The Far Cry 2
-// model (docs/CHANTIER-ESPRITS.md §2): a burning cell damages its eight
-// neighbours by spreadRate x ((1 - 0.75·w) + 0.75·w·max(0, wind·dir)) x
-// their flammability x (1 - moisture), w = the wind's strength; a cell ignites once its heat reaches
-// ignitionPoints, at most spreadBudgetPerTick ignitions per tick (never
+// The fire field: a camera window of 2 m cells (the water sim's
+// footprint) where heat spreads over fuel. The Far Cry 2 model
+// (docs/CHANTIER-ESPRITS.md, E3): a burning cell damages its eight
+// neighbours by spreadRate x a wind factor (calmSpread, windSpread,
+// upwindSpread below) x their flammability x (1 - moisture); a cell
+// ignites once its heat reaches ignitionPoints, at most spreadBudgetPerTick ignitions per tick (never
 // "the whole map burns"); burning consumes fuel, spent fuel is BURNT;
 // water under a cell puts it out and keeps it out (the BotW rule
 // Water > Fire, the triad shifumi). Fuel is sampled LAZILY through FuelFn

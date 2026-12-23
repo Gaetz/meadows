@@ -1,4 +1,8 @@
 #include "game/scenes/NpcDirector.hpp"
+
+#include "engine/anim/Retarget.hpp"
+#include "engine/physics/Physics.hpp"
+#include "game/scenes/FootGround.hpp"
 #include "game/scenes/NpcMovement.hpp"
 
 #include <cmath>
@@ -57,16 +61,25 @@ const data::WeaponForm* wieldedWeapon(const data::FormDatabase& forms,
 // thumb side, where a gripped handle actually exits. Applied to the
 // DRAWN sword (extract) and the HIT segment (the combat controller's
 // updateSwing) alike: the blade that hits stays the blade you see.
-const Mat4 kSwordGrip = glm::rotate(
+namespace {
+const Mat4 kFistAxes = glm::rotate(
     Mat4 { 1.0f }, glm::radians(90.0f), Vec3 { 1.0f, 0.0f, 0.0f });
+// A weapon mesh has its origin under the cross guard: the fist closes this
+// far below it, on the handle.
+const Mat4 kDownTheHandle =
+    glm::translate(Mat4 { 1.0f }, Vec3 { 0.0f, 0.055f, 0.0f });
+} // namespace
+const Mat4 kSwordGrip = kFistAxes * kDownTheHandle;
 
 // [cpp-tuning] — the raised-guard grip (the hand turns
 // a little INWARD so the blade lies oblique across the front). An extra
 // roll about the fist axis on top of kSwordGrip; drawn while
 // npc.blocking (the hit test never runs during a guard).
 const Mat4 kSwordGuardGrip =
-    kSwordGrip * glm::rotate(Mat4 { 1.0f }, glm::radians(-40.0f),
-                             Vec3 { 0.0f, 0.0f, 1.0f });
+    kFistAxes *
+    glm::rotate(Mat4 { 1.0f }, glm::radians(-40.0f),
+                Vec3 { 0.0f, 0.0f, 1.0f }) *
+    kDownTheHandle;
 
 void NpcDirector::refreshNpcs(
     rhi::Device& device, const NpcContext& ctx,
@@ -145,6 +158,9 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         const gameplay::LifeState life = gameplay::lifeStateOf(npc.entity);
         const bool wasDead = npc.dead;
         npc.dead = life == gameplay::LifeState::Dead;
+        // A blow just taken: body and swing hang together for a moment.
+        const f32 bodyDt = gameplay::passHitStop(
+            npc.entity.get_mut<gameplay::MeleeSwing>(), dt);
         // The live->dead EDGE is the gameplay event — quests
         // (kill tasks) and crime listen on the bus. Reload paths never fire
         // it: refreshNpcs seeds npc.dead from the life state.
@@ -171,10 +187,8 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             npc.path.clear();
             npc.speed = 0.0f;
             npc.anim->setParam("speed", 0.0f);
-            npc.anim->update(dt, 0.0f);
-            anim::bindPose(npc.rig->skeleton, npc.pose);
-            npc.anim->evaluate(npc.pose);
-            anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);
+            npc.anim->update(bodyDt, 0.0f);
+            poseNpc(npc);
             npc.pendingAnimEvents.clear(); // dead men fire no events
             continue;
         }
@@ -207,10 +221,8 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
             npc.path.clear();
             npc.speed = 0.0f;
             npc.anim->setParam("speed", 0.0f);
-            npc.anim->update(dt, 0.0f);
-            anim::bindPose(npc.rig->skeleton, npc.pose);
-            npc.anim->evaluate(npc.pose);
-            anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);
+            npc.anim->update(bodyDt, 0.0f);
+            poseNpc(npc);
             npc.pendingAnimEvents.clear();
             continue;
         }
@@ -223,9 +235,10 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         npc.bareHanded = wielded == nullptr;
         const data::WeaponForm* npcWeapon =
             wielded ? wielded : ctx.fistsWeapon;
-        npc.weaponModel = npcWeapon && npcWeapon->model.isValid()
-                              ? npcWeapon->model
-                              : core::Guid {};
+        const WeaponVisual visual =
+            npcWeapon ? weaponVisual(*npcWeapon) : WeaponVisual {};
+        npc.weaponModel = visual.model;
+        npc.weaponMaterial = visual.material;
 
         // Perception -> decision -> move lives in the combat
         // controller; true = combat overrode the schedule this frame.
@@ -327,16 +340,22 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         const bool charging =
             npc.entity.get<gameplay::MeleeSwing>().phase ==
             gameplay::SwingPhase::Charging;
-        npc.anim->update(charging ? 0.0f : dt, npc.speed);
-        anim::bindPose(npc.rig->skeleton, npc.pose);
-        npc.anim->evaluate(npc.pose);
-        anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);
+        npc.anim->update(charging ? 0.0f : bodyDt, npc.speed);
+        // Feet on the ground are seen from near only.
+        constexpr f32 kFeetSeen = 18.0f;  // m
+        constexpr f32 kFeetWhole = 13.0f; // m
+        const f32 away =
+            ctx.player && npc.airHeight <= 0.0f
+                ? glm::length(ctx.player->position() - transform.position)
+                : kFeetSeen;
+        poseNpc(npc, bodyDt, away < kFeetSeen ? ctx.physics : nullptr,
+                1.0f - glm::smoothstep(kFeetWhole, kFeetSeen, away));
 
         // The swing machine + the blade-touch hit + the guard
         // roll/mirror — after the pose evaluation (the hit segment
         // follows the hand joint through this frame's pose). : the
         // map resolves an NPC defender (combat target) back to its record.
-        combat_.updateSwing(dt, ctx, npc, npcWeapon, playerSneaking,
+        combat_.updateSwing(bodyDt, ctx, npc, npcWeapon, playerSneaking,
                             npcByEntity_);
 
         // Drain the anim events the sink buffered onto
@@ -353,6 +372,53 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
     }
 }
 
+void poseNpc(Npc& npc, f32 dt, const phys::PhysicsWorld* physics, f32 share) {
+    anim::bindPose(npc.rig->skeleton, npc.pose);
+    npc.anim->evaluate(npc.pose);
+    if (npc.clipSkeleton) {
+        anim::rescaleHips(npc.pose, npc.hipsJoint, *npc.clipSkeleton,
+                          npc.rig->skeleton);
+    }
+    if (!physics) {
+        npc.feet.reset();
+    } else {
+        const anim::Skeleton& skeleton = npc.rig->skeleton;
+        if (!npc.feetBound) {
+            npc.feetBound = true;
+            npc.feet.bind(skeleton);
+        }
+        if (npc.feet.ready()) {
+            anim::FootPlanter::Stance stance;
+            stance.hips = npc.hipsJoint >= 0 ? npc.hipsJoint
+                                             : skeleton.findJoint("pelvis");
+            stance.stride = npc.anim->stride();
+            stance.weight = npc.anim->planted() * share;
+            const auto& transform = npc.entity.get<world::Transform>();
+            const Mat4 world =
+                glm::translate(Mat4 { 1.0f }, transform.position) *
+                glm::mat4_cast(transform.rotation);
+            npc.feet.apply(
+                skeleton, npc.pose, stance,
+                groundUnderFeet(*physics, world, transform.position.y,
+                                npc.feet.feet(skeleton, npc.pose, stance)),
+                dt);
+        }
+    }
+    anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);
+}
+
+std::optional<Mat4> npcWeaponSocket(const Npc& npc, vector<Mat4>& scratch) {
+    if (npc.handJoint < 0 || !npc.rig) {
+        return std::nullopt;
+    }
+    const auto& transform = npc.entity.get<world::Transform>();
+    anim::modelMatrices(npc.rig->skeleton, npc.pose, scratch);
+    return glm::translate(Mat4 { 1.0f }, transform.position) *
+           glm::mat4_cast(transform.rotation) *
+           scratch[static_cast<size_t>(npc.handJoint)] * npc.handFrame *
+           (npc.blocking ? kSwordGuardGrip : kSwordGrip);
+}
+
 void NpcDirector::extract(RenderSnapshot& out) const {
     for (const auto& npcPtr : npcs_) {
         const Npc& npc = *npcPtr;
@@ -365,22 +431,19 @@ void NpcDirector::extract(RenderSnapshot& out) const {
             glm::mat4_cast(transform.rotation);
         out.skinned.push_back({ npc.entity.id(), world, npc.tint,
                                 npc.vertices, npc.indices, npc.indexCount,
-                                npc.palette });
+                                npc.palette, npc.parts });
         // A fighting NPC carries its EQUIPPED weapon in
         // hand_r — the very blade the hit test follows (blade-touch
         // combat). Drawn only while the sim says so (weaponDrawn);
         // kSwordGrip stands it up out of the fist; a raised guard turns
         // it oblique across the front. Bare hands draw nothing.
-        if (npc.weaponDrawn && !npc.dead && !npc.bareHanded &&
-            npc.handJoint >= 0) {
-            anim::modelMatrices(npc.rig->skeleton, npc.pose, jointScratch);
-            out.meshes.push_back(
-                { npc.weaponModel.isValid() ? npc.weaponModel
-                                            : swordMeshGuid(),
-                  core::Guid {},
-                  world *
-                      jointScratch[static_cast<size_t>(npc.handJoint)] *
-                      (npc.blocking ? kSwordGuardGrip : kSwordGrip) });
+        if (npc.weaponDrawn && !npc.dead && !npc.bareHanded) {
+            if (const auto socket = npcWeaponSocket(npc, jointScratch)) {
+                out.meshes.push_back(
+                    { npc.weaponModel.isValid() ? npc.weaponModel
+                                                : swordMeshGuid(),
+                      npc.weaponMaterial, *socket });
+            }
         }
     }
 }

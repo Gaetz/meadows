@@ -44,11 +44,13 @@ struct UiModelDesc {
 };
 
 // Callback for data-event bindings: model name, event name, stringified
-// arguments (e.g. <div data-event-click="pick(row.id)">).
+// arguments (e.g. <div data-event-click="pick(row.id)">). A `change` event
+// arrives only when the player's input caused it, never when the model
+// moved the control.
 using UiModelEventHandler = std::function<void(
     const str& model, const str& event, const vector<str>& args)>;
 
-// The game-UI seam (docs/HORIZONTAL-PASS.md): RmlUi behind a narrow facade —
+// The game-UI seam (docs/ARCHITECTURE.md): RmlUi behind a narrow facade —
 // no Rml type crosses this header. Documents (.rml/.rcss) resolve through
 // an ordered list of root directories, LAST ROOT WINS: feed it every
 // plugin's ui/ dir in load order and a mod overrides a screen by shipping

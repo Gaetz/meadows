@@ -3,19 +3,38 @@
 #include "engine/assets/MeshData.hpp"
 #include "engine/core/Guid.hpp"
 
+namespace data {
+struct WeaponForm;
+}
+
 namespace game {
 
 // The procedural sword (the VISIBLE blade is what hits).
 // Grip at the ORIGIN, blade along +Y up to `bladeLength`
-// meters at the tip; vertex colors carry the look (steel blade, dark
-// guard, leather grip — mesh.frag multiplies vColor over the white
-// fallback albedo). Built on any thread, headless-testable.
+// meters at the tip, its edges along ±Z; vertex colors carry the look
+// (ground steel, black iron, leather) and the uv metalness and roughness:
+// drawn under a MaterialForm with `metal`, matte otherwise. Built on any
+// thread, headless-testable.
 render::MeshData makeSwordMesh(f32 bladeLength);
 
 // The guid the default sword is injected under at scene boot
 // (MeshCache::injectProcedural) — WeaponForms without a `model` fall
 // back to it.
 const core::Guid& swordMeshGuid();
+// The blade length it is injected at. WeaponForm.bladeLength defaults to the
+// same: a weapon that says nothing hits with the sword it shows.
+constexpr f32 kSwordBladeLength = 1.10f;
+
+// The MaterialForm of the default sword (combat.toml).
+const core::Guid& weaponSteelGuid();
+
+// What a weapon in hand is drawn with: its own model and material, the
+// default sword in steel where it names no model.
+struct WeaponVisual {
+    core::Guid model;
+    core::Guid material;
+};
+WeaponVisual weaponVisual(const data::WeaponForm& weapon);
 
 // The procedural club (a wooden shaft with a
 // bigger metal head) — same conventions: grip at the origin, business

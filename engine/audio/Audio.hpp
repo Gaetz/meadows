@@ -4,7 +4,7 @@
 
 #include "engine/core/Defines.hpp"
 
-// The audio seam (docs/HORIZONTAL-PASS.md): miniaudio behind a narrow facade —
+// The audio seam (docs/ARCHITECTURE.md): miniaudio behind a narrow facade —
 // no ma_* type crosses this header. Plain params in (the
 // runtime layer maps SoundForm + a picked SoundVariantForm onto
 // SoundParams; cosmetic random picks may use a free RNG, gameplay-

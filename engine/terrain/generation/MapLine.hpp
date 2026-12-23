@@ -8,8 +8,8 @@
 #include "engine/terrain/generation/MapLineTypes.hpp"
 #include "engine/terrain/generation/TileBake.hpp"
 
-// The LINE between two maps as a world object (docs/BATI.md, seam
-// journal): what crosses a map line is decided above the maps, once,
+// The LINE between two maps as a world object (docs/PAYSAGE.md
+// §1.1): what crosses a map line is decided above the maps, once,
 // from data both neighbours share — never by one map's own bake, never
 // by reading the other's. A map refines its inside; it does not move a
 // crossing.

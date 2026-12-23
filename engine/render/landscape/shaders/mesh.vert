@@ -1,5 +1,6 @@
 #version 460 core
 #include "common.glsl"
+#include "eye_clip.glsl"
 
 // Textured stylized mesh: MeshVertex layout + a
 // per-draw ModelUbo.
@@ -13,6 +14,8 @@ layout(std140, binding = 1) uniform ModelUbo {
     mat4 uModel;
     vec4 uTint;      // MaterialForm.tint
     vec4 uMeshInfo;  // x = emissive
+    vec4 uMeshInfo2; // x = 1: metal (mesh_surface.glsl), y: eye_clip.glsl
+    mat4 uEyeModel;
 };
 
 layout(location = 0) out vec3 vNormal;
@@ -26,5 +29,7 @@ void main() {
     vWorldPos = world.xyz;
     vUv = aUv;
     vColor = aColor;
-    gl_Position = uViewProj * world;
+    gl_Position = uMeshInfo2.y != 0.0
+                      ? eyeClip((uEyeModel * vec4(aPos, 1.0)).xyz, uMeshInfo2.y)
+                      : uViewProj * world;
 }

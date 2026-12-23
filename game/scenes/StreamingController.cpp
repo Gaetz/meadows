@@ -156,18 +156,26 @@ void StreamingController::snapCellEntities(const StreamingContext& ctx) {
     ctx.world.handle()
         .query<world::Transform, const world::RefId,
                const world::MeshRender>()
-        .each([&](flecs::entity, world::Transform& transform,
+        .each([&](flecs::entity e, world::Transform& transform,
                   const world::RefId& ref, const world::MeshRender&) {
             const auto* reference =
                 ctx.forms.find<world::ReferenceForm>(ref.referenceId);
             if (!reference || skipsSnap(*reference, ref.base)) {
                 return;
             }
-            transform.position.y =
-                render::terrain::height(ctx.terrainParams,
-                                        transform.position.x,
-                                        transform.position.z) +
-                reference->position.y;
+            const f32 y = render::terrain::height(ctx.terrainParams,
+                                                  transform.position.x,
+                                                  transform.position.z) +
+                          reference->position.y;
+            if (std::abs(y - transform.position.y) > 0.001f) {
+                // Its body was cooked where it stood: cooked again there.
+                if (const auto it = staticColliders.find(e.id());
+                    it != staticColliders.end()) {
+                    ctx.physics->removeBody(it->second);
+                    staticColliders.erase(it);
+                }
+            }
+            transform.position.y = y;
         });
     // Lights too (no MeshRender): a torch's authored y is its height
     // above the ground it stands on.

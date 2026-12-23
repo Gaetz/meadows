@@ -142,7 +142,7 @@ std::optional<f32> waterSurfaceAt(const WaterBodies& bodies, f32 x, f32 z,
 // point INSIDE the rect, because an excluded body's own bounds test
 // rejects every such point anyway. Built once per chunk by the
 // scatter/grass bakes, which otherwise pay every resident body's bounds
-// test (and river segment walk) per candidate (docs/CPU-PERF.md).
+// test (and river segment walk) per candidate (docs/archive/chantiers/CPU-PERF.md).
 // The rivers come with their SEGMENT RUNS: segment i (nodes i, i+1)
 // joins a run when its bounds grown by 1.4 x the larger half-width of
 // its ends intersect the rect. A point inside the rect lies farther

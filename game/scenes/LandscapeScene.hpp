@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U4-landscapescene.md
+// Subsystem map: docs/ARCHITECTURE.md §9
 
 #include <set>
 #include <deque>
@@ -25,6 +25,9 @@
 #include "engine/render/MeshCache.hpp"
 #include "game/InputActions.hpp"
 #include "game/Settings.hpp"
+#include "game/scenes/CharacterBench.hpp"
+#include "game/scenes/PlayerBody.hpp"
+#include "game/scenes/ChargenScreen.hpp"
 #include "game/scenes/DungeonBench.hpp"
 #include "game/scenes/GameHud.hpp"
 #include "game/scenes/InteractionController.hpp"
@@ -307,6 +310,16 @@ private:
     DungeonGenContext makeDungeonGenContext();
     DungeonBenchContext makeDungeonBenchContext();
     DungeonBench dungeonBench;
+    // The character bench (docs/PERSONNAGES.md): one morphed character
+    // stood in the scene, every creator slider in a window.
+    CharacterBenchContext makeCharacterBenchContext();
+    CharacterBench characterBench;
+    bool uiCharacterBenchOpen { false };
+    // The player's own body, seen from its eyes; the sword rides its hand.
+    PlayerBodyContext makePlayerBodyContext();
+    PlayerBody playerBody;
+    void updatePlayerBody(f32 dt);
+    render::Camera3D pictureCamera() const;
     // The resolved map-scale bake params — ONE definition shared by
     // the sandbox world's streamer and the editor's map bake.
     render::terraingen::TileBakeParams makeMapBakeParams() const;
@@ -427,6 +440,9 @@ private:
     // VisitedPlaceForm records, read by the maps' marks. Ordered: the save
     // writes them in this order.
     std::set<core::Guid> visitedPlaces;
+    // The look the player made in the character creator; saved as records
+    // (world::playerLookRecords), read back from them on load.
+    std::optional<world::CharacterDraft> playerLook;
     MapDungeons::Context makeMapDungeonContext();
     // The cells that gained placed records reloaded where resident, the
     // post-spawn fixups run after them.
@@ -689,6 +705,12 @@ private:
     // The main menu's two "Enter the world" picks.
     enum class BootMode : u8 { Story, Sandbox };
     BootMode bootMode { BootMode::Story };
+    // The creator screen, and the world pick it stands before: a new
+    // game without a look opens the creator, which starts the game.
+    ChargenScreenContext makeChargenScreenContext();
+    ChargenScreen chargenScreen;
+    BootMode chargenBoot { BootMode::Story };
+    bool openCharacterCreator(BootMode boot);
     // The ONE entry into the game: world pick (setSandboxMode), menus
     // closed, Play entered through restoreMode. The UiRouter play-story /
     // play-sandbox closure and the MEADOWS_BOOT override share this body.

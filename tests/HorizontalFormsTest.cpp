@@ -338,3 +338,69 @@ text = "La Longue Route"
     CHECK(data::findByEditorId<data::LocStringForm>(db, "quest.intro.title")
               ->text == "La Longue Route");
 }
+
+TEST_CASE("a mod chains one more attack and moves the guard, by field") {
+    data::FormTypeRegistry types;
+    registerAll(types);
+    constexpr const char* kSet = R"(
+[plugin]
+id = "aaaa0000-0000-4000-8000-0000000000f1"
+name = "fp-base"
+
+[[records]]
+form = "0000f001-0000-4000-8000-000000000001"
+type = "FirstPersonAnimForm"
+new = true
+[records.fields]
+editorId = "FirstPersonOneHanded"
+idle = "0000f002-0000-4000-8000-000000000001"
+eyeJoint = "Head"
+viewRaise = 35.0
+strikeView = 0.3
+
+[[records]]
+form = "0000f003-0000-4000-8000-000000000001"
+type = "FirstPersonAttackForm"
+new = true
+[records.fields]
+parent = "0000f001-0000-4000-8000-000000000001"
+clip = "0000f002-0000-4000-8000-000000000002"
+order = 0
+)";
+    constexpr const char* kMod = R"(
+[plugin]
+id = "aaaa0000-0000-4000-8000-0000000000f2"
+name = "fp-mod"
+
+[[records]]
+form = "0000f001-0000-4000-8000-000000000001"
+type = "FirstPersonAnimForm"
+[records.fields]
+viewRaise = 0.0
+eyeOffset = [0.0, 0.1, 0.05]
+
+[[records]]
+form = "0000f003-0000-4000-8000-000000000002"
+type = "FirstPersonAttackForm"
+new = true
+[records.fields]
+parent = "0000f001-0000-4000-8000-000000000001"
+clip = "0000f002-0000-4000-8000-000000000003"
+order = 1
+)";
+    const auto base = data::parsePluginToml(kSet, types, "fp-base");
+    const auto mod = data::parsePluginToml(kMod, types, "fp-mod");
+    REQUIRE(base.has_value());
+    REQUIRE(mod.has_value());
+    data::FormDatabase db;
+    CHECK(data::resolve({ &*base, &*mod }, types, db).orphanPatches == 0);
+    const auto* set = data::findByEditorId<data::FirstPersonAnimForm>(
+        db, "FirstPersonOneHanded");
+    REQUIRE(set != nullptr);
+    CHECK(set->viewRaise == doctest::Approx(0.0f));    // the mod's
+    CHECK(set->eyeOffset.y == doctest::Approx(0.1f));  // the mod's
+    CHECK(set->strikeView == doctest::Approx(0.3f));   // left alone
+    CHECK(set->eyeJoint == "Head");
+    CHECK(data::collectChildren<data::FirstPersonAttackForm>(db, set->id)
+              .size() == 2);
+}

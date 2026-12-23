@@ -6,7 +6,7 @@
 
 #include "engine/core/Defines.hpp"
 
-// The melee swing (docs/CHANTIER-P0.md): the attack is an arc the
+// The melee swing (docs/ARCHITECTURE.md §4.2): the attack is an arc the
 // VISIBLE blade travels, and damage
 // lands only when that blade touches the target. One state machine and one
 // hit test shared by the player (camera-driven socket) and the NPCs
@@ -16,11 +16,19 @@
 // attack AbilityForm's job (tryActivate), per §6. This file owns what
 // happens AFTER the ability fires.
 
+namespace data {
+struct WeaponForm;
+}
+
 namespace gameplay {
 
 struct DamageEvent; // stats/Damage.hpp — mutated by applyBlock
 
 // Idle -> Windup -> Active (the damaging sweep) -> Recovery -> Idle.
+// Windup and Active are committed: nothing starts another attack. Recovery
+// plays out by itself back to Idle, but once open (SwingTiming::chain) a
+// new attack cuts it short and goes on as the next of the chain
+// (chainSwing).
 // A swing still held at the end of its windup detours through Charging
 // (blade held back) until the caller releases it (releaseCharge).
 enum class SwingPhase : u8 { Idle, Windup, Charging, Active, Recovery };
@@ -30,13 +38,18 @@ enum class SwingPhase : u8 { Idle, Windup, Charging, Active, Recovery };
 enum class SwingKind : u8 { Light, Heavy };
 
 // Per-phase durations, straight from WeaponForm (§5 moddable:
-// swingWindup / swingActive / swingRecovery / heavyChargeSeconds).
+// swingWindup / swingActive / swingRecovery / heavyChargeSeconds /
+// swingChain), read by swingTimingOf.
 struct SwingTiming {
     f32 windup { 0.25f };
     f32 active { 0.20f };
     f32 recovery { 0.35f };
     f32 charge { 0.8f }; // Charging time to a full (heavy) charge
+    // Into the Recovery, from when a new attack may cut in: the blow's
+    // follow-through is never lost.
+    f32 chain { 0.1f };
 };
+SwingTiming swingTimingOf(const data::WeaponForm& weapon);
 
 // Runtime-only component (registered in registerGameplayComponents, like
 // AbilitySystem): transient per-swing state — a save mid-swing just drops
@@ -44,6 +57,7 @@ struct SwingTiming {
 struct MeleeSwing {
     SwingPhase phase { SwingPhase::Idle };
     f32 t { 0.0f };     // seconds into the current phase
+    u32 combo { 0 };    // place in the chain: 0 = started from rest
     vector<u64> struck; // entities already hit THIS swing (once per swing)
     // Perfect parry: how long the guard has been up (-1 = down).
     // A block landing while this is inside the perfect window parries.
@@ -53,11 +67,26 @@ struct MeleeSwing {
     bool holdCharge { false };
     SwingKind kind { SwingKind::Light };
     f32 charge { 0.0f }; // charge fraction at release (0..1), kept to Idle
+    // The blow met something: seconds the swing (and whoever took it) hangs
+    // before going on.
+    f32 hitStop { 0.0f };
+    // Where the blade was at the last hit test of this Active window (see
+    // advanceBlade); none yet when `bladeKnown` is false.
+    bool bladeKnown { false };
+    Vec3 bladeGrip { 0.0f };
+    Vec3 bladeTip { 0.0f };
 };
 
 // Per-frame guard clock (call from the same place that decides
 // `blocking`): counts up while the guard is raised, -1 when down.
 void tickGuard(MeleeSwing& swing, bool blocking, f32 dt);
+
+// Hangs a swing on its target; the longest of several hits counts.
+void stopOnHit(MeleeSwing& swing, f32 seconds);
+// What is left of `dt` once the hang has taken its share. updateSwing calls
+// it; whatever else moves with the swing (an NPC's animation) must be given
+// the same remainder.
+f32 passHitStop(MeleeSwing& swing, f32 dt);
 
 // THE phase transition (enum + flat switches: every change goes
 // through one function). Resets the phase clock; entering Windup clears
@@ -67,6 +96,12 @@ void setSwingPhase(MeleeSwing& swing, SwingPhase phase);
 // Starts a swing if Idle (call after the ability activated). False = a
 // swing is already in flight.
 bool startSwing(MeleeSwing& swing);
+
+// A new attack may cut in now: the Recovery is open.
+bool chainOpen(const MeleeSwing& swing, const SwingTiming& timing);
+// Cuts the Recovery short with the next swing of the chain. False = nothing
+// open to cut into.
+bool chainSwing(MeleeSwing& swing, const SwingTiming& timing);
 
 // Data-timed phase advance. The anim-event override below can shortcut
 // the windows when a clip carries authored events. Charging never ends
@@ -124,6 +159,24 @@ CapsuleSegment humanoidCapsule(const Vec3& feet, bool crouched = false);
 // The two above composed: does the blade/arrow segment touch the actor?
 bool segmentHitsActor(const Vec3& a0, const Vec3& a1, const Vec3& feet,
                       bool crouched = false);
+
+// What the blade crossed since the last hit test. A frame may cover a third
+// of a strike: testing only where the blade stands lets it jump over a
+// target.
+struct BladeSweep {
+    Vec3 fromGrip {};
+    Vec3 fromTip {};
+    Vec3 grip {};
+    Vec3 tip {};
+};
+// Records where the blade stands (world space) and returns the stretch
+// since the previous call of the same Active window — no stretch on the
+// first. Call it once per frame of the window, whoever is in reach.
+BladeSweep advanceBlade(MeleeSwing& swing, const Vec3& grip, const Vec3& tip);
+// segmentHitsActor over the whole stretch, the blade turning about its
+// grip between the two ends.
+bool sweepHitsActor(const BladeSweep& sweep, const Vec3& feet,
+                    bool crouched = false);
 
 // The head: a sphere at the top of the humanoid capsule (an arrow
 // headshot, docs/STATS.md §4). [cpp-tuning] radius 0.15.

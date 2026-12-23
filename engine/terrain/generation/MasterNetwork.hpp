@@ -170,7 +170,7 @@ MasterNetwork computeMasterNetwork(const ProceduralControls& controls,
                                    const MasterNetworkParams& params,
                                    i32 superX, i32 superZ);
 
-// The DISK cache of the super-cell networks (docs/CPU-PERF.md, Z1): a
+// The DISK cache of the super-cell networks (docs/archive/chantiers/CPU-PERF.md, Z1): a
 // network is a pure function of (params, super cell) and costs seconds
 // of analytic sampling (6-7 s per map at 6 us a sample) — paid by
 // every bake (the imprint) and every load (the far water, the spawn

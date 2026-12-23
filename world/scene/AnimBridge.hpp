@@ -5,6 +5,7 @@
 
 #include "data/forms/FormDatabase.hpp"
 #include "engine/anim/Anim.hpp"
+#include "engine/anim/Retarget.hpp"
 
 // Forms -> anim runtime mapping. The engine's anim
 // module consumes plain structs (rule n°2 of the pass: engine never sees
@@ -31,9 +32,12 @@ namespace world {
 using ClipResolver = std::function<std::optional<anim::AnimClip>(
     const core::Guid& asset, const str& animationName)>;
 
+// `skeleton` = the one the resolved clips play on: the gaits of a blended
+// state are lined up on its feet (without it they are mixed as they come).
 std::optional<anim::GraphDesc> buildAnimGraph(
     const data::FormDatabase& forms, const core::Guid& graphId,
-    const ClipResolver& resolveClip);
+    const ClipResolver& resolveClip,
+    const anim::Skeleton* skeleton = nullptr);
 
 // Session-aware variant (anim preview): the SAME mapping, but
 // forms are read through an EditSession so unsaved drafts and
@@ -42,7 +46,8 @@ std::optional<anim::GraphDesc> buildAnimGraph(
 // sorted by (editorId, guid) — deterministic within a session.
 std::optional<anim::GraphDesc> buildAnimGraph(
     const data::EditSession& session, const core::Guid& graphId,
-    const ClipResolver& resolveClip);
+    const ClipResolver& resolveClip,
+    const anim::Skeleton* skeleton = nullptr);
 
 // Actor visual resolution: ActorForm.appearance ->
 // what to draw. v1 picks the FIRST filled slot mesh (a single body mesh);
@@ -56,5 +61,13 @@ struct ActorVisual {
 };
 std::optional<ActorVisual> resolveActorVisual(const data::FormDatabase& forms,
                                               const data::ActorForm& actor);
+
+// The retargeting table for clips of `source` played on `target`: the
+// RetargetMapForm that binds the most joints (ties: first in load order).
+// An empty map (no table binds anything) means the clip cannot be carried
+// over.
+anim::RetargetMap resolveRetargetMap(const data::FormDatabase& forms,
+                                     const anim::Skeleton& source,
+                                     const anim::Skeleton& target);
 
 } // namespace world

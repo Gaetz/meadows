@@ -149,7 +149,7 @@ void EditorScene::onEnter() {
 
 void EditorScene::reload() {
     // Synchronous on purpose: this is the dev
-    // GameDB editor — a blocking reload is simpler (§10) and safer than
+    // GameDB editor — a blocking reload is simpler and safer than
     // async here (no world in flight, nothing to keep interactive).
     stack = data::loadPluginStack(pluginDir, config, types);
     db = std::make_unique<data::FormDatabase>();

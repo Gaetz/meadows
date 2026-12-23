@@ -210,14 +210,19 @@ VegetationSystem::buildChunkCliff(const TerrainParams& params,
         const f32 wz = worldZ(x, z);
         const f32 h = terrain::height(params, wx, wz);
         return h < params.seaLevel + 0.5f ||
+               terrain::handShaped(params, wx, wz) ||
                terrain::onPath(params, wx, wz,
                                kPathClearance + kCliffPathMargin) ||
                terrain::underLocalWater(params, wx, wz, h, 0.3f) ||
                (params.water && overRiver(*params.water, rivers, wx, wz));
     };
     ground.core = [&](f32 x, f32 z) {
-        return terrain::onPath(params, worldX(x, z), worldZ(x, z),
-                               kPathClearance);
+        const f32 wx = worldX(x, z);
+        const f32 wz = worldZ(x, z);
+        return terrain::onPath(params, wx, wz, kPathClearance) ||
+               // A block rooted beside a levelled pad must not lean over it.
+               (terrain::handShaped(params, wx, wz) &&
+                1.0f - terrain::normal(params, wx, wz).y < look.blocks.slopeMin);
     };
     built.mesh = rock::bakeCliff(blocks, ground).mesh;
     if (built.mesh.indices.empty()) {

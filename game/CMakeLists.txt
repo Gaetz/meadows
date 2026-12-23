@@ -71,6 +71,11 @@ add_executable(true-adventurer
     scenes/NpcMovement.cpp
     scenes/NpcScheduleController.cpp
     scenes/LooseProps.cpp
+    CharacterLibrary.cpp
+    scenes/CharacterBench.cpp
+    scenes/FootGround.cpp
+    scenes/PlayerBody.cpp
+    scenes/ChargenScreen.cpp
     scenes/NpcSpawner.cpp
     scenes/OptionsController.cpp
     scenes/PlayerController.cpp

@@ -64,3 +64,9 @@ vulkan-spirv-cache/
 # terrain: game/data/base/terrain/materials.toml. The rest of the
 # downloads (previews, unused maps, other formats) stays local.
 assets-src/
+
+# The first-person animation pack: a bought asset, its licence not cleared
+# for this repository (docs/PERSONNAGES.md). The game plays the base clips
+# where it is absent.
+game/data/mods/first-person-pack/
+game/data/mods/first-person-pack.toml

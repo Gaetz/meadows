@@ -70,7 +70,7 @@ Every successful activation of that ability grants the XP (and fires an
 one threshold record — the skill itself is never touched.
 
 ➡ **The complete reference lives in
-[MODDING-EFFECTS.md](../docs/MODDING-EFFECTS.md)** — every field of
+[Effects reference](modding-effects.md)** — every field of
 `EffectForm`/`AbilityForm`, the full attribute list, and recipes for
 damage, DoTs, drugs, afflictions, buildup statuses and abilities.
 

@@ -247,6 +247,8 @@ An ability is a data record that references up to three `EffectForm` GUIDs.
 | `cooldown` | GUID | — | `EffectForm` applied to **self**; its `grantedTag` is the cooldown gate |
 | `effect` | GUID | — | `EffectForm` applied to the **target** |
 | `costPolicy` | string | `""` | How the cost is gated: `""` auto, `"permissive"`, `"strict"` |
+| `script` | string | `""` | Lua run as a coroutine once activated: `wait(t)`, `self:applyEffect(guid)`, `target` |
+| `skill` | GUID | — | The `SkillForm` each activation trains (see [Effects & abilities](effects-and-abilities.md)) |
 
 **Cost policy:** Controls whether the caster needs the **full** cost to activate.
 

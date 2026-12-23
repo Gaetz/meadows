@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U6-gas-stats.md
+// Subsystem map: docs/ARCHITECTURE.md §4
 
 #include <iterator>
 #include <optional>

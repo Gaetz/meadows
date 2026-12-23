@@ -11,6 +11,11 @@
   quaternius.itch.io. Same 65-joint skeleton (names, order, bind pose) as
   UAL1, so its 43 clips play on the UAL1 mannequin (asset guid ...101):
   knockdown / get-up, sword combos, shield, block, farming, zombie...
+- `fp_sword.glb` — the player's own sword clips, made for the eye:
+  `FP_Sword_Guard`, `FP_Sword_CutLeft`, `FP_Sword_CutRight`. Written by
+  `tools/scripts/gen_first_person_anims.py` (its keys are the source: edit
+  them, not the file); the rig, the closed fingers and the standing legs are
+  taken from UAL1 (CC0).
 - `character_cc0.glb` (chantier 1, B2) — "Fox" by PixelMannen (model, CC0),
   rig + animations by @tomkranis (CC-BY 4.0), from
   KhronosGroup/glTF-Sample-Assets. Rigged sample with embedded clips

@@ -146,7 +146,7 @@ et les tests partagent le même mappage `game::makeTerrainBakeParams`).
 
 ### Le sol continent (étage 0 bis)
 
-Depuis le 2026-11-02 l'érosion n'est plus cuite carte par carte : une
+L'érosion n'est pas cuite carte par carte : une
 passe unique érode et perce **tout le continent** (la super-cellule de
 49 km du réseau maître) à 16 m, et chaque carte en **découpe** son
 étape 1. Deux cartes voisines lisent donc le même réseau de vallées :

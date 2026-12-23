@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U2-rhi-gl.md
+// Subsystem map: docs/RENDERING.md
 
 #include <iterator>
 #include <optional>
@@ -11,7 +11,7 @@ namespace rhi {
 
 // Which graphics API drives the Device. Chosen at runtime (§2.1); one binary
 // holds every backend it was compiled with (which ones are compiled is a
-// compile-time CMake gate — MEADOWS_RHI_VULKAN / _GL46 / _GL41). The startup
+// compile-time CMake gate — MEADOWS_RHI_VULKAN). The startup
 // selection is a preference/fallback chain (Vulkan -> GL); see Device::create.
 enum class Backend {
     OpenGL, // GL 4.6 (DSA) with a GL 4.1 fallback inside createGlDevice

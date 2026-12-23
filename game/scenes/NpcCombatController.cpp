@@ -734,13 +734,11 @@ void NpcCombatController::updateSwing(
     // concepts; NPCs don't dodge yet).
     auto& swing = npc.entity.get_mut<gameplay::MeleeSwing>();
     if (swing.phase != gameplay::SwingPhase::Idle && npcWeapon) {
+        const bool wasActive = swing.phase == gameplay::SwingPhase::Active;
         for (const str& name : npc.pendingAnimEvents) {
             gameplay::onSwingAnimEvent(swing, name);
         }
-        const gameplay::SwingTiming timing {
-            npcWeapon->swingWindup, npcWeapon->swingActive,
-            npcWeapon->swingRecovery, npcWeapon->heavyChargeSeconds
-        };
+        const gameplay::SwingTiming timing = gameplay::swingTimingOf(*npcWeapon);
         // A full charge releases at once; the heavy's extra cost refused
         // (exhausted) = the swing lands light.
         if (swing.phase == gameplay::SwingPhase::Charging &&
@@ -783,23 +781,24 @@ void NpcCombatController::updateSwing(
                          : (!followerActive && ctx.player &&
                             ctx.playerEntity.is_alive() && !ctx.godMode &&
                             (!playerOutOfFight(ctx) || npc.finishing));
-        if (swing.phase == gameplay::SwingPhase::Active &&
-            npc.handJoint >= 0 && ctx.playMode && defenderValid) {
-            const auto& transform = npc.entity.get<world::Transform>();
-            const Mat4 world =
-                glm::translate(Mat4 { 1.0f }, transform.position) *
-                glm::mat4_cast(transform.rotation);
-            anim::modelMatrices(npc.rig->skeleton, npc.pose,
-                                jointScratch);
-            const Mat4 hand =
-                world *
-                jointScratch[static_cast<size_t>(npc.handJoint)] *
-                kSwordGrip;
-            const Vec3 grip { hand[3] };
-            const Vec3 bladeDir = glm::normalize(Vec3 { hand[1] });
-            const Vec3 tip =
+        const std::optional<Mat4> socket =
+            // The frame that closes the window is posed past its end: the
+            // blade's last stretch is still to test.
+            (swing.phase == gameplay::SwingPhase::Active || wasActive) &&
+                    ctx.playMode
+                ? npcWeaponSocket(npc, jointScratch)
+                : std::nullopt;
+        gameplay::BladeSweep blade;
+        if (socket) {
+            const Vec3 grip { (*socket)[3] };
+            const Vec3 bladeDir = glm::normalize(Vec3 { (*socket)[1] });
+            blade = gameplay::advanceBlade(
+                swing, grip,
                 grip + bladeDir * (npcWeapon->bladeLength *
-                                   npcWeapon->hitTolerance);
+                                   npcWeapon->hitTolerance));
+        }
+        if (socket && defenderValid) {
+            const auto& transform = npc.entity.get<world::Transform>();
             const Vec3 feet =
                 entityTarget
                     ? defenderEntity.get<world::Transform>().position
@@ -820,7 +819,7 @@ void NpcCombatController::updateSwing(
             // A crouched player is half the target (sneak rule).
             const bool crouched = !entityTarget && playerSneaking;
             if (!dodging &&
-                gameplay::segmentHitsActor(grip, tip, feet, crouched) &&
+                gameplay::sweepHitsActor(blade, feet, crouched) &&
                 gameplay::registerStrike(swing, defenderEntity.id())) {
                 // The exchange rules (crit window, guard cone,
                 // perfect parry, events, cues) live in ONE place,

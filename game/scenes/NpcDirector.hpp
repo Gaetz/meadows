@@ -6,11 +6,13 @@
 #include <unordered_map>
 #include <vector>
 
+#include "engine/anim/FootPlant.hpp"
 #include "engine/anim/Anim.hpp"          // anim::GraphDesc/GraphInstance/Pose/Skeleton
 #include "engine/core/Defines.hpp"
 #include "engine/core/Guid.hpp"
 #include "engine/ecs/World.hpp"          // ecs::Entity, ecs::World
 #include "engine/nav/Nav.hpp"            // nav::Navigator
+#include "engine/render/SceneView.hpp"   // RenderSnapshot::SkinnedPart
 #include "engine/rhi/Rhi.hpp"            // rhi::*Handle
 #include "game/scenes/NpcCombatController.hpp" // the in-combat half
 #include "game/scenes/NpcScheduleController.hpp" // the peaceful-life half
@@ -76,7 +78,7 @@ class ProjectileDirector; // Archer NPCs
 extern const Mat4 kSwordGrip;
 extern const Mat4 kSwordGuardGrip;
 
-// Per-NPC runtime state (non-reflected — docs/HORIZONTAL-PASS.md §H5).
+// Per-NPC runtime state (non-reflected — docs/ARCHITECTURE.md §4.6).
 // uptr in the owning vector: the
 // GraphInstance references Npc::graph — addresses must survive vector growth.
 // The DRAW state (palette SSBO, model UBO, bind groups) moved behind
@@ -89,6 +91,19 @@ struct Npc {
     // instead of an entity id.
     str editorId;
     const RigData* rig { nullptr };
+    // A morphed character (docs/PERSONNAGES.md): its own baked skeleton
+    // (`rig` points at it), the skeleton its clips were retargeted onto
+    // and the joint those clips move — see poseNpc. The runs of the mesh
+    // it draws, each under its own tint.
+    RigData characterRig;
+    const anim::Skeleton* clipSkeleton { nullptr };
+    i32 hipsJoint { -1 };
+    anim::FootPlanter feet;
+    bool feetBound { false };
+    // Between the hand joint and the grip: the frame of the clips' own
+    // rig, for a morphed character (identity otherwise).
+    Mat4 handFrame { 1.0f };
+    vector<render::RenderSnapshot::SkinnedPart> parts;
     anim::GraphDesc graph; // owns the clips; `anim` references it
     uptr<anim::GraphInstance> anim;
     anim::Pose pose;
@@ -216,6 +231,7 @@ struct Npc {
     // The EQUIPPED weapon's model guid, resolved in update() where the
     // FormDatabase lives (extract has no forms access).
     core::Guid weaponModel;
+    core::Guid weaponMaterial;
     // The first Faction.* tag — what the OnDeath event carries
     // (quest kill filters, crime factions).
     gameplay::GameplayTag factionTag {};
@@ -309,6 +325,19 @@ struct NpcContext {
 // NpcScheduleController), and draws them. The scene still reads the
 // list (npcs()) for player attack/crime, the shadow caster pass, the debug
 // UI, the editor pick and the console.
+// The NPC's pose this frame, from its graph, and the bone palette from it.
+// A morphed character plays clips retargeted onto its base's reference
+// skeleton: its hips are then fitted to its own proportions.
+// With `physics`, the feet follow the ground under them, by `share`.
+void poseNpc(Npc& npc, f32 dt = 0.0f,
+             const phys::PhysicsWorld* physics = nullptr, f32 share = 1.0f);
+
+// The weapon in the NPC's hand, in world space, as posed: the grip at the
+// origin, the blade along +y. The one definition behind the drawn blade
+// and the one that hits. nullopt when the rig has no hand. `scratch` is
+// the caller's, to spare an allocation a frame.
+std::optional<Mat4> npcWeaponSocket(const Npc& npc, vector<Mat4>& scratch);
+
 class NpcDirector {
 public:
     // Cell streaming makes NPC entities come and go: prune dead ones (freeing
@@ -331,6 +360,11 @@ public:
     // handles) — the renderer draws ONLY from the packet. Called after
     // update() so the extract carries this frame's pose.
     void extract(render::RenderSnapshot& out) const;
+    CharacterLibrary& characters() { return spawner_.characterLibrary(); }
+    const RigData* rig(assets::AssetDatabase& assetDb,
+                       const core::Guid& asset) {
+        return spawner_.rig(assetDb, asset);
+    }
 
     // onExit teardown: destroy every NPC's skin geometry and drop the
     // caches, so a re-enter starts clean.

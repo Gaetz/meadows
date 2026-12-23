@@ -1,6 +1,6 @@
 #pragma once
 
-// Subsystem map: docs/AUDIT/U8-narrative-script-seams.md
+// Subsystem map: docs/ARCHITECTURE.md §5
 
 #include <unordered_map>
 
