@@ -851,3 +851,11 @@ voir `docs/RENDERING.md`. Mesuré au même point de vue : 37,5 ms GPU contre
 **Limite** : le corps est posé après le test de touche. L'arrêt fige donc
 l'image qui suit le contact ; vers 15 images par seconde, la lame s'arrête un
 peu après la cible.
+
+### 2026-12-23 — la main et l'épée ne tremblent plus
+
+Signalé par le dev, immobile comme en marche. Deux causes : le corps était
+posé avant que le joueur et la caméra ne bougent (une image de retard, que
+l'ancienne course du rendu compensait en partie), et loin de l'origine les
+positions perdent leur demi-millimètre. Voir `docs/RENDERING.md`, « held
+before the eye ». La lame lue par le test de touche est la même pose.

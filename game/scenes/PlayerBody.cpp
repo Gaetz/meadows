@@ -862,8 +862,18 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
     const Vec3 origin =
         frame.feet - forward * kBodyBack +
         Vec3 { 0.0f, frame.eyeHeight - bodyEyeHeight_, 0.0f };
-    world_ = glm::translate(Mat4 { 1.0f }, origin) *
-             glm::rotate(Mat4 { 1.0f }, turn, Vec3 { 0.0f, 1.0f, 0.0f });
+    const Mat4 facing =
+        glm::rotate(Mat4 { 1.0f }, turn, Vec3 { 0.0f, 1.0f, 0.0f });
+    world_ = glm::translate(Mat4 { 1.0f }, origin) * facing;
+    // From the eye: the eye's height cancels out of it, what is left is the
+    // small gap between the eye and the feet it stands over.
+    const Vec3 over { frame.feet.x - frame.eye.x,
+                      frame.feet.y + frame.eyeHeight - frame.eye.y,
+                      frame.feet.z - frame.eye.z };
+    fromEye_ = glm::translate(Mat4 { 1.0f },
+                              over - forward * kBodyBack -
+                                  Vec3 { 0.0f, bodyEyeHeight_, 0.0f }) *
+               facing;
     armsWorld_ = world_ * turnWithLook;
 }
 
@@ -879,7 +889,7 @@ void PlayerBody::extract(render::RenderSnapshot& out) const {
     extractTrail(out);
     out.skinned.push_back({ kPlayerBodyId, world_, Vec4 { 1.0f }, vertices_,
                             indices_, indexCount_, palette_,
-                            std::move(parts) });
+                            std::move(parts), true, fromEye_ });
 }
 
 // The ribbon the blade left over the last instants: read from the clip's own
@@ -932,11 +942,19 @@ void PlayerBody::extractTrail(render::RenderSnapshot& out) const {
 }
 
 std::optional<Mat4> PlayerBody::weaponSocket() const {
+    return socketIn(world_);
+}
+
+std::optional<Mat4> PlayerBody::weaponSocketFromEye() const {
+    return socketIn(fromEye_);
+}
+
+std::optional<Mat4> PlayerBody::socketIn(const Mat4& space) const {
     if (!shown_ || !held_ || hands_[0] < 0 ||
         static_cast<size_t>(hands_[0]) >= jointModel_.size()) {
         return std::nullopt;
     }
-    return world_ * jointModel_[static_cast<size_t>(hands_[0])] *
+    return space * jointModel_[static_cast<size_t>(hands_[0])] *
            assets_->weaponHandFrame * kSwordGrip * set_->grip;
 }
 

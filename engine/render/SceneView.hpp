@@ -90,6 +90,11 @@ struct RenderSnapshot {
         // The mesh's uv is metalness and roughness, not texture coordinates
         // (metal_light.glsl).
         bool metal { false };
+        // Held before the eye: placed by `eyeTransform`, relative to the
+        // camera's position, so it is steady however far from the origin
+        // the world stands. `transform` still lights it and casts it.
+        bool fromEye { false };
+        Mat4 eyeTransform { 1.0f };
     };
     vector<MeshInstance> meshes;
 
@@ -170,6 +175,8 @@ struct RenderSnapshot {
         // Empty = the whole mesh in one draw, under `tint`. The shadow pass
         // always casts the whole mesh.
         vector<SkinnedPart> parts;
+        bool fromEye { false }; // as MeshInstance's
+        Mat4 eyeTransform { 1.0f };
     };
     vector<SkinnedInstance> skinned;
 };

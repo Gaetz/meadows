@@ -708,6 +708,14 @@ MoltenVK exposes no RT anyway).
   longer trail a frame behind the skinned poses. A static mesh is written
   once. **Rule: `updateBuffer` on anything that moves belongs outside a
   render pass.**
+- **What is held before the eye is placed from the eye** (`fromEye` +
+  `eyeTransform` on mesh and skinned instances, `eye_clip.glsl`): at 4 km
+  from the origin a world position is good to half a millimetre, one to two
+  pixels at arm's length. `transform` still serves lighting and shadows.
+  Two companions: the player's body and weapon are posed AFTER he and the
+  camera moved (`LandscapeScene::update`), and `Camera3D::view` turns at the
+  origin before it moves. Measured, hand in view, frame to frame: 50 to 300
+  mm walking and up to 4 mm standing before, 0.1 to 0.3 mm after.
 - Screen-space god rays remain (foliage, sunsets — taste call),
   deliberately CLOUD-BLIND (a cloud coupling was tried 2026-07-30 and
   reverted: it overpowered and drowned the tree/ground occluders). The

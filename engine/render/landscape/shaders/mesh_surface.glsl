@@ -23,6 +23,7 @@ layout(std140, binding = 1) uniform ModelUbo {
     vec4 uMeshInfo;
     // x = 1: metal — the uv is metalness and roughness (metal_light.glsl).
     vec4 uMeshInfo2;
+    mat4 uEyeModel; // the vertex stage's (eye_clip.glsl)
 };
 
 layout(location = 0) in vec3 vNormal;

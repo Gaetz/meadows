@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -37,7 +39,10 @@ struct Camera3D {
             up = glm::cross(right(), ahead) * std::cos(roll) +
                  right() * std::sin(roll);
         }
-        return glm::lookAt(position, position + ahead, up);
+        // Turned at the origin, then moved: far from it, `position + ahead`
+        // loses the last bits of the direction and the whole view shivers.
+        return glm::lookAt(Vec3 { 0.0f }, ahead, up) *
+               glm::translate(Mat4 { 1.0f }, -position);
     }
 
     Mat4 proj(f32 aspect) const {

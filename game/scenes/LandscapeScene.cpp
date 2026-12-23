@@ -1564,16 +1564,21 @@ void LandscapeScene::update(f32 dt) {
     // The bench poses its character even with the simulation paused: it
     // is looked at from the spectator view.
     characterBench.update(makeCharacterBenchContext(), dt);
-    updatePlayerBody(gates.simPaused ? 0.0f : dt);
     extractScene();
     if (!gates.simPaused) {
         updateActorsAndFx(dt);
     }
     updateAmbientAndAudio(dt);
     extractFx();
-    extractViewmodel();
     updateAtmosphere(dt);
     updateInput(dt, gates.uiPaused);
+    // What the player holds before his eye is placed once the eye is where
+    // the frame is drawn from. Placed any earlier it is a frame late, by as
+    // much as he moved or turned: the hand shakes. (The blade the next hit
+    // test reads is this same pose.)
+    updatePlayerBody(gates.simPaused ? 0.0f : dt);
+    playerBody.extract(snapshot);
+    extractViewmodel();
     // Remember the active gameplay mode (outside menus) so a menu returns here
     // on Escape. Defaults to Play, so the boot main menu closes into Play.
     if (!(uiCreated && screenStack.modalOpen())) {
@@ -2018,7 +2023,6 @@ void LandscapeScene::extractFx() {
     npcDirector.extract(snapshot);
     resolveMeshMaterials(forms, snapshot, firstWeapon);
     characterBench.extract(snapshot);
-    playerBody.extract(snapshot);
     projectileDirector.extract(snapshot); // Arrows in flight/planted
 }
 
@@ -2038,7 +2042,7 @@ void LandscapeScene::extractViewmodel() {
     const Vec3 up = glm::normalize(glm::cross(right, fwd));
     const Mat4 basis { Vec4 { right, 0.0f }, Vec4 { up, 0.0f },
                        Vec4 { -fwd, 0.0f },
-                       Vec4 { cam.position, 1.0f } };
+                       Vec4 { 0.0f, 0.0f, 0.0f, 1.0f } };
     // The viewmodel shows the EQUIPPED weapon (loot a club, equip
     // it, see it) — the swing's weapon while one is in flight, the
     // scene fallback only without any equipment.
@@ -2057,15 +2061,25 @@ void LandscapeScene::extractViewmodel() {
     // front); otherwise the socket follows the swing arc.
     // In the animated hand where the body is drawn; on the simulated
     // socket otherwise (no character base on this machine).
-    const std::optional<Mat4> inHand = playerBody.weaponSocket();
+    const std::optional<Mat4> inHand = playerBody.weaponSocketFromEye();
     const Mat4 pose =
         inHand ? *inHand
                : basis * (swing.guardSeconds >= 0.0f
                               ? gameplay::guardSocketLocal()
                               : gameplay::swingSocketLocal(swing, timing));
+    // Everything here is placed from the eye (MeshInstance::fromEye).
+    const auto hold = [&](const core::Guid& model, const core::Guid& material,
+                          const Mat4& fromEye) {
+        snapshot.meshes.push_back(
+            { model, material,
+              glm::translate(Mat4 { 1.0f }, cam.position) * fromEye });
+        render::RenderSnapshot::MeshInstance& held = snapshot.meshes.back();
+        held.giOccluder = false; // viewmodel (see seam)
+        held.fromEye = true;
+        held.eyeTransform = fromEye;
+    };
     const WeaponVisual visual = weaponVisual(weapon);
-    snapshot.meshes.push_back({ visual.model, visual.material, pose });
-    snapshot.meshes.back().giOccluder = false; // viewmodel (see seam)
+    hold(visual.model, visual.material, pose);
     resolveMeshMaterials(forms, snapshot, snapshot.meshes.size() - 1);
     // While the bow is drawn, a nocked arrow rides the viewmodel
     // and slides BACK with the charge — Rx(-90°)
@@ -2078,9 +2092,7 @@ void LandscapeScene::extractViewmodel() {
                                   -0.42f + charge * 0.22f }) *
             glm::rotate(Mat4 { 1.0f }, glm::radians(-90.0f),
                         Vec3 { 1.0f, 0.0f, 0.0f });
-        snapshot.meshes.push_back(
-            { arrowMeshGuid(), core::Guid {}, basis * arrowLocal });
-        snapshot.meshes.back().giOccluder = false; // viewmodel
+        hold(arrowMeshGuid(), core::Guid {}, basis * arrowLocal);
     }
 }
 
@@ -2654,8 +2666,8 @@ render::Camera3D LandscapeScene::pictureCamera() const {
 }
 
 // The body follows the capsule and the camera, and plays what the swing
-// says. Runs before the player's own update of the next frame reads the
-// blade: one frame of lag between the pose and the hit test.
+// says. Runs right after they moved; the player's own update of the next
+// frame reads the blade.
 void LandscapeScene::updatePlayerBody(f32 dt) {
     PlayerBody::Frame frame;
     frame.visible = mode == SceneMode::Play && playerController.body() &&
@@ -2663,6 +2675,7 @@ void LandscapeScene::updatePlayerBody(f32 dt) {
                     playerBody.ensure(makePlayerBodyContext());
     if (frame.visible) {
         frame.feet = playerController.body()->position();
+        frame.eye = flyCamera.camera.position;
         frame.yaw = flyCamera.camera.yaw;
         frame.pitch = flyCamera.camera.pitch;
         frame.eyeHeight =

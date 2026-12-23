@@ -61,6 +61,7 @@ public:
         f32 yaw { 0.0f };   // the camera's
         f32 pitch { 0.0f }; // the camera's: the arms turn with the look
         f32 eyeHeight { 1.6f };
+        Vec3 eye { 0.0f }; // the camera the picture is taken from
         // The melee weapon in hand; null = none drawn, or one the body does
         // not animate (fists, a bow: they keep the simulated viewmodel).
         const data::WeaponForm* weapon { nullptr };
@@ -112,6 +113,9 @@ public:
     // grip at its origin, the blade along its +y. nullopt while the body
     // is not shown or does not hold the weapon: the simulated one serves.
     std::optional<Mat4> weaponSocket() const;
+    // The same, relative to Frame::eye: what the held weapon is drawn by
+    // (RenderSnapshot::MeshInstance::eyeTransform).
+    std::optional<Mat4> weaponSocketFromEye() const;
 
 private:
     // One clip of the body, on the base's reference skeleton. The right
@@ -212,7 +216,9 @@ private:
     Vec3 chestRest_ { 0.0f }; // model space (the rig rests unrotated)
     f32 bodyEyeHeight_ { 1.55f };
 
+    std::optional<Mat4> socketIn(const Mat4& space) const;
     Mat4 world_ { 1.0f };
+    Mat4 fromEye_ { 1.0f }; // world_, relative to the camera's position
     Mat4 armsWorld_ { 1.0f }; // the arms' space: the look followed
     const Clip* trailClip_ { nullptr }; // null = no blade in flight
     f32 trailTime_ { 0.0f };

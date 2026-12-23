@@ -831,12 +831,15 @@ private:
         Mat4 model { 1.0f };
         Vec4 tint { 1.0f };
         Vec4 info { 0.0f }; // x = emissive, y = tint masked by albedo alpha
-        // x = character material (skinned.frag), or 1 = metal (mesh_surface).
+        // x = character material (skinned.frag), or 1 = metal (mesh_surface);
+        // y = held before the eye: the projection's depth constant (eye_clip).
         Vec4 info2 { 0.0f };
+        Mat4 eyeModel { 1.0f };
         bool operator==(const ModelUniforms&) const = default;
     };
     void uploadInstances(engine::FrameContext& frame,
-                         const render::RenderSnapshot& snapshot);
+                         const render::RenderSnapshot& snapshot,
+                         const render::Camera3D& camera);
     struct MeshDraw {
         rhi::UniqueBuffer ubo;
         ModelUniforms written; // what `ubo` holds

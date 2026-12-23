@@ -831,7 +831,16 @@ void WorldRenderer::destroyOffscreenTarget(rhi::Device& device) {
 // Here the copies are ordered with the frame, and the shadow passes see the
 // same poses as the lit one.
 void WorldRenderer::uploadInstances(engine::FrameContext& frame,
-                                    const render::RenderSnapshot& snapshot) {
+                                    const render::RenderSnapshot& snapshot,
+                                    const render::Camera3D& camera) {
+    const auto place = [depth = camera.proj(1.0f)[3][2]](
+                           ModelUniforms& uniforms, const auto& instance) {
+        uniforms.model = instance.transform;
+        if (instance.fromEye) {
+            uniforms.eyeModel = instance.eyeTransform;
+            uniforms.info2.y = depth;
+        }
+    };
     const auto uniformBuffer = [&](const ModelUniforms& initial) {
         return rhi::UniqueBuffer { frame.device, frame.device.createBuffer(
             { .usage = rhi::BufferUsage::Uniform,
@@ -848,7 +857,7 @@ void WorldRenderer::uploadInstances(engine::FrameContext& frame,
         const render::RenderSnapshot::MeshInstance& instance =
             snapshot.meshes[i];
         ModelUniforms uniforms;
-        uniforms.model = instance.transform;
+        place(uniforms, instance);
         uniforms.tint = instance.tint;
         uniforms.info.x = instance.emissive;
         if ((instance.dungeon && dungeonPath) ||
@@ -891,7 +900,7 @@ void WorldRenderer::uploadInstances(engine::FrameContext& frame,
         }
         slot->seen = true;
         ModelUniforms uniforms;
-        uniforms.model = instance.transform;
+        place(uniforms, instance);
         uniforms.tint = instance.tint;
         const u64 paletteBytes = instance.palette.size() * sizeof(Mat4);
         if (slot->paletteSsbo.id() == 0) {
@@ -915,7 +924,7 @@ void WorldRenderer::uploadInstances(engine::FrameContext& frame,
             const render::RenderSnapshot::SkinnedPart& part =
                 instance.parts[p];
             ModelUniforms partUniforms;
-            partUniforms.model = instance.transform;
+            place(partUniforms, instance);
             partUniforms.tint = part.tint;
             partUniforms.info.y = part.tintByAlpha ? 1.0f : 0.0f;
             partUniforms.info.z = part.alphaCutout;
@@ -2461,7 +2470,7 @@ void WorldRenderer::render(engine::FrameContext& frame,
         cloudMapPrevious = Vec4 { 0.0f };
     }
 
-    uploadInstances(frame, snapshot);
+    uploadInstances(frame, snapshot, camera);
     recordKeyShadowTiles(frame, snapshot, view, keyShadowPicks);
 
     recordRainOcclusion(frame, snapshot, view, frameData);

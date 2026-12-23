@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include "engine/render/Camera3D.hpp"
+
 #include <glm/gtc/quaternion.hpp>
 
 #include "game/SceneSubmit.hpp"
@@ -196,4 +198,25 @@ TEST_CASE("scene submit: resolveMeshMaterials folds material fields in") {
     CHECK(snapshot.meshes[1].tint.x == doctest::Approx(1.0f));
     CHECK(snapshot.meshes[1].emissive == doctest::Approx(0.0f));
     CHECK_FALSE(snapshot.meshes[1].albedoTexture.isValid());
+}
+
+TEST_CASE("the camera turns the same however far from the origin it stands") {
+    render::Camera3D near;
+    near.yaw = 0.7f;
+    near.pitch = -0.3f;
+    near.roll = 0.02f;
+    render::Camera3D far = near;
+    far.position = { 11234.567f, 829.367f, -9876.543f };
+    // To the bit: a lost one is a shiver of the whole picture.
+    CHECK(Mat3 { near.view() } == Mat3 { far.view() });
+
+    // What is held before the eye is projected from its place relative to
+    // it (shaders/eye_clip.glsl): the full transform, less its column of
+    // world position.
+    const Vec3 held { 0.19f, -0.18f, 0.0f };
+    const Vec4 whole = near.viewProj(1.6f) * Vec4 { held, 1.0f };
+    const Mat4 distant = far.viewProj(1.6f);
+    const Vec4 fromEye = distant * Vec4 { held, 0.0f } +
+                         Vec4 { 0.0f, 0.0f, far.proj(1.0f)[3][2], 0.0f };
+    CHECK(glm::length(whole - fromEye) < 1.0e-6f);
 }
