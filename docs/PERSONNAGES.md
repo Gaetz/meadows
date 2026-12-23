@@ -199,8 +199,10 @@ Un mod ajoute un curseur en déposant un fichier de cible dans le VFS et un
 
 **Distribution** (décision du 22/12, en pensant aux joueurs qui hébergeront
 leurs fichiers) :
-- Les paquets cuits du jeu de base (25 Mo) font partie de l'installation, pas
-  du dépôt git : `fetch_character_assets.py --cook` les refait à l'identique.
+- Les fichiers cuits du jeu de base (`game/data/base/characters/`, 143 Mo)
+  sont **dans le dépôt** depuis le 23/12 : le dev travaille sur deux machines
+  et c'est git qui les synchronise. `fetch_character_assets.py --cook` les
+  refait à l'identique.
 - Une cible de mod est **un fichier isolé**, au format texte de MakeHuman
   (`indice dx dy dz`), que MakeTarget exporte depuis Blender. Pas de cooker à
   faire tourner, et deux mods qui ajoutent des curseurs ne se recouvrent pas.
@@ -671,4 +673,13 @@ gratuit, CC0, en glTF et avec des coups d'épée.
 (pas de mesh d'ombre séparé) ; pas de cinématique inverse, donc la main
 gauche ne tient pas l'épée ; les mains nues et l'arc gardent leur rendu
 d'avant ; rien de tout cela n'a été joué, seulement vu en capture.
+
+### 2026-12-23 — les fichiers cuits entrent dans le dépôt
+
+Décision du dev : il garde les ressources sur ses deux machines de
+développement, donc `game/data/base/characters/` (143 Mo : paquets de
+morphs, pièces ajustées, peaux, cheveux, yeux) est commité tel quel et
+sort du `.gitignore`. Le script reste l'outil pour tout régénérer. À
+faire plus tard : cuire les peaux et les cheveux (106 Mo de PNG) au format
+compressé du moteur, ce qui allégera aussi la mémoire GPU.
 
