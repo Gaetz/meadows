@@ -36,16 +36,6 @@ namespace {
 
 constexpr const char* kTonemapShader = "tonemap";
 
-// std140 ModelUbo mirror (model + tint + info), shared by the mesh and
-// skinned draws.
-struct ModelUniforms {
-    Mat4 model { 1.0f };
-    Vec4 tint { 1.0f };
-    Vec4 info { 0.0f }; // x = emissive, y = tint masked by albedo alpha
-    // x = character material (skinned.frag), or 1 = metal (mesh_surface).
-    Vec4 info2 { 0.0f };
-};
-
 // World-space AABB of a mesh instance: the local bounds through the
 // model matrix, corner-expanded. Shared by the caster/main-pass cull
 // and the GI box inject.
@@ -832,6 +822,120 @@ void WorldRenderer::destroyOffscreenTarget(rhi::Device& device) {
     offscreenHeight = 0;
 }
 
+// --- Per-object uniforms --------------------------------------------------------
+
+// Every moving matrix of the frame, before any pass that reads it. Written
+// inside a pass, an update goes straight to memory the frame in flight may
+// still be reading (rhi::Device::updateBuffer): characters and held weapons
+// were then drawn where the NEXT frame has them, under this frame's camera.
+// Here the copies are ordered with the frame, and the shadow passes see the
+// same poses as the lit one.
+void WorldRenderer::uploadInstances(engine::FrameContext& frame,
+                                    const render::RenderSnapshot& snapshot) {
+    const auto uniformBuffer = [&](const ModelUniforms& initial) {
+        return rhi::UniqueBuffer { frame.device, frame.device.createBuffer(
+            { .usage = rhi::BufferUsage::Uniform,
+              .size = sizeof(ModelUniforms),
+              .dynamic = true },
+            &initial) };
+    };
+    if (meshDraws.size() < snapshot.meshes.size()) {
+        meshDraws.resize(snapshot.meshes.size());
+    }
+    const bool buildingPath = buildingMaterials.ready();
+    const bool dungeonPath = dungeonMaterials.ready();
+    for (size_t i = 0; i < snapshot.meshes.size(); ++i) {
+        const render::RenderSnapshot::MeshInstance& instance =
+            snapshot.meshes[i];
+        ModelUniforms uniforms;
+        uniforms.model = instance.transform;
+        uniforms.tint = instance.tint;
+        uniforms.info.x = instance.emissive;
+        if ((instance.dungeon && dungeonPath) ||
+            (instance.building && buildingPath)) {
+            // y: project the materials from world space (a surface cut
+            // into one mesh per cell runs unbroken across them); z:
+            // meters per tile, 0 = the library's own.
+            uniforms.info.y = instance.worldProjected ? 1.0f : 0.0f;
+            uniforms.info.z = instance.surfaceTile;
+        } else {
+            uniforms.info2.x = instance.metal ? 1.0f : 0.0f;
+        }
+        MeshDraw& draw = meshDraws[i];
+        if (draw.ubo.id() == 0) {
+            draw.ubo = uniformBuffer(uniforms);
+        } else if (draw.written != uniforms) {
+            frame.device.updateBuffer(draw.ubo, &uniforms, sizeof(uniforms),
+                                      0);
+        } else {
+            continue; // most of the world stands still
+        }
+        draw.written = uniforms;
+    }
+
+    for (SkinnedDraw& draw : skinnedDraws) {
+        draw.seen = false;
+    }
+    for (const render::RenderSnapshot::SkinnedInstance& instance :
+         snapshot.skinned) {
+        SkinnedDraw* slot = nullptr;
+        for (SkinnedDraw& draw : skinnedDraws) {
+            if (draw.entityId == instance.entityId) {
+                slot = &draw;
+                break;
+            }
+        }
+        if (!slot) {
+            skinnedDraws.push_back({ instance.entityId });
+            slot = &skinnedDraws.back();
+        }
+        slot->seen = true;
+        ModelUniforms uniforms;
+        uniforms.model = instance.transform;
+        uniforms.tint = instance.tint;
+        const u64 paletteBytes = instance.palette.size() * sizeof(Mat4);
+        if (slot->paletteSsbo.id() == 0) {
+            slot->paletteSsbo = { frame.device, frame.device.createBuffer(
+                { .usage = rhi::BufferUsage::Storage,
+                  .size = paletteBytes,
+                  .dynamic = true },
+                instance.palette.data()) };
+            slot->modelUbo = uniformBuffer(uniforms);
+        } else {
+            frame.device.updateBuffer(slot->modelUbo, &uniforms,
+                                      sizeof(uniforms), 0);
+            frame.device.updateBuffer(slot->paletteSsbo,
+                                      instance.palette.data(), paletteBytes,
+                                      0);
+        }
+        if (slot->parts.size() < instance.parts.size()) {
+            slot->parts.resize(instance.parts.size());
+        }
+        for (size_t p = 0; p < instance.parts.size(); ++p) {
+            const render::RenderSnapshot::SkinnedPart& part =
+                instance.parts[p];
+            ModelUniforms partUniforms;
+            partUniforms.model = instance.transform;
+            partUniforms.tint = part.tint;
+            partUniforms.info.y = part.tintByAlpha ? 1.0f : 0.0f;
+            partUniforms.info.z = part.alphaCutout;
+            partUniforms.info.w = part.twoSided ? 1.0f : 0.0f;
+            partUniforms.info2.x = static_cast<f32>(part.material);
+            SkinnedDraw::Part& state = slot->parts[p];
+            if (state.ubo.id() == 0) {
+                state.ubo = uniformBuffer(partUniforms);
+            } else if (state.written != partUniforms) {
+                frame.device.updateBuffer(state.ubo, &partUniforms,
+                                          sizeof(partUniforms), 0);
+            }
+            state.written = partUniforms;
+        }
+    }
+    // Sweep draws whose NPC was pruned (cell unload / death cleanup).
+    std::erase_if(skinnedDraws,
+                  [](const SkinnedDraw& draw) { return !draw.seen; });
+}
+
 void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
                                         const render::RenderSnapshot& snapshot,
                                         const RenderView& view,
@@ -846,16 +950,13 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
               .depth = render::kDepthOpaque,
               .cull = rhi::CullMode::Back });
     });
-    // meshDraws is indexed by SNAPSHOT POSITION, and the caster pass
-    // recorded into these UBOs earlier this frame under the same
-    // indexing: any reorder/filter of snapshot.meshes between the two
-    // passes would silently shadow one mesh with another's matrix.
+    // meshDraws is indexed by SNAPSHOT POSITION, by the upload and the
+    // caster passes earlier this frame too: any reorder/filter of
+    // snapshot.meshes in between would silently draw one mesh with
+    // another's matrix.
     ENGINE_ASSERT(casterMeshesData == nullptr ||
                   casterMeshesData == snapshot.meshes.data());
     casterMeshesData = nullptr;
-    if (meshDraws.size() < snapshot.meshes.size()) {
-        meshDraws.resize(snapshot.meshes.size());
-    }
     // Generated buildings take their own shader when its material
     // arrays are resident; the plain mesh path otherwise.
     const bool buildingPath = buildingMaterials.ready();
@@ -879,16 +980,12 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
             view.meshCache->resolve(instance.model);
         if (!instanceVisible(cull, instance.transform,
                              view.meshCache->cpuMesh(instance.model))) {
-            continue; // its UBO refreshes the frame it comes back
+            continue;
         }
 
-        // Material fields resolved at extract; only the TEXTURE
-        // residency lookup stays draw-side (it is a GPU cache).
-        ModelUniforms uniforms;
-        uniforms.model = instance.transform;
-        uniforms.tint = instance.tint;
-        uniforms.info.x = instance.emissive;
-        uniforms.info2.x = instance.metal ? 1.0f : 0.0f;
+        // Material fields resolved at extract, uploaded by uploadInstances;
+        // only the TEXTURE residency lookup stays draw-side (it is a GPU
+        // cache).
         rhi::TextureHandle albedo = whiteTexture;
         if (instance.albedoTexture.isValid()) {
             const rhi::TextureHandle resolved =
@@ -899,14 +996,6 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
         }
 
         MeshDraw& draw = meshDraws[i];
-        if (draw.ubo.id() == 0) {
-            draw.ubo = { frame.device, frame.device.createBuffer(
-                { .usage = rhi::BufferUsage::Uniform,
-                  .size = sizeof(ModelUniforms),
-                  .dynamic = true },
-                nullptr) };
-        }
-        frame.device.updateBuffer(draw.ubo, &uniforms, sizeof(uniforms), 0);
         if (draw.group.id() == 0 || draw.boundTexture.id != albedo.id ||
             draw.material != instance.material) {
             // The assignment frees the previous group.
@@ -953,25 +1042,7 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
                                  view.meshCache->cpuMesh(instance.model))) {
                 continue;
             }
-            ModelUniforms uniforms;
-            uniforms.model = instance.transform;
-            uniforms.tint = instance.tint;
-            uniforms.info.x = instance.emissive;
-            // y: project the materials from world space (a surface cut
-            // into one mesh per cell runs unbroken across them); z:
-            // meters per tile, 0 = the library's own.
-            uniforms.info.y = instance.worldProjected ? 1.0f : 0.0f;
-            uniforms.info.z = instance.surfaceTile;
             MeshDraw& draw = meshDraws[i];
-            if (draw.ubo.id() == 0) {
-                draw.ubo = { frame.device, frame.device.createBuffer(
-                    { .usage = rhi::BufferUsage::Uniform,
-                      .size = sizeof(ModelUniforms),
-                      .dynamic = true },
-                    nullptr) };
-            }
-            frame.device.updateBuffer(draw.ubo, &uniforms, sizeof(uniforms),
-                                      0);
             if (draw.plainGroup.id() == 0) {
                 draw.plainGroup = { frame.device,
                                     frame.device.createBindGroup(
@@ -996,13 +1067,10 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
 void WorldRenderer::drawSkinned(engine::FrameContext& frame,
                                     const render::RenderSnapshot& snapshot,
                                     const RenderView& view) {
-    if (snapshot.skinned.empty() && skinnedDraws.empty()) {
+    if (snapshot.skinned.empty()) {
         return;
     }
     ensureSkinnedPipeline(frame.device);
-    for (SkinnedDraw& draw : skinnedDraws) {
-        draw.seen = false;
-    }
     bool any = false;
     bool twoSidedBound = false; // which of the two pipelines is set
     for (const render::RenderSnapshot::SkinnedInstance& instance :
@@ -1015,22 +1083,9 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
             }
         }
         if (!slot) {
-            skinnedDraws.push_back({ instance.entityId });
-            slot = &skinnedDraws.back();
+            continue; // uploadInstances makes one of each
         }
-        slot->seen = true;
-        if (slot->paletteSsbo.id() == 0) {
-            slot->paletteSsbo = { frame.device, frame.device.createBuffer(
-                { .usage = rhi::BufferUsage::Storage,
-                  .size = instance.palette.size() * sizeof(Mat4),
-                  .dynamic = true },
-                instance.palette.data()) };
-            slot->modelUbo = { frame.device, frame.device.createBuffer(
-                { .usage = rhi::BufferUsage::Uniform,
-                  // std140 ModelUbo: mat4 model + vec4 tint + vec4 info.
-                  .size = sizeof(ModelUniforms),
-                  .dynamic = true },
-                nullptr) };
+        if (slot->group.id() == 0) {
             slot->group = { frame.device, frame.device.createBindGroup(
                 { .entries = { { .binding = 1, .buffer = slot->modelUbo },
                                { .binding = 0,
@@ -1040,14 +1095,6 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
                                  .buffer = slot->paletteSsbo,
                                  .storage = true } } }) };
         }
-        ModelUniforms uniforms;
-        uniforms.model = instance.transform;
-        uniforms.tint = instance.tint;
-        frame.device.updateBuffer(slot->modelUbo, &uniforms,
-                                  sizeof(uniforms), 0);
-        frame.device.updateBuffer(slot->paletteSsbo,
-                                  instance.palette.data(),
-                                  instance.palette.size() * sizeof(Mat4), 0);
         if (!any || twoSidedBound) {
             frame.cmd.setPipeline(skinnedPipeline);
             frame.cmd.setBindGroup(0, frameBindGroup);
@@ -1061,9 +1108,6 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
             frame.cmd.drawIndexed(instance.indexCount);
             continue;
         }
-        if (slot->parts.size() < instance.parts.size()) {
-            slot->parts.resize(instance.parts.size());
-        }
         for (size_t p = 0; p < instance.parts.size(); ++p) {
             const render::RenderSnapshot::SkinnedPart& part =
                 instance.parts[p];
@@ -1075,13 +1119,6 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
                 if (resolved.id != 0) {
                     albedo = resolved;
                 }
-            }
-            if (state.ubo.id() == 0) {
-                state.ubo = { frame.device, frame.device.createBuffer(
-                    { .usage = rhi::BufferUsage::Uniform,
-                      .size = sizeof(ModelUniforms),
-                      .dynamic = true },
-                    nullptr) };
             }
             // The albedo arrives late (async residency): rebind when the
             // placeholder gives way to the texture.
@@ -1096,13 +1133,6 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
                                      .storage = true } } }) };
                 state.boundTexture = albedo;
             }
-            ModelUniforms partUniforms;
-            partUniforms.model = instance.transform;
-            partUniforms.tint = part.tint;
-            partUniforms.info.y = part.tintByAlpha ? 1.0f : 0.0f;
-            partUniforms.info.z = part.alphaCutout;
-            partUniforms.info.w = part.twoSided ? 1.0f : 0.0f;
-            partUniforms.info2.x = static_cast<f32>(part.material);
             if (part.twoSided != twoSidedBound) {
                 frame.cmd.setPipeline(part.twoSided ? skinnedTwoSidedPipeline
                                                     : skinnedPipeline);
@@ -1112,18 +1142,8 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
                                          rhi::IndexFormat::U32);
                 twoSidedBound = part.twoSided;
             }
-            frame.device.updateBuffer(state.ubo, &partUniforms,
-                                      sizeof(partUniforms), 0);
             frame.cmd.setBindGroup(1, state.group);
             frame.cmd.drawIndexed(part.indexCount, 1, part.firstIndex);
-        }
-    }
-    // Sweep draws whose NPC was pruned (cell unload / death cleanup).
-    for (auto it = skinnedDraws.begin(); it != skinnedDraws.end();) {
-        if (!it->seen) {
-            it = skinnedDraws.erase(it); // Unique members self-free
-        } else {
-            ++it;
         }
     }
 }
@@ -1377,28 +1397,22 @@ void WorldRenderer::drawShadowCasters(
     engine::FrameContext& frame, const render::RenderSnapshot& snapshot,
     const RenderView& view, u32 cascade, const render::Frustum* cull) {
     drawCastersInto(frame, snapshot, view, shadows.casterBindGroup(cascade),
-                    cascade == 0, cull);
+                    cull);
 }
 
 void WorldRenderer::drawCastersInto(engine::FrameContext& frame,
                                         const render::RenderSnapshot& snapshot,
                                         const RenderView& view,
                                         rhi::BindGroupHandle casterGroup,
-                                        bool refreshUbos,
                                         const render::Frustum* cull) {
     ensureCasterPipelines(frame.device);
-    const bool firstCascade = refreshUbos;
 
-    // Scene meshes: the per-draw UBO is the lit pass's — the caster pass
-    // runs first in the frame, so cascade 0 refreshes the model matrix
-    // (drawSceneMeshes rewrites the full block later the same frame).
-    // This shared-UBO scheme only works while BOTH passes see the SAME
-    // meshes at the SAME indices — stamped here, asserted by the lit pass.
+    // Scene meshes: the per-draw UBO is the lit pass's, filled for the whole
+    // frame by uploadInstances (casters read only its matrix). It is found
+    // by SNAPSHOT POSITION: both passes must see the same meshes at the same
+    // indices — stamped here, asserted by the lit pass.
     if (!snapshot.meshes.empty()) {
         casterMeshesData = snapshot.meshes.data();
-        if (meshDraws.size() < snapshot.meshes.size()) {
-            meshDraws.resize(snapshot.meshes.size());
-        }
         frame.cmd.setPipeline(meshCasterPipeline);
         frame.cmd.setBindGroup(1, casterGroup);
         for (u32 i = 0; i < snapshot.meshes.size(); ++i) {
@@ -1407,22 +1421,6 @@ void WorldRenderer::drawCastersInto(engine::FrameContext& frame,
             const render::MeshCache::Gpu& mesh =
                 view.meshCache->resolve(instance.model);
             MeshDraw& draw = meshDraws[i];
-            if (draw.ubo.id() == 0) {
-                // std140 ModelUbo: mat4 + tint + info (drawSceneMeshes
-                // owns the tail; only the matrix matters here).
-                draw.ubo = { frame.device, frame.device.createBuffer(
-                    { .usage = rhi::BufferUsage::Uniform,
-                      .size = sizeof(ModelUniforms),
-                      .dynamic = true },
-                    nullptr) };
-            }
-            // The matrix refresh stays UNCONDITIONAL: later cascades and
-            // the key tiles reuse this UBO and cull against a DIFFERENT
-            // volume — a mesh culled here may still draw there.
-            if (firstCascade) {
-                frame.device.updateBuffer(draw.ubo, &instance.transform,
-                                          sizeof(Mat4), 0);
-            }
             if (!instanceVisible(cull, instance.transform,
                                  view.meshCache->cpuMesh(instance.model))) {
                 continue;
@@ -1438,10 +1436,7 @@ void WorldRenderer::drawCastersInto(engine::FrameContext& frame,
         }
     }
 
-    // Skinned NPCs: model UBO + palette are last frame's (drawNpcs updates
-    // them after the cascades) — one frame of shadow lag, invisible at
-    // 2048px cascade resolution. Draws from the snapshot; a
-    // first-frame NPC has no draw state yet and simply skips one shadow.
+    // Skinned characters, from the snapshot and this frame's pose.
     if (!snapshot.skinned.empty()) {
         frame.cmd.setPipeline(skinnedCasterPipeline);
         frame.cmd.setBindGroup(1, casterGroup);
@@ -1462,7 +1457,7 @@ void WorldRenderer::drawCastersInto(engine::FrameContext& frame,
                 }
             }
             if (!slot || slot->modelUbo.id() == 0) {
-                continue; // built by drawNpcs later this frame
+                continue;
             }
             if (slot->casterGroup.id() == 0) {
                 slot->casterGroup = { frame.device, frame.device.createBindGroup(
@@ -2008,7 +2003,7 @@ void WorldRenderer::recordRainOcclusion(engine::FrameContext& frame,
         const render::Frustum rainFrustum = render::Frustum::fromViewProj(
             frameData.rainOcclusionViewProj);
         drawCastersInto(frame, snapshot, view, rainCasterGroup,
-                        /*refreshUbos=*/true, &rainFrustum);
+                        &rainFrustum);
         // Trees shelter too: the vegetation caster path through the
         // top-down matrix. Billboards orient to THEIR pass's matrix
         // (shadow_prop.vert reads the bound ShadowUbo), so cards face up
@@ -2052,7 +2047,7 @@ void WorldRenderer::recordKeyShadowTiles(engine::FrameContext& frame,
                 keyShadowPicks[slot].viewProj);
             drawCastersInto(frame, snapshot, view,
                             keyShadowCasterGroups[slot],
-                            /*refreshUbos=*/slot == 0, &keyFrustum);
+                            &keyFrustum);
         }
         frame.cmd.endRenderPass();
     }
@@ -2466,6 +2461,7 @@ void WorldRenderer::render(engine::FrameContext& frame,
         cloudMapPrevious = Vec4 { 0.0f };
     }
 
+    uploadInstances(frame, snapshot);
     recordKeyShadowTiles(frame, snapshot, view, keyShadowPicks);
 
     recordRainOcclusion(frame, snapshot, view, frameData);

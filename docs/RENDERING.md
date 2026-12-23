@@ -691,6 +691,23 @@ MoltenVK exposes no RT anyway).
   path, as for every placed mesh); local lights are their diffuse term
   turned to the reflected ray. Fog unchanged. Classic look only: the cel
   look keeps its ramp. Trees and props are not mirrored.
+- **Blade trail** (`fxtrail.vert/.frag`, `RenderSnapshot::fxTrails`): one
+  more batch of `FxRenderer`, a ribbon of quads whose four corners are the
+  instance. The path is not gathered from past frames but recorded once from
+  the clip at 240 keys a second (`PlayerBody::traceBlade`), so a strike of
+  three frames still leaves a whole arc. Lit by the sky ambient and a share
+  of the sun, greyed: it is steel too fast to see, and is dark in the dark.
+  Local lights do not reach it. Alpha-blended last, no depth write.
+- **Effect batches have a buffer slice per frame** (`kSlices`): they are
+  uploaded inside the main pass, where the write goes straight to memory the
+  frame in flight may still read. Particles hid the race; a ribbon does not.
+- **Object uniforms go up before the passes** (`uploadInstances`), for the
+  same reason: written inside the main pass, characters and held weapons were
+  drawn with the NEXT frame's matrices under this frame's camera. Ahead of
+  the shadow passes, the copies are ordered with the frame, and shadows no
+  longer trail a frame behind the skinned poses. A static mesh is written
+  once. **Rule: `updateBuffer` on anything that moves belongs outside a
+  render pass.**
 - Screen-space god rays remain (foliage, sunsets — taste call),
   deliberately CLOUD-BLIND (a cloud coupling was tried 2026-07-30 and
   reverted: it overpowered and drowned the tree/ground occluders). The

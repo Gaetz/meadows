@@ -635,7 +635,7 @@ private:
     void drawCastersInto(engine::FrameContext& frame,
                          const render::RenderSnapshot& snapshot,
                          const RenderView& view,
-                         rhi::BindGroupHandle casterGroup, bool refreshUbos,
+                         rhi::BindGroupHandle casterGroup,
                          const render::Frustum* cull = nullptr);
     // render()'s pass sequence, one method per pass: render() itself
     // reads as the frame's table of contents and owns only the
@@ -826,8 +826,20 @@ private:
     // Per-snapshot-entry GPU state (tiny N; instancing per model+material
     // is the planned next step of the contract — HORIZONTAL-PASS note).
     // Unique members — vector erase/clear frees the GPU state.
+    // std140 ModelUbo mirror, shared by the mesh and skinned draws.
+    struct ModelUniforms {
+        Mat4 model { 1.0f };
+        Vec4 tint { 1.0f };
+        Vec4 info { 0.0f }; // x = emissive, y = tint masked by albedo alpha
+        // x = character material (skinned.frag), or 1 = metal (mesh_surface).
+        Vec4 info2 { 0.0f };
+        bool operator==(const ModelUniforms&) const = default;
+    };
+    void uploadInstances(engine::FrameContext& frame,
+                         const render::RenderSnapshot& snapshot);
     struct MeshDraw {
         rhi::UniqueBuffer ubo;
+        ModelUniforms written; // what `ubo` holds
         rhi::UniqueBindGroup group;
         rhi::TextureHandle boundTexture {}; // NON-owning (residency cache)
         core::Guid material {};
@@ -854,6 +866,7 @@ private:
         // One per SkinnedPart: its tint and its albedo.
         struct Part {
             rhi::UniqueBuffer ubo {};
+            ModelUniforms written {};
             rhi::UniqueBindGroup group {};
             rhi::TextureHandle boundTexture {};
         };
