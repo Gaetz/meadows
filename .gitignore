@@ -64,3 +64,11 @@ vulkan-spirv-cache/
 # terrain: game/data/base/terrain/materials.toml. The rest of the
 # downloads (previews, unused maps, other formats) stays local.
 assets-src/
+
+# Cooked character base and morph packs (25 MB): part of the install, not of
+# the repository — tools/scripts/fetch_character_assets.py --cook rebuilds
+# them byte for byte (docs/PERSONNAGES.md §3.5).
+game/data/base/characters/*.mchar
+game/data/base/characters/*.mmorph
+game/data/base/characters/parts/
+game/data/base/characters/textures/

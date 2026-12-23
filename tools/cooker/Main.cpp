@@ -39,6 +39,7 @@
 #include "data/plugins/Resolver.hpp"
 #include "data/plugins/TomlWriter.hpp"
 #include "BakeMapTool.hpp"
+#include "CharacterCook.hpp"
 #include "ErosionBench.hpp"
 #include "TerrainMap.hpp"
 #include "LandscapeReport.hpp"
@@ -86,6 +87,13 @@ int usage() {
         "     PNG material maps -> the four terrain .mtex arrays\n"
         "     (albedo BC7, normal BC5, ORM BC7, height R16), 512^2,\n"
         "     offline mips. Source paths are manifest-relative\n"
+        "  cooker cook-fitted <asset.mhclo> <out.mfit>\n"
+        "     a MakeHuman fitted asset (hair, eyebrows, eyes) -> the part\n"
+        "     the character bake places on the morphed base\n"
+        "  cooker cook-character <sourceDir> <outDir> <rig>\n"
+        "     the MakeHuman sources (fetch_character_assets.py) -> the\n"
+        "     character base (human.mchar) and its morph packs\n"
+        "     (human-macro.mmorph, human-detail.mmorph); adults only\n"
         "  cooker terrain-map <seed> <centerX> <centerZ> <spanMeters> "
         "<out.png> [sizePx=1000] [poi] [noplan]\n"
         "     top-down PNG of the analytic sandbox macro (hypsometric\n"
@@ -631,6 +639,12 @@ int main(int argc, char** argv) {
     if (command == "cook-terrain-materials" && (argc == 4 || argc == 5)) {
         return cooker::cookTerrainMaterials(argv[2], argv[3],
                                             argc == 5 ? argv[4] : "terrain");
+    }
+    if (command == "cook-fitted" && argc == 4) {
+        return cooker::cookFitted(argv[2], argv[3]);
+    }
+    if (command == "cook-character" && argc == 5) {
+        return cooker::cookCharacter(argv[2], argv[3], argv[4]);
     }
     if (command == "terrain-map" && argc >= 7 && argc <= 11) {
         return cooker::terrainMap(argv, argc);

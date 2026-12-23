@@ -9,6 +9,7 @@
 # WeaponMeshes: the validate subcommand whitelists the runtime-injected
 # procedural mesh guids (headless mesh builders — CPU MeshData only).
 add_executable(cooker cooker/Main.cpp cooker/TextureCook.cpp
+               cooker/CharacterCook.cpp
                cooker/TerrainMap.cpp cooker/ErosionBench.cpp
                cooker/WaterReplayTool.cpp
                cooker/WaterBenchTool.cpp
