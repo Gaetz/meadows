@@ -32,6 +32,7 @@ base = "c4a2ac70-0000-4000-8000-000000000010"
 macroPack = "c4a2ac70-0000-4000-8000-000000000011"
 detailPack = "c4a2ac70-0000-4000-8000-000000000012"
 eyeTexture = "c4a2ac70-0000-4000-8000-000000000013"
+gripRig = "2b5e7d10-0000-4000-8000-0000000000e0"
 
 # Skeletons that already use the rig's names (Quaternius Universal
 # Animation Library, Unreal-style mannequins): no exception needed.

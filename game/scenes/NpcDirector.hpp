@@ -228,6 +228,7 @@ struct Npc {
     // The EQUIPPED weapon's model guid, resolved in update() where the
     // FormDatabase lives (extract has no forms access).
     core::Guid weaponModel;
+    core::Guid weaponMaterial;
     // The first Faction.* tag — what the OnDeath event carries
     // (quest kill filters, crime factions).
     gameplay::GameplayTag factionTag {};
@@ -325,6 +326,12 @@ struct NpcContext {
 // A morphed character plays clips retargeted onto its base's reference
 // skeleton: its hips are then fitted to its own proportions.
 void poseNpc(Npc& npc);
+
+// The weapon in the NPC's hand, in world space, as posed: the grip at the
+// origin, the blade along +y. The one definition behind the drawn blade
+// and the one that hits. nullopt when the rig has no hand. `scratch` is
+// the caller's, to spare an allocation a frame.
+std::optional<Mat4> npcWeaponSocket(const Npc& npc, vector<Mat4>& scratch);
 
 class NpcDirector {
 public:

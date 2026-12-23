@@ -524,7 +524,7 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
     // The procedural weapons — the sword is the default
     // (WeaponForms without a `model` fall back to it); the club is what
     // BanditClub's `model` points at in data.
-    meshCache->injectProcedural(swordMeshGuid(), makeSwordMesh(0.9f));
+    meshCache->injectProcedural(swordMeshGuid(), makeSwordMesh(kSwordBladeLength));
     meshCache->injectProcedural(clubMeshGuid(), makeClubMesh(0.8f));
     meshCache->injectProcedural(bowMeshGuid(), makeBowMesh(1.3f));   // A7
     meshCache->injectProcedural(arrowMeshGuid(), makeArrowMesh(0.6f));
@@ -2013,7 +2013,9 @@ void LandscapeScene::extractFx() {
     // The skinned extract runs AFTER the NPC update so the packet
     // carries this frame's pose (paused sim: the last pose, still valid).
     snapshot.skinned.clear();
+    const size_t firstWeapon = snapshot.meshes.size();
     npcDirector.extract(snapshot);
+    resolveMeshMaterials(forms, snapshot, firstWeapon);
     characterBench.extract(snapshot);
     playerBody.extract(snapshot);
     projectileDirector.extract(snapshot); // Arrows in flight/planted
@@ -2063,10 +2065,10 @@ void LandscapeScene::extractViewmodel() {
                : basis * (swing.guardSeconds >= 0.0f
                               ? gameplay::guardSocketLocal()
                               : gameplay::swingSocketLocal(swing, timing));
-    const core::Guid model =
-        weapon.model.isValid() ? weapon.model : swordMeshGuid();
-    snapshot.meshes.push_back({ model, core::Guid {}, pose });
+    const WeaponVisual visual = weaponVisual(weapon);
+    snapshot.meshes.push_back({ visual.model, visual.material, pose });
     snapshot.meshes.back().giOccluder = false; // viewmodel (see seam)
+    resolveMeshMaterials(forms, snapshot, snapshot.meshes.size() - 1);
     // While the bow is drawn, a nocked arrow rides the viewmodel
     // and slides BACK with the charge — Rx(-90°)
     // turns the +Y shaft toward -Z (the aim direction).
@@ -2657,8 +2659,12 @@ void LandscapeScene::updatePlayerBody(f32 dt) {
             playerController.swingWeapon()
                 ? playerController.swingWeapon()
                 : wieldedWeapon(forms, playerEntity, playerWeapon);
-        frame.weaponDrawn = playerController.weaponDrawn() && weapon &&
-                            weapon != fistsWeapon;
+        const bool drawn = playerController.weaponDrawn() && weapon &&
+                           weapon != fistsWeapon;
+        const bool ranged = weapon && weapon->projectileSpeed > 0.0f;
+        frame.weapon = drawn && !ranged ? weapon : nullptr;
+        frame.armsHidden = drawn && ranged;
+        playerBody.wield(makePlayerBodyContext(), frame.weapon);
         if (playerEntity.has<gameplay::MeleeSwing>()) {
             frame.swing = &playerEntity.get<gameplay::MeleeSwing>();
         }
@@ -4833,16 +4839,44 @@ void LandscapeScene::createConsole() {
             playerController.attackNow(makePlayerContext());
             return "swing";
         }
-        if (verb == "carry") {
-            f32 degrees = 0.0f;
-            f32 forward = 0.0f;
-            if (!(in >> degrees)) {
-                return "usage: fp carry <raiseDegrees> [forwardMetres]";
+        // The weapon put in the bag and in hand, to look at each kind.
+        if (verb == "weapon") {
+            str name;
+            in >> name;
+            if (!playerEntity.is_alive() ||
+                !playerEntity.has<gameplay::Equipment>() ||
+                !playerEntity.has<gameplay::Inventory>()) {
+                return "no player";
             }
-            in >> forward;
-            playerBody.carryRaise = glm::radians(degrees);
-            playerBody.carryForward = forward;
-            return "carry set";
+            auto& equipment = playerEntity.get_mut<gameplay::Equipment>();
+            if (name == "none") {
+                gameplay::unequip(equipment);
+                return "bare hands";
+            }
+            const auto* weapon =
+                data::findByEditorId<data::WeaponForm>(forms, name);
+            if (!weapon) {
+                return "no weapon named '" + name + "'";
+            }
+            auto& bag = playerEntity.get_mut<gameplay::Inventory>();
+            if (gameplay::itemCount(bag, weapon->id) <= 0) {
+                gameplay::addItem(bag, weapon->id);
+            }
+            gameplay::equip(equipment, weapon->id);
+            return "wielding " + name;
+        }
+        if (verb == "view") {
+            f32 degrees = 0.0f;
+            Vec3 offset { 0.0f };
+            f32 strike = 1.0f;
+            if (!(in >> degrees >> offset.x >> offset.y >> offset.z >>
+                  strike)) {
+                return "usage: fp view <raiseDegrees> <left> <up> <ahead> "
+                       "<strikeShare>";
+            }
+            return playerBody.setView(degrees, offset, strike)
+                       ? "view set"
+                       : "draw a melee weapon first";
         }
         if (verb == "clip") {
             str slot;
@@ -4860,8 +4894,9 @@ void LandscapeScene::createConsole() {
             return playerBody.audition(makePlayerBodyContext(), slot,
                                        animation, sources);
         }
-        return "fp aim <yaw> <pitch> | fp attack | fp carry <deg> [m] | "
-               "fp clip idle|attack|block <AnimationName>";
+        return "fp aim <yaw> <pitch> | fp attack | fp weapon <Name|none> | "
+               "fp view <deg> <left> <up> <ahead> <strike> | "
+               "fp clip idle|attack|heavy|block <AnimationName>";
     });
     panel.addCommand("dungeonview", [this](const str& args) -> str {
         return dungeonBench.view(makeDungeonBenchContext(), args);

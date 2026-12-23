@@ -1,8 +1,11 @@
 #pragma once
 
+#include <functional>
+#include <map>
 #include <optional>
 
 #include "engine/anim/Anim.hpp"
+#include "engine/anim/Retarget.hpp" // anim::JointPath
 #include "engine/core/Defines.hpp"
 #include "engine/render/SceneView.hpp"
 #include "engine/rhi/Rhi.hpp"
@@ -11,6 +14,9 @@
 
 namespace assets {
 class AssetDatabase;
+}
+namespace data {
+struct WeaponForm;
 }
 namespace rhi {
 class Device;
@@ -34,9 +40,14 @@ struct PlayerBodyContext {
 // The player's own body, seen from its eyes (docs/PERSONNAGES.md,
 // "première personne"). It is the character the creator made, of which
 // the arms and the legs are drawn — the camera stands where the head and
-// the chest would be — animated by the same clips the NPCs play. THE ANIMATION IS THE AUTHORITY OVER THE BLADE: the sword
-// is drawn in the animated hand, and the melee hit test follows that same
-// blade (PlayerController reads weaponSocket()), as it does for NPCs.
+// the chest would be. THE ANIMATION IS THE AUTHORITY OVER THE BLADE: the
+// sword is drawn in the animated hand, and the melee hit test follows that
+// same blade (PlayerController reads weaponSocket()), as it does for NPCs.
+//
+// What it plays is data, by weapon (data::FirstPersonAnimForm). A clip
+// gives the turns of the bones and where its hands go before its own eye;
+// the arms are then bent to put this body's hands there, so the reach of a
+// blow is an arm and a blade, whatever the clip.
 //
 // The weapon's swing timings stay the clock of the fight: the attack clip
 // is warped onto them — its wind-up over the swing's wind-up, its fastest
@@ -49,7 +60,10 @@ public:
         f32 yaw { 0.0f };   // the camera's
         f32 pitch { 0.0f }; // the camera's: the arms turn with the look
         f32 eyeHeight { 1.6f };
-        bool weaponDrawn { false };
+        // The melee weapon in hand; null = none drawn, or one the body does
+        // not animate (fists, a bow: they keep the simulated viewmodel).
+        const data::WeaponForm* weapon { nullptr };
+        bool armsHidden { false }; // the viewmodel stands without hands
         bool visible { false };
         const gameplay::MeleeSwing* swing { nullptr };
         gameplay::SwingTiming timing {};
@@ -63,7 +77,11 @@ public:
     void destroy(rhi::Device& device);
     bool ready() const { return assets_ != nullptr && vertices_.id != 0; }
 
-    // Tries another animation in a slot ("idle", "attack", "block"): the
+    // Takes up a weapon's set of clips, built on first use. Call it every
+    // frame, after ensure and before update.
+    void wield(const PlayerBodyContext& ctx, const data::WeaponForm* weapon);
+
+    // Tries another animation in a slot (idle, attack, heavy, block): the
     // first asset of `assets` that holds one named `animation`. To audition
     // clips from the console (`fp clip`); the data's AnimClipForms are what
     // a build ships. The message says what was found.
@@ -73,32 +91,56 @@ public:
     void update(const Frame& frame, f32 dt);
     void extract(render::RenderSnapshot& out) const;
 
-    // How a drawn weapon is carried before the eye, on top of the clip:
-    // raised by `carryRaise` (radians, about the eye) and brought
-    // `carryForward` metres nearer the middle of the view. The clips were
-    // posed to be seen from outside and hold the blade low. [cpp-tuning],
-    // live through the console (`fp carry`).
-    f32 carryRaise { 0.61f };
-    f32 carryForward { 0.75f };
+    // Moves the hands of the set in use before the eye, to tune
+    // FirstPersonAnimForm's viewRaise, viewOffset and strikeView live
+    // (`fp view`).
+    // false = no weapon in hand.
+    bool setView(f32 raiseDegrees, const Vec3& offset, f32 strikeView);
 
     // The hand's weapon socket in world space, as of the last update: the
     // grip at its origin, the blade along its +y. nullopt while the body
-    // is not shown.
+    // is not shown or does not hold the weapon: the simulated one serves.
     std::optional<Mat4> weaponSocket() const;
 
 private:
-    // One clip of the body, on the base's reference skeleton.
+    // One clip of the body, on the base's reference skeleton. The right
+    // side is [0], the left [1].
     struct Clip {
         anim::AnimClip clip;
         // Attack clips: where the wind-up ends and where the strike ends,
-        // in clip seconds (the stretch the blade moves fastest over).
+        // in clip seconds.
         f32 strikeStart { 0.0f };
         f32 strikeEnd { 0.0f };
+        // Where the clip's hands and elbows go from its own eye, at this
+        // body's arm length. Empty = the body's pose stands.
+        array<anim::JointPath, 2> hand;
+        array<anim::JointPath, 2> elbow;
     };
-    bool fetchClip(const PlayerBodyContext& ctx, const char* editorId,
-                   Clip& out);
+    // A FirstPersonAnimForm, ready to play.
+    struct Set {
+        str eyeJoint;
+        Vec3 eyeOffset { 0.0f };
+        f32 viewRaise { 0.0f }; // radians
+        Vec3 viewOffset { 0.0f };
+        f32 strikeView { 1.0f };
+        Vec3 shoulderOffset { 0.0f };
+        Mat4 grip { 1.0f };
+        f32 leftHandGrip { 0.0f };
+        Clip idle;
+        Clip block;
+        Clip heavy;
+        vector<Clip> attacks;
+    };
+    bool fitClip(const PlayerBodyContext& ctx, const core::Guid& asset,
+                 const str& animation, f32 start, f32 end, const Set* set,
+                 Clip& out);
+    bool fetchClip(const PlayerBodyContext& ctx, const core::Guid& id,
+                   const Set* set, Clip& out);
     void findStrike(Clip& clip) const;
     void pose(const Clip& clip, f32 time, anim::Pose& out) const;
+    // `view` = the share of the set's raise and offset in force.
+    void reach(const Set& set, const Clip& clip, f32 time, f32 view,
+               anim::Pose& out);
 
     CharacterAssets* assets_ { nullptr };
     bool dirty_ { true };
@@ -107,28 +149,39 @@ private:
     anim::Pose pose_;
     anim::Pose blendFrom_; // the pose a state change fades out of
     f32 blend_ { 1.0f };   // 0 -> 1 across the fade
-    i32 state_ { -1 };     // which clip family was playing last frame
+    const Clip* playing_ { nullptr }; // last frame's
     vector<Mat4> jointModel_;
     vector<Mat4> palette_;
-    Clip idle_;        // unarmed
-    Clip swordIdle_;
-    Clip swordAttack_;
-    Clip swordBlock_;
+    Clip idle_; // empty hands
+    std::map<core::Guid, Set> sets_; // by form; addresses are kept
+    Set* set_ { nullptr };           // the weapon's in hand
+    core::Guid defaultSet_;
     f32 time_ { 0.0f };
-    i32 handJoint_ { -1 };
+    gameplay::SwingPhase lastPhase_ { gameplay::SwingPhase::Idle };
+    size_t attack_ { 0 };      // place in the chain of light attacks
+    f32 sinceSwing_ { 1.0e3f };
+    bool charged_ { false };   // the swing in flight was held back
+    f32 armed_ { 0.0f };       // 0 -> 1 as the arms join the look
+    array<i32, 2> hands_ { -1, -1 };
+    array<i32, 2> knuckles_ { -1, -1 }; // the middle finger's
     // The joints that turn with the look: the top of the spine and all
     // that hangs from it (shoulders, arms, hands).
     vector<u8> upperBody_;
+    vector<u8> torso_; // of it, what carries the arms: held at rest
+    i32 chest_ { -1 };
+    Vec3 chestRest_ { 0.0f }; // model space (the rig rests unrotated)
     f32 bodyEyeHeight_ { 1.55f };
 
     Mat4 world_ { 1.0f };
     bool shown_ { false };
-    bool blocking_ { false };
+    bool held_ { false }; // the weapon is in the animated hand
+    bool armsShown_ { true };
 
     rhi::BufferHandle vertices_ {};
     rhi::BufferHandle indices_ {};
     u32 indexCount_ { 0 };
-    vector<render::RenderSnapshot::SkinnedPart> parts_;
+    render::RenderSnapshot::SkinnedPart arms_;
+    render::RenderSnapshot::SkinnedPart legs_;
 };
 
 } // namespace game

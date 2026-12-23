@@ -27,9 +27,10 @@ struct CharacterAssets {
     character::MorphPack loose;
     anim::Skeleton reference;
     i32 hips { -1 }; // joint of `reference` the retargeted clips move
-    // What to turn the weapon hand's frame by to get the frame the clips'
-    // own rig has there: the grip constants were set against that rig
-    // (anim::retargetSourceFrame). Set with the first clip retargeted.
+    // From the weapon hand's joint to its closed fist, turned as the clips'
+    // rig the grip constants were set against has there
+    // (CharacterBaseForm.gripRig, anim::retargetSourceFrame). The same
+    // whatever rig a clip comes from.
     Mat4 weaponHandFrame { 1.0f };
     // (source asset, animation name) -> the clip on `reference`.
     std::map<std::pair<core::Guid, str>, anim::AnimClip> clips;
@@ -40,9 +41,9 @@ struct CharacterAssets {
 // creation scene and the previews.
 class CharacterLibrary {
 public:
-    // nullptr when the cooked files are missing (they are not in the
-    // repository: tools/scripts/fetch_character_assets.py --cook makes
-    // them) — the caller then falls back to the appearance's slot meshes.
+    // nullptr when the cooked files are missing
+    // (tools/scripts/fetch_character_assets.py --cook makes them) — the
+    // caller then falls back to the appearance's slot meshes.
     // Logged once per base.
     CharacterAssets* load(assets::AssetDatabase& assetDb,
                           const data::FormDatabase& forms,

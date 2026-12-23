@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 
 #include "data/forms/LocForms.hpp"
 #include "engine/ui/UiSystem.hpp"
@@ -37,6 +38,22 @@ constexpr HairColour kHairColours[] = {
     { "Grey", { 0.55f, 0.55f, 0.56f, 1.0f } },
     { "White", { 0.92f, 0.92f, 0.90f, 1.0f } },
 };
+
+// The screen's colour nearest the draft's: the draft is the one truth, it
+// may come from the bench, a preset, an undo.
+size_t hairColourOf(const Vec4& tint) {
+    size_t nearest = 0;
+    f32 best = std::numeric_limits<f32>::max();
+    for (size_t i = 0; i < std::size(kHairColours); ++i) {
+        const Vec3 apart = Vec3 { kHairColours[i].tint } - Vec3 { tint };
+        const f32 distance = glm::dot(apart, apart);
+        if (distance < best) {
+            best = distance;
+            nearest = i;
+        }
+    }
+    return nearest;
+}
 
 bool isSided(const gameplay::MorphSliderForm& slider) {
     return !slider.negativeRight.empty() || !slider.positiveRight.empty();
@@ -136,7 +153,7 @@ void ChargenScreen::pushModel(const ChargenScreenContext& ctx) {
         ctx.ui.setString("chargen", str { slot } + "Text", shown);
     }
     ctx.ui.setString("chargen", "hairColourText",
-                     kHairColours[hairColour_ % std::size(kHairColours)].name);
+                     kHairColours[hairColourOf(draft.hairTint)].name);
     ctx.ui.setString("chargen", "categoryText", titled(category_));
     ctx.ui.setString("chargen", "symText",
                      ctx.texts.get(symmetric_ ? "ui.chargen.symmetric"
@@ -209,8 +226,9 @@ void ChargenScreen::handleEvent(const ChargenScreenContext& ctx,
         }
     } else if (event == "hairColour") {
         remember(ctx);
-        hairColour_ = (hairColour_ + 1) % std::size(kHairColours);
-        ctx.bench.draft().hairTint = kHairColours[hairColour_].tint;
+        Vec4& tint = ctx.bench.draft().hairTint;
+        tint = kHairColours[(hairColourOf(tint) + 1) %
+                            std::size(kHairColours)].tint;
         ctx.bench.markDirty();
     } else if (event == "tab" && !args.empty()) {
         category_ = args[0];

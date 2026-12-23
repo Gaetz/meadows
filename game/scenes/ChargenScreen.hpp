@@ -47,7 +47,6 @@ private:
     bool symmetric_ { true };
     str category_ { "macro" };
     u32 randomSeed_ { 1 };
-    size_t hairColour_ { 0 }; // index into the screen's hair colours
     vector<world::CharacterDraft> undo_; // newest last, bounded
     core::Guid lastSlider_;              // the slider being dragged
 };

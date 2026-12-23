@@ -59,16 +59,25 @@ const data::WeaponForm* wieldedWeapon(const data::FormDatabase& forms,
 // thumb side, where a gripped handle actually exits. Applied to the
 // DRAWN sword (extract) and the HIT segment (the combat controller's
 // updateSwing) alike: the blade that hits stays the blade you see.
-const Mat4 kSwordGrip = glm::rotate(
+namespace {
+const Mat4 kFistAxes = glm::rotate(
     Mat4 { 1.0f }, glm::radians(90.0f), Vec3 { 1.0f, 0.0f, 0.0f });
+// A weapon mesh has its origin under the cross guard: the fist closes this
+// far below it, on the handle.
+const Mat4 kDownTheHandle =
+    glm::translate(Mat4 { 1.0f }, Vec3 { 0.0f, 0.055f, 0.0f });
+} // namespace
+const Mat4 kSwordGrip = kFistAxes * kDownTheHandle;
 
 // [cpp-tuning] — the raised-guard grip (the hand turns
 // a little INWARD so the blade lies oblique across the front). An extra
 // roll about the fist axis on top of kSwordGrip; drawn while
 // npc.blocking (the hit test never runs during a guard).
 const Mat4 kSwordGuardGrip =
-    kSwordGrip * glm::rotate(Mat4 { 1.0f }, glm::radians(-40.0f),
-                             Vec3 { 0.0f, 0.0f, 1.0f });
+    kFistAxes *
+    glm::rotate(Mat4 { 1.0f }, glm::radians(-40.0f),
+                Vec3 { 0.0f, 0.0f, 1.0f }) *
+    kDownTheHandle;
 
 void NpcDirector::refreshNpcs(
     rhi::Device& device, const NpcContext& ctx,
@@ -221,9 +230,10 @@ void NpcDirector::update(f32 dt, const NpcContext& ctx) {
         npc.bareHanded = wielded == nullptr;
         const data::WeaponForm* npcWeapon =
             wielded ? wielded : ctx.fistsWeapon;
-        npc.weaponModel = npcWeapon && npcWeapon->model.isValid()
-                              ? npcWeapon->model
-                              : core::Guid {};
+        const WeaponVisual visual =
+            npcWeapon ? weaponVisual(*npcWeapon) : WeaponVisual {};
+        npc.weaponModel = visual.model;
+        npc.weaponMaterial = visual.material;
 
         // Perception -> decision -> move lives in the combat
         // controller; true = combat overrode the schedule this frame.
@@ -359,6 +369,18 @@ void poseNpc(Npc& npc) {
     anim::skinMatrices(npc.rig->skeleton, npc.pose, npc.palette);
 }
 
+std::optional<Mat4> npcWeaponSocket(const Npc& npc, vector<Mat4>& scratch) {
+    if (npc.handJoint < 0 || !npc.rig) {
+        return std::nullopt;
+    }
+    const auto& transform = npc.entity.get<world::Transform>();
+    anim::modelMatrices(npc.rig->skeleton, npc.pose, scratch);
+    return glm::translate(Mat4 { 1.0f }, transform.position) *
+           glm::mat4_cast(transform.rotation) *
+           scratch[static_cast<size_t>(npc.handJoint)] * npc.handFrame *
+           (npc.blocking ? kSwordGuardGrip : kSwordGrip);
+}
+
 void NpcDirector::extract(RenderSnapshot& out) const {
     for (const auto& npcPtr : npcs_) {
         const Npc& npc = *npcPtr;
@@ -377,17 +399,13 @@ void NpcDirector::extract(RenderSnapshot& out) const {
         // combat). Drawn only while the sim says so (weaponDrawn);
         // kSwordGrip stands it up out of the fist; a raised guard turns
         // it oblique across the front. Bare hands draw nothing.
-        if (npc.weaponDrawn && !npc.dead && !npc.bareHanded &&
-            npc.handJoint >= 0) {
-            anim::modelMatrices(npc.rig->skeleton, npc.pose, jointScratch);
-            out.meshes.push_back(
-                { npc.weaponModel.isValid() ? npc.weaponModel
-                                            : swordMeshGuid(),
-                  core::Guid {},
-                  world *
-                      jointScratch[static_cast<size_t>(npc.handJoint)] *
-                      npc.handFrame *
-                      (npc.blocking ? kSwordGuardGrip : kSwordGrip) });
+        if (npc.weaponDrawn && !npc.dead && !npc.bareHanded) {
+            if (const auto socket = npcWeaponSocket(npc, jointScratch)) {
+                out.meshes.push_back(
+                    { npc.weaponModel.isValid() ? npc.weaponModel
+                                                : swordMeshGuid(),
+                      npc.weaponMaterial, *socket });
+            }
         }
     }
 }

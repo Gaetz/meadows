@@ -124,3 +124,9 @@ file = "mods/tree-types.toml"
 # RockLookForm record of rocks.toml). Absent until the first save.
 [[plugins]]
 file = "mods/rock-look.toml"
+
+# The first-person animation pack (tools/scripts/unreal_export_anims.py):
+# its .glb files, their skeleton's table and a patch on the
+# "FirstPersonOneHanded" set. Machine-local; skipped where absent.
+[[plugins]]
+file = "mods/first-person-pack.toml"

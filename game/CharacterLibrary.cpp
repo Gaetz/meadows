@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <chrono>
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <fstream>
 #include <sstream>
 
+#include "engine/anim/GltfSkeleton.hpp"
 #include "engine/anim/Retarget.hpp"
 #include "engine/assets/AssetDatabase.hpp"
 #include "engine/core/Log.hpp"
@@ -15,6 +17,36 @@
 #include "world/scene/AnimBridge.hpp"
 
 namespace game {
+
+namespace {
+
+// Where a closed right hand holds a handle, from its wrist: most of the way
+// to the knuckles, on the palm's side. The rig rests unrotated, so the
+// hand joint's axes are the model's.
+Vec3 fistCentre(const anim::Skeleton& skeleton) {
+    const i32 joints[3] = { skeleton.findJoint("index_01_r"),
+                            skeleton.findJoint("middle_01_r"),
+                            skeleton.findJoint("pinky_01_r") };
+    Vec3 knuckle[3];
+    for (int i = 0; i < 3; ++i) {
+        if (joints[i] < 0) {
+            return Vec3 { 0.0f };
+        }
+        knuckle[i] =
+            skeleton.joints[static_cast<size_t>(joints[i])].bindPosition;
+    }
+    const Vec3 across = knuckle[0] - knuckle[2];
+    const Vec3 palm = glm::cross(across, knuckle[1]);
+    if (glm::length(palm) < 1.0e-8f) {
+        return Vec3 { 0.0f };
+    }
+    // Shares of the wrist-knuckle length, at the middle of the ring the
+    // curled fingers make (measured on the grip rig's sword guard).
+    return knuckle[1] * 0.88f +
+           glm::normalize(palm) * (glm::length(knuckle[1]) * 0.25f);
+}
+
+} // namespace
 
 CharacterAssets* CharacterLibrary::load(assets::AssetDatabase& assetDb,
                                         const data::FormDatabase& forms,
@@ -98,6 +130,27 @@ CharacterAssets* CharacterLibrary::load(assets::AssetDatabase& assetDb,
         loaded->reference =
             character::bakeCharacter(loaded->base, packs, {}).skeleton;
     }
+    // How a weapon sits in this base's hand, from the rig the grips were
+    // set against — not from whichever clip happens to be asked for first.
+    const auto* baseForm =
+        forms.find<gameplay::CharacterBaseForm>(look.baseForm);
+    const auto gripPath =
+        baseForm ? assetDb.resolve(baseForm->gripRig) : std::nullopt;
+    const auto gripRig =
+        gripPath ? anim::loadGltfSkeleton(*gripPath) : std::nullopt;
+    if (gripRig) {
+        const anim::RetargetMap map =
+            world::resolveRetargetMap(forms, *gripRig, loaded->reference);
+        loaded->hips = anim::retargetHips(*gripRig, loaded->reference, map);
+        loaded->weaponHandFrame =
+            glm::translate(Mat4 { 1.0f }, fistCentre(loaded->reference)) *
+            glm::mat4_cast(anim::retargetSourceFrame(
+                *gripRig, loaded->reference, map,
+                loaded->reference.findJoint("hand_r")));
+    } else {
+        LOG_WARN("character base {}: no grip rig, weapons will sit askew in "
+                 "the hand", look.base.toString());
+    }
     LOG_INFO("character base loaded in {:.0f} ms — {} vertices, {} bones, {} "
              "macro and {} detail targets, {} from files",
              std::chrono::duration<f64, std::milli>(
@@ -158,9 +211,6 @@ const anim::AnimClip* CharacterLibrary::retargeted(
     }
     if (assets.hips < 0) {
         assets.hips = anim::retargetHips(source, assets.reference, map);
-        assets.weaponHandFrame = glm::mat4_cast(anim::retargetSourceFrame(
-            source, assets.reference, map,
-            assets.reference.findJoint("hand_r")));
     }
     const auto [it, added] = assets.clips.emplace(
         key, anim::retargetClip(source, clip, assets.reference, map));

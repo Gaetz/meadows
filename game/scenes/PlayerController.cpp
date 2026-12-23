@@ -309,6 +309,7 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
         }
         gameplay::releaseCharge(swing, timing, heavy);
     }
+    const bool wasActive = swing.phase == gameplay::SwingPhase::Active;
     gameplay::updateSwing(swing, dt, timing);
     if (swing.phase == gameplay::SwingPhase::Charging) {
         meleeCharge_ = gameplay::chargeFraction(swing, timing);
@@ -344,7 +345,10 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
             }
         }
     }
-    if (swing.phase == gameplay::SwingPhase::Active) {
+    // The body is posed after the player: its blade is the previous frame's,
+    // so the frame that closes the window still has its last stretch to
+    // test.
+    if (swing.phase == gameplay::SwingPhase::Active || wasActive) {
         const render::Camera3D& cam = ctx.flyCamera.camera;
         const Vec3 fwd = cam.forward();
         const Vec3 right = cam.right();
@@ -363,6 +367,8 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
         const Vec3 bladeDir = glm::normalize(Vec3 { socket[1] });
         const Vec3 tip = grip + bladeDir * (swingWeapon_->bladeLength *
                                             swingWeapon_->hitTolerance);
+        const gameplay::BladeSweep blade =
+            gameplay::advanceBlade(swing, grip, tip);
         for (auto& npcPtr : ctx.npcs) {
             Npc& npc = *npcPtr;
             // An unconscious actor IS a target — the hit finishes him
@@ -380,7 +386,7 @@ void PlayerController::updateSwing(f32 dt, const PlayerContext& ctx) {
                 continue;
             }
             const Vec3 feet = npc.entity.get<world::Transform>().position;
-            if (!gameplay::segmentHitsActor(grip, tip, feet)) {
+            if (!gameplay::sweepHitsActor(blade, feet)) {
                 continue;
             }
             if (gameplay::registerStrike(swing, npc.entity.id())) {
