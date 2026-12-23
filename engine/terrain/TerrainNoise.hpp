@@ -275,6 +275,11 @@ inline f32 treeLine(const TerrainParams& params) {
 // metres of (x, z) — the scatter rules keep their props off it.
 bool onPath(const TerrainParams& params, f32 x, f32 z, f32 clearance);
 
+// True where the ground was given its height by hand (params.patches: a
+// levelled pad, a sculpted bank) rather than touched up: what stands there
+// was placed for it, no generator builds over it.
+bool handShaped(const TerrainParams& params, f32 x, f32 z);
+
 // The slope the ground's rule reads at (x, z) where a path's bench lies:
 // the slope of the hillside the bench was cut in, 0 off every bench
 // (PathField::Sample::benchSlope — pathmap.glsl's pathBenchSlope).

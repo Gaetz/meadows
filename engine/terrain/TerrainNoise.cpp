@@ -660,6 +660,12 @@ f32 authoredDelta(const HeightPatches& patches, f32 x, f32 z) {
     return a + (b - a) * tv;
 }
 
+bool handShaped(const TerrainParams& params, f32 x, f32 z) {
+    constexpr f32 kReshaped = 1.0f; // metres off the ground's own; hand-tuned
+    return params.patches &&
+           std::abs(authoredDelta(*params.patches, x, z)) >= kReshaped;
+}
+
 f32 height(const TerrainParams& params, f32 x, f32 z) {
     // Baked regions blend by edge weight — overlapping sandbox tiles
     // merge inside their shared margin ring; where total coverage fades,

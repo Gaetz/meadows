@@ -6829,6 +6829,24 @@ partout, les contrats d'en-tête de `Settlements.hpp`.
   `cmake-build-release-visual-studio/tools` ; lancé depuis la racine du
   build il écrit un cache neuf dans `game/` et refait le continent.
 
+##### 2026-12-23 — les falaises maçonnées respectent le sol façonné à la main
+
+Signalé par le dev : murs invisibles au départ du mode histoire. L'esplanade
+du village (`TerrainPatchForm`, 109,6 m) est taillée à plat dans une pente ;
+le générateur prenait ses talus pour des parois et y posait des blocs de 3,5
+à 8 m de saillie qui avalaient la maison de départ. Le joueur était DANS la
+roche : faces arrière non dessinées, mais solides.
+
+- `terrain::handShaped` (delta de retouche d'au moins 1 m) rejoint les chemins
+  et l'eau dans `CliffGround::bare` ; sur le plat, il est aussi dans `core` :
+  un bloc né à côté est ouvert au-dessus de l'esplanade. Une seule règle pour
+  la roche proche, lointaine et solide (même cuisson). Les talus montrent le
+  sol, pas des blocs.
+- Dix objets posés avaient leur collision 900 m trop haut : cuite avant que le
+  relief de la carte ne change. `snapCellEntities` recuit le corps de ce qu'il
+  déplace.
+- Test : aucune roche au-dessus d'une esplanade taillée dans une pente.
+
 ## 8. Glossaire
 
 | Identifiant | Sens |
