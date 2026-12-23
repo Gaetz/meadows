@@ -78,11 +78,6 @@ void blendPose(const Pose& from, const Pose& to, f32 alpha, Pose& out);
 // A layer: `over` on top of `inOut`, each joint by its own weight (0 = left
 // alone). Local turns: a joint keeps its parent's motion.
 void layerPose(const Pose& over, const vector<f32>& weights, Pose& inOut);
-// The same for a layer that must not lean with what is under it: `from` (the
-// joint it starts at) keeps the turn it has in `over`, in MODEL space. A
-// weapon aimed by the arms stays aimed over hips that twist with the stride.
-void layerPoseUpright(const Skeleton& skeleton, const Pose& over, i32 from,
-                      const vector<f32>& weights, Pose& inOut);
 // Where in its cycle a gait puts the left foot furthest ahead of the right,
 // 0..1: what two gaits are lined up by before they are mixed. 0 when the
 // skeleton lacks a foot.

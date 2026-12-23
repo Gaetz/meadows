@@ -81,7 +81,7 @@ void FootPlanter::apply(const Skeleton& skeleton, Pose& pose,
         knee[side] = Vec3 { model_[static_cast<size_t>(
             skeleton.joints[joint].parent)][3] };
     }
-    const f32 hipShift = stance.floor + drop_ * weight_;
+    const f32 hipShift = stance.floor + stance.rise + drop_ * weight_;
     {
         const size_t hips = static_cast<size_t>(stance.hips);
         const i32 parent = skeleton.joints[hips].parent;

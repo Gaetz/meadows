@@ -1055,21 +1055,6 @@ TEST_CASE("a layer covers the joints it is given, by its weight") {
     CHECK(angle(mixed[1]) == doctest::Approx(0.0f));
     CHECK(angle(mixed[2]) == doctest::Approx(0.5f));
     CHECK(angle(mixed[3]) == doctest::Approx(1.0f));
-
-    // Over a body that leans, an upright layer keeps its own aim.
-    anim::Pose leaning = base;
-    leaning[1].rotation =
-        glm::angleAxis(0.7f, glm::normalize(Vec3 { 1.0f, 1.0f, 0.0f }));
-    anim::Pose aimed = leaning;
-    anim::layerPoseUpright(skeleton, over, 2, { 0.0f, 0.0f, 1.0f, 1.0f },
-                           aimed);
-    vector<Mat4> wanted;
-    vector<Mat4> got;
-    anim::modelMatrices(skeleton, over, wanted);
-    anim::modelMatrices(skeleton, aimed, got);
-    CHECK(std::abs(glm::dot(glm::quat_cast(Mat3 { wanted[3] }),
-                            glm::quat_cast(Mat3 { got[3] }))) > 0.99999f);
-    CHECK(aimed[1].rotation == leaning[1].rotation);
 }
 
 namespace {
@@ -1236,6 +1221,14 @@ TEST_CASE("feet follow the ground, the hips only as far as they must") {
     CHECK(at[0].y == doctest::Approx(1.0f));
     CHECK(at[1].y == doctest::Approx(0.08f));
 
+    // Hips held higher by what hangs over them: the feet stay down.
+    stance.weight = 1.0f;
+    stance.rise = -0.1f;
+    at = placed(stance, {});
+    CHECK(at[0].y == doctest::Approx(0.9f));
+    CHECK(at[1].y == doctest::Approx(0.08f).epsilon(0.01));
+    stance.rise = 0.0f;
+
     // Bent low under an eye that came down: the whole pose goes up in the
     // body's space, and the feet with it.
     stance.weight = 1.0f;
@@ -1289,4 +1282,27 @@ TEST_CASE("a graph says when the feet stand and how far they are thrown") {
     CHECK(graph.stateMix().to == 1);
     graph.update(0.15f, 1.5f);
     CHECK(graph.planted() == doctest::Approx(0.0f));
+}
+
+TEST_CASE("a hand out of reach takes its shoulder along, no further than it must") {
+    const anim::Skeleton skeleton = legged(); // a leg is a limb like another
+    anim::Pose pose;
+    anim::bindPose(skeleton, pose);
+    vector<Mat4> model;
+    // Near: nothing moves.
+    anim::Pose near = pose;
+    anim::loosenLimb(skeleton, near, 3, { 0.1f, 0.3f, 0.2f }, model);
+    CHECK(near[1].position == pose[1].position);
+    // Far: the hand gets there.
+    const Vec3 far { 0.4f, -0.5f, 0.3f };
+    anim::Pose reached = pose;
+    anim::loosenLimb(skeleton, reached, 3, far, model);
+    anim::reachWithLimb(skeleton, reached, 3, far,
+                        Quat { 1.0f, 0.0f, 0.0f, 0.0f },
+                        { 0.0f, 0.5f, 1.0f }, model);
+    anim::modelMatrices(skeleton, reached, model);
+    CHECK(glm::length(Vec3 { model[3][3] } - far) < 1.0e-3f);
+    const f32 leg = 2.0f * glm::length(Vec3 { 0.0f, 0.46f, 0.08f });
+    CHECK(glm::length(reached[1].position - pose[1].position) <
+          glm::length(far - Vec3 { 0.1f, 1.0f, 0.0f }) - leg + 0.02f);
 }

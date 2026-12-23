@@ -160,7 +160,7 @@ changes every one-handed weapon at once. Bows and bare fists do not use it.
 | `eyeJoint`, `eyeOffset` | Where the clips are seen from, in their own rig at rest: a camera bone or the head, plus metres |
 | `viewRaise`, `viewOffset` | For clips made to be seen from outside: raises the weapon hand (degrees), then moves it (metres; left, up, ahead). Leave at 0 for real first-person clips |
 | `strikeView` | The share of those two kept during the strike, 0 to 1 |
-| `shoulderOffset` | Moves the shoulders: more arm in view, and as much more reach |
+| `shoulderOffset` | Moves the shoulders: more arm in view. Fades as the player looks down at himself |
 | `gripTurn`, `gripOffset` | The weapon in the fist (degrees, metres; the blade runs along +y) |
 | `weaponSway`, `freeHandSway` | How much of the arms' swing reaches each hand when the player walks or runs, 0 to 1 |
 | `lookLag` | How far the weapon falls behind a turn of the head: more for a heavy one, 0 = nailed to the view |
@@ -195,6 +195,7 @@ How a blow feels is data too:
 | `WeaponForm` | `hitStop` | Seconds the swing, and the one hit, hang at the impact (half as much again for a heavy); 0 = none |
 | player feel tuning | `bladeTrail` | Opacity of the smear behind the blade; 0 = none |
 | player feel tuning | `attackCameraMotion` | How much the view follows the blow; 0 = a still camera. Aim never moves |
+| player feel tuning | `headArc` | From the nape to the eye, metres: looking down carries the eye forward and down. Below 0.13 the neck's end can show |
 | player feel tuning | `landingDip` | How far the eye dips on landing; 0 = not at all |
 
 The view follows the clip's own `fp_eye` joint: turn it in the animation and

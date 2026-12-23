@@ -41,19 +41,24 @@ struct PlayerBodyContext {
     const world::CharacterDraft* look;
     // The skeleton and clips of a glTF asset, from the NPC rig cache.
     std::function<const RigData*(const core::Guid& asset)> rig;
+    // The eye over the feet, upright: the body is made to that size.
+    f32 eyeHeight { 1.7f };
 };
 
 // The player's own body, seen from its eyes (docs/PERSONNAGES.md,
-// "première personne"). It is the character the creator made, of which
-// the arms and the legs are drawn — the camera stands where the head and
-// the chest would be. THE ANIMATION IS THE AUTHORITY OVER THE BLADE: the
+// "première personne"). It is the character the creator made, whole but
+// for the head, where the camera stands: whatever he looks at of himself,
+// there is a body there and no hole in it. THE ANIMATION IS THE AUTHORITY OVER THE BLADE: the
 // sword is drawn in the animated hand, and the melee hit test follows that
 // same blade (PlayerController reads weaponSocket()), as it does for NPCs.
 //
 // It is built in layers. The BASE is the characters' own graph (idle, and
 // walk, jog, sprint mixed by the speed), its legs turned the way he goes;
-// its feet on the ground that is there, empty-handed it is all there is. A weapon's clips lie OVER it from the
-// waist up, and the base's arm swing still reaches the hands in part.
+// its feet on the ground that is there and its trunk hung under the eye.
+// Empty-handed it is all there is. A weapon's
+// clips give the ARMS over it: they stay on their shoulders and take the
+// hands where the clip has them before the eye, wherever it looks; the
+// base's arm swing still reaches the hands in part.
 //
 // What the weapon layer plays is data (data::FirstPersonAnimForm). A clip
 // gives the turns of the bones and where its hands go before its own eye;
@@ -72,6 +77,9 @@ public:
         f32 pitch { 0.0f }; // the camera's: the arms turn with the look
         f32 eyeHeight { 1.6f };
         Vec3 eye { 0.0f }; // the camera the picture is taken from
+        // Of it, what the tilt of the head did: ahead and up. `eyeHeight`
+        // leaves it out, the body does not follow it.
+        Vec2 headShift { 0.0f };
         Vec3 velocity { 0.0f }; // over the ground, m/s
         bool grounded { true };
         bool jumping { false }; // off the ground by his own legs
@@ -79,11 +87,11 @@ public:
         // The eye over the feet as this stance has it. Knocked flat,
         // `eyeHeight` is far less: the body then sinks with the view.
         f32 stanceEyeHeight { 1.6f };
+        f32 standingEyeHeight { 1.6f }; // the same, upright
         const phys::PhysicsWorld* physics { nullptr }; // under the feet
         // The melee weapon in hand; null = none drawn, or one the body does
         // not animate (fists, a bow: they keep the simulated viewmodel).
         const data::WeaponForm* weapon { nullptr };
-        bool armsHidden { false }; // the viewmodel stands without hands
         bool visible { false };
         f32 trail { 0.0f }; // opacity of the blade's smear
         const gameplay::MeleeSwing* swing { nullptr };
@@ -190,22 +198,29 @@ private:
                  Clip& out);
     bool fetchClip(const PlayerBodyContext& ctx, const core::Guid& id,
                    const Set* set, Clip& out);
-    void findStrike(Clip& clip) const;
+    void findStrike(Clip& clip);
     // Records an attack clip's blade (Clip::blade).
     void traceBlade(const Set& set, Clip& clip);
     void extractTrail(render::RenderSnapshot& out) const;
-    void pose(const Clip& clip, f32 time, anim::Pose& out) const;
+    void pose(const Clip& clip, f32 time, anim::Pose& out);
+    // Where the weapon is held before: the eye, tilted and carried by it.
+    struct Look {
+        f32 pitch { 0.0f };
+        Vec2 shift { 0.0f }; // Frame::headShift
+    };
     // `view` = the share of the set's raise and offset in force.
     // `sway` = how far the stride carries each hand off its place, `lag` =
-    // how far the hands are behind the view (turns about y and x, radians).
+    // how far the hands are behind the view (turns about y and x, radians),
+    // `look` = what they follow. `over` = the clip's pose, `out` = the
+    // body whose arms take it.
     void reach(const Set& set, const Clip& clip, f32 time, f32 view,
-               const array<Vec3, 2>& sway, const Vec2& lag,
-               anim::Pose& out);
+               const array<Vec3, 2>& sway, const Vec2& lag, const Look& look,
+               const anim::Pose& over, anim::Pose& out);
     void buildLocomotion(const PlayerBodyContext& ctx);
     // The base layer this frame, and the arms' swing in it.
     void locomotion(const Frame& frame, f32 dt, anim::Pose& out);
     void followLook(const Frame& frame, f32 dt);
-    void lockHips(anim::Pose& out) const;
+    void hangFromEye(anim::Pose& out);
     Vec3 handPlace(const anim::Pose& posed, size_t side);
 
     CharacterAssets* assets_ { nullptr };
@@ -227,8 +242,10 @@ private:
     Clip idle_; // empty hands, where the data has no graph for the base
     uptr<anim::GraphDesc> baseGraph_; // `base_` references it
     uptr<anim::GraphInstance> base_;
-    vector<f32> weaponLayer_; // per joint: 1 from the waist up
+    vector<f32> weaponLayer_; // per joint: 1 from the upper arms down
     i32 waist_ { -1 };
+    i32 head_ { -1 };
+    Vec3 headRest_ { 0.0f }; // model space
     // Per clip of the base graph: where the hands are on average over it;
     // their swing is what they do around that.
     vector<array<Vec3, 2>> handMean_;
@@ -254,33 +271,26 @@ private:
     gameplay::SwingPhase lastPhase_ { gameplay::SwingPhase::Idle };
     u32 lastCombo_ { 0 };
     bool charged_ { false };   // the swing in flight was held back
-    f32 armed_ { 0.0f };       // 0 -> 1 as the arms join the look
     array<i32, 2> hands_ { -1, -1 };
+    Mat4 handFrame_ { 1.0f }; // hand joint -> grip (CharacterAssets)
     array<i32, 2> knuckles_ { -1, -1 }; // the middle finger's
-    // The joints that turn with the look: the top of the spine and all
-    // that hangs from it (shoulders, arms, hands).
-    vector<u8> upperBody_;
-    vector<u8> torso_; // of it, what carries the arms: held at rest
     i32 chest_ { -1 };
-    Vec3 chestRest_ { 0.0f }; // model space (the rig rests unrotated)
     f32 bodyEyeHeight_ { 1.55f };
 
     std::optional<Mat4> socketIn(const Mat4& space) const;
     Mat4 world_ { 1.0f };
     Mat4 fromEye_ { 1.0f }; // world_, relative to the camera's position
-    Mat4 armsWorld_ { 1.0f }; // the arms' space: the look followed
+    Mat4 lookWorld_ { 1.0f }; // the weapon's space: the look followed
     const Clip* trailClip_ { nullptr }; // null = no blade in flight
     f32 trailTime_ { 0.0f };
     f32 trailOpacity_ { 0.0f };
     bool shown_ { false };
     bool held_ { false }; // the weapon is in the animated hand
-    bool armsShown_ { true };
 
     rhi::BufferHandle vertices_ {};
     rhi::BufferHandle indices_ {};
     u32 indexCount_ { 0 };
-    render::RenderSnapshot::SkinnedPart arms_;
-    render::RenderSnapshot::SkinnedPart legs_;
+    render::RenderSnapshot::SkinnedPart skin_;
 };
 
 } // namespace game

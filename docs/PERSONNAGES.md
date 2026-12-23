@@ -911,3 +911,36 @@ que nous n'avons pas, et le contenu est réservé à Unreal
 
 **Pas fait** : PNJ qui sautent ou s'accroupissent, pas de côté animés, départs
 et arrêts, bruit de pas du joueur calé sur ses pieds (il suit la distance).
+
+### 2026-12-23 — le corps entier sous le regard
+
+Retour du dev : en se penchant, on voyait au travers des jambes. La cause
+n'était pas l'angle : seuls les bras et les jambes étaient dessinés, donc des
+tubes ouverts. Limiter l'angle n'aurait rien réglé accroupi (visible à 65°).
+
+- **Un maillage continu, sans la tête**, le cou refermé (`closeNeck`). Rien
+  n'est plus dessiné en morceaux ; l'arc et ses flèches gardent donc les bras.
+- **Le tronc est celui du graphe de base, pendu sous l'œil**
+  (`hangFromEye`, `FootPlanter::Stance::rise`) : la tête de la pose va où est
+  la caméra, les genoux font la différence jusqu'au sol.
+- **Les bras restent aux épaules** et portent la main où le clip la met devant
+  l'œil ; avant, tout le haut du corps tournait avec le regard. Une main hors
+  d'atteinte tire son épaule à elle (`loosenLimb`), la lame reste donc exacte.
+- **Vers le bas, l'arme ne suit le regard que jusqu'à 55°** (`followedPitch`) :
+  au-delà, la main entrerait dans le ventre. Le regard, lui, va à 89°.
+
+### 2026-12-23 — l'œil tourne autour de la nuque
+
+Retour du dev : corps entier, mais on voyait le moignon du cou en baissant la
+tête. La caméra pivotait sur place, juste au-dessus.
+
+- **Arc** (`headArc`, 0,16 m) : l'œil avance et descend quand on baisse la
+  tête, recule quand on la lève. C'est la caméra du jeu qui bouge, donc la
+  visée et l'image restent une ; l'arme suit l'œil (`Frame::headShift`).
+- **Corps rapproché** de la caméra (`kBodyBack`, 0,16 -> 0,10 m).
+- **Corps à la taille de l'œil** : la caméra est à 1,70 m pour tout le monde,
+  un petit personnage pendait 40 cm dessous. Son corps vu de l'intérieur est
+  mis à l'échelle ; sa carrure reste la sienne, et l'allonge du joueur ne
+  dépend plus de sa taille.
+- Mesuré sur tous les angles, le bord du cou reste à 15° au moins hors de
+  l'image pour les gabarits extrêmes du créateur (10 cm d'arc ne suffisent pas).

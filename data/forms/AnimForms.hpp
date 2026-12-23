@@ -189,8 +189,8 @@ struct FirstPersonAnimForm : Form {
     // its target's head.
     f32 strikeView { 1.0f };
     // Where the shoulders sit, off their place at rest (metres, the same
-    // axes): brought forward, more of the arms shows and they reach as much
-    // further.
+    // axes): brought forward, more of the arms shows. Looking down, they go
+    // back to where shoulders are.
     Vec3 shoulderOffset { 0.0f };
     // The weapon in the fist, on top of the common grip: turned (degrees,
     // about x, then y, then z), then moved (metres), in the weapon's own

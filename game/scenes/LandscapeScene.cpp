@@ -2648,6 +2648,7 @@ PlayerBodyContext LandscapeScene::makePlayerBodyContext() {
         [this](const core::Guid& asset) {
             return npcDirector.rig(assetDb, asset);
         },
+        gameTuning.feel.eyeHeight,
     };
 }
 
@@ -2681,11 +2682,14 @@ void LandscapeScene::updatePlayerBody(f32 dt) {
         frame.jumping = playerController.jumping();
         frame.bentLow = playerController.bentLow();
         frame.stanceEyeHeight = playerController.stanceEyeHeight();
+        frame.standingEyeHeight = gameTuning.feel.eyeHeight;
         frame.physics = physics.get();
         frame.yaw = flyCamera.camera.yaw;
         frame.pitch = flyCamera.camera.pitch;
         frame.eyeHeight =
-            flyCamera.camera.position.y - frame.feet.y; // crouch included
+            flyCamera.camera.position.y - frame.feet.y -
+            playerController.headShift().y; // crouch included
+        frame.headShift = playerController.headShift();
         const data::WeaponForm* weapon =
             playerController.swingWeapon()
                 ? playerController.swingWeapon()
@@ -2694,7 +2698,6 @@ void LandscapeScene::updatePlayerBody(f32 dt) {
                            weapon != fistsWeapon;
         const bool ranged = weapon && weapon->projectileSpeed > 0.0f;
         frame.weapon = drawn && !ranged ? weapon : nullptr;
-        frame.armsHidden = drawn && ranged;
         playerBody.wield(makePlayerBodyContext(), frame.weapon);
         frame.trail = gameTuning.feel.bladeTrail;
         if (playerEntity.has<gameplay::MeleeSwing>()) {

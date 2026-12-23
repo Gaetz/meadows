@@ -176,6 +176,8 @@ public:
     bool jumping() const { return jumping_; }
     bool bentLow() const { return sneaking_ || kneelBlend_ > 0.5f; }
     f32 stanceEyeHeight() const { return stanceEyeHeight_; }
+    // How far the tilt of his head has carried the eye: ahead, and up (m).
+    Vec2 headShift() const { return headShift_; }
 
     // The bow draw — 0..1 while LMB is held on a ranged weapon,
     // -1 when not drawing (the HUD gauge and the viewmodel arrow read
@@ -302,6 +304,7 @@ private:
     f32 crouchBlend_ { 0.0f }; // 0 standing -> 1 crouched: the eye's way down
     bool jumping_ { false };
     f32 stanceEyeHeight_ { 1.7f };
+    Vec2 headShift_ { 0.0f };
     // The eye's dip on landing: a spring, m and m/s.
     f32 landingDip_ { 0.0f };
     f32 landingDipSpeed_ { 0.0f };

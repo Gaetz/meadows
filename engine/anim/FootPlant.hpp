@@ -21,6 +21,7 @@ public:
     struct Stance {
         i32 hips { -1 };
         f32 floor { 0.0f };  // model height the pose is to stand at
+        f32 rise { 0.0f };   // the hips alone, over that: the knees make up for it
         f32 stride { 1.0f }; // the feet are thrown this much further (gait)
         Vec3 ahead { 0.0f, 0.0f, 1.0f }; // the way the legs go, model space
         f32 weight { 1.0f }; // 0 = off the ground: the pose as it is

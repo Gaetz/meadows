@@ -101,4 +101,39 @@ void reachWithLimb(const Skeleton& skeleton, Pose& pose, i32 endJoint,
         glm::normalize(glm::inverse(midWorld) * endRotation);
 }
 
+void loosenLimb(const Skeleton& skeleton, Pose& pose, i32 endJoint,
+                const Vec3& target, vector<Mat4>& scratch) {
+    if (endJoint < 0 || static_cast<size_t>(endJoint) >= pose.size()) {
+        return;
+    }
+    const i32 midJoint = skeleton.joints[static_cast<size_t>(endJoint)].parent;
+    const i32 rootJoint =
+        midJoint >= 0 ? skeleton.joints[static_cast<size_t>(midJoint)].parent
+                      : -1;
+    if (rootJoint < 0) {
+        return;
+    }
+    modelMatrices(skeleton, pose, scratch);
+    const auto position = [&](i32 joint) {
+        return Vec3 { scratch[static_cast<size_t>(joint)][3] };
+    };
+    const Vec3 root = position(rootJoint);
+    const Vec3 mid = position(midJoint);
+    // A hair inside what solveTwoBone takes for the limb's length.
+    const f32 length = (glm::length(mid - root) +
+                        glm::length(position(endJoint) - mid)) *
+                       0.998f;
+    const Vec3 way = target - root;
+    const f32 distance = glm::length(way);
+    if (distance <= length) {
+        return;
+    }
+    const Vec3 moved = root + way * ((distance - length) / distance);
+    const i32 above = skeleton.joints[static_cast<size_t>(rootJoint)].parent;
+    pose[static_cast<size_t>(rootJoint)].position =
+        above >= 0 ? Vec3 { glm::inverse(scratch[static_cast<size_t>(above)]) *
+                            Vec4 { moved, 1.0f } }
+                   : moved;
+}
+
 } // namespace anim

@@ -29,4 +29,10 @@ void reachWithLimb(const Skeleton& skeleton, Pose& pose, i32 endJoint,
                    const Vec3& target, const Quat& endRotation,
                    const Vec3& pole, vector<Mat4>& scratch);
 
+// Brings the root of a limb (the shoulder) nearer to `target` by just what
+// its length lacks, so that reachWithLimb gets there exactly: for a hand
+// whose place matters more than its shoulder's.
+void loosenLimb(const Skeleton& skeleton, Pose& pose, i32 endJoint,
+                const Vec3& target, vector<Mat4>& scratch);
+
 } // namespace anim

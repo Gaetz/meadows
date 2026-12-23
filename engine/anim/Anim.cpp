@@ -126,30 +126,6 @@ void layerPose(const Pose& over, const vector<f32>& weights, Pose& inOut) {
     }
 }
 
-void layerPoseUpright(const Skeleton& skeleton, const Pose& over, i32 from,
-                      const vector<f32>& weights, Pose& inOut) {
-    layerPose(over, weights, inOut);
-    if (from < 0 || static_cast<size_t>(from) >= inOut.size() ||
-        over.size() != inOut.size()) {
-        return;
-    }
-    // The turn of everything above `from`, in each pose.
-    const auto above = [&](const Pose& pose) {
-        Quat turn { 1.0f, 0.0f, 0.0f, 0.0f };
-        for (i32 at = skeleton.joints[static_cast<size_t>(from)].parent;
-             at >= 0; at = skeleton.joints[static_cast<size_t>(at)].parent) {
-            turn = pose[static_cast<size_t>(at)].rotation * turn;
-        }
-        return turn;
-    };
-    const size_t joint = static_cast<size_t>(from);
-    const Quat under = above(inOut);
-    const Quat kept = glm::slerp(under * inOut[joint].rotation,
-                                 above(over) * over[joint].rotation,
-                                 weights[joint]);
-    inOut[joint].rotation = glm::normalize(glm::inverse(under) * kept);
-}
-
 f32 gaitPhase(const Skeleton& skeleton, const AnimClip& clip,
               std::string_view leftFoot, std::string_view rightFoot) {
     const i32 left = skeleton.findJoint(leftFoot);

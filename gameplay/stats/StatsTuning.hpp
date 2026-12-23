@@ -480,6 +480,9 @@ struct PlayerFeelTuningForm : data::Form {
     f32 jumpPowerScale3D { 1.0f / 20.8f };     // jumpPower stat -> jump m/s
     f32 accelerationRate3D { 0.12f };          // acceleration stat -> 1/s ramp
     f32 eyeHeight { 1.7f };             // first-person eye above the feet (m)
+    // From the nape to the eye (m): looking down, the eye goes round it,
+    // forward and down, and back when looking up. 0 = it turns on the spot.
+    f32 headArc { 0.16f };
     f32 interactionRange { 3.0f };      // [E] prompt reach (m)
     f32 travelFadeSeconds { 0.3f };     // door/travel fade to black (s)
     // Footsteps: the first-person player has no walk anim, so they fire
@@ -529,6 +532,7 @@ struct PlayerFeelTuningForm : data::Form {
         REFLECT_FIELD(jumpPowerScale3D)
         REFLECT_FIELD(accelerationRate3D)
         REFLECT_FIELD(eyeHeight)
+        REFLECT_FIELD(headArc)
         REFLECT_FIELD(interactionRange)
         REFLECT_FIELD(travelFadeSeconds)
         REFLECT_FIELD(strideLength)

@@ -1188,11 +1188,19 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
         ctx.gameTuning.feel.eyeHeight * standing - landingDip_;
     const f32 eyeFactor = glm::mix(
         standing, ctx.gameTuning.feel.prostrateEyeFactor, prostrateBlend_);
+    // The eye goes round the nape as the head tilts. Flat on the ground
+    // there is no room for it.
+    const f32 arc =
+        ctx.gameTuning.feel.headArc * (1.0f - prostrateBlend_);
+    const f32 pitch = flyCamera.camera.pitch;
+    headShift_ = { -std::sin(pitch) * arc, (std::cos(pitch) - 1.0f) * arc };
+    const f32 facing = flyCamera.camera.yaw;
     flyCamera.camera.position =
         body_->position() +
-        Vec3 { 0.0f,
-               ctx.gameTuning.feel.eyeHeight * eyeFactor - landingDip_,
-               0.0f };
+        Vec3 { std::sin(facing) * headShift_.x,
+               ctx.gameTuning.feel.eyeHeight * eyeFactor - landingDip_ +
+                   headShift_.y,
+               -std::cos(facing) * headShift_.x };
     if (ctx.playerEntity.is_alive()) {
         auto& transform = ctx.playerEntity.get_mut<world::Transform>();
         transform.position = body_->position();

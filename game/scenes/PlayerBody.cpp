@@ -32,7 +32,7 @@ namespace {
 constexpr u64 kPlayerBodyId = 0xC4A2AC70B0D10000ull;
 // The body stands a little behind the eye: its chest out of the near
 // plane, its arms still in view. [cpp-tuning]
-constexpr f32 kBodyBack = 0.16f;
+constexpr f32 kBodyBack = 0.10f;
 constexpr f32 kStateFade = 0.25f; // seconds from one clip to the next
 constexpr f32 kGuardFade = 0.14f; // a guard is raised in a hurry
 // The blade's smear: how finely the strike is recorded (keys a second), how
@@ -41,7 +41,6 @@ constexpr f32 kTrailRate = 240.0f;
 constexpr f32 kTrailSeconds = 0.085f;
 constexpr f32 kTrailTail = 0.10f;
 constexpr f32 kEyeRate = 60.0f;
-constexpr f32 kDrawFade = 0.2f;   // seconds for the arms to join the look
 // A blow held back this long shows as the heavy one, seconds: a press a
 // little slow to let go stays the light one it is. [cpp-tuning]
 constexpr f32 kShowsCharge = 0.15f;
@@ -298,35 +297,61 @@ void PlayerBody::wield(const PlayerBodyContext& ctx,
     }
 }
 
-void PlayerBody::pose(const Clip& clip, f32 time, anim::Pose& out) const {
+void PlayerBody::pose(const Clip& clip, f32 time, anim::Pose& out) {
     anim::bindPose(skeleton_, out);
     if (clip.clip.duration > 0.0f) {
         anim::samplePose(clip.clip, std::clamp(time, 0.0f, clip.clip.duration),
                          out);
         anim::rescaleHips(out, assets_->hips, assets_->reference, skeleton_);
     }
-    lockHips(out);
+    hangFromEye(out);
 }
 
-// The capsule owns movement: a lunge must not walk the body off from under
-// the eye.
-void PlayerBody::lockHips(anim::Pose& out) const {
-    if (assets_->hips >= 0) {
-        const size_t hips = static_cast<size_t>(assets_->hips);
-        out[hips].position.x = skeleton_.joints[hips].bindPosition.x;
-        out[hips].position.z = skeleton_.joints[hips].bindPosition.z;
+// The capsule owns movement, and the eye is where the head is: the body
+// goes under it, whether the clip lunges, leans into a run or crouches.
+void PlayerBody::hangFromEye(anim::Pose& out) {
+    if (assets_->hips < 0) {
+        return;
     }
+    const size_t hips = static_cast<size_t>(assets_->hips);
+    out[hips].position.x = skeleton_.joints[hips].bindPosition.x;
+    out[hips].position.z = skeleton_.joints[hips].bindPosition.z;
+    if (head_ < 0) {
+        return;
+    }
+    anim::modelMatrices(skeleton_, out, jointModel_);
+    const Vec3 off =
+        headRest_ - Vec3 { jointModel_[static_cast<size_t>(head_)][3] };
+    const i32 parent = skeleton_.joints[hips].parent;
+    const Mat3 above =
+        parent >= 0 ? Mat3 { jointModel_[static_cast<size_t>(parent)] }
+                    : Mat3 { 1.0f };
+    out[hips].position +=
+        glm::inverse(above) * Vec3 { off.x, 0.0f, off.z };
 }
 
-// The hands brought where the clip's own eye saw them. The rotations are
-// the clip's; only where the arms take them changes.
+namespace {
+
+// How far down the weapon follows the look, radians: looking at his feet he
+// holds it out before him, not into his own belly.
+f32 followedPitch(f32 pitch) {
+    constexpr f32 kWhole = 0.7f;
+    constexpr f32 kRest = 0.26f;
+    const f32 past = -pitch - kWhole;
+    return past > 0.0f ? -(kWhole + kRest * std::tanh(past / kRest)) : pitch;
+}
+
+} // namespace
+
 void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
                        const array<Vec3, 2>& sway, const Vec2& lag,
+                       const Look& look, const anim::Pose& over,
                        anim::Pose& out) {
     if (clip.asAuthored) {
         view = 0.0f;
     }
-    const Vec3 eye { 0.0f, bodyEyeHeight_, kBodyBack };
+    const Vec3 eye { 0.0f, bodyEyeHeight_ + look.shift.y,
+                     kBodyBack + look.shift.x };
     // The character faces +z: raising is a turn about -x.
     const Quat raise =
         glm::angleAxis(-set.viewRaise * view, Vec3 { 1.0f, 0.0f, 0.0f });
@@ -337,7 +362,9 @@ void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
     const auto positionOf = [&](i32 joint) {
         return Vec3 { jointModel_[static_cast<size_t>(joint)][3] };
     };
-    anim::modelMatrices(skeleton_, out, jointModel_);
+    const Quat tilt = glm::angleAxis(-look.pitch, Vec3 { 1.0f, 0.0f, 0.0f });
+    // The hands' turns are the clip's own, whatever body the arms are on.
+    anim::modelMatrices(skeleton_, over, jointModel_);
     const Quat still { 1.0f, 0.0f, 0.0f, 0.0f };
     const auto behind = [&](f32 share) {
         return glm::angleAxis(lag.x * share, Vec3 { 0.0f, 1.0f, 0.0f }) *
@@ -355,42 +382,48 @@ void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
             : still,
         hands_[1] >= 0 ? late * rotationOf(hands_[1]) : still
     };
-    // The torso is not drawn, and a guard stands side on, crouched: left to
-    // the clip, the shoulders would sit far under the eye and behind it.
-    // They stay as at rest, square to the view, where the set puts them.
-    if (chest_ >= 0) {
-        const size_t chest = static_cast<size_t>(chest_);
-        const Mat4 local =
-            glm::inverse(jointModel_[static_cast<size_t>(
-                skeleton_.joints[chest].parent)]) *
-            glm::translate(Mat4 { 1.0f }, chestRest_ + set.shoulderOffset);
-        out[chest].position = Vec3 { local[3] };
-        out[chest].rotation = glm::normalize(glm::quat_cast(Mat3 { local }));
-        for (size_t i = 0; i < out.size(); ++i) {
-            if (torso_[i]) {
-                out[i].rotation = skeleton_.joints[i].bindRotation;
-            }
-        }
-    }
+    anim::layerPose(over, weaponLayer_, out);
+    // Brought forward, the shoulders show more of the arms; looked at, they
+    // are where shoulders are.
+    const Vec3 forward =
+        set.shoulderOffset * (1.0f - glm::smoothstep(0.3f, 0.8f, -look.pitch));
     for (size_t side = 0; side < 2; ++side) {
-        if (clip.hand[side].keys.empty()) {
+        if (hands_[side] < 0 || clip.hand[side].keys.empty()) {
             continue;
         }
-        const auto seen = [&](const anim::JointPath& path) {
-            const Vec3 at = path.at(time);
-            // Only the weapon is brought into view; a free hand stays where
-            // the clip leaves it, mostly out of it.
-            return eye + late * (side == 0
-                                     ? raise * at + set.viewOffset * view
-                                     : at);
+        const Vec3 at = clip.hand[side].at(time);
+        // What is held before the eye goes where it looks. A free hand that
+        // hangs stays by the body.
+        const f32 follows =
+            side == 0 ? 1.0f
+                      : glm::smoothstep(0.2f, 0.7f,
+                                        at.z / std::max(glm::length(at),
+                                                        1.0e-3f));
+        const Quat turn = glm::slerp(still, tilt, follows);
+        // Only the weapon is brought into view.
+        const auto seen = [&](const Vec3& place, f32 swayed) {
+            return eye + turn * (late * (side == 0 ? raise * place +
+                                                         set.viewOffset * view
+                                                   : place) +
+                                 sway[side] * swayed);
         };
+        const Vec3 target = seen(at, 1.0f);
         // The elbow leans where the clip has it, a little lower: two arms
         // stretched before the eye would otherwise stick out sideways.
-        const Vec3 pole = seen(clip.elbow[side]) + sway[side] * 0.5f -
+        const Vec3 pole = seen(clip.elbow[side].at(time), 0.5f) -
                           Vec3 { 0.0f, 0.15f, 0.0f };
-        anim::reachWithLimb(skeleton_, out, hands_[side],
-                            seen(clip.hand[side]) + sway[side], turned[side],
-                            pole,
+        const i32 elbow =
+            skeleton_.joints[static_cast<size_t>(hands_[side])].parent;
+        const i32 shoulder =
+            skeleton_.joints[static_cast<size_t>(elbow)].parent;
+        const i32 collar =
+            skeleton_.joints[static_cast<size_t>(shoulder)].parent;
+        anim::modelMatrices(skeleton_, out, jointModel_);
+        out[static_cast<size_t>(shoulder)].position +=
+            glm::inverse(rotationOf(collar)) * forward;
+        anim::loosenLimb(skeleton_, out, hands_[side], target, jointModel_);
+        anim::reachWithLimb(skeleton_, out, hands_[side], target,
+                            glm::normalize(turn * turned[side]), pole,
                             jointModel_);
     }
     if (set.leftHandGrip <= 0.0f || hands_[0] < 0 || hands_[1] < 0 ||
@@ -401,7 +434,7 @@ void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
     // on it is the palm, a fist's depth ahead of the wrist.
     anim::modelMatrices(skeleton_, out, jointModel_);
     const Mat4 socket = jointModel_[static_cast<size_t>(hands_[0])] *
-                        assets_->weaponHandFrame * kSwordGrip * set.grip;
+                        handFrame_ * kSwordGrip * set.grip;
     const Vec3 down = -glm::normalize(Vec3 { socket[1] });
     const auto palm = [&](size_t side) {
         return (positionOf(knuckles_[side]) - positionOf(hands_[side])) * 0.9f;
@@ -409,13 +442,16 @@ void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
     const Vec3 wrist = positionOf(hands_[0]) + palm(0) +
                        down * set.leftHandGrip - palm(1);
     const i32 elbow = skeleton_.joints[static_cast<size_t>(hands_[1])].parent;
+    const Vec3 bend = positionOf(elbow);
+    const Quat fist = rotationOf(hands_[1]);
+    anim::loosenLimb(skeleton_, out, hands_[1], wrist, jointModel_);
     anim::reachWithLimb(skeleton_, out, hands_[1], wrist,
-                        rotationOf(hands_[1]), positionOf(elbow), jointModel_);
+                        fist, bend, jointModel_);
 }
 
 // Where the blade moves fastest: the strike. The swing's active window is
 // laid over it, the wind-up before, the recovery after.
-void PlayerBody::findStrike(Clip& clip) const {
+void PlayerBody::findStrike(Clip& clip) {
     const f32 duration = clip.clip.duration;
     clip.strikeStart = duration * 0.35f;
     clip.strikeEnd = duration * 0.6f;
@@ -430,7 +466,7 @@ void PlayerBody::findStrike(Clip& clip) const {
         pose(clip, duration * static_cast<f32>(i) / kSamples, sampled);
         anim::modelMatrices(skeleton_, sampled, model);
         const Mat4 socket = model[static_cast<size_t>(hands_[0])] *
-                            assets_->weaponHandFrame * kSwordGrip;
+                            handFrame_ * kSwordGrip;
         tip[static_cast<size_t>(i)] =
             Vec3 { socket[3] } + glm::normalize(Vec3 { socket[1] }) * 0.9f;
     }
@@ -477,10 +513,10 @@ void PlayerBody::traceBlade(const Set& set, Clip& clip) {
         const f32 time = clip.strikeStart + static_cast<f32>(k) / kTrailRate;
         pose(clip, time, sampled);
         reach(set, clip, std::min(time, clip.clip.duration), set.strikeView,
-              {}, {}, sampled);
+              {}, {}, {}, anim::Pose { sampled }, sampled);
         anim::modelMatrices(skeleton_, sampled, jointModel_);
         const Mat4 socket = jointModel_[static_cast<size_t>(hands_[0])] *
-                            assets_->weaponHandFrame * kSwordGrip * set.grip;
+                            handFrame_ * kSwordGrip * set.grip;
         // The tip's share of the blade is all that blurs.
         const Vec3 grip { socket[3] };
         const Vec3 along = glm::normalize(Vec3 { socket[1] });
@@ -490,11 +526,9 @@ void PlayerBody::traceBlade(const Set& set, Clip& clip) {
 
 namespace {
 
-// The lower body is cut off at the waist, and seen from straight above it
-// would be a hollow shell: a low dome of skin closes it. `first` = where its
-// indices start.
-void closeWaist(vector<render::SkinnedVertex>& vertices, vector<u32>& indices,
-                u32 first) {
+// Without its head the body is open at the neck, and seen from above it would
+// be a hollow shell: a low dome of skin closes it.
+void closeNeck(vector<render::SkinnedVertex>& vertices, vector<u32>& indices) {
     // Corners at one place are one corner: the mesh is split along its UV
     // seams, and those are no holes.
     std::map<std::tuple<f32, f32, f32>, u32> places;
@@ -504,7 +538,7 @@ void closeWaist(vector<render::SkinnedVertex>& vertices, vector<u32>& indices,
             .first->second;
     };
     std::map<std::pair<u32, u32>, std::pair<u32, u32>> open;
-    for (size_t i = first; i + 2 < indices.size(); i += 3) {
+    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
         for (size_t k = 0; k < 3; ++k) {
             const u32 a = indices[i + k];
             const u32 b = indices[i + (k + 1) % 3];
@@ -515,16 +549,16 @@ void closeWaist(vector<render::SkinnedVertex>& vertices, vector<u32>& indices,
             }
         }
     }
-    // The waist is the highest hole.
+    // The neck is the highest hole.
     f32 top = -1.0e9f;
     for (const auto& [place, edge] : open) {
         top = std::max(top, vertices[edge.first].position.y);
     }
-    constexpr f32 kWaistBand = 0.2f; // the cut is not level, m
+    constexpr f32 kNeckBand = 0.1f; // the cut is not level, m
     Vec3 middle { 0.0f };
     u32 count = 0;
     for (auto it = open.begin(); it != open.end();) {
-        if (vertices[it->second.first].position.y < top - kWaistBand) {
+        if (vertices[it->second.first].position.y < top - kNeckBand) {
             it = open.erase(it);
             continue;
         }
@@ -537,7 +571,7 @@ void closeWaist(vector<render::SkinnedVertex>& vertices, vector<u32>& indices,
     }
     middle /= static_cast<f32>(count);
     render::SkinnedVertex crown = vertices[open.begin()->second.first];
-    crown.position = middle + Vec3 { 0.0f, 0.05f, 0.0f };
+    crown.position = middle + Vec3 { 0.0f, 0.02f, 0.0f };
     crown.normal = Vec3 { 0.0f, 1.0f, 0.0f };
     const u32 centre = static_cast<u32>(vertices.size());
     vertices.push_back(crown);
@@ -591,102 +625,95 @@ bool PlayerBody::ensure(const PlayerBodyContext& ctx) {
     }
     character::BakedCharacter baked =
         ctx.characters.bake(ctx.assetDb, *assets_, *look);
+    // Every player looks from the same height, whatever size he made himself:
+    // from in there his body is that tall too, or his neck would hang far
+    // below his eyes, or his feet above the ground. Its build is his own.
+    f32 top = 0.0f;
+    for (const render::SkinnedVertex& vertex : baked.mesh.vertices) {
+        top = std::max(top, vertex.position.y);
+    }
+    constexpr f32 kEyeShare = 0.935f; // of the whole height
+    const f32 size = ctx.eyeHeight / std::max(top * kEyeShare, 0.5f);
+    bodyEyeHeight_ = ctx.eyeHeight;
+    for (render::SkinnedVertex& vertex : baked.mesh.vertices) {
+        vertex.position *= size;
+    }
+    for (anim::Joint& joint : baked.skeleton.joints) {
+        joint.bindPosition *= size;
+        joint.inverseBind[3] = Vec4 { Vec3 { joint.inverseBind[3] } * size,
+                                      1.0f };
+    }
     skeleton_ = std::move(baked.skeleton);
+    handFrame_ = assets_->weaponHandFrame;
+    handFrame_[3] = Vec4 { Vec3 { handFrame_[3] } * size, 1.0f };
     for (size_t side = 0; side < 2; ++side) {
         hands_[side] = skeleton_.findJoint(kHands[side]);
         knuckles_[side] =
             skeleton_.findJoint(side == 0 ? "middle_01_r" : "middle_01_l");
     }
-    // Parents come first: a joint is of the upper body when its parent is.
-    upperBody_.assign(skeleton_.joints.size(), 0);
-    const i32 chest = skeleton_.findJoint("spine_03");
-    chest_ = chest;
+    chest_ = skeleton_.findJoint("spine_03");
+    head_ = skeleton_.findJoint("head");
+    if (head_ >= 0) {
+        anim::Pose rest;
+        anim::bindPose(skeleton_, rest);
+        anim::modelMatrices(skeleton_, rest, jointModel_);
+        headRest_ = Vec3 { jointModel_[static_cast<size_t>(head_)][3] };
+    }
+    // Parents come first: a joint is of the arm when its parent is.
+    weaponLayer_.assign(skeleton_.joints.size(), 0.0f);
     for (size_t i = 0; i < skeleton_.joints.size(); ++i) {
         const i32 parent = skeleton_.joints[i].parent;
-        upperBody_[i] = static_cast<i32>(i) == chest ||
-                        (parent >= 0 && upperBody_[static_cast<size_t>(parent)]);
-    }
-    // Between the chest and the shoulders: what the arms hang from.
-    torso_.assign(skeleton_.joints.size(), 0);
-    chestRest_ = Vec3 { 0.0f };
-    for (i32 at = chest; at >= 0;
-         at = skeleton_.joints[static_cast<size_t>(at)].parent) {
-        chestRest_ += skeleton_.joints[static_cast<size_t>(at)].bindPosition;
-    }
-    for (const char* name : { "clavicle_r", "clavicle_l" }) {
-        if (const i32 joint = skeleton_.findJoint(name); joint >= 0) {
-            torso_[static_cast<size_t>(joint)] = 1;
+        if (skeleton_.joints[i].name.starts_with("upperarm") ||
+            (parent >= 0 && weaponLayer_[static_cast<size_t>(parent)] > 0.0f)) {
+            weaponLayer_[i] = 1.0f;
         }
     }
 
-    f32 top = 0.0f;
-    for (const render::SkinnedVertex& vertex : baked.mesh.vertices) {
-        top = std::max(top, vertex.position.y);
-    }
-    bodyEyeHeight_ = top * 0.935f;
-
-    // Seen from the eyes, a body is its arms and, looking down, its legs.
-    // The chest, the neck and the head go: the camera stands inside them.
-    // A triangle stays when its three corners ride the same group above
-    // all — the arms from the shoulder down, or the pelvis and the legs.
-    vector<u8> group(skeleton_.joints.size(), 0); // 1 = arm, 2 = lower body
+    // All of it but the head, which the camera stands in: a triangle goes
+    // when one of its corners rides the neck or what it carries above all.
+    vector<u8> gone(skeleton_.joints.size(), 0);
     for (size_t j = 0; j < skeleton_.joints.size(); ++j) {
-        const str& name = skeleton_.joints[j].name;
-        const bool arm = name.starts_with("upperarm") ||
-                         name.starts_with("lowerarm") ||
-                         name.starts_with("hand") ||
-                         name.starts_with("thumb") ||
-                         name.starts_with("index") ||
-                         name.starts_with("middle") ||
-                         name.starts_with("ring") || name.starts_with("pinky");
-        const bool lower = name == "pelvis" || name.starts_with("thigh") ||
-                           name.starts_with("calf") ||
-                           name.starts_with("foot") || name.starts_with("ball");
-        group[j] = arm ? 1 : lower ? 2 : 0;
+        const i32 parent = skeleton_.joints[j].parent;
+        gone[j] = skeleton_.joints[j].name.starts_with("neck") ||
+                  static_cast<i32>(j) == head_ ||
+                  (parent >= 0 && gone[static_cast<size_t>(parent)]);
     }
-    const auto groupOf = [&](u32 index) -> u8 {
+    const auto ofHead = [&](u32 index) {
         const render::SkinnedVertex& vertex = baked.mesh.vertices[index];
-        f32 weight[3] { 0.0f, 0.0f, 0.0f };
+        f32 weight = 0.0f;
         for (int i = 0; i < 4; ++i) {
             const size_t joint = static_cast<size_t>(vertex.joints[i] + 0.5f);
-            if (joint < group.size()) {
-                weight[group[joint]] += vertex.weights[i];
+            if (joint < gone.size() && gone[joint]) {
+                weight += vertex.weights[i];
             }
         }
-        return weight[1] > 0.5f ? 1 : weight[2] > 0.5f ? 2 : 0;
+        return weight > 0.5f;
     };
-    // The arms first, then the legs, over the vertices they use alone.
     vector<u32> indices;
     vector<render::SkinnedVertex> vertices;
     vector<u32> movedTo(baked.mesh.vertices.size(), ~0u);
-    const auto keep = [&](u8 wanted) {
-        for (const character::Section& section : baked.sections) {
-            if (section.name != "skin") {
+    for (const character::Section& section : baked.sections) {
+        if (section.name != "skin") {
+            continue;
+        }
+        for (u32 i = section.firstIndex;
+             i + 2 < section.firstIndex + section.indexCount; i += 3) {
+            const u32* corners = &baked.mesh.indices[i];
+            if (ofHead(corners[0]) || ofHead(corners[1]) ||
+                ofHead(corners[2])) {
                 continue;
             }
-            for (u32 i = section.firstIndex;
-                 i + 2 < section.firstIndex + section.indexCount; i += 3) {
-                const u32* corners = &baked.mesh.indices[i];
-                if (groupOf(corners[0]) != wanted ||
-                    groupOf(corners[1]) != wanted ||
-                    groupOf(corners[2]) != wanted) {
-                    continue;
+            for (int k = 0; k < 3; ++k) {
+                u32& moved = movedTo[corners[k]];
+                if (moved == ~0u) {
+                    moved = static_cast<u32>(vertices.size());
+                    vertices.push_back(baked.mesh.vertices[corners[k]]);
                 }
-                for (int k = 0; k < 3; ++k) {
-                    u32& moved = movedTo[corners[k]];
-                    if (moved == ~0u) {
-                        moved = static_cast<u32>(vertices.size());
-                        vertices.push_back(baked.mesh.vertices[corners[k]]);
-                    }
-                    indices.push_back(moved);
-                }
+                indices.push_back(moved);
             }
         }
-    };
-    keep(1);
-    const u32 armIndices = static_cast<u32>(indices.size());
-    keep(2);
-    closeWaist(vertices, indices, armIndices);
+    }
+    closeNeck(vertices, indices);
     if (indices.empty()) {
         assets_ = nullptr;
         return false;
@@ -700,15 +727,11 @@ bool PlayerBody::ensure(const PlayerBodyContext& ctx) {
           .size = indices.size() * sizeof(u32) },
         indices.data());
     indexCount_ = static_cast<u32>(indices.size());
-    render::RenderSnapshot::SkinnedPart skin;
-    skin.indexCount = armIndices;
-    skin.tint = look->skinTint;
-    skin.albedoTexture = look->skinTexture;
-    skin.material = 1;
-    arms_ = skin;
-    skin.firstIndex = armIndices;
-    skin.indexCount = indexCount_ - armIndices;
-    legs_ = skin;
+    skin_ = {};
+    skin_.indexCount = indexCount_;
+    skin_.tint = look->skinTint;
+    skin_.albedoTexture = look->skinTexture;
+    skin_.material = 1;
 
     const auto* unarmed =
         data::findByEditorId<data::AnimClipForm>(ctx.forms, "CharIdle");
@@ -750,17 +773,7 @@ void PlayerBody::buildLocomotion(const PlayerBodyContext& ctx) {
     baseGraph_ = std::make_unique<anim::GraphDesc>(std::move(*graph));
     base_ = std::make_unique<anim::GraphInstance>(*baseGraph_);
 
-    weaponLayer_.assign(skeleton_.joints.size(), 0.0f);
     waist_ = skeleton_.findJoint("spine_01");
-    for (size_t i = 0; i < skeleton_.joints.size(); ++i) {
-        const i32 parent = skeleton_.joints[i].parent;
-        weaponLayer_[i] =
-            static_cast<i32>(i) == waist_ ||
-                    (parent >= 0 &&
-                     weaponLayer_[static_cast<size_t>(parent)] > 0.0f)
-                ? 1.0f
-                : 0.0f;
-    }
     feet_.bind(skeleton_);
     if (chest_ < 0) {
         return;
@@ -775,7 +788,7 @@ void PlayerBody::buildLocomotion(const PlayerBodyContext& ctx) {
                                        static_cast<f32>(kSamples), sampled);
             anim::rescaleHips(sampled, assets_->hips, assets_->reference,
                               skeleton_);
-            lockHips(sampled);
+            hangFromEye(sampled);
             for (size_t side = 0; side < 2; ++side) {
                 mean[side] += handPlace(sampled, side) /
                               static_cast<f32>(kSamples);
@@ -832,7 +845,7 @@ void PlayerBody::locomotion(const Frame& frame, f32 dt, anim::Pose& out) {
     anim::bindPose(skeleton_, out);
     base_->evaluate(out);
     anim::rescaleHips(out, assets_->hips, assets_->reference, skeleton_);
-    lockHips(out);
+    hangFromEye(out);
 
     if (handMean_.size() == baseGraph_->clips.size()) {
         const auto meanOf = [&](u32 index, size_t side) {
@@ -879,11 +892,18 @@ void PlayerBody::locomotion(const Frame& frame, f32 dt, anim::Pose& out) {
             glm::inverse(turnOf(skeleton_.joints[hips].parent)) * turned);
     }
 
-    // Stood on the ground under the eye, however high this stance has it.
+    // Hung under the eye however high this stance has it, the feet on the
+    // ground: the knees make up the difference.
     if (feet_.ready()) {
         anim::FootPlanter::Stance stance;
         stance.hips = assets_->hips;
         stance.floor = bodyEyeHeight_ - frame.stanceEyeHeight;
+        if (head_ >= 0) {
+            anim::modelMatrices(skeleton_, out, jointModel_);
+            stance.rise = headRest_.y -
+                          jointModel_[static_cast<size_t>(head_)][3].y +
+                          frame.stanceEyeHeight - frame.standingEyeHeight;
+        }
         stance.stride = base_->stride();
         stance.ahead = { std::sin(legTurn_), 0.0f, std::cos(legTurn_) };
         stance.weight = base_->planted();
@@ -1027,7 +1047,6 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
 
     // Which clip, and where in it.
     held_ = set_ != nullptr && frame.weapon != nullptr;
-    armsShown_ = !frame.armsHidden;
     const gameplay::SwingPhase phase =
         held_ && frame.swing ? frame.swing->phase : gameplay::SwingPhase::Idle;
     const bool swinging = phase != gameplay::SwingPhase::Idle;
@@ -1112,17 +1131,15 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
                                                            : set_->strikeView;
         transition_.stop();
     }
+    const f32 pitch = followedPitch(frame.pitch);
     anim::Pose target;
     followLook(frame, dt);
     locomotion(frame, dt, target);
     if (held_) {
         anim::Pose over;
         pose(*clip, time, over);
-        if (base_) {
-            anim::layerPoseUpright(skeleton_, over, waist_, weaponLayer_,
-                                   target);
-        } else {
-            target = std::move(over);
+        if (!base_) {
+            target = over;
         }
         swayShare_ += ((swinging ? kSwayInBlow : 1.0f) - swayShare_) *
                       (1.0f - std::exp(-kLegTurnRate * dt));
@@ -1136,7 +1153,8 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
             return kMostLag * std::tanh(lag * lagShare / kMostLag);
         };
         reach(*set_, *clip, time, view, sway,
-              { eased(lag_.x), eased(lag_.y) }, target);
+              { eased(lag_.x), eased(lag_.y) }, { pitch, frame.headShift },
+              over, target);
     }
     if (fromPose && !frozen_) {
         // Settled by the time the strike opens: the blade that hits is the
@@ -1173,18 +1191,7 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
     beforeDt_ = dt;
     pose_ = std::move(target);
 
-    // Armed, the arms turn with the look, about the eye: seen from it they
-    // stay where the clip put them whether one looks up or down, as a
-    // weapon held before the face does. The body below stays upright. Empty
-    // hands hang from the body and stay with it.
-    armed_ = std::clamp(armed_ + (held_ ? dt : -dt) / kDrawFade, 0.0f, 1.0f);
     anim::modelMatrices(skeleton_, pose_, jointModel_);
-    const Vec3 eye { 0.0f, bodyEyeHeight_, kBodyBack };
-    const Mat4 turnWithLook =
-        glm::translate(Mat4 { 1.0f }, eye) *
-        glm::rotate(Mat4 { 1.0f }, -frame.pitch * armed_,
-                    Vec3 { 1.0f, 0.0f, 0.0f }) *
-        glm::translate(Mat4 { 1.0f }, -eye);
     trailClip_ = (frozen_ && held_) ||
                          phase == gameplay::SwingPhase::Active ||
                          phase == gameplay::SwingPhase::Recovery
@@ -1192,32 +1199,28 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
                      : nullptr;
     trailTime_ = time;
     trailOpacity_ = frame.trail;
-    for (size_t i = 0; i < jointModel_.size(); ++i) {
-        if (upperBody_[i]) {
-            jointModel_[i] = turnWithLook * jointModel_[i];
-        }
-    }
     palette_.resize(jointModel_.size());
     for (size_t i = 0; i < jointModel_.size(); ++i) {
         palette_[i] = jointModel_[i] * skeleton_.joints[i].inverseBind;
     }
 
-    armsWorld_ = world_ * turnWithLook;
+    // The blade's path was recorded for a level look.
+    const Vec3 eye { 0.0f, bodyEyeHeight_, kBodyBack };
+    const Vec3 tilted =
+        eye + Vec3 { 0.0f, frame.headShift.y, frame.headShift.x };
+    lookWorld_ = world_ * glm::translate(Mat4 { 1.0f }, tilted) *
+                 glm::rotate(Mat4 { 1.0f }, -pitch, Vec3 { 1.0f, 0.0f, 0.0f }) *
+                 glm::translate(Mat4 { 1.0f }, -eye);
 }
 
 void PlayerBody::extract(render::RenderSnapshot& out) const {
     if (!shown_ || palette_.empty()) {
         return;
     }
-    vector<render::RenderSnapshot::SkinnedPart> parts;
-    if (armsShown_) {
-        parts.push_back(arms_);
-    }
-    parts.push_back(legs_);
     extractTrail(out);
     out.skinned.push_back({ kPlayerBodyId, world_, Vec4 { 1.0f }, vertices_,
                             indices_, indexCount_, palette_,
-                            std::move(parts), true, fromEye_ });
+                            { skin_ }, true, fromEye_ });
 }
 
 // The ribbon the blade left over the last instants: read from the clip's own
@@ -1254,7 +1257,7 @@ void PlayerBody::extractTrail(render::RenderSnapshot& out) const {
                            opacity * young * young };
     };
     const auto world = [&](const Vec3& point, f32 w) {
-        return Vec4 { Vec3 { armsWorld_ * Vec4 { point, 1.0f } }, w };
+        return Vec4 { Vec3 { lookWorld_ * Vec4 { point, 1.0f } }, w };
     };
     for (f32 key = tail; key + 1.0e-3f < head; key += 1.0f) {
         const auto [from, fromOpacity] = at(key);
@@ -1283,7 +1286,7 @@ std::optional<Mat4> PlayerBody::socketIn(const Mat4& space) const {
         return std::nullopt;
     }
     return space * jointModel_[static_cast<size_t>(hands_[0])] *
-           assets_->weaponHandFrame * kSwordGrip * set_->grip;
+           handFrame_ * kSwordGrip * set_->grip;
 }
 
 bool PlayerBody::hold(const str& slot, f32 seconds) {
