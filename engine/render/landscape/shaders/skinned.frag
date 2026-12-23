@@ -1,11 +1,11 @@
 #version 460 core
 // Skinned characters. Plain parts shade like a placed mesh
 // (mesh_surface.glsl); skin, hair and eyes have their own answer to the
-// light (character_light.glsl), picked per part by uMeshInfo2.x. No CSM or
-// cloud shadow receive in this path, as for placed meshes.
+// light (character_light.glsl), picked per part by uMeshInfo2.x.
 #include "common.glsl"
 #include "sky.glsl"
 #include "stylized.glsl"
+#include "sun_receive.glsl"
 #include "locallights.glsl"
 #include "terrainlight.glsl"
 #include "gi.glsl"
@@ -54,7 +54,9 @@ void main() {
     float ndl = dot(n, sun);
     // Long-range terrain sun shadow (x) + sky openness (y).
     vec4 tl = terrainLight(vWorldPos);
-    vec3 ambient = interiorAmbient(surfaceSkyAmbient(n, tl, 1.0), n);
+    float cloudVis = cloudShadowFactor(vWorldPos);
+    float reach = sunReach(vWorldPos, n, cloudVis, tl.x);
+    vec3 ambient = interiorAmbient(surfaceSkyAmbient(n, tl, cloudVis), n);
     vec3 indirect = screenGiAmbient(vWorldPos, giAmbient(vWorldPos, n, ambient)) +
                     localLights(vWorldPos, n);
 
@@ -68,6 +70,12 @@ void main() {
         diffuse = skinDiffuse(ndl, curvature);
         specular = vec3(skinSpecular(n, view, sun, curvature));
         through = skinTransmission(n, view, sun, curvature);
+        // Lit from behind: what may stop this light is past the thickness
+        // it crosses, or an ear would always shade itself.
+        if (through.r > 0.002) {
+            through *= sunReach(vWorldPos + sun * 0.25, vec3(0.0), cloudVis,
+                                tl.x);
+        }
     } else if (material == 2 && realistic > 0.5) {
         // The texture's own streaks, from the dark hair it was painted as.
         float grain = clamp(dot(texel.rgb, vec3(0.333)) * 4.0, 0.0, 1.0);
@@ -78,8 +86,8 @@ void main() {
         // The wet film over an eye: one tight highlight.
         specular = vec3(specularLobe(n, view, sun, 0.12, 0.04));
     }
-    vec3 lit = albedo * (indirect + uSunColor.rgb * diffuse * tl.x) +
-               uSunColor.rgb * (specular + albedo * through) * tl.x +
+    vec3 lit = albedo * (indirect + uSunColor.rgb * diffuse * reach) +
+               uSunColor.rgb * (specular * reach + albedo * through) +
                albedo * uMeshInfo.x;
-    fragColor = vec4(applyFog(lit, vWorldPos), 1.0);
+    fragColor = vec4(applyFog(lit, vWorldPos, cloudVis), 1.0);
 }

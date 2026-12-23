@@ -1,11 +1,10 @@
 // The fragment stage of mesh.frag and skinned.frag (only their vertex
 // stages differ): flat albedo texture x material tint x vertex color,
-// lit by the shared stylized ramp, faded by the shared fog. No CSM or
-// cloud shadow receive in this path (binding 1 is the ModelUbo here; the
-// shadow map keeps unit 1 in the full path).
+// lit by the shared stylized ramp, faded by the shared fog.
 #include "common.glsl"
 #include "sky.glsl"
 #include "stylized.glsl"
+#include "sun_receive.glsl"
 #include "locallights.glsl"
 #include "terrainlight.glsl"
 #include "gi.glsl"
@@ -50,17 +49,20 @@ void main() {
     float diffuse = stylizedDiffuse(ndl, max(ndl, 0.0));
     // Long-range terrain sun shadow (x) + sky openness (y).
     vec4 tl = terrainLight(vWorldPos);
-    vec3 ambient = interiorAmbient(surfaceSkyAmbient(n, tl, 1.0), n);
+    float cloudVis = cloudShadowFactor(vWorldPos);
+    float sun = sunReach(vWorldPos, n, cloudVis, tl.x);
+    vec3 ambient = interiorAmbient(surfaceSkyAmbient(n, tl, cloudVis), n);
     float spec = stylizedSpecBand(n, vWorldPos, diffuse);
     // The ONE GI technique branch (gi.glsl) — Classic stays intact.
     vec3 lit = albedo * (screenGiAmbient(vWorldPos,
                                          giAmbient(vWorldPos, n, ambient)) +
-                         uSunColor.rgb * ((diffuse + spec) * tl.x) +
+                         uSunColor.rgb * ((diffuse + spec) * sun) +
                          localLights(vWorldPos, n)) +
                albedo * uMeshInfo.x;
     // The cel look keeps its own ramp, as for characters.
     if (uMeshInfo2.x > 0.5 && uAmbientColor.w < 0.5) {
-        lit = mix(lit, metalLit(vWorldPos, n, albedo, vUv.y, tl), vUv.x);
+        lit = mix(lit, metalLit(vWorldPos, n, albedo, vUv.y,
+                                 vec4(sun, tl.yzw)), vUv.x);
     }
-    fragColor = vec4(applyFog(lit, vWorldPos), 1.0);
+    fragColor = vec4(applyFog(lit, vWorldPos, cloudVis), 1.0);
 }

@@ -32,7 +32,8 @@ vec3 metalSurroundings(vec3 worldPos, vec3 r, float roughness, vec4 tl) {
     return mix(around, sky, open);
 }
 
-// `colour` = the metal's reflectance facing it.
+// `colour` = the metal's reflectance facing it; `tl` = terrainLight(), its x
+// the sun as the caller's surface receives it (sunReach).
 vec3 metalLit(vec3 worldPos, vec3 n, vec3 colour, float roughness, vec4 tl) {
     roughness = clamp(roughness, 0.08, 1.0);
     vec3 v = normalize(uCameraPos.xyz - worldPos);

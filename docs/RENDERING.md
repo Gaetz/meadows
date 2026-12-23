@@ -251,12 +251,15 @@ overlap, so moving one moves the others (double light, holes).
 | Buildings, dungeon rock (`building.frag`) | yes | yes | yes | yes | yes | yes |
 | Trees, rocks, plants, cliffs (`tree.frag`) | yes | yes | yes | **no** | yes | yes |
 | Grass (`grass.frag`) | yes | yes | yes | yes | no (chosen) | yes |
-| Placed meshes, weapons (`mesh_surface.glsl`) | **no** | **no** | yes | yes | yes | yes |
-| Characters (`skinned.frag`) | **no** | **no** | yes | yes | yes | yes |
+| Placed meshes, weapons (`mesh_surface.glsl`) | yes | yes | yes | yes | yes | yes |
+| Characters (`skinned.frag`) | yes | yes | yes | yes | yes | yes |
 | Far rings, impostors | no | yes | yes | no | no | no |
 
-Meshes and characters **cast** into the cascades but do not receive them: a
-character in the shade of a house is lit by the sun (§9).
+Buildings, placed meshes and characters take the sun through one function,
+`sunReach()` (`sun_receive.glsl`): cascades × clouds × relief. A texel of the
+first cascade is about 10 cm: a tree or a wall shades a body, a finger does not
+shade a palm. Light *through* thin skin is tested 25 cm toward the sun, past the
+thickness it crosses, or an ear would always shade itself.
 
 ### 3.1 Sun, shadows, shadow policy
 - **Cascades** (`ShadowMapper`): 3, Depth32F, splits at 90, 320 and 1 600 m,
@@ -433,8 +436,8 @@ to the light instead of a grey veil.
 - **Curtains under clouds**: froxels up to their reach, then `applyFog` with its
   cloud tap. The sun term falls more slowly with altitude than the density and
   fades toward the cloud base; otherwise kilometres of air pile into a glowing
-  cushion under the deck. Placed meshes, characters and water have no cloud map
-  bound and use the neutral overload.
+  cushion under the deck. Water has no cloud map bound and uses the neutral
+  overload.
 - **God rays** (screen-space) ignore the clouds on purpose: a coupling drowned
   the shafts carved by trees.
 
@@ -655,16 +658,30 @@ After the cell culling: `mainVeg` 0.6 to 1.6, `mainTerrain` 0.3 to 0.8,
 | 2026-12-22 | another view, close characters | 61 to 64 | 7 more characters: +2.5 to 5 |
 | 2026-12-21 | dungeons (cave, crypt, mine) | 17, 15, 18 | `rcInject` 6 to 7 when torches are lit, 1 in the dark; main pass 6 to 7.6 |
 
-The four spots were not measured on the M1 since the December work (§9).
+The four spots, 2026-12-24 (1440×797, on battery, `settime 12`, `weather 0`;
+two runs):
+
+| Spot | Frame | Main pass | Shadows | Screen relief | GI (async) |
+|---|---|---|---|---|---|
+| Spawn | 38 to 41 | 22 to 25 | 5.3 to 6.1 | 2.4 | 9 |
+| Hills | 37 to 39 | 23 to 24 | 4.6 to 5.8 | 2.0 | 11 |
+| High | 22 | 10 | 2.8 | 2.0 | 11 |
+| Village | 41 | 27 | 4.2 | 2.2 | 8 |
+
+The whole frame, CPU and wait included, is 27 to 46 ms; the main thread's
+render work is 1.5 to 4 ms of it. `village n` keeps the heading of the camera
+that asked for it: keep the order of the spots, or the view is another one.
 
 ### 4.3 What binds each machine
 - **RTX 4070**: geometry and fixed-size work (cascades, GI). A quarter of the
   pixels buys 5 % of the frame. The main thread waits, so a render thread would
   gain nothing.
-- **M1**: vertices too, when it was last dissected (July: a quarter of the
-  pixels changed the main pass by 1 ms). Since then the image has gained many
-  screen passes and a costlier ground: extending the full ground shader from 1.9
-  to 2.3 km cost 8 ms (October). Dissect again before choosing a lever.
+- **M1**: geometry **and** pixels, in about equal parts (2026-12-24, by
+  `renderscale 0.5` in one run: a quarter of the pixels takes the main pass from
+  21.5 to 14 ms at the spawn, from 13.8 to 8 in a village, and the frame from 37
+  to 25 and from 27 to 17). The main pass is 45 to 65 % of the frame: that is
+  where to gain. `renderScale` is a real lever there; so is anything that covers
+  the ground's costly shader sooner.
 
 Settled levers:
 
@@ -904,10 +921,7 @@ The media passes share `volumetric_media.glsl`, `temporal_resolve.glsl` and
 By effect on the image or the frame.
 
 **Image**
-1. **Sun and cloud shadows received by characters and placed meshes** (§3). They
-   stand sunlit in the shade of a house. Cost: cascade taps in two shaders, and
-   the cascades bound beside the model's uniform (binding 1 is taken there). To
-   plan with the player's full shadow.
+1. **The player's full shadow**: his body casts without its head.
 2. **Normal maps for placed meshes**, and their alpha cutout.
 3. **Impostors for distant buildings.**
 4. **Skin and hair under local lights**: only the sun has their specular and
@@ -925,8 +939,8 @@ By effect on the image or the frame.
     mist lit through a mountain's shadow, caustics.
 
 **Frame**
-1. **Measure the four spots on the M1** with today's image (§4.2), then choose.
-   Every item below waits for it.
+1. **The main pass on the M1** (§4.3): 22 to 27 ms of a 40 ms frame. Split it by
+   material and by triangle count before choosing between geometry and shader.
 2. **GI injection with lit torches**: 6 to 7 ms on the M1 in a crypt, against 1
    in the dark. Then the whole chain; the knobs are in the GI panel.
 3. **A dungeon's own mesh**: 6 to 7.6 ms of main pass on the M1, 120k to 190k

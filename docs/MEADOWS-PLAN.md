@@ -135,9 +135,8 @@ marqueurs, génération du terrain, des bâtiments, des donjons et de la roche.
 - Éditeur : sélection multiple, brosses de semis.
 
 ### B. Rendu
-Fait : matières, lumières groupées, GI, brume volumétrique, nuages, horizon à
+Fait : matières, lumières groupées, GI, ombres reçues partout, brume volumétrique, nuages, horizon à
 24 km, skinning, peau, cheveux et yeux.
-- **Ombres du soleil reçues par les personnages et les objets posés.**
 - Carte de normales pour les objets posés ; découpe alpha.
 - Décals (sang, brûlures), transparence triée, effets de matière animés.
 - Imposteurs des bâtiments au loin.

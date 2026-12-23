@@ -12,13 +12,11 @@
 // material and its repair, vChannels = (baked shade, where repairs
 // gather, how damp).
 layout(binding = 0) uniform sampler2DArray uMaterial;
-layout(binding = 1) uniform sampler2DArrayShadow uShadowMap;
 layout(binding = 3) uniform sampler2DArray uMaterialHeight;
 layout(binding = 8) uniform sampler2DArray uMaterialNormal;
 layout(binding = 9) uniform sampler2DArray uMaterialOrm;
-#include "shadow.glsl"
-#include "clouds.glsl"
 #include "stylized.glsl"
+#include "sun_receive.glsl"
 #include "locallights.glsl"
 #include "terrainlight.glsl"
 #include "gi.glsl"
@@ -266,8 +264,7 @@ void main() {
     albedo *= rainWetness();
     float ndl = dot(n, uSunDirection.xyz);
     float diffuse = stylizedDiffuse(ndl, max(ndl, 0.0));
-    float shadow = stylizedShadow(shadowFactor(vWorldPos, nGeom)) * cloudVis *
-                   reliefShadow;
+    float sun = sunReach(vWorldPos, nGeom, cloudVis, tl.x) * reliefShadow;
     float spec = stylizedSpecBand(n, vWorldPos, diffuse) * (1.0 - roughness);
     // The mapped normal drives the direct terms; the GI keeps the
     // surface's own (the terrain's rule).
@@ -277,7 +274,7 @@ void main() {
                (screenGiAmbient(vWorldPos,
                                 giAmbient(vWorldPos, nGeom, ambient)) *
                     ao +
-                uSunColor.rgb * ((diffuse + spec) * shadow * tl.x) +
+                uSunColor.rgb * ((diffuse + spec) * sun) +
                 localLights(vWorldPos, n));
     // Alpha packs the relief for the screen-space displacement when
     // asked (0.5 flat .. ~0.99 crest), else the neutral 1.

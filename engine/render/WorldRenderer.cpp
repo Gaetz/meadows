@@ -416,7 +416,7 @@ void WorldRenderer::create(rhi::Device& device, core::JobSystem& jobs,
     shaders->load("mesh",
                   { render::kFrameUbo, { "ModelUbo", 1 },
                     render::kLightsUbo },
-                  { { "uAlbedo", 0 } });
+                  { { "uAlbedo", 0 }, { "uShadowMap", 1 } });
     // Generated buildings over their material arrays (building.frag).
     shaders->load("building",
                   { render::kFrameUbo, { "ModelUbo", 1 },
@@ -495,7 +495,7 @@ void WorldRenderer::create(rhi::Device& device, core::JobSystem& jobs,
     shaders->load("skinned",
                   { render::kFrameUbo, { "ModelUbo", 1 },
                     render::kLightsUbo },
-                  { { "uAlbedo", 0 } });
+                  { { "uAlbedo", 0 }, { "uShadowMap", 1 } });
     if (mounted.offscreen) {
         blitSampler = { device, device.createSampler({}) }; // linear, clamp — identity
         shaders->load(kTonemapShader, { render::kFrameUbo },
@@ -973,6 +973,7 @@ void WorldRenderer::drawSceneMeshes(engine::FrameContext& frame,
     bool anyDungeon = false;
     frame.cmd.setPipeline(meshPipeline);
     frame.cmd.setBindGroup(0, frameBindGroup);
+    frame.cmd.setBindGroup(2, shadows.receiverBindGroup());
     for (u32 i = 0; i < snapshot.meshes.size(); ++i) {
         const render::RenderSnapshot::MeshInstance& instance =
             snapshot.meshes[i];
@@ -1106,6 +1107,7 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
         if (!any || twoSidedBound) {
             frame.cmd.setPipeline(skinnedPipeline);
             frame.cmd.setBindGroup(0, frameBindGroup);
+            frame.cmd.setBindGroup(2, shadows.receiverBindGroup());
             any = true;
             twoSidedBound = false;
         }
@@ -1145,6 +1147,7 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
                 frame.cmd.setPipeline(part.twoSided ? skinnedTwoSidedPipeline
                                                     : skinnedPipeline);
                 frame.cmd.setBindGroup(0, frameBindGroup);
+                frame.cmd.setBindGroup(2, shadows.receiverBindGroup());
                 frame.cmd.setVertexBuffer(0, instance.vertices);
                 frame.cmd.setIndexBuffer(instance.indices,
                                          rhi::IndexFormat::U32);

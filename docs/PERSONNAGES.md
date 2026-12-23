@@ -46,7 +46,8 @@ Choix techniques :
 | Expressions, synchro labiale | 102 cibles d'expression dans les sources, non cuites |
 | Mouvement secondaire | os de poitrine présents et pondérés |
 
-Écartés : sculpture sommet par sommet, calques par copies de mesh.
+Écartés : sculpture sommet par sommet, calques par copies de mesh, assets tirés
+des mods Skyrim (dérivés de Bethesda, aucun n'est réutilisable).
 
 ## 3. Architecture
 
@@ -200,8 +201,8 @@ sont en GPL-3.**
 | Yeux, dents, langue | un reflet net |
 
 **Contrat d'éclairage** : ces termes répondent au SOLEIL seul ; GI et lumières
-locales sont lues en diffus simple. Les personnages ne reçoivent pas les ombres
-portées des cascades, seulement l'ombre lointaine du terrain. En mode stylisé,
+locales sont lues en diffus simple. Le soleil leur arrive comme au bâti
+(`sunReach` : ombres portées, nuages, relief). En mode stylisé,
 rien de cela ne s'applique. Le flou de sous-surface en espace écran est écarté :
 des passes de plus sur M1 pour peu de détail.
 
@@ -374,7 +375,7 @@ Leçons, chacune payée :
   (`chooseCombatMove`) : relevé, non corrigé.
 
 **Pour le rendu**
-- Personnages sans ombres portées reçues ; bords de cheveux durs ; pas de carte
+- Bords de cheveux durs ; pas de carte
   de normales ; carnation non réglable en continu.
 - Peaux et cheveux en PNG (106 Mo) : à cuire en `.mtex`, environ 22 Mo de
   mémoire GPU par peau.
