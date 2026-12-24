@@ -76,6 +76,7 @@ public:
     RockSubject subject { RockSubject::Rock };
     rock::CliffParams cliff;
     TestWall wall;
+    bool showStones { true }; // the cliff as seen near: broken into stones
     bool showGround { true }; // the wall's smooth ground under the blocks
     rock::RockParams params;
     str typeName { "outcrop" };

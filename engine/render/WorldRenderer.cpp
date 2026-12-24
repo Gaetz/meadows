@@ -1797,7 +1797,8 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
                         shadows.receiverBindGroup(),
                         gpuOcclusion.commandBuffer(),
                         gpuOcclusion.groupFirst().data(),
-                        gpuOcclusion.groupCount().data(), &viewFrustum);
+                        gpuOcclusion.groupCount().data(), &viewFrustum,
+                        occludedSet);
                 } else {
                     vegetation.draw(frame.cmd, frameBindGroup,
                                     shadows.receiverBindGroup(),
@@ -2149,8 +2150,11 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
             // republish).
             terrainShadeMap.update(frame.device, terrain.params,
                                    view.camera.position);
-            terrainPathMap.update(frame.device, terrain.params,
-                                  view.camera.position);
+            terrainPathMap.update(
+                frame.device, terrain.params, view.camera.position,
+                mounted.vegetation && vegetation.cliffs.enabled
+                    ? &vegetation.cliffs.blocks
+                    : nullptr);
         }
         if (mounted.mist) {
             // Valley data for the ground mist (sun-independent; re-bakes
@@ -2287,6 +2291,14 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
                 }
                 scatter.heath = { s[from], s[from + 1], s[from + 2],
                                   s[from + 3] };
+                grass.regenerate(frame.device);
+            }
+            std::optional<rock::CliffParams> ledges;
+            if (mounted.vegetation && vegetation.cliffs.enabled) {
+                ledges = vegetation.cliffs.blocks;
+            }
+            if (scatter.cliffs != ledges) {
+                scatter.cliffs = ledges;
                 grass.regenerate(frame.device);
             }
             grass.update(frame.device, terrain.params,

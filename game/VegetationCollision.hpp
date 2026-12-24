@@ -70,8 +70,7 @@ private:
     struct CookedChunk {
         u64 key { 0 };
         vector<Collider> colliders;
-        vector<Vec3> cliffVertices; // world space
-        vector<u32> cliffIndices;
+        sptr<const phys::PhysicsWorld::CookedMesh> cliff; // world space
     };
 
     static CookedChunk cookColliders(const render::TerrainParams& params,

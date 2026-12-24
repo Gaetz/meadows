@@ -332,7 +332,8 @@ layout(std140, binding = 0) uniform FrameUbo {
     // the reflection pass reads the same flags.
     vec4 uVegInfo;
     // The trodden paths' map (TerrainPathMap::info, pathmap.glsl): xy =
-    // window centre, z = 1/span, w = valid (0 = no path drawn).
+    // window centre, z = 1/span, w = 0 nothing, 1 the talus alone, 2 paths
+    // too.
     vec4 uPathMapInfo;
     // The path's look (PathLook): x = half width of the bare strip (m),
     // y = verge width (m), z = border stones, w = centre grass ribbon.

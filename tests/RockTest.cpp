@@ -11,6 +11,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/Math.hpp"
 #include "engine/rock/Cliff.hpp"
 #include "engine/rock/Rock.hpp"
 
@@ -300,20 +301,34 @@ TEST_CASE("rock: a cliff is masoned where the ground is steep, and only there") 
     CHECK(wall.blocks > 20);
     // A low budget: a wall of 80 by 40 m stays under 6000 triangles.
     CHECK(wall.mesh.indices.size() / 3 < 6000);
-    // Seen from afar the same blocks are drawn plain (no bevel, worn
-    // corner or bowed front): well under half the triangles.
-    rock::CliffParams plain = params;
-    plain.bevel = 0.0f;
-    plain.crownBevel = 0.0f;
-    plain.wearCuts = 0;
-    plain.frontFacets = 0;
-    const rock::CliffMesh far = rock::bakeCliff(plain, ground);
-    CHECK(far.blocks == wall.blocks);
-    CHECK(far.mesh.indices.size() * 2 < wall.mesh.indices.size());
+    // Seen from afar the same blocks are carved with fewer cuts: under
+    // half the triangles, and none of them further out than the least cut
+    // left, whichever way one looks (the bevels, 0.6 m, are left too).
+    constexpr f32 kLeastCut = 1.0f;
+    const rock::CliffMesh formed = rock::bakeCliff(
+        params, ground, { {}, { .leastCut = kLeastCut } });
+    CHECK(sameBytes(formed.mesh, wall.mesh));
+    REQUIRE(formed.forms.size() == 2);
+    CHECK(formed.forms[1].indices.size() * 2 < wall.mesh.indices.size());
+    for (const Vec3 way : { Vec3 { 0.0f, 0.0f, -1.0f }, Vec3 { 0.0f, 1.0f, 0.0f },
+                            Vec3 { 1.0f, 0.0f, 0.0f },
+                            Vec3 { -1.0f, 0.0f, 0.0f } }) {
+        const auto reach = [&](const render::MeshData& mesh) {
+            f32 most = -1.0e30f;
+            for (const render::MeshVertex& v : mesh.vertices) {
+                most = glm::max(most, glm::dot(way, v.position));
+            }
+            return most;
+        };
+        const f32 off = reach(formed.forms[1]) - reach(wall.mesh);
+        CHECK(off > -0.01f);
+        CHECK(off < kLeastCut + 1.0f);
+    }
     MESSAGE("masoned wall: " << wall.blocks << " blocks, "
                              << wall.mesh.indices.size() / 3
-                             << " triangles; plain "
-                             << far.mesh.indices.size() / 3);
+                             << " triangles; sharp "
+                             << formed.forms[0].indices.size() / 3 << ", far "
+                             << formed.forms[1].indices.size() / 3);
     // Every block stands on the face: none strays over the flat ground
     // at its foot or on its top.
     for (const render::MeshVertex& v : wall.mesh.vertices) {
@@ -325,6 +340,88 @@ TEST_CASE("rock: a cliff is masoned where the ground is steep, and only there") 
         params, { .height = [](f32, f32 z) { return 0.5f * z; } });
     CHECK(ramp.blocks == 0);
     CHECK(ramp.mesh.indices.empty());
+}
+
+TEST_CASE("rock: a cliff broken into stones stands where its blocks do") {
+    rock::CliffParams params;
+    params.halfAlong = 40.0f;
+    params.halfAcross = 24.0f;
+    const rock::CliffGround ground { .height = escarpment };
+    const vector<rock::CliffForm> forms { { .fractured = true } };
+    const rock::CliffMesh wall = rock::bakeCliff(params, ground, forms);
+    REQUIRE(wall.forms.size() == 1);
+    const render::MeshData& stones = wall.forms.front();
+    CHECK(sameBytes(stones, rock::bakeCliff(params, ground, forms).forms[0]));
+    CHECK(stones.indices.size() > 4 * wall.mesh.indices.size());
+    // Whichever way one looks they end short of the blocks, by the setback
+    // at most, never past them.
+    for (u32 k = 0; k < 16; ++k) {
+        const f32 a = static_cast<f32>(k) * core::kTau / 16.0f;
+        for (const f32 lift : { 0.0f, 0.6f }) {
+            const Vec3 way =
+                glm::normalize(Vec3 { std::cos(a), lift, std::sin(a) });
+            const auto reach = [&](const render::MeshData& mesh) {
+                f32 most = -1.0e30f;
+                for (const render::MeshVertex& v : mesh.vertices) {
+                    most = glm::max(most, glm::dot(way, v.position));
+                }
+                return most;
+            };
+            const f32 short_ = reach(wall.mesh) - reach(stones);
+            // The blocks' own edges are rounded, the stones' form starts
+            // from the sharp one.
+            CHECK(short_ > -params.crownBevel);
+            // The wall runs from edge to edge of the patch: only the way it
+            // faces tells its setback.
+            if (way.z < -0.8f) {
+                CHECK(short_ < params.fracture.depth + 0.3f);
+            }
+        }
+    }
+    for (const render::MeshVertex& v : stones.vertices) {
+        REQUIRE(std::isfinite(v.position.x + v.position.y + v.position.z));
+        REQUIRE(glm::length(v.normal) == doctest::Approx(1.0f).epsilon(0.01));
+    }
+    params.fracture.depth = 0.0f; // whole blocks
+    CHECK(rock::bakeCliff(params, ground, forms).forms[0].indices.size() <
+          wall.mesh.indices.size() * 2);
+    MESSAGE("broken into stones: " << stones.indices.size() / 3
+                                   << " triangles, whole "
+                                   << wall.mesh.indices.size() / 3);
+}
+
+TEST_CASE("rock: no block hangs over the ground at its foot") {
+    rock::CliffParams params;
+    params.halfAlong = 40.0f;
+    params.halfAcross = 24.0f;
+    const rock::CliffMesh wall =
+        rock::bakeCliff(params, { .height = escarpment });
+    // The lowest of the wall, column by column over its faces, is in the
+    // ground.
+    constexpr i32 kColumns = 24;
+    vector<f32> clear(kColumns, 1.0e30f);
+    const render::MeshData& mesh = wall.mesh;
+    constexpr i32 kSteps = 24;
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const Vec3 a = mesh.vertices[mesh.indices[i]].position;
+        const Vec3 b = mesh.vertices[mesh.indices[i + 1]].position;
+        const Vec3 c = mesh.vertices[mesh.indices[i + 2]].position;
+        for (i32 u = 0; u <= kSteps; ++u) {
+            for (i32 v = 0; u + v <= kSteps; ++v) {
+                const Vec3 p = a + (b - a) * (static_cast<f32>(u) / kSteps) +
+                               (c - a) * (static_cast<f32>(v) / kSteps);
+                const i32 column =
+                    static_cast<i32>(std::floor((p.x + 36.0f) / 3.0f));
+                if (column >= 0 && column < kColumns) {
+                    f32& lowest = clear[static_cast<size_t>(column)];
+                    lowest = glm::min(lowest, p.y - escarpment(p.x, p.z));
+                }
+            }
+        }
+    }
+    for (const f32 lowest : clear) {
+        CHECK(lowest < 0.0f);
+    }
 }
 
 TEST_CASE("rock: a path through a cliff stays open") {

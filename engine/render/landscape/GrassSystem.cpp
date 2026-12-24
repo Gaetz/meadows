@@ -1,5 +1,7 @@
 #include "engine/render/landscape/GrassSystem.hpp"
 
+#include "engine/render/landscape/CliffDressing.hpp"
+
 #include <chrono>
 #include <algorithm>
 #include <cmath>
@@ -533,6 +535,7 @@ std::optional<CellGround> sampleCell(const TerrainParams& params,
                                      const GrassScatterTuning& tuning,
                                      const ChunkFrame& frame,
                                      const CornerLattice& lattice,
+                                     const CliffTops* cliffs,
                                      GrassTier tier, u32 cgx, u32 cgz,
                                      GrassTiming* timing) {
     const f32 cellX = frame.cellCenterX(cgx);
@@ -552,7 +555,34 @@ std::optional<CellGround> sampleCell(const TerrainParams& params,
     }
     CellGround cell;
     cell.corners = lattice.corners(cgx, cgz);
-    const CornerLattice::Corners& c = cell.corners;
+    CornerLattice::Corners& c = cell.corners;
+    // On a block the ledge is the ground; in one, nothing grows.
+    f32 soil = 1.0f;
+    if (cliffs != nullptr &&
+        cliffs->topAt(cellX, cellZ) > 0.5f * CliffTops::kNone) {
+        const auto ledge = cliffs->ledgeAt(cellX, cellZ);
+        if (ledge) {
+            const f32 half = 0.5f * frame.cellSize;
+            const f32 dx = -ledge->normal.x / ledge->normal.y * half;
+            const f32 dz = -ledge->normal.z / ledge->normal.y * half;
+            c.h00 = ledge->y - dx - dz;
+            c.h10 = ledge->y + dx - dz;
+            c.h01 = ledge->y - dx + dz;
+            c.h11 = ledge->y + dx + dz;
+            // The thin soil of a ledge: patches, as the stone shows them.
+            soil = glm::smoothstep(
+                0.30f, 0.60f,
+                terrain::noise01(params.seed ^ 0x2be1a9c3u, cellX / 7.0f,
+                                 cellZ / 7.0f));
+        } else {
+            return std::nullopt;
+        }
+    } else if (cliffs != nullptr) {
+        // Little grows through the stones of a talus.
+        soil = 1.0f - 0.85f * cliffs->talusAt(params, cellX, cellZ,
+                                              0.25f * (c.h00 + c.h10 + c.h01 +
+                                                       c.h11));
+    }
     // Cell normal from its corners — grass shading barely perturbs it,
     // lattice precision is plenty.
     cell.normal = glm::normalize(
@@ -603,7 +633,8 @@ std::optional<CellGround> sampleCell(const TerrainParams& params,
         cell.acceptP = matRamp * (1.0f - 0.15f * presence);
         cell.height = 0.6f + 0.4f * matRamp;
     }
-    cell.acceptP *= 1.0f - c.snow;
+    cell.acceptP *= (1.0f - c.snow) * soil;
+    cell.height *= 0.6f + 0.4f * soil;
     if (cell.acceptP < 0.01f) {
         return std::nullopt;
     }
@@ -720,6 +751,9 @@ vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
         return result;
     }
     const GrassFlora& flora = *tuning.flora;
+    const sptr<const CliffTops> cliffs =
+        tuning.cliffs ? CliffTops::build(params, *tuning.cliffs, cx, cz)
+                      : nullptr;
     for (const GrassTier tier : { GrassTier::Tall, GrassTier::Turf }) {
         const auto t0 = timing ? Clock::now() : Clock::time_point {};
         const ChunkFrame frame = ChunkFrame::build(
@@ -738,8 +772,8 @@ vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
             for (u32 cgx = 0; cgx < frame.cells; ++cgx) {
                 const auto tc = timing ? Clock::now() : Clock::time_point {};
                 const std::optional<CellGround> cell =
-                    sampleCell(params, tuning, frame, lattice, tier, cgx, cgz,
-                               timing);
+                    sampleCell(params, tuning, frame, lattice, cliffs.get(),
+                               tier, cgx, cgz, timing);
                 const auto tb = timing ? Clock::now() : Clock::time_point {};
                 if (timing) {
                     timing->cellsMs += ms(tc, tb);

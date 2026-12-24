@@ -125,9 +125,9 @@ void main() {
     vWorldPos = world;
     vGroundDelta = world.y - aPosScale.y;
     vBurn = burn;
-    // A far shell (a sway lane far below any phase) fades IN instead,
-    // by vertex, over the band where the blocks it stands for fade
-    // out: it is their envelope, and would hide them any nearer.
+    // A far cliff (a sway lane far below any phase) fades IN instead, by
+    // vertex, over the band before the near blocks it stands for begin to
+    // fade out (farCliffFrom).
     if (aParams.z < -50.0) {
         float from = -aParams.z;
         float band = min(max(uVegInfo.w, 1.0), from * 0.14);

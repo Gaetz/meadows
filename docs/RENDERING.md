@@ -157,7 +157,7 @@ The systems, in `engine/render/landscape/`:
 |---|---|
 | `TerrainSystem` | streamed 64 m chunks, 5 levels, pooled vertices, the cooked material arrays (§4.4) |
 | `FarTerrain` ×2, `TreeImpostorAtlas` | the 18 km and 57.6 km rings, their relief light, the distant trees |
-| `VegetationSystem` | trees, rocks, bushes, debris, plants, pebbles, outcrops (32 variants), masoned cliffs and their far shells |
+| `VegetationSystem` | trees, rocks, bushes, debris, plants, pebbles, outcrops (32 variants), masoned cliffs, their stones near the eye and their far tiles |
 | `GrassSystem` | tufts of blades as geometry, 190 m; short turf, 34 m |
 | `WaterSystem`, `WaterRenderer` | sea, lakes, rivers, live simulation |
 | `SkySystem`, `Atmosphere`, `NoiseVolume`, `SkyAmbient` | palette, weather map, cloud map; the air's scattering; the 128³ noise; the directional ambient |
@@ -592,7 +592,7 @@ after the near ground: 18 km (about 70 m cells, tree impostors) and 57.6 km
   screen dither over `treeHandoffBand` metres, the impostor takes the other
   pixels, and the shadow dithers with them. The ring scatters again when its
   fade distance changes.
-- **Cliffs** have their own far shells to 2 km (`VegetationFarCliffs`), then the
+- **Cliffs** keep their own blocks to 2 km, one mesh a tile (`VegetationFarCliffs`), then the
   far ground is raised by what the blocks add on average.
 
 #### Water
@@ -860,6 +860,13 @@ follow the ring, for the day a cap hides somewhere:
   workers.
 
 ### 4.5 What makes the frame cheap
+- **No `discard` where nothing dissolves** (`prop_wall.frag`). One discard in a
+  shader turns off the M1's hidden-surface removal for everything it draws: every
+  covered layer is shaded. The cliffs are drawn without it past their fades; their
+  stones cost 3 to 4 ms with it and about 1 ms without. Bind groups go in after the
+  pipeline.
+- **A bevel thinner than a pixel costs as much as a wall**: the stones of a cliff
+  keep theirs within 24 m (`CliffLook::roundedDistance`).
 - **A variant draws only within its reach** (`Chunk::reach`): past the fade end
   of its instances every pixel was discarded anyway.
 - **Vegetation is culled by cells of 16 m** within 4 chunks of the camera

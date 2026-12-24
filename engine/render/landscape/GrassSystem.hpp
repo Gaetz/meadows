@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "engine/core/Defines.hpp"
 #include "engine/render/Frustum.hpp"
 #include "engine/core/ChunkStreamer.hpp"
@@ -9,6 +11,7 @@
 #include "engine/rhi/UniqueHandle.hpp"
 #include "engine/render/ShaderLibrary.hpp"
 #include "engine/render/WatchedPipeline.hpp"
+#include "engine/rock/Cliff.hpp"
 
 namespace core {
 class JobSystem;
@@ -100,6 +103,10 @@ struct GrassScatterTuning {
     // Where the subalpine stages start and settle, metres under the snow
     // line (FrameUniforms::heathInfo). Synced like splatUvScale.
     Vec4 heath { 260.0f, 140.0f, 170.0f, 50.0f };
+    // The masoned cliffs: grass stands on their ledges and none is grown
+    // inside their blocks. Synced from VegetationSystem::cliffs; none = the
+    // bare terrain.
+    std::optional<rock::CliffParams> cliffs;
     // What grows (world::buildGrassFlora); null = nothing.
     sptr<const GrassFlora> flora;
     // The region's fields sampled on a coarse ~8 m sub-lattice and bilerped

@@ -89,6 +89,11 @@ void RenderTuningIo::applyTuning(
         cliffs.blocks.bedStep = tuning.cliffBedStep;
         cliffs.blocks.ledgePeriod = tuning.cliffLedgePeriod;
         cliffs.blocks.ledgeShare = tuning.cliffLedgeShare;
+        cliffs.stoneDistance = tuning.cliffStoneDistance;
+        cliffs.blocks.fracture.bed = tuning.cliffStoneBed;
+        cliffs.blocks.fracture.width = tuning.cliffStoneWidth;
+        cliffs.blocks.fracture.depth = tuning.cliffStoneDepth;
+        cliffs.blocks.fracture.massive = tuning.cliffStoneMassive;
     }
     // The view-radius cap is the engine's own constant, not Form metadata.
     r.terrainSystem().viewRadius =
@@ -243,6 +248,11 @@ void RenderTuningIo::captureTuning(const render::WorldRenderer& r,
         out.cliffBedStep = cliffs.blocks.bedStep;
         out.cliffLedgePeriod = cliffs.blocks.ledgePeriod;
         out.cliffLedgeShare = cliffs.blocks.ledgeShare;
+        out.cliffStoneDistance = cliffs.stoneDistance;
+        out.cliffStoneBed = cliffs.blocks.fracture.bed;
+        out.cliffStoneWidth = cliffs.blocks.fracture.width;
+        out.cliffStoneDepth = cliffs.blocks.fracture.depth;
+        out.cliffStoneMassive = cliffs.blocks.fracture.massive;
     }
     reflect::captureLanes(r.tuning, out, kTerrainFar, kSeasons,
                           kHeathStages, kSteepSides, kScreenGrounding,

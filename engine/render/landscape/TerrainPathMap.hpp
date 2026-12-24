@@ -1,10 +1,13 @@
 #pragma once
 
+#include <optional>
+
 #include "engine/core/BakeMailbox.hpp"
 #include "engine/core/Defines.hpp"
 #include "engine/render/landscape/TerrainNoise.hpp"
 #include "engine/rhi/Rhi.hpp"
 #include "engine/rhi/UniqueHandle.hpp"
+#include "engine/rock/Cliff.hpp"
 
 namespace rhi {
 class Device;
@@ -32,14 +35,18 @@ struct PathLook {
 // RGBA8 map, r = distance to the nearest centre line (0..1 over
 // PathField::kReach), g = the path's presence there (0 at an end .. 1),
 // b = the slope of the ground the path was cut in (0..1 over
-// PathField::kCountrySlopeMax), a free. The ground shader deposits the
-// path's materials from it and the grass shrinks its blades on it — one
-// field, bilinear-filtered, so
-// the border is finer than its 2 m texels.
+// PathField::kCountrySlopeMax), a = the TALUS at the foot of the masoned
+// cliffs (CliffTops::talusAt), over kTalusSpan round the centre. The ground
+// shader deposits the path's materials from it and the grass shrinks its
+// blades on it — one field, bilinear-filtered, so
+// the border is finer than its 2 m texels. The paths land first, the talus
+// with a second bake: it builds the blocks of every chunk it covers.
 class TerrainPathMap {
 public:
     static constexpr u32 kSize = 2048;
     static constexpr f32 kSpan = 4096.0f;
+    static constexpr f32 kStray = kSpan * 0.2f; // m walked before a new bake
+    static constexpr f32 kTalusSpan = 2.0f * (kStray + 300.0f);
 
     PathLook look;
 
@@ -48,26 +55,33 @@ public:
 
     // Pump a finished bake (upload) + kick a new one when the focus
     // strayed or the published path set changed.
+    // `cliffs`: the blocks whose talus is painted, null = none.
     void update(rhi::Device& device, const TerrainParams& params,
-                const Vec3& focus);
+                const Vec3& focus, const rock::CliffParams* cliffs);
 
-    // {centerX, centerZ, 1/span, valid} — valid only once a bake of a
-    // non-empty path set has landed and the look is enabled.
+    // {centerX, centerZ, 1/span, what}: 0 nothing baked, 1 the talus alone
+    // (no path, or their look is off), 2 the paths as well.
     Vec4 info() const {
         return { center.x, center.y, 1.0f / kSpan,
-                 (hasPaths && look.enabled) ? 1.0f : 0.0f };
+                 !mailbox.ready()               ? 0.0f
+                 : hasPaths && look.enabled ? 2.0f
+                                            : 1.0f };
     }
     // Always bindable: a blank texel stands in until the first bake.
     rhi::BindGroupHandle bindGroup() const { return group; }
 
 private:
     struct Baked {
-        vector<u8> texels;
+        sptr<const vector<u8>> texels;
         Vec2 center {};
         sptr<const PathField> field;
+        bool talus { false }; // the second bake
+        std::optional<rock::CliffParams> cliffs;
+        u64 content { 0 };
         u64 gen { 0 };
     };
     void bind(rhi::Device& device, const u8* pixels, u32 size);
+    void kickPaths(sptr<const PathField> paths, const Vec2& want);
 
     core::BakeMailbox<Baked> mailbox;
     // Owning handles; the group is declared last so it releases before
@@ -78,6 +92,11 @@ private:
     Vec2 center {};
     sptr<const PathField> bakedField; // the set the texture shows
     bool hasPaths { false };
+    // What the second bake paints over; dropped once it has.
+    sptr<const vector<u8>> pathTexels;
+    std::optional<rock::CliffParams> bakedCliffs;
+    u64 bakedContent { ~0ull };
+    core::QuietStamp quiet;
 };
 
 } // namespace render

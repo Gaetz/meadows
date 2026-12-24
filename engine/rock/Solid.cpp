@@ -352,7 +352,10 @@ void appendSolid(render::MeshData& mesh, const Solid& solid, f32 cosDip,
             vertex.position = toLocal(p);
             vertex.normal = glm::normalize(toLocal(normal));
             vertex.uv = { 0.0f, 0.0f };
-            vertex.color = Vec3 { solid.tint };
+            vertex.color =
+                solid.bare ? Vec3 { 1.0f, 1.0f, kBareBlue } *
+                                 (solid.tint / (0.886f + 0.114f * kBareBlue))
+                           : Vec3 { solid.tint };
             mesh.vertices.push_back(vertex);
         }
         for (u32 i = 1; i + 1 < face.ring.size(); ++i) {

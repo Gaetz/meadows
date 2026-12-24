@@ -13,6 +13,7 @@
 #include "data/plugins/Resolver.hpp"
 #include "engine/assets/AssetDatabase.hpp"
 #include "engine/core/Log.hpp"
+#include "engine/render/landscape/CliffDressing.hpp"
 #include "engine/render/landscape/GrassSystem.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/render/landscape/VegetationSystem.hpp"
@@ -52,9 +53,12 @@ int scatterBench(char** argv, int argc) {
     const f32 atZ = static_cast<f32>(std::atof(argv[6]));
     i32 radius = 4;
     bool grass = false;
+    bool cliffs = false;
     for (int a = 7; a < argc; ++a) {
         if (std::string(argv[a]) == "--grass") {
             grass = true;
+        } else if (std::string(argv[a]) == "--cliffs") {
+            cliffs = true;
         } else {
             radius = std::atoi(argv[a]);
         }
@@ -211,6 +215,320 @@ int scatterBench(char** argv, int argc) {
                  kSamples, heightUs, normalUs, fieldsUs, weightsUs, forestUs,
                  zoneUs, subset.lakes.size() + subset.rivers.size(), waterUs,
                  sink);
+    }
+
+    if (cliffs) {
+        // One tile of far cliff against the blocks it stands for: how far
+        // the forms a cliff takes with distance are from one another.
+        const auto tileOf = [](f32 v) {
+            return static_cast<i32>(
+                std::floor(v / Veg::kFarCliffTile));
+        };
+        const i32 tx = tileOf(atX);
+        const i32 tz = tileOf(atZ);
+        const f32 x0 = static_cast<f32>(tx) * Veg::kFarCliffTile;
+        const f32 z0 = static_cast<f32>(tz) * Veg::kFarCliffTile;
+        constexpr f32 kCell = 2.0f;
+        constexpr f32 kNone = -1.0e9f;
+        const i32 n = static_cast<i32>(Veg::kFarCliffTile / kCell);
+        // The highest of a mesh over each cell, in the world.
+        const auto draw = [&](vector<f32>& tops, const render::MeshData& mesh,
+                              auto&& place) {
+            for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+                Vec3 w[3];
+                for (u32 k = 0; k < 3; ++k) {
+                    w[k] = place(mesh.vertices[mesh.indices[i + k]].position);
+                }
+                const f32 area = (w[1].x - w[0].x) * (w[2].z - w[0].z) -
+                                 (w[1].z - w[0].z) * (w[2].x - w[0].x);
+                if (std::abs(area) < 1e-4f) {
+                    continue;
+                }
+                const auto cell = [&](f32 v) {
+                    return glm::clamp(static_cast<i32>(std::floor(v / kCell)),
+                                      0, n - 1);
+                };
+                const i32 c0 = cell(std::min({ w[0].x, w[1].x, w[2].x }));
+                const i32 c1 = cell(std::max({ w[0].x, w[1].x, w[2].x }));
+                const i32 r0 = cell(std::min({ w[0].z, w[1].z, w[2].z }));
+                const i32 r1 = cell(std::max({ w[0].z, w[1].z, w[2].z }));
+                for (i32 r = r0; r <= r1; ++r) {
+                    for (i32 c = c0; c <= c1; ++c) {
+                        const f32 px = (static_cast<f32>(c) + 0.5f) * kCell;
+                        const f32 pz = (static_cast<f32>(r) + 0.5f) * kCell;
+                        const f32 b1 = ((px - w[0].x) * (w[2].z - w[0].z) -
+                                        (pz - w[0].z) * (w[2].x - w[0].x)) /
+                                       area;
+                        const f32 b2 = ((w[1].x - w[0].x) * (pz - w[0].z) -
+                                        (w[1].z - w[0].z) * (px - w[0].x)) /
+                                       area;
+                        if (b1 < 0.0f || b2 < 0.0f || b1 + b2 > 1.0f) {
+                            continue;
+                        }
+                        f32& top = tops[static_cast<size_t>(r * n + c)];
+                        top = glm::max(top, w[0].y + b1 * (w[1].y - w[0].y) +
+                                                b2 * (w[2].y - w[0].y));
+                    }
+                }
+            }
+        };
+        const size_t cells = static_cast<size_t>(n) * static_cast<size_t>(n);
+        vector<f32> full(cells, kNone);
+        vector<f32> plain(cells, kNone);
+        vector<f32> shell(cells, kNone);
+        Veg::CliffLook look;
+        u64 fullTriangles = 0;
+        f32 hangingArea = 0.0f;
+        u32 hangingBlocks = 0;
+        u64 plainTriangles = 0;
+        const i32 chunks = static_cast<i32>(Veg::kFarCliffTile / 64.0f);
+        for (i32 cz = 0; cz < chunks; ++cz) {
+            for (i32 cx = 0; cx < chunks; ++cx) {
+                const auto built = Veg::buildChunkCliff(
+                    tp, look, tx * chunks + cx, tz * chunks + cz);
+                const Vec4 at = built.instance.positionScale;
+                const f32 c = std::cos(built.instance.params.x);
+                const f32 s = std::sin(built.instance.params.x);
+                const auto place = [&](const Vec3& p) {
+                    return Vec3 { at.x + p.x * c - p.z * s - x0, at.y + p.y,
+                                  at.z + p.x * s + p.z * c - z0 };
+                };
+                draw(full, built.mesh, place);
+                draw(plain, built.plain, place);
+                fullTriangles += built.mesh.indices.size() / 3;
+                // What of an underside shows: the points of the lowest
+                // faces that stand clear of the ground.
+                for (size_t i = 0; i + 2 < built.mesh.indices.size(); i += 3) {
+                    Vec3 w[3];
+                    for (u32 k = 0; k < 3; ++k) {
+                        w[k] = place(built.mesh.vertices
+                                         [built.mesh.indices[i + k]].position);
+                    }
+                    const Vec3 cross = glm::cross(w[1] - w[0], w[2] - w[0]);
+                    const f32 length = glm::length(cross);
+                    if (length < 1e-4f || cross.y / length > -0.7f) {
+                        continue;
+                    }
+                    constexpr i32 kSteps = 6;
+                    u32 clear = 0;
+                    u32 all = 0;
+                    for (i32 u = 0; u <= kSteps; ++u) {
+                        for (i32 v = 0; u + v <= kSteps; ++v) {
+                            const Vec3 q =
+                                w[0] + (w[1] - w[0]) * (f32(u) / kSteps) +
+                                (w[2] - w[0]) * (f32(v) / kSteps);
+                            const f32 air =
+                                q.y - render::terrain::height(tp, x0 + q.x,
+                                                              z0 + q.z);
+                            ++all;
+                            if (air <= 0.3f) {
+                                continue;
+                            }
+                            // Another block close under it holds it.
+                            const auto held = [&] {
+                                for (size_t j = 0;
+                                     j + 2 < built.mesh.indices.size();
+                                     j += 3) {
+                                    Vec3 r[3];
+                                    for (u32 k = 0; k < 3; ++k) {
+                                        r[k] = place(
+                                            built.mesh
+                                                .vertices[built.mesh
+                                                              .indices[j + k]]
+                                                .position);
+                                    }
+                                    const f32 d =
+                                        (r[1].x - r[0].x) * (r[2].z - r[0].z) -
+                                        (r[1].z - r[0].z) * (r[2].x - r[0].x);
+                                    if (d > -1e-4f) {
+                                        continue; // turned down
+                                    }
+                                    const f32 b1 =
+                                        ((q.x - r[0].x) * (r[2].z - r[0].z) -
+                                         (q.z - r[0].z) * (r[2].x - r[0].x)) /
+                                        d;
+                                    const f32 b2 =
+                                        ((r[1].x - r[0].x) * (q.z - r[0].z) -
+                                         (r[1].z - r[0].z) * (q.x - r[0].x)) /
+                                        d;
+                                    if (b1 < 0.0f || b2 < 0.0f ||
+                                        b1 + b2 > 1.0f) {
+                                        continue;
+                                    }
+                                    const f32 y = r[0].y +
+                                                  b1 * (r[1].y - r[0].y) +
+                                                  b2 * (r[2].y - r[0].y);
+                                    // Its own top is far over it; one
+                                    // near under, or just over, holds.
+                                    if (y > q.y - 0.5f && y < q.y + 1.5f) {
+                                        return true;
+                                    }
+                                }
+                                return false;
+                            }();
+                            clear += held ? 0 : 1;
+                        }
+                    }
+                    hangingArea += 0.5f * length * f32(clear) / f32(all);
+                    hangingBlocks += clear * 10 > all ? 1 : 0;
+                }
+                plainTriangles += built.plain.indices.size() / 3;
+            }
+        }
+        {
+            // What the dressing of the blocks adds to a chunk's scatter.
+            f64 scatterMs = 0.0;
+            f64 topsMs = 0.0;
+            f64 dressMs = 0.0;
+            f64 worst = 0.0;
+            u32 stones = 0;
+            u32 pebbles = 0;
+            u32 grown = 0;
+            u32 taken = 0;
+            u32 rocky = 0;
+            const auto count = [](const Veg::VariantBuckets& buckets,
+                                  Veg::PropFamily family) {
+                u32 all = 0;
+                const auto& of = Veg::familyTraits(family);
+                for (u32 v = of.first; v < of.end(); ++v) {
+                    all += static_cast<u32>(buckets[v].size());
+                }
+                return all;
+            };
+            for (i32 cz = 0; cz < chunks; ++cz) {
+                for (i32 cx = 0; cx < chunks; ++cx) {
+                    const i32 x = tx * chunks + cx;
+                    const i32 z = tz * chunks + cz;
+                    const auto t0 = Clock::now();
+                    auto buckets = render::scatterProps(tp, x, z);
+                    scatterMs += msSince(t0);
+                    const auto t1 = Clock::now();
+                    const auto tops =
+                        render::CliffTops::build(tp, look.blocks, x, z);
+                    const f64 ms = msSince(t1);
+                    topsMs += ms;
+                    worst = std::max(worst, ms);
+                    if (!tops) {
+                        continue;
+                    }
+                    ++rocky;
+                    const auto before = buckets;
+                    const auto t2 = Clock::now();
+                    render::dressCliffs(tp, *tops, x, z, 880.0f, buckets);
+                    dressMs += msSince(t2);
+                    using F = Veg::PropFamily;
+                    stones += count(buckets, F::Rock);
+                    pebbles += count(buckets, F::Pebble);
+                    grown += count(buckets, F::Tree) + count(buckets, F::Bush);
+                    taken += count(before, F::Tree) + count(before, F::Bush);
+                }
+            }
+            LOG_INFO("cliffs: dressing, a chunk: scatter {:.1f} ms, tops "
+                     "{:.1f} (worst {:.0f}), dressing {:.1f}; {} rocky chunks "
+                     "of {}; in them {} stones, {} pebbles, {} trees and "
+                     "shrubs (scattered {})",
+                     scatterMs / (chunks * chunks), topsMs / (chunks * chunks),
+                     worst, dressMs / std::max(rocky, 1u), rocky,
+                     chunks * chunks, stones, pebbles, grown, taken);
+        }
+        {
+            // Stone where none may stand (Veg::CliffFault).
+            Veg::CliffLook audited;
+            audited.audit = true;
+            array<u32, 3> chunksAt {};
+            array<u64, 3> points {};
+            for (i32 cz = 0; cz < chunks; ++cz) {
+                for (i32 cx = 0; cx < chunks; ++cx) {
+                    for (const Veg::CliffFault& fault :
+                         Veg::buildChunkCliff(tp, audited, tx * chunks + cx,
+                                              tz * chunks + cz)
+                             .faults) {
+                        ++chunksAt[static_cast<size_t>(fault.kind)];
+                        points[static_cast<size_t>(fault.kind)] += fault.points;
+                    }
+                }
+            }
+            LOG_INFO("cliffs: faults, chunks and points: path {} {}, river {} "
+                     "{}, lake {} {}",
+                     chunksAt[0], points[0], chunksAt[1], points[1],
+                     chunksAt[2], points[2]);
+        }
+        {
+            // The fractured form: what it weighs and what it costs to make.
+            const rock::CliffForm stones { .fractured = true };
+            u64 triangles = 0;
+            u64 most = 0;
+            f64 worst = 0.0;
+            const auto t0 = Clock::now();
+            for (i32 cz = 0; cz < chunks; ++cz) {
+                for (i32 cx = 0; cx < chunks; ++cx) {
+                    const auto t1 = Clock::now();
+                    const u64 n =
+                        Veg::buildChunkCliff(tp, look, tx * chunks + cx,
+                                             tz * chunks + cz, { stones })
+                            .plain.indices.size() /
+                        3;
+                    worst = std::max(worst, msSince(t1));
+                    triangles += n;
+                    most = std::max(most, n);
+                }
+            }
+            LOG_INFO("cliffs: fractured, {} triangles, {} in the worst chunk; "
+                     "{:.0f} ms, {:.0f} for the worst",
+                     triangles, most, msSince(t0), worst);
+        }
+        for (const f32 leastCut : { 0.0f, 0.5f, 1.0f, 2.0f, 4.0f }) {
+            const auto t0 = Clock::now();
+            const auto far =
+                Veg::buildFarCliffTile(tp, look.blocks, leastCut, tx, tz);
+            const f64 ms = msSince(t0);
+            std::fill(shell.begin(), shell.end(), kNone);
+            draw(shell, far.mesh, [](const Vec3& p) { return p; });
+            const auto apart = [&](const vector<f32>& other) {
+                vector<f32> off;
+                f64 mean = 0.0;
+                u32 missing = 0;
+                u32 standing = 0;
+                for (i32 r = 0; r < n; ++r) {
+                    for (i32 c = 0; c < n; ++c) {
+                        const size_t i = static_cast<size_t>(r * n + c);
+                        const f32 ground = render::terrain::height(
+                            tp, x0 + (static_cast<f32>(c) + 0.5f) * kCell,
+                            z0 + (static_cast<f32>(r) + 0.5f) * kCell);
+                        const f32 a = glm::max(full[i], ground);
+                        const f32 b = glm::max(other[i], ground);
+                        if (a <= ground && b <= ground) {
+                            continue;
+                        }
+                        ++standing;
+                        missing += a > ground + 1.0f && b <= ground ? 1 : 0;
+                        off.push_back(std::abs(b - a));
+                        mean += b - a;
+                    }
+                }
+                std::sort(off.begin(), off.end());
+                return std::format(
+                    "{:+.1f} m in the mean, half over {:.1f} m, a tenth over "
+                    "{:.1f} m, {:.0f} % of the rock missing",
+                    mean / std::max<f64>(standing, 1.0),
+                    off.empty() ? 0.0f : off[off.size() / 2],
+                    off.empty() ? 0.0f : off[off.size() * 9 / 10],
+                    100.0 * missing / std::max<f64>(standing, 1.0));
+            };
+            if (leastCut == 0.0f) {
+                LOG_INFO("cliffs: tile {} {}: blocks {} triangles, plain {} — "
+                         "plain against blocks: {}",
+                         tx, tz, fullTriangles, plainTriangles, apart(plain));
+                LOG_INFO("cliffs: undersides clear of the ground: {:.0f} m2 "
+                         "in {} faces",
+                         hangingArea, hangingBlocks);
+            }
+            LOG_INFO("cliffs: far, cuts from {:.1f} m, {} triangles ({:.0f} "
+                     "ms) against blocks: {}",
+                     leastCut,
+                     far.mesh.indices.size() / 3, ms, apart(shell));
+        }
+        return 0;
     }
 
     if (grass) {

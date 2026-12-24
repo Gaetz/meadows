@@ -113,13 +113,24 @@ vec3 rockDeposits(vec3 albedo, inout vec3 shadeN, vec3 geoN, vec3 worldPos,
         float stands = 1.0 - smoothstep(0.35, 0.7, dot(geoN, groundN));
         float gone = uMatter4.w * mix(0.25, 0.6, touch.y) * stands *
                      (0.35 * bite + 0.65 * (1.0 - height));
+#ifndef PROP_SOLID
         if (touch.z < gone) {
             discard;
         }
+#endif
     }
-    float meet = touch.x * touch.y;
+    // The ground's own grass comes up only over a face that lies nearly as
+    // the ground does: laid from above it would run in streaks down one
+    // that stands. There soil is splashed up instead, and thins out.
+    float lying = smoothstep(0.55, 0.85, dot(geoN, groundN));
+    float splash = touch.x * touch.y * (1.0 - lying);
+    float meet = touch.x * touch.y * lying;
     float lie = geoN.y + (0.5 - height) * 0.3;
-    float settled = smoothstep(uMatter.w, uMatter.w + 0.18, lie) * uMatter.z;
+    // A step between two stones of a wall is too narrow for soil and turf
+    // (rock/Solid.hpp, kBareBlue).
+    float holds = smoothstep(0.35, 0.6, vColor.b / max(vColor.r, 1.0e-3));
+    float settled = smoothstep(uMatter.w, uMatter.w + 0.18, lie) * uMatter.z *
+                    mix(0.35, 1.0, holds);
 
     vec2 suv = (worldPos.xz - uTerrainShadeMapInfo.xy) *
                    uTerrainShadeMapInfo.z +
@@ -174,6 +185,9 @@ vec3 rockDeposits(vec3 albedo, inout vec3 shadeN, vec3 geoN, vec3 worldPos,
                  smoothstep(0.40, 0.70, patchy * 0.8 + settled * 0.35) *
                  (1.0 - frost);
     albedo = mix(albedo, ground, soil * (1.0 - snow));
+    albedo = mix(albedo, ground * mix(0.8, 1.3, height),
+                 splash * (0.35 + 0.45 * smoothstep(0.35, 0.7, patchy)) *
+                     (1.0 - snow));
     // Against steep ground (the side of a block, a face in the wall) the
     // meeting is a crease: damp, dark, mossy in places. Any meeting ends
     // in a line of shade.
@@ -189,7 +203,7 @@ vec3 rockDeposits(vec3 albedo, inout vec3 shadeN, vec3 geoN, vec3 worldPos,
     // field, read in the three axes so it also varies down a face).
     const vec3 kTurf = vec3(0.052, 0.078, 0.021); // hand-tuned
     float fray = snowPatch01(worldPos.xz * 2.3 + worldPos.y * 1.9 + 41.0);
-    float turf = uMatter3.w *
+    float turf = uMatter3.w * holds *
                  smoothstep(0.42, 0.90, lie + (fray - 0.5) * 0.55) *
                  (0.45 + 0.55 * smoothstep(0.30, 0.62, patchy)) *
                  (1.0 - frost);

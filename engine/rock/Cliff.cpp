@@ -8,6 +8,7 @@
 #include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Math.hpp"
+#include "engine/rock/CliffFracture.hpp"
 #include "engine/rock/Solid.hpp"
 
 namespace rock {
@@ -51,10 +52,14 @@ constexpr f32 kTrenchReach = 6.0f;
 constexpr f32 kTrenchMargin = 1.0f;
 constexpr f32 kTrenchLeast = 1.0f;
 // A block STANDS on something. A corner of its underside may jut this
-// far past the ground or the block that holds it; one that hangs more
-// than the tolerance above either sends the block down to stand there,
-// when that lies within the limit. Further down, it is an overhang.
+// far past the BLOCK that holds it; one that hangs more than the
+// tolerance above it sends the block down to stand there, when that lies
+// within the limit. Over the ground no corner may jut: the block goes
+// down until all of them are rooted this deep, or its foot would end in
+// a straight edge with a shadow under it. Further down than the limit,
+// it is an overhang.
 constexpr f32 kHangJut = 1.5f;
+constexpr f32 kRootDepth = 0.6f;
 constexpr f32 kHangTolerance = 0.3f;
 constexpr f32 kHangLimit = 16.0f;
 // A block narrower across its face than this, or than this share of
@@ -90,6 +95,7 @@ struct Builder {
     f32 tilt; // tangent of the fronts' turn
     CliffMesh& out;
     const CliffGround& ground;
+    const vector<CliffForm>& forms;
 
     // The mean facing of the steep ground in a cell and how far that
     // ground spreads along it.
@@ -279,6 +285,109 @@ struct Builder {
         Mass mass;
     };
     vector<Lot> lots;
+
+    // A block as it was carved: its box and its cuts, in order. A form
+    // (CliffForm) carves it again.
+    struct Cut {
+        Plane plane;
+        FaceKind kind;
+        // Never left out: it holds the block to its ground (the front,
+        // the rim under a plateau, the back).
+        bool holds { false };
+    };
+    struct Carved {
+        Solid solid; // the block in full
+        Solid box;
+        vector<Cut> cuts;
+        size_t bevelAt { 0 }; // the edges are rounded before this cut
+        Vec3 toward { 0.0f };
+        f32 arete { 0.0f };
+        f32 crown { 0.0f };
+        u32 hash { 0 };
+    };
+
+    static std::optional<Solid> recarve(const Carved& carved,
+                                        const CliffForm& form) {
+        Solid block = carved.box;
+        for (size_t i = 0; i < carved.cuts.size(); ++i) {
+            if (i == carved.bevelAt && form.bevels && !form.fractured) {
+                bevelEdges(block, carved.toward, { 0.0f, 1.0f, 0.0f },
+                           carved.arete, carved.crown);
+            }
+            const Cut& cut = carved.cuts[i];
+            if (!cut.holds) {
+                f32 depth = 0.0f;
+                for (const Face& face : block.faces) {
+                    for (const Vec3& p : face.ring) {
+                        depth = glm::max(depth, glm::dot(cut.plane.n, p) -
+                                                    cut.plane.d);
+                    }
+                }
+                if (depth < form.leastCut) {
+                    continue;
+                }
+            }
+            clip(block, cut.plane, cut.kind, true);
+        }
+        weldSolid(block);
+        if (!isClosedEnough(block)) {
+            return std::nullopt;
+        }
+        block.tint = carved.solid.tint;
+        return block;
+    }
+
+    static bool holds(const Solid& solid, const Vec3& p) {
+        return std::all_of(solid.faces.begin(), solid.faces.end(),
+                           [&](const Face& face) {
+                               return glm::dot(face.normal,
+                                               p - face.ring.front()) <= 0.0f;
+                           });
+    }
+
+    // Leaves out the faces nobody sees from afar (CliffForm::buried).
+    // `others` are the blocks of the same form, with their boxes.
+    void dropHidden(Solid& block, f32 depth, size_t self,
+                    const vector<std::optional<Solid>>& others,
+                    const vector<array<Vec3, 2>>& boxes) const {
+        constexpr f32 kUnderside = -0.7f;
+        const auto under = [&](const Vec3& p) {
+            const Vec3 local = toLocal(p);
+            return local.y < ground.height(local.x, local.z) - depth;
+        };
+        std::erase_if(block.faces, [&](const Face& face) {
+            if (toLocal(face.normal).y < kUnderside) {
+                return true;
+            }
+            Vec3 lo { 1.0e30f };
+            Vec3 hi { -1.0e30f };
+            for (const Vec3& p : face.ring) {
+                lo = glm::min(lo, p);
+                hi = glm::max(hi, p);
+            }
+            for (size_t j = 0; j < others.size(); ++j) {
+                if (j != self && others[j] &&
+                    glm::all(glm::greaterThanEqual(lo, boxes[j][0])) &&
+                    glm::all(glm::lessThanEqual(hi, boxes[j][1])) &&
+                    std::all_of(face.ring.begin(), face.ring.end(),
+                                [&](const Vec3& p) {
+                                    return holds(*others[j], p);
+                                })) {
+                    return true;
+                }
+            }
+            Vec3 centre { 0.0f };
+            for (size_t k = 0; k < face.ring.size(); ++k) {
+                const Vec3& a = face.ring[k];
+                const Vec3& b = face.ring[(k + 1) % face.ring.size()];
+                if (!under(a) || !under(0.5f * (a + b))) {
+                    return false;
+                }
+                centre += a;
+            }
+            return under(centre / static_cast<f32>(face.ring.size()));
+        });
+    }
     // Every reading of the open ground's heart (CliffGround::core), in
     // bed space, by x.
     vector<Vec3> opens;
@@ -486,7 +595,7 @@ struct Builder {
     };
 
     Air airUnder(const Vec3& from, size_t self,
-                 const vector<std::optional<Solid>>& blocks,
+                 const vector<std::optional<Carved>>& blocks,
                  const vector<array<Vec3, 2>>& boxes) const {
         const Vec3 local = toLocal(from);
         f32 air = local.y - ground.height(local.x, local.z);
@@ -504,7 +613,7 @@ struct Builder {
                 glm::any(glm::greaterThan(boxes[j][0], hi))) {
                 continue;
             }
-            const f32 onto = dropOnto(*blocks[j], from, down);
+            const f32 onto = dropOnto(blocks[j]->solid, from, down);
             if (onto < air) {
                 air = onto;
                 onBlock = true;
@@ -514,20 +623,32 @@ struct Builder {
     }
 
     // How far the block must go down for its underside to stand.
-    f32 hangOf(size_t self, const vector<std::optional<Solid>>& blocks,
+    f32 hangOf(size_t self, const vector<std::optional<Carved>>& blocks,
                const vector<array<Vec3, 2>>& boxes) const {
-        const Solid& block = *blocks[self];
+        const Solid& block = blocks[self]->solid;
         const f32 floor = boxes[self][0].y;
         vector<Vec3> feet;
         Vec3 centre { 0.0f };
+        const auto add = [&](const Vec3& p) {
+            if (std::none_of(feet.begin(), feet.end(), [&](const Vec3& q) {
+                    return samePoint(p, q);
+                })) {
+                feet.push_back(p);
+                centre += p;
+            }
+        };
+        const auto low = [&](const Vec3& p) { return p.y < floor + 0.05f; };
+        // The corners of the underside, and the middles of its sides: the
+        // ground sinks between two corners as well.
         for (const Face& face : block.faces) {
-            for (const Vec3& p : face.ring) {
-                if (p.y < floor + 0.05f &&
-                    std::none_of(feet.begin(), feet.end(), [&](const Vec3& q) {
-                        return samePoint(p, q);
-                    })) {
-                    feet.push_back(p);
-                    centre += p;
+            for (size_t k = 0; k < face.ring.size(); ++k) {
+                const Vec3& p = face.ring[k];
+                const Vec3& q = face.ring[(k + 1) % face.ring.size()];
+                if (low(p)) {
+                    add(p);
+                    if (low(q)) {
+                        add(0.5f * (p + q));
+                    }
                 }
             }
         }
@@ -542,10 +663,16 @@ struct Builder {
                                                     : Vec3 { 0.0f };
         // Over another block it comes down just far enough to sit on
         // it — the nearest one, so the step that block makes stays. Over
-        // the ground alone it goes down until every corner stands.
+        // the ground it goes down until every corner is rooted.
         f32 toGround = 0.0f;
         f32 toBlock = 1.0e30f;
         for (const Vec3& foot : feet) {
+            const Air under = airUnder(foot, self, blocks, boxes);
+            if (!under.onBlock && under.depth > kHangTolerance &&
+                under.depth <= kHangLimit) {
+                toGround = glm::max(toGround, under.depth + kRootDepth);
+                continue;
+            }
             const Vec3 inner = glm::mix(foot, centre, 0.15f);
             Air air = airUnder(inner, self, blocks, boxes);
             if (air.depth > kHangTolerance) {
@@ -561,10 +688,98 @@ struct Builder {
             if (air.onBlock) {
                 toBlock = glm::min(toBlock, air.depth);
             } else {
-                toGround = glm::max(toGround, air.depth);
+                toGround = glm::max(toGround, air.depth + kRootDepth);
             }
         }
-        return toBlock < 1.0e29f ? toBlock : toGround;
+        return glm::max(toBlock < 1.0e29f ? toBlock : 0.0f, toGround);
+    }
+
+    static array<Vec3, 2> boxOf(const Solid& solid) {
+        array<Vec3, 2> box { Vec3 { 1.0e30f }, Vec3 { -1.0e30f } };
+        for (const Face& face : solid.faces) {
+            for (const Vec3& p : face.ring) {
+                box[0] = glm::min(box[0], p);
+                box[1] = glm::max(box[1], p);
+            }
+        }
+        return box;
+    }
+
+    // The stones of one block, less those in the ground or in another
+    // block.
+    void writeStones(const Carved& carved, const Solid& piece, bool bevels,
+                     size_t self,
+                     const vector<std::optional<Solid>>& whole,
+                     const vector<array<Vec3, 2>>& boxes,
+                     render::MeshData& mesh) const {
+        constexpr f32 kSunk = 0.3f;
+        const auto gone = [&](const Solid& stone) {
+            const auto every = [&](auto&& test) {
+                return std::all_of(
+                    stone.faces.begin(), stone.faces.end(),
+                    [&](const Face& face) {
+                        return std::all_of(face.ring.begin(), face.ring.end(),
+                                           test);
+                    });
+            };
+            if (every([&](const Vec3& p) {
+                    const Vec3 local = toLocal(p);
+                    return local.y < ground.height(local.x, local.z) - kSunk;
+                })) {
+                return true;
+            }
+            const array<Vec3, 2> box = boxOf(stone);
+            for (size_t j = 0; j < whole.size(); ++j) {
+                if (j != self && whole[j] &&
+                    glm::all(glm::greaterThanEqual(box[0], boxes[j][0])) &&
+                    glm::all(glm::lessThanEqual(box[1], boxes[j][1])) &&
+                    every([&](const Vec3& p) { return holds(*whole[j], p); })) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        CliffFracture fracture = params.fracture;
+        fracture.bevel = bevels ? fracture.bevel : 0.0f;
+        for (const Solid& stone :
+             fractureBlock(piece, fracture, params.seed, carved.hash,
+                           carved.toward, params.baseHeight * cosDip)) {
+            if (!stone.faces.empty() && !gone(stone)) {
+                appendSolid(mesh, stone, cosDip, sinDip);
+            }
+        }
+    }
+
+    void writeForm(const vector<Carved>& settled, const CliffForm& form,
+                   render::MeshData& mesh) const {
+        vector<vector<Solid>> pieces;
+        // The blocks that hide others: those no way cuts open.
+        vector<std::optional<Solid>> whole(settled.size());
+        vector<array<Vec3, 2>> boxes(settled.size());
+        pieces.reserve(settled.size());
+        for (size_t i = 0; i < settled.size(); ++i) {
+            std::optional<Solid> light = recarve(settled[i], form);
+            pieces.push_back(light ? trench(std::move(*light))
+                                   : vector<Solid> {});
+            if ((form.buried > 0.0f || form.fractured) &&
+                pieces.back().size() == 1) {
+                whole[i] = pieces.back().front();
+                boxes[i] = boxOf(*whole[i]);
+            }
+        }
+        for (size_t i = 0; i < pieces.size(); ++i) {
+            for (Solid& piece : pieces[i]) {
+                if (form.buried > 0.0f) {
+                    dropHidden(piece, form.buried, i, whole, boxes);
+                }
+                if (form.fractured) {
+                    writeStones(settled[i], piece, form.bevels, i, whole,
+                                boxes, mesh);
+                    continue;
+                }
+                appendSolid(mesh, piece, cosDip, sinDip);
+            }
+        }
     }
 
     // Shapes every listed cell, sends down the blocks that hang, and
@@ -581,45 +796,65 @@ struct Builder {
                       }
                       return a.z < b.z;
                   });
-        vector<std::optional<Solid>> blocks;
+        vector<std::optional<Carved>> blocks;
         vector<array<Vec3, 2>> boxes;
         blocks.reserve(lots.size());
         boxes.reserve(lots.size());
         for (const Lot& cell : lots) {
             blocks.push_back(shape(cell, 0.0f));
-            array<Vec3, 2> box { Vec3 { 1.0e30f }, Vec3 { -1.0e30f } };
-            if (blocks.back()) {
-                for (const Face& face : blocks.back()->faces) {
-                    for (const Vec3& p : face.ring) {
-                        box[0] = glm::min(box[0], p);
-                        box[1] = glm::max(box[1], p);
-                    }
-                }
-            }
-            boxes.push_back(box);
+            boxes.push_back(boxOf(blocks.back() ? blocks.back()->solid
+                                                : Solid {}));
         }
-        for (size_t i = 0; i < lots.size(); ++i) {
-            if (!blocks[i]) {
+        // Sent down, a front that leans out meets the ground further off,
+        // and the block it stood on may have gone down too: again, all from
+        // where the last turn left them.
+        constexpr i32 kTurns = 4;
+        vector<f32> drops(lots.size(), 0.0f);
+        vector<f32> hangs(lots.size());
+        for (i32 turn = 0; turn < kTurns; ++turn) {
+            bool moved = false;
+            for (size_t i = 0; i < lots.size(); ++i) {
+                hangs[i] = blocks[i] ? hangOf(i, blocks, boxes) : 0.0f;
+            }
+            for (size_t i = 0; i < lots.size(); ++i) {
+                if (hangs[i] <= kHangTolerance ||
+                    drops[i] + hangs[i] > kHangLimit) {
+                    continue;
+                }
+                const f32 drop = drops[i] + hangs[i] / glm::max(cosDip, 0.5f) +
+                                 4.0f * kOverlap;
+                std::optional<Carved> lower = shape(lots[i], drop);
+                if (!lower) {
+                    continue;
+                }
+                drops[i] = drop;
+                blocks[i] = std::move(lower);
+                boxes[i] = boxOf(blocks[i]->solid);
+                moved = true;
+            }
+            if (!moved) {
+                break;
+            }
+        }
+        vector<Carved> settled;
+        settled.reserve(lots.size());
+        for (std::optional<Carved>& chosen : blocks) {
+            if (!chosen) {
                 continue;
             }
-            std::optional<Solid> chosen;
-            const f32 hang = hangOf(i, blocks, boxes);
-            if (hang > kHangTolerance) {
-                chosen = shape(lots[i],
-                               hang / glm::max(cosDip, 0.5f) + 4.0f * kOverlap);
-            }
-            if (!chosen) {
-                chosen = std::move(blocks[i]);
-            }
-            for (const Solid& piece : trench(std::move(*chosen))) {
+            for (const Solid& piece : trench(chosen->solid)) {
                 appendSolid(out.mesh, piece, cosDip, sinDip);
             }
+            settled.push_back(std::move(*chosen));
             ++out.blocks;
+        }
+        for (size_t f = 0; f < forms.size(); ++f) {
+            writeForm(settled, forms[f], out.forms[f]);
         }
     }
 
     // The block of one cell, its floor `drop` lower than the cell's.
-    std::optional<Solid> shape(const Lot& cell, f32 drop) const {
+    std::optional<Carved> shape(const Lot& cell, f32 drop) const {
         const Vec3& lo = cell.lo;
         const Vec3& hi = cell.hi;
         const vector<Sample>& samples = cell.samples;
@@ -686,7 +921,14 @@ struct Builder {
         }
         Solid block =
             makeBox(boxLo - Vec3 { kOverlap }, boxHi + Vec3 { kOverlap });
-        clip(block, { fit.n, front }, FaceKind::Cut, true);
+        Carved carved;
+        carved.box = block;
+        const auto carve = [&](const Plane& plane, FaceKind kind,
+                               bool holds) {
+            clip(block, plane, kind, true);
+            carved.cuts.push_back({ plane, kind, holds });
+        };
+        carve({ fit.n, front }, FaceKind::Cut, true);
 
         // The pillar's section: each front edge may be cut off from top
         // to bottom by a joint square to the bedding.
@@ -735,7 +977,7 @@ struct Builder {
                 const f32 c = glm::dot(fit.n, axis);
                 const f32 a = (front - at * c) / glm::max(1.0f - c * c, 0.05f);
                 const Vec3 onFold = fit.n * a + axis * (at - a * c);
-                clip(block, { n, glm::dot(n, onFold) }, FaceKind::Cut, true);
+                carve({ n, glm::dot(n, onFold) }, FaceKind::Cut, false);
             }
 
             // Only the buttress's own two edges are cut, the same way
@@ -780,10 +1022,9 @@ struct Builder {
                 reach = massReach[e];
                 const f32 c = dmath::cos(turn);
                 const f32 s = dmath::sin(turn);
-                clip(block,
-                     { face * c + side * (sign * s),
-                       c * forward + s * (reach - taken) },
-                     FaceKind::Side, true);
+                carve({ face * c + side * (sign * s),
+                        c * forward + s * (reach - taken) },
+                      FaceKind::Side, false);
             }
         }
 
@@ -806,7 +1047,7 @@ struct Builder {
                     highest = glm::max(highest, glm::dot(rim, sample.p));
                 }
             }
-            clip(block, { rim, highest + kRimRise }, FaceKind::Top, true);
+            carve({ rim, highest + kRimRise }, FaceKind::Top, true);
         }
         // The same where that gentle ground lies in the next cell: the
         // ground is read a little behind the crest of this one's rock.
@@ -839,8 +1080,7 @@ struct Builder {
                 // Local to bed space, as a direction.
                 const Vec3 inBed { n.x, n.y * cosDip + n.z * sinDip,
                                    -n.y * sinDip + n.z * cosDip };
-                clip(block, { inBed, highest + kRimRise }, FaceKind::Top,
-                     true);
+                carve({ inBed, highest + kRimRise }, FaceKind::Top, true);
             }
         }
 
@@ -896,20 +1136,21 @@ struct Builder {
             const Vec3 n = out / length;
             const f32 depth =
                 params.wear * least * (0.35f + 0.65f * roll01(h, k + 1u));
-            clip(block, { n, glm::dot(n, corner) - depth }, FaceKind::Cut,
-                 true);
+            carve({ n, glm::dot(n, corner) - depth }, FaceKind::Cut, false);
         }
 
-        bevelEdges(block, fit.n, bedUp,
-                   glm::min(glm::max(params.bevel, 0.0f), 0.06f * least),
-                   glm::min(glm::max(params.crownBevel, 0.0f), 0.1f * least));
+        carved.bevelAt = carved.cuts.size();
+        carved.toward = fit.n;
+        carved.arete = glm::min(glm::max(params.bevel, 0.0f), 0.06f * least);
+        carved.crown =
+            glm::min(glm::max(params.crownBevel, 0.0f), 0.1f * least);
+        bevelEdges(block, fit.n, bedUp, carved.arete, carved.crown);
 
         // What lies well inside the ground is dropped. The cut is
         // closed: at the crest of a cliff it shows from the ground
         // behind.
         const f32 buried = 1.0f + 0.1f * least;
-        clip(block, { -fit.n, -(fit.nearest - buried) }, FaceKind::Bottom,
-             true);
+        carve({ -fit.n, -(fit.nearest - buried) }, FaceKind::Bottom, true);
         weldSolid(block);
         if (!isClosedEnough(block)) {
             return std::nullopt;
@@ -933,14 +1174,18 @@ struct Builder {
             }
         }
         block.tint = 0.88f + 0.1f * roll01(m, 4) + 0.02f * roll01(h, 4);
-        return block;
+        carved.hash = hash;
+        carved.solid = std::move(block);
+        return carved;
     }
 };
 
 } // namespace
 
-CliffMesh bakeCliff(const CliffParams& params, const CliffGround& ground) {
+CliffMesh bakeCliff(const CliffParams& params, const CliffGround& ground,
+                    const vector<CliffForm>& forms) {
     CliffMesh out;
+    out.forms.resize(forms.size());
     const f32 dip = glm::clamp(params.dipDeg, 0.0f, 60.0f) *
                     (core::kTau / 360.0f);
     const f32 cosDip = dmath::cos(dip);
@@ -1065,7 +1310,7 @@ CliffMesh bakeCliff(const CliffParams& params, const CliffGround& ground) {
     Builder builder { params, cosDip, sinDip,
                       dmath::tan(glm::clamp(params.facetTiltDeg, 0.0f, 30.0f) *
                                  (core::kTau / 360.0f)),
-                      out, ground };
+                      out, ground, forms };
     builder.opens = std::move(opens);
     // The highest bed each pillar of the plan reaches.
     std::map<array<i32, 2>, i32> tops;

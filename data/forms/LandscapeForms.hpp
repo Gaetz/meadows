@@ -431,6 +431,14 @@ struct LandscapeTuningForm : Form {
     f32 cliffWallUpright { 0.15f }; // fronts on walls: 0 lean, 1 vertical
     f32 cliffLedgePeriod { 30.0f }; // m of height, band + bare slope
     f32 cliffLedgeShare { 0.5f };   // 1 = no bare slope anywhere
+    // Near the eye the blocks are broken up into stones: up to this far
+    // (m, 0 = never), in beds and joints of about these sizes (m), set back
+    // by up to that much (m); the share of the rock that hardly broke.
+    f32 cliffStoneDistance { 70.0f };
+    f32 cliffStoneBed { 1.9f };
+    f32 cliffStoneWidth { 3.4f };
+    f32 cliffStoneDepth { 1.0f };
+    f32 cliffStoneMassive { 0.4f };
     // Steep ground (terrain.frag, FrameUniforms::steepInfo): the rock
     // and cliff layers read from the side. Strength 0 = off (the A/B),
     // then the slopes (1 - normal.y) it starts at and is whole at.
@@ -711,6 +719,11 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(cliffBedStep, 0.0f, 0.9f, 2)
         REFLECT_FIELD_RANGE(cliffLedgePeriod, 4.0f, 40.0f, 1)
         REFLECT_FIELD_RANGE(cliffLedgeShare, 0.1f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(cliffStoneDistance, 0.0f, 150.0f, 0)
+        REFLECT_FIELD_RANGE(cliffStoneBed, 0.5f, 6.0f, 2)
+        REFLECT_FIELD_RANGE(cliffStoneWidth, 1.0f, 10.0f, 2)
+        REFLECT_FIELD_RANGE(cliffStoneDepth, 0.0f, 2.0f, 2)
+        REFLECT_FIELD_RANGE(cliffStoneMassive, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(steepSideStrength, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(steepSideStart, 0.05f, 0.9f, 2)
         REFLECT_FIELD_RANGE(steepSideFull, 0.05f, 0.95f, 2)

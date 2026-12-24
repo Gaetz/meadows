@@ -480,7 +480,7 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
             }
         }
     }
-    drawCliffs(cmd, surface, frustum);
+    drawCliffs(cmd, surface, frustum, occluded);
 }
 
 // Every (variant, level) batch must have its own group slot — an
@@ -656,7 +656,8 @@ void VegetationSystem::drawIndirect(rhi::CommandBuffer& cmd,
                                     rhi::BufferHandle commands,
                                     const u32* groupFirst,
                                     const u32* groupCount,
-                                    const Frustum* frustum) {
+                                    const Frustum* frustum,
+                                    const std::unordered_set<u64>* occluded) {
     std::optional<PropSurface> surface;
     useSurface(cmd, surfaceOf(showcaseCount != 0 ? showcaseVariant : 0u),
                surface);
@@ -709,7 +710,7 @@ void VegetationSystem::drawIndirect(rhi::CommandBuffer& cmd,
     }
     // (The per-level instance counters can't be known CPU-side on this
     // path — the panel's dissection belongs to the legacy A/B.)
-    drawCliffs(cmd, surface, frustum);
+    drawCliffs(cmd, surface, frustum, occluded);
 }
 
 void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,

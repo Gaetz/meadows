@@ -29,6 +29,21 @@
 
 namespace rock {
 
+// How a block breaks up for the eye near it (CliffForm::fractured): beds
+// about `bed` thick, joints about `width` apart across them, stones set back
+// by up to `depth`, all in metres. Many of both are healed, so whole faces
+// stand beside shattered ones: courses that ran on would read as masonry.
+struct CliffFracture {
+    f32 bed { 1.9f };
+    f32 width { 3.4f };
+    f32 depth { 1.0f }; // 0 = the blocks stay whole
+    f32 massive { 0.4f }; // the share of the rock that hardly broke
+    f32 turn { 0.1f }; // a stone's face turned off its bed's, rise over run
+    f32 bevel { 0.09f };
+
+    bool operator==(const CliffFracture&) const = default;
+};
+
 struct CliffParams {
     u32 seed { 1 };
     // The rectangle of ground rebuilt, half extents round the origin, m.
@@ -98,6 +113,7 @@ struct CliffParams {
     // to this share of the block's size.
     i32 wearCuts { 1 };
     f32 wear { 0.12f };
+    CliffFracture fracture;
     f32 sampleStep { 1.5f }; // the ground is read every so many metres
 
     bool operator==(const CliffParams&) const = default;
@@ -122,14 +138,32 @@ struct CliffGround {
     std::function<bool(f32 x, f32 z)> core;
 };
 
+// A lighter FORM of the same blocks, for a distance. A block is carved
+// once; a form carves it again by the same cuts, less those too shallow to
+// be seen from there. So every form stands in the same place, and no
+// surface of it lies further than `leastCut` outside the full blocks.
+struct CliffForm {
+    bool bevels { false };
+    f32 leastCut { 0.0f }; // m: a cut that would take less is left out
+    // Only the faces that can be seen from afar are kept: neither one
+    // that lies wholly this deep in the ground (m), nor one inside
+    // another block, nor an underside. 0 = every face.
+    f32 buried { 0.0f };
+    // Broken up into stones (CliffFracture), none outside the block; the
+    // bevels are then the stones'.
+    bool fractured { false };
+};
+
 struct CliffMesh {
     // Vertex colour is a near-white tint per block and the uv is zero:
     // the caller stamps its own material flags. Open where the blocks
     // sink into the ground.
     render::MeshData mesh;
+    vector<render::MeshData> forms; // one per CliffForm asked for
     u32 blocks { 0 };
 };
 
-CliffMesh bakeCliff(const CliffParams& params, const CliffGround& ground);
+CliffMesh bakeCliff(const CliffParams& params, const CliffGround& ground,
+                    const vector<CliffForm>& forms = {});
 
 } // namespace rock

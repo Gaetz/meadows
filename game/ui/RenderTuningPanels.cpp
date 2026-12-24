@@ -371,17 +371,14 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
     if (ImGui::CollapsingHeader("Cliff masonry")) {
         {
             auto& far = vegetation.farCliffs;
-            ImGui::Checkbox("Far shells (A/B)", &far.enabled);
+            ImGui::Checkbox("Far blocks (A/B)", &far.enabled);
             ImGui::Checkbox("Far ground raised under cliffs (A/B)",
                             &far.raiseFarGround);
-            ImGui::SliderFloat("Far shell reach (m)", &far.reach, 600.0f,
+            ImGui::SliderFloat("Far blocks' reach (m)", &far.reach, 600.0f,
                                5000.0f, "%.0f");
-            int budget = static_cast<int>(far.budget);
-            if (ImGui::SliderInt("Far shell triangles per tile", &budget,
-                                 50, 2000)) {
-                far.budget = static_cast<u32>(budget);
-            }
-            ImGui::Text("far shells: %u tiles, %u triangles",
+            ImGui::SliderFloat("Far blocks: least cut kept (m)", &far.leastCut,
+                               0.0f, 5.0f, "%.1f");
+            ImGui::Text("far blocks: %u tiles, %u triangles",
                         vegetation.farCliffTileCount(),
                         vegetation.farCliffTriangleCount());
         }
@@ -432,6 +429,16 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
                            &edit.blocks.wallUpright, 0.0f, 1.0f, "%.2f");
         ImGui::SliderFloat("Ledges across a buttress (0 = none)",
                            &edit.blocks.bedStep, 0.0f, 0.9f, "%.2f");
+        ImGui::SliderFloat("Broken into stones up to (m, 0 = never)",
+                           &edit.stoneDistance, 0.0f, 150.0f, "%.0f");
+        ImGui::SliderFloat("Stones: bed (m)", &edit.blocks.fracture.bed, 0.5f,
+                           6.0f, "%.1f");
+        ImGui::SliderFloat("Stones: joint to joint (m)",
+                           &edit.blocks.fracture.width, 1.0f, 10.0f, "%.1f");
+        ImGui::SliderFloat("Stones: set back by up to (m)",
+                           &edit.blocks.fracture.depth, 0.0f, 2.0f, "%.2f");
+        ImGui::SliderFloat("Stones: share of whole rock",
+                           &edit.blocks.fracture.massive, 0.0f, 1.0f, "%.2f");
         ImGui::Checkbox("Baked occlusion in the creases (slow to build)",
                         &edit.occlusion);
         // Applied once the knob is let go: a drag would rebuild the
@@ -442,6 +449,8 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
         ImGui::TextDisabled("%u chunks with cliffs  |  %u triangles",
                             vegetation.cliffChunkCount(),
                             vegetation.cliffTriangleCount());
+        ImGui::TextDisabled("stones: %u triangles",
+                            vegetation.cliffStoneTriangleCount());
         ImGui::TextDisabled("(stone: set \"Cliff\" in Rock creation)");
     }
     if (ImGui::CollapsingHeader("Culling & debug")) {

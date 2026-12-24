@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "engine/core/ChunkStreamer.hpp"
+#include "engine/render/landscape/CliffDressing.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/render/landscape/TreeSpecies.hpp"
 #include "engine/render/landscape/VegetationSystem.hpp"
@@ -52,7 +53,7 @@ VegetationCollision::CookedChunk VegetationCollision::cookColliders(
     // The SAME deterministic scatter the renderer draws — collision and
     // visuals can never disagree.
     const render::VegetationSystem::VariantBuckets buckets =
-        render::scatterProps(params, cx, cz);
+        render::standingProps(params, cliffs, cx, cz);
     CookedChunk cooked;
     cooked.key = core::chunkKey(cx, cz);
     const auto add = [&](const render::VegetationSystem::Instance& prop,
@@ -118,10 +119,14 @@ VegetationCollision::CookedChunk VegetationCollision::cookColliders(
     }
     // Bushes, plants, mass and pebbles are deliberately walk-through.
     if (cliffs != nullptr) {
-        render::VegetationSystem::CliffSolid solid =
-            render::VegetationSystem::chunkCliffSolid(params, *cliffs, cx, cz);
-        cooked.cliffVertices = std::move(solid.vertices);
-        cooked.cliffIndices = std::move(solid.indices);
+        // The stones, as they are seen from here: the whole blocks stand up
+        // to a stride proud of them.
+        const render::VegetationSystem::CliffSolid solid =
+            render::VegetationSystem::chunkCliffSolid(params, *cliffs, cx, cz,
+                                                      /*stones=*/true);
+        cooked.cliff = phys::PhysicsWorld::cookStaticMesh(
+            solid.vertices.data(), static_cast<u32>(solid.vertices.size()),
+            solid.indices.data(), static_cast<u32>(solid.indices.size()));
     }
     return cooked;
 }
@@ -144,12 +149,9 @@ void VegetationCollision::landChunk(CookedChunk&& cooked) {
             ++bodies;
         }
     }
-    if (!cooked.cliffIndices.empty()) {
-        const phys::BodyId body = physics.addStaticMesh(
-            cooked.cliffVertices.data(),
-            static_cast<u32>(cooked.cliffVertices.size()),
-            cooked.cliffIndices.data(),
-            static_cast<u32>(cooked.cliffIndices.size()), Vec3 { 0.0f });
+    if (cooked.cliff) {
+        const phys::BodyId body =
+            physics.addStaticMesh(*cooked.cliff, Vec3 { 0.0f });
         if (body != 0) {
             out.push_back(body);
             ++bodies;

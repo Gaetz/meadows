@@ -85,9 +85,11 @@ void main() {
     // End-of-reach handoff to the far impostor: a screen-dither dissolve
     // (depth writes kept, no blending); far_tree.frag keeps the
     // complementary pixels of the same noise.
+#ifndef PROP_SOLID
     if (vPresence < 1.0 && vPresence <= ignJitter(gl_FragCoord.xy)) {
         discard;
     }
+#endif
     // A sprig's card: the leaves of its picture, each with its own shade.
     float leafShade = 1.0;
     vec3 baseColor = vColor;

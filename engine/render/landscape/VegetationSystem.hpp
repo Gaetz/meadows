@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "engine/core/Hash.hpp"
 #include "engine/core/Defines.hpp"
 #include "engine/render/Frustum.hpp"
 #include "engine/assets/MeshData.hpp"
@@ -184,9 +185,10 @@ public:
     // What a variant's fragments are made of: each kind has its own shader,
     // one body compiled for it (prop_surface.glsl). A shader that carried
     // all three cost the M1 two milliseconds a frame in a wood.
-    enum class PropSurface : u8 { Wood, Textured, Stone, Count };
+    enum class PropSurface : u8 { Wood, Textured, Stone, Wall, Count };
     static constexpr const char* kSurfaceShaders[] = { "tree", "prop_textured",
-                                                       "prop_stone" };
+                                                       "prop_stone",
+                                                       "prop_wall" };
     static_assert(std::size(kSurfaceShaders) ==
                   static_cast<size_t>(PropSurface::Count));
     static constexpr const char* kPropCasterShader = "shadow_prop";
@@ -419,42 +421,58 @@ public:
         // the developer: it costs a ground reading per sampled point.
         bool audit { false };
         // Past this distance (m) a chunk is drawn as its PLAIN blocks:
-        // the same masses, without the bevels, the worn corners and
-        // the bowed fronts. 0 = every chunk in full (no plain mesh is
-        // built).
+        // the same blocks with sharp edges (rock::CliffForm). 0 = every
+        // chunk in full (no plain mesh is built).
         f32 plainDistance { 160.0f };
+        // Nearer than this (m) the blocks are broken up into their stones
+        // (rock::CliffForm::fractured): the whole blocks dissolve over
+        // them, whose stones lie just under their skin. 0 = never.
+        f32 stoneDistance { 70.0f };
+        // The stones of a chunk nearer than this (m) have their edges
+        // rounded: further off a bevel is thinner than a pixel, and dear.
+        f32 roundedDistance { 24.0f };
         bool operator==(const CliffLook&) const = default;
     };
     CliffLook cliffs {};
     // The cliffs FAR away (docs/PAYSAGE.md): past the blocks' reach the
-    // same masses are drawn as one simplified shell per tile, laid
-    // over the blocks' tops. Built once per tile on a worker (it bakes
-    // every chunk's blocks) and kept on disk.
+    // same blocks, tile by tile in one mesh, without the cuts too shallow
+    // to be seen from there (rock::CliffForm). Built once per tile on a
+    // worker and kept on disk.
     struct FarCliffLook {
         bool enabled { true };
         f32 reach { 2000.0f }; // m
-        u32 budget { 400 };    // triangles a tile, at most
-        // Past the shells the far ground itself is raised by what the
+        f32 leastCut { 1.0f }; // m: how far a far block may be off its own
+        // Past the tiles the far ground itself is raised by what the
         // blocks add to a steep face, in the mean (FarTerrain).
         bool raiseFarGround { true };
         bool operator==(const FarCliffLook&) const = default;
     };
     FarCliffLook farCliffs {};
     static constexpr f32 kFarCliffTile = 512.0f; // m a side
+    static constexpr u32 kFarCliffParts = 64; // the tile's chunks, 8 by 8
+    // What one chunk holds of its tile's indices: the unit that is culled.
+    struct FarCliffPart {
+        u32 first { 0 };
+        u32 count { 0 };
+        f32 minY { 0.0f };
+        f32 maxY { 0.0f };
+    };
     struct FarCliffBuilt {
         MeshData mesh; // in the tile's frame (its min corner, y world)
+        array<FarCliffPart, kFarCliffParts> parts {};
         u32 stone { 0 };
         f32 minY { 0.0f };
         f32 maxY { 0.0f };
         f32 milliseconds { 0.0f };
         bool fromDisk { false };
     };
-    // One tile's shell: a pure function of its arguments.
+    // One tile's blocks: a pure function of its arguments.
     static FarCliffBuilt buildFarCliffTile(const TerrainParams& params,
                                            const rock::CliffParams& blocks,
-                                           u32 budget, i32 tx, i32 tz);
+                                           f32 leastCut, i32 tx, i32 tz);
     u32 farCliffTileCount() const { return farCliffTiles; }
     u32 farCliffTriangleCount() const { return farCliffTriangles; }
+    u32 cliffStoneTriangleCount() const { return stoneTriangles; }
     // One chunk's blocks as plain triangles in the world, for whoever
     // must collide with what is drawn (the bake is a pure function of
     // its arguments). Empty where the chunk holds no cliff.
@@ -473,11 +491,12 @@ public:
     // chunk's scatter.
     static sptr<const vector<f32>> withBoulders(
         const TerrainParams& params,
-        const array<rock::RockBounds, kRockVariants>& bounds, i32 cx, i32 cz,
+        const array<rock::RockBounds, kRockVariants>& bounds,
+        const rock::CliffParams& cliffs, i32 cx, i32 cz,
         const sptr<const vector<f32>>& blocks);
     static CliffSolid chunkCliffSolid(const TerrainParams& params,
                                       const rock::CliffParams& blocks, i32 cx,
-                                      i32 cz);
+                                      i32 cz, bool stones = false);
     // Stone found where none should stand: within the headroom over a
     // path, over a river's course, or over a lake.
     struct CliffFault {
@@ -569,7 +588,8 @@ public:
                       rhi::BindGroupHandle frameBindGroup,
                       rhi::BindGroupHandle shadowBindGroup,
                       rhi::BufferHandle commands, const u32* groupFirst,
-                      const u32* groupCount, const Frustum* frustum);
+                      const u32* groupCount, const Frustum* frustum,
+                      const std::unordered_set<u64>* occluded = nullptr);
 
     // Chunks the last culled draw() recorded (for the debug panel).
     u32 drawnLastFrame() const { return lastDrawn; }
@@ -942,6 +962,8 @@ private:
         rhi::UniqueBuffer vertices;
         rhi::UniqueBuffer indices;
         rhi::UniqueBuffer instance;
+        // The same, dissolving near the eye (tree.vert): over its stones.
+        rhi::UniqueBuffer overStones;
         u32 indexCount { 0 };
         // The plain blocks, drawn past CliffLook::plainDistance.
         rhi::UniqueBuffer plainVertices;
@@ -957,6 +979,10 @@ private:
         vector<CliffFault> faults;
         sptr<const vector<f32>> relief; // GroundRelief chunk, null = none
     };
+public:
+    // One chunk's blocks, as the ring draws them: a pure function of its
+    // arguments. With `lone`, only their mesh in full and those forms (in
+    // `made`) are.
     struct CliffBuilt {
         MeshData mesh;
         MeshData plain; // CliffChunk::plainVertices; empty = none
@@ -976,7 +1002,11 @@ private:
     // (slate) and its cliff layer.
     static constexpr array<u32, 2> kCliffStones { 2, 3 };
     static CliffBuilt buildChunkCliff(const TerrainParams& params,
-                                      const CliffLook& look, i32 cx, i32 cz);
+                                      const CliffLook& look, i32 cx, i32 cz,
+                                      const vector<rock::CliffForm>& lone = {},
+                                      vector<MeshData>* made = nullptr);
+
+private:
     void updateCliffs(rhi::Device& device, const TerrainParams& params,
                       const Vec3& cameraPos, bool holdRequests);
     void dropCliffs();
@@ -986,14 +1016,41 @@ private:
                             const CliffChunk& chunk);
     void drawCliffs(rhi::CommandBuffer& cmd,
                     std::optional<PropSurface>& surface,
-                    const Frustum* frustum);
-    // Binds and draws one chunk's mesh, the plain one past the plain
-    // distance from `eye`; returns the indices drawn.
+                    const Frustum* frustum,
+                    const std::unordered_set<u64>* occluded);
+    // Binds and draws one chunk: its stones near `eye`, its blocks beyond,
+    // the plain ones past the plain distance; returns the indices drawn.
+    // `wear(solid)` puts on the stone's surface before each draw, without a
+    // discard where nothing dissolves; empty = the caster's pass.
     u32 drawCliffChunk(rhi::CommandBuffer& cmd, u64 key,
-                       const CliffChunk& chunk, const Vec3& eye) const;
+                       const CliffChunk& chunk, const Vec3& eye,
+                       const std::function<void(bool solid)>& wear) const;
     void drawCliffsDepth(rhi::CommandBuffer& cmd, const Vec3& cameraPos,
                          i32 maxChunkDistance, const Frustum* frustum);
     core::ChunkStreamer<CliffChunk, CliffBuilt> cliffStreamer;
+    // The same chunks near the eye, broken up into stones; in the frame of
+    // the chunk's blocks.
+    struct CliffStones {
+        bool resident { false };
+        bool stale { false };
+        struct Form {
+            rhi::UniqueBuffer vertices;
+            rhi::UniqueBuffer indices;
+            u32 indexCount { 0 };
+        };
+        Form sharp;
+        Form rounded; // CliffLook::roundedDistance
+    };
+    struct CliffStonesBuilt {
+        MeshData sharp;
+        MeshData rounded;
+    };
+    core::ChunkStreamer<CliffStones, CliffStonesBuilt> stoneStreamer;
+    u32 stoneTriangles { 0 };
+    void updateStones(rhi::Device& device, const TerrainParams& params,
+                      const Vec3& cameraPos, bool holdRequests);
+    // The stones to draw for a chunk, null where it is drawn as blocks.
+    const CliffStones* stonesOf(u64 key) const;
     struct FarCliffTile {
         bool resident { false };
         rhi::UniqueBuffer vertices;
@@ -1003,6 +1060,7 @@ private:
         u32 stone { 0 };
         f32 minY { 0.0f };
         f32 maxY { 0.0f };
+        array<FarCliffPart, kFarCliffParts> parts {};
     };
     core::ChunkStreamer<FarCliffTile, FarCliffBuilt> farCliffStreamer;
     FarCliffLook farCliffsBuilt {};
@@ -1012,7 +1070,10 @@ private:
     void updateFarCliffs(rhi::Device& device, const TerrainParams& params,
                          const Vec3& cameraPos, bool holdRequests);
     void dropFarCliffs();
-    void drawFarCliffs(rhi::CommandBuffer& cmd, const Frustum* frustum);
+    void drawFarCliffs(rhi::CommandBuffer& cmd,
+                       std::optional<PropSurface>& surface,
+                       const Frustum* frustum,
+                       const std::unordered_set<u64>* occluded);
     CliffLook cliffsBuilt {}; // what the resident chunks were built with
     array<rhi::UniqueBindGroup, 2> cliffGroups;
     rhi::UniqueSampler cliffGroundSampler;
@@ -1146,6 +1207,11 @@ VegetationSystem::VariantBuckets scatterProps(const TerrainParams& params,
                                               i32 cx, i32 cz,
                                               f32 treeFadeEnd = 880.0f,
                                               ScatterTiming* timing = nullptr);
+
+// One of the species at home at a spot (treeSuits), by a draw; -1 and no
+// draw where none is. `ofTreeLine`: the height, as a share of the tree line.
+i32 pickSpecies(const TerrainParams& params, const vector<TreeHabitat>& species,
+                f32 x, f32 z, f32 ofTreeLine, core::HashRng& rng);
 
 // The TREE rule of scatterProps replayed for one chunk by another
 // consumer (the far impostor bake): the same candidate grid, seed, draw

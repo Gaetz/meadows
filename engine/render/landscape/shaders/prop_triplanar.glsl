@@ -125,6 +125,17 @@ float triplanarMatter(inout vec3 baseColor, inout vec3 shadeN) {
     mat2 bandBack = transpose(band);
     vec3 an = abs(onrm) + 1.0e-5;
     vec3 bw = an / (an.x + an.y + an.z);
+    if (uMatter.x > 0.5) {
+        // Stone has flat faces, many of them askew: a plane the face hardly
+        // looks at lays its photo there drawn out several times over, and
+        // in plain proportion it still showed as streaks. The nearest plane
+        // takes the face; one worth nothing is not read.
+        bw = bw * bw;
+        bw = bw * bw;
+        bw /= bw.x + bw.y + bw.z;
+        bw = max(bw - 0.02, 0.0);
+        bw /= bw.x + bw.y + bw.z;
+    }
     // Too-fine tilings mip the displacement to mid-gray and the
     // SSDM warp flattens — boulder-scale features are what read.
     float barkTile = uBarkTintTile.w; // tiles per meter
@@ -153,25 +164,40 @@ float triplanarMatter(inout vec3 baseColor, inout vec3 shadeN) {
     vec2 gzx = dFdx(uvz) * mipScale, gzy = dFdy(uvz) * mipScale;
     // Normal-height taps (unshifted): the height drives the offset,
     // the normals perturb through per-plane axis frames.
-    vec4 nhx = textureGrad(uBarkNrm, uvx + xoA, gxx, gxy) * xw.x +
-               textureGrad(uBarkNrm, uvx + xoB, gxx, gxy) * xw.y;
-    vec4 nhy = textureGrad(uBarkNrm, uvy + yoA, gyx, gyy) * yw.x +
-               textureGrad(uBarkNrm, uvy + yoB, gyx, gyy) * yw.y;
-    vec4 nhz = textureGrad(uBarkNrm, uvz + zoA, gzx, gzy) * zw.x +
-               textureGrad(uBarkNrm, uvz + zoB, gzx, gzy) * zw.y;
+    vec4 nhx = vec4(0.5, 0.5, 1.0, 0.5);
+    vec4 nhy = nhx;
+    vec4 nhz = nhx;
+    if (bw.x > 0.0) {
+        nhx = textureGrad(uBarkNrm, uvx + xoA, gxx, gxy) * xw.x +
+              textureGrad(uBarkNrm, uvx + xoB, gxx, gxy) * xw.y;
+    }
+    if (bw.y > 0.0) {
+        nhy = textureGrad(uBarkNrm, uvy + yoA, gyx, gyy) * yw.x +
+              textureGrad(uBarkNrm, uvy + yoB, gyx, gyy) * yw.y;
+    }
+    if (bw.z > 0.0) {
+        nhz = textureGrad(uBarkNrm, uvz + zoA, gzx, gzy) * zw.x +
+              textureGrad(uBarkNrm, uvz + zoB, gzx, gzy) * zw.y;
+    }
     float height =
         nhx.a * bw.x + nhy.a * bw.y + nhz.a * bw.z;
     float sink = (height - 0.5) * uMatter.y;
     uvx += band * (vec2(vo.z, vo.y) / max(abs(vo.x), 0.35) * sink);
     uvy += vec2(vo.x, vo.z) / max(abs(vo.y), 0.35) * sink;
     uvz += band * (vec2(vo.x, vo.y) / max(abs(vo.z), 0.35) * sink);
-    vec3 bark =
-        (textureGrad(uBark, uvx + xoA, gxx, gxy).rgb * xw.x +
-         textureGrad(uBark, uvx + xoB, gxx, gxy).rgb * xw.y) * bw.x +
-        (textureGrad(uBark, uvy + yoA, gyx, gyy).rgb * yw.x +
-         textureGrad(uBark, uvy + yoB, gyx, gyy).rgb * yw.y) * bw.y +
-        (textureGrad(uBark, uvz + zoA, gzx, gzy).rgb * zw.x +
-         textureGrad(uBark, uvz + zoB, gzx, gzy).rgb * zw.y) * bw.z;
+    vec3 bark = vec3(0.0);
+    if (bw.x > 0.0) {
+        bark += (textureGrad(uBark, uvx + xoA, gxx, gxy).rgb * xw.x +
+                 textureGrad(uBark, uvx + xoB, gxx, gxy).rgb * xw.y) * bw.x;
+    }
+    if (bw.y > 0.0) {
+        bark += (textureGrad(uBark, uvy + yoA, gyx, gyy).rgb * yw.x +
+                 textureGrad(uBark, uvy + yoB, gyx, gyy).rgb * yw.y) * bw.y;
+    }
+    if (bw.z > 0.0) {
+        bark += (textureGrad(uBark, uvz + zoA, gzx, gzy).rgb * zw.x +
+                 textureGrad(uBark, uvz + zoB, gzx, gzy).rgb * zw.y) * bw.z;
+    }
     // LUMINANCE-only vertex modulation: the baked AO and vertical
     // gradient survive, but the texture keeps its OWN hue — the
     // generators' dark-brown wood color must not re-tint the bark

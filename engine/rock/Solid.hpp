@@ -38,7 +38,14 @@ struct Face {
 struct Solid {
     vector<Face> faces;
     f32 tint { 1.0f };
+    // A stone in a wall: its steps are too narrow for soil (kBareBlue).
+    bool bare { false };
 };
+
+// A vertex that holds no soil says so in its colour, whose blue is this
+// share of its red; red and green make up for it, so the grey one reads
+// (the luminance) is the tint all the same. prop_rock.glsl reads it.
+inline constexpr f32 kBareBlue = 0.25f;
 
 Solid makeBox(const Vec3& lo, const Vec3& hi);
 bool samePoint(const Vec3& a, const Vec3& b);

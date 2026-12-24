@@ -354,13 +354,30 @@ ligne des arbres), puis l'acceptation propre à la famille.
   corniches. Le litage suit une direction régionale (`beddingAt`).
 - Aucun bloc sur un chemin, un cours, un lac ni un sol façonné à la main ; un bloc né à
   côté est ouvert en tranchée. `cliffcheck` et l'audit le vérifient.
-- Blocs complets jusqu'à 160 m, simples jusqu'à 500 m, puis une coque par tuile de 512 m
-  jusqu'à 2 km (`VegetationFarCliffs.cpp`, cache disque `data/cache/farcliff`) ; au-delà
-  le sol lointain est relevé d'autant.
+- **Un seul volume à toute distance.** Un bloc est taillé une fois ; ses formes légères
+  (`rock::CliffForm`) rejouent les mêmes coupes, moins celles trop peu profondes pour se
+  voir. Une forme lointaine refaite avec d'autres réglages, ou tendue comme un drap sur
+  les sommets, gonflait la falaise de 4 à 5,5 m ; l'écart est maintenant de 0,1 m.
+  Pierres jusqu'à 70 m, blocs aux arêtes rondes jusqu'à 160 m, vives jusqu'à 500 m, puis
+  un maillage par tuile de 512 m jusqu'à 2 km (`VegetationFarCliffs.cpp`, cache disque
+  `data/cache/farcliff`, trié par morceau de 64 m) ; au-delà le sol lointain est relevé.
+  Console : `cliffs` déplace ces distances.
+- **De près, des pierres** (`CliffFracture.cpp`) : chaque bloc est refendu en éclats
+  obliques, puis selon ses lits et ses joints, dont beaucoup sont soudés : des pans
+  massifs à côté de zones broyées. Des assises qui courent se lisent comme un mur bâti.
+  Aucune pierre ne sort du bloc ni ne recule de plus d'un mètre, donc le bloc entier peut
+  se dissoudre par-dessus elles.
+- **Un bloc est planté dans le sol** : il descend jusqu'à ce que tous ses coins soient
+  enterrés, et s'ouvre en tranchée au-dessus de l'eau comme d'un chemin.
+- **L'habillage part des blocs, pas du terrain** (`CliffDressing.cpp`, `standingProps`) :
+  ce qui tomberait dans la roche est retiré ; un talus au pied, les plus grosses pierres
+  contre la paroi ; herbe, buissons et petits arbres sur les replats. Le rendu, la
+  collision, l'eau et l'herbe rejouent la même fonction. Le sol y devient éboulis par le
+  quatrième canal de la carte des chemins (`TerrainPathMap`).
 - Les strates (`prop_rock.glsl`, `rockFace`) sont calculées : lits d'épaisseurs très
   inégales, joints plus ou moins marqués et interrompus. Réguliers, ils se lisent de loin
   comme du papier rayé. Le grand relief de la pierre suit le pavage hexagonal du grain.
-- C'est le même maillage qui est vu, solide et lu par l'eau.
+- Ce qui est vu de près est solide ; l'eau lit les blocs entiers et les pierres du talus.
 - Banc : la scène Rock creation.
 
 **Les arbres et les buissons** (`TreeSpecies.hpp`, `TreeGrowth.cpp`) : un seul
@@ -780,7 +797,7 @@ monde, n'a pas été reprise.
 | Retenues au niveau de leur col (v170) | des lacs en plus : naturels, bien posés ? |
 | Coutures entre cartes | franchir les quatre lignes à pied, un lac à cheval, un cours qui traverse |
 | Eau des cartes voisines dans la fenêtre de la sim | pas de trou ni de marche près d'une ligne |
-| Falaises maçonnées | débouché des portes et des chemins, tenue à distance |
+| Falaises maçonnées | débouché des portes et des chemins ; pierres de près, talus, grimper dessus |
 | Embruns et brume des sources | visibles sans excès |
 
 ## 6. Travail ouvert

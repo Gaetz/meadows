@@ -39,6 +39,7 @@ add_library(meadows STATIC
     building/Building.cpp
     building/Furniture.cpp
     rock/Cliff.cpp
+    rock/CliffFracture.cpp
     rock/Rock.cpp
     rock/Solid.cpp
     dungeon/DungeonBake.cpp
@@ -180,6 +181,7 @@ add_library(meadows-render STATIC
     render/landscape/VegetationAssets.cpp
     render/landscape/VegetationCliffs.cpp
     render/landscape/VegetationFarCliffs.cpp
+    render/landscape/CliffDressing.cpp
     render/landscape/VegetationScatter.cpp
     render/landscape/VegetationStreaming.cpp
     render/landscape/VegetationSystem.cpp

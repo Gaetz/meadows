@@ -10,6 +10,7 @@
 #include "engine/core/Jobs.hpp"
 #include "engine/render/MeshVertexLayout.hpp"
 #include "engine/render/ShaderLibrary.hpp"
+#include "engine/render/landscape/CliffDressing.hpp"
 #include "engine/render/landscape/PropEncoding.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/assets/VertexAoCache.hpp"
@@ -85,6 +86,7 @@ void VegetationSystem::create(rhi::Device& device, ShaderLibrary& shaders,
                               core::JobSystem& jobSystem, u32 terrainSeed) {
     streamer.create(jobSystem, "vegScatter");
     cliffStreamer.create(jobSystem, "cliffMasonry");
+    stoneStreamer.create(jobSystem, "cliffStones");
     farCliffStreamer.create(jobSystem, "farCliffs");
     meshSeed = terrainSeed;
     instancePool.buffer = { device, device.createBuffer(
@@ -157,6 +159,14 @@ void VegetationSystem::invalidateChunks(rhi::Device& device,
     // The shared variant meshes are height-independent — only per-chunk scatter
     // is dropped so props re-seat on the new terrain.
     for (const u64 key : keys) {
+        if (const auto stones = stoneStreamer.chunks.find(key);
+            stones != stoneStreamer.chunks.end()) {
+            if (stones->second.resident) {
+                stoneStreamer.chunks.erase(stones);
+            } else {
+                stones->second.stale = true;
+            }
+        }
         if (const auto cliff = cliffStreamer.chunks.find(key);
             cliff != cliffStreamer.chunks.end()) {
             if (cliff->second.resident) {
@@ -363,9 +373,11 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
                 streamer.chunks.emplace(core::chunkKey(cx, cz), Chunk {});
                 const f32 fade = treeFadeEnd();
                 streamer.enqueueBuild(
-                    cx, cz, [params, cx, cz, fade, scans = scannedRocks] {
-                        VariantBuckets buckets =
-                            scatterProps(params, cx, cz, fade);
+                    cx, cz, [params, cx, cz, fade, scans = scannedRocks,
+                             look = cliffs] {
+                        VariantBuckets buckets = standingProps(
+                            params, look.enabled ? &look.blocks : nullptr, cx,
+                            cz, fade);
                         if (scans) {
                             flagTextured(buckets, PropFamily::Rock);
                             flagTextured(buckets, PropFamily::Pebble);

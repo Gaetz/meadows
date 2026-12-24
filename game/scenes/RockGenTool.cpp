@@ -55,7 +55,11 @@ render::MeshData RockGenTool::bakeSubject() {
         rock::CliffMesh built = rock::bakeCliff(
             cliff, { .height = [this](f32 x, f32 z) {
                          return wall.at(x, z);
-                     } });
+                     } },
+            { { .bevels = true, .fractured = true } });
+        if (showStones) {
+            built.mesh = std::move(built.forms.front());
+        }
         blocks = built.blocks;
         triangles = static_cast<u32>(built.mesh.indices.size() / 3);
         if (showGround) {
@@ -259,6 +263,16 @@ void RockGenTool::drawCliffKnobs() {
                                   120.0f, "%.0f");
     changed |= ImGui::SliderFloat("Half depth (m)", &cliff.halfAcross, 10.0f,
                                   80.0f, "%.0f");
+    ImGui::SeparatorText("Stones (near the eye)");
+    changed |= ImGui::Checkbox("Broken into stones", &showStones);
+    changed |= ImGui::SliderFloat("Bed (m)", &cliff.fracture.bed, 0.5f, 6.0f,
+                                  "%.1f");
+    changed |= ImGui::SliderFloat("Joint to joint (m)", &cliff.fracture.width,
+                                  1.0f, 10.0f, "%.1f");
+    changed |= ImGui::SliderFloat("Set back by up to (m)",
+                                  &cliff.fracture.depth, 0.0f, 2.0f, "%.2f");
+    changed |= ImGui::SliderFloat("Share of whole rock",
+                                  &cliff.fracture.massive, 0.0f, 1.0f, "%.2f");
     changed |= ImGui::Checkbox("Show the ground under the blocks",
                                &showGround);
     changed |= ImGui::Checkbox("Baked occlusion in the creases", &occlusion);

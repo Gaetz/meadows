@@ -3,6 +3,7 @@
 #include "engine/render/landscape/VegetationSystem.hpp"
 
 #include <algorithm>
+#include <tuple>
 
 #include "engine/assets/VertexAo.hpp"
 #include "engine/core/DetMath.hpp"
@@ -10,6 +11,7 @@
 #include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp"
+#include "engine/render/landscape/CliffDressing.hpp"
 #include "engine/render/landscape/PropEncoding.hpp"
 #include "engine/render/landscape/TerrainNoise.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
@@ -76,14 +78,15 @@ i32 cliffRadius(f32 reach) {
 
 sptr<const vector<f32>> VegetationSystem::withBoulders(
     const TerrainParams& params,
-    const array<rock::RockBounds, kRockVariants>& bounds, i32 cx, i32 cz,
+    const array<rock::RockBounds, kRockVariants>& bounds,
+    const rock::CliffParams& cliffs, i32 cx, i32 cz,
     const sptr<const vector<f32>>& blocks) {
     const f32 size = TerrainSystem::kChunkSize;
     const f32 cell = terrain::GroundRelief::kCell;
     const i32 cells = static_cast<i32>(size / cell);
     const f32 x0 = static_cast<f32>(cx) * size;
     const f32 z0 = static_cast<f32>(cz) * size;
-    const VariantBuckets buckets = scatterProps(params, cx, cz);
+    const VariantBuckets buckets = standingProps(params, &cliffs, cx, cz);
     const PropFamilyTraits& rocks = familyTraits(PropFamily::Rock);
     std::optional<vector<f32>> tops;
     for (u32 v = rocks.first; v < rocks.end(); ++v) {
@@ -135,7 +138,9 @@ sptr<const vector<f32>> VegetationSystem::withBoulders(
 
 VegetationSystem::CliffBuilt
 VegetationSystem::buildChunkCliff(const TerrainParams& params,
-                                  const CliffLook& look, i32 cx, i32 cz) {
+                                  const CliffLook& look, i32 cx, i32 cz,
+                                  const vector<rock::CliffForm>& lone,
+                                  vector<MeshData>* made) {
     CliffBuilt built;
     const auto start = core::clockNow();
     const f32 size = TerrainSystem::kChunkSize;
@@ -199,11 +204,12 @@ VegetationSystem::buildChunkCliff(const TerrainParams& params,
         const f32 wz = worldZ(x, z);
         return wx >= x0 && wx < x0 + size && wz >= z0 && wz < z0 + size;
     };
+    // The water near the chunk, and the overhang the audit reads.
+    constexpr f32 kWaterPad = 16.0f;
     const terrain::WaterBodiesSubset rivers =
         params.water ? terrain::waterBodiesInRect(
-                           *params.water, x0 - kCliffBankMargin,
-                           z0 - kCliffBankMargin, x0 + size + kCliffBankMargin,
-                           z0 + size + kCliffBankMargin)
+                           *params.water, x0 - kWaterPad, z0 - kWaterPad,
+                           x0 + size + kWaterPad, z0 + size + kWaterPad)
                      : terrain::WaterBodiesSubset {};
     ground.bare = [&](f32 x, f32 z) {
         const f32 wx = worldX(x, z);
@@ -213,19 +219,44 @@ VegetationSystem::buildChunkCliff(const TerrainParams& params,
                terrain::handShaped(params, wx, wz) ||
                terrain::onPath(params, wx, wz,
                                kPathClearance + kCliffPathMargin) ||
-               terrain::underLocalWater(params, wx, wz, h, 0.3f) ||
+               terrain::underLocalWater(params, rivers, wx, wz, h, 0.3f) ||
                (params.water && overRiver(*params.water, rivers, wx, wz));
     };
     ground.core = [&](f32 x, f32 z) {
         const f32 wx = worldX(x, z);
         const f32 wz = worldZ(x, z);
+        // Water too: a front stops short of what lies in its own cell only,
+        // and the stand-off carries it over the bank of the next.
         return terrain::onPath(params, wx, wz, kPathClearance) ||
+               (params.water &&
+                (overRiver(*params.water, rivers, wx, wz, 0.0f) ||
+                 terrain::underLocalWater(params, rivers, wx, wz,
+                                          terrain::height(params, wx, wz),
+                                          0.3f))) ||
                // A block rooted beside a levelled pad must not lean over it.
                (terrain::handShaped(params, wx, wz) &&
                 1.0f - terrain::normal(params, wx, wz).y < look.blocks.slopeMin);
     };
-    built.mesh = rock::bakeCliff(blocks, ground).mesh;
-    if (built.mesh.indices.empty()) {
+    vector<rock::CliffForm> forms = lone;
+    if (lone.empty() && look.plainDistance > 0.0f) {
+        forms.push_back({}); // every cut, the edges left sharp
+    }
+    built.instance = { .positionScale = { centreX, baseY, centreZ, 1.0f },
+                       .params = { yaw, 0.5f, propenc::rigidPhase(0.0f),
+                                   look.reach } };
+    {
+        rock::CliffMesh masonry = rock::bakeCliff(blocks, ground, forms);
+        built.mesh = std::move(masonry.mesh);
+        for (MeshData& form : masonry.forms) {
+            flagTriplanar(form);
+        }
+        if (made != nullptr) {
+            *made = std::move(masonry.forms);
+        } else if (!forms.empty()) {
+            built.plain = std::move(masonry.forms.front());
+        }
+    }
+    if (built.mesh.indices.empty() || !lone.empty()) {
         return built;
     }
     if (look.audit) {
@@ -247,7 +278,7 @@ VegetationSystem::buildChunkCliff(const TerrainParams& params,
             CliffFault* fault = nullptr;
             if (river) {
                 fault = &found[1];
-            } else if (terrain::underLocalWater(params, wx, wz, h, 0.3f)) {
+            } else if (terrain::underLocalWater(params, rivers, wx, wz, h, 0.3f)) {
                 fault = &found[2];
             } else if (over < kAuditHeadroom &&
                        terrain::onPath(params, wx, wz, kAuditPathHalfWidth)) {
@@ -290,60 +321,16 @@ VegetationSystem::buildChunkCliff(const TerrainParams& params,
         vector<f32> tops(static_cast<size_t>(cells) * cells,
                          terrain::GroundRelief::kNone);
         const MeshData& mesh = built.mesh;
-        const f32 cell = terrain::GroundRelief::kCell;
         for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-            Vec3 w[3];
+            array<Vec3, 3> at;
             for (u32 k = 0; k < 3; ++k) {
                 const Vec3& p = mesh.vertices[mesh.indices[i + k]].position;
-                w[k] = { worldX(p.x, p.z) - x0, baseY + p.y,
-                         worldZ(p.x, p.z) - z0 };
+                at[k] = { worldX(p.x, p.z) - x0, baseY + p.y,
+                          worldZ(p.x, p.z) - z0 };
             }
-            // Twice the triangle's area in plan; turned down or on
-            // edge, it is no top.
-            const f32 area = (w[1].z - w[0].z) * (w[2].x - w[0].x) -
-                             (w[1].x - w[0].x) * (w[2].z - w[0].z);
-            if (area < 1.0e-4f) {
-                continue;
-            }
-            const i32 last = static_cast<i32>(cells) - 1;
-            const auto cellOf = [&](f32 v) {
-                return glm::clamp(static_cast<i32>(std::floor(v / cell)), 0,
-                                  last);
-            };
-            const i32 i0 = cellOf(glm::min(w[0].x, glm::min(w[1].x, w[2].x)));
-            const i32 i1 = cellOf(glm::max(w[0].x, glm::max(w[1].x, w[2].x)));
-            const i32 j0 = cellOf(glm::min(w[0].z, glm::min(w[1].z, w[2].z)));
-            const i32 j1 = cellOf(glm::max(w[0].z, glm::max(w[1].z, w[2].z)));
-            for (i32 j = j0; j <= j1; ++j) {
-                for (i32 ci = i0; ci <= i1; ++ci) {
-                    const f32 px = (static_cast<f32>(ci) + 0.5f) * cell;
-                    const f32 pz = (static_cast<f32>(j) + 0.5f) * cell;
-                    const f32 b1 = ((px - w[0].x) * (w[2].z - w[0].z) -
-                                    (pz - w[0].z) * (w[2].x - w[0].x)) /
-                                   -area;
-                    const f32 b2 = ((pz - w[0].z) * (w[1].x - w[0].x) -
-                                    (px - w[0].x) * (w[1].z - w[0].z)) /
-                                   -area;
-                    if (b1 < 0.0f || b2 < 0.0f || b1 + b2 > 1.0f) {
-                        continue;
-                    }
-                    f32& top = tops[static_cast<size_t>(j) * cells +
-                                    static_cast<size_t>(ci)];
-                    top = glm::max(top, w[0].y + b1 * (w[1].y - w[0].y) +
-                                            b2 * (w[2].y - w[0].y));
-                }
-            }
+            raiseTops(tops, cells, terrain::GroundRelief::kCell, at);
         }
         built.relief = std::make_shared<const vector<f32>>(std::move(tops));
-    }
-    if (look.plainDistance > 0.0f) {
-        rock::CliffParams plain = blocks;
-        plain.bevel = 0.0f;
-        plain.crownBevel = 0.0f;
-        plain.wearCuts = 0;
-        plain.frontFacets = 0;
-        built.plain = rock::bakeCliff(plain, ground).mesh;
-        flagTriplanar(built.plain);
     }
     const i32 half =
         static_cast<i32>(std::ceil(blocks.halfAlong)) + kCliffGroundPad;
@@ -365,9 +352,6 @@ VegetationSystem::buildChunkCliff(const TerrainParams& params,
         built.occlusionMs =
             static_cast<f32>(core::millisecondsSince(before));
     }
-    built.instance = { .positionScale = { centreX, baseY, centreZ, 1.0f },
-                       .params = { yaw, 0.5f, propenc::rigidPhase(0.0f),
-                                   look.reach } };
     built.milliseconds = static_cast<f32>(core::millisecondsSince(start));
     return built;
 }
@@ -434,6 +418,8 @@ void VegetationSystem::dropCliffs() {
     // Every cliff goes: the water reads bare ground everywhere again.
     touchCliffRelief(-1.0e30f, -1.0e30f, 1.0e30f, 1.0e30f);
     cliffStreamer.invalidateAll([](CliffChunk&) {});
+    stoneStreamer.invalidateAll([](CliffStones&) {});
+    stoneTriangles = 0;
     cliffChunks = 0;
     cliffTriangles = 0;
 }
@@ -443,14 +429,27 @@ void VegetationSystem::updateCliffs(rhi::Device& device,
                                     const Vec3& cameraPos,
                                     bool holdRequests) {
     cliffCamera = cameraPos;
-    if (!(cliffs == cliffsBuilt)) {
-        cliffsBuilt = cliffs;
+    // The stones turned off (0) stay as they are, for an instant A/B.
+    CliffLook wanted = cliffs;
+    if (wanted.stoneDistance <= 0.0f) {
+        wanted.stoneDistance = cliffsBuilt.stoneDistance;
+    }
+    if (!(wanted == cliffsBuilt)) {
+        // What gathers round the blocks (dressCliffs) goes with them.
+        const bool moved = cliffs.enabled != cliffsBuilt.enabled ||
+                           !(cliffs.blocks == cliffsBuilt.blocks);
+        cliffsBuilt = wanted;
+        if (moved) {
+            // Never the live fade: update() scatters the ring again.
+            scatteredFadeEnd = glm::min(scatteredFadeEnd, 0.0f);
+        }
         dropCliffs();
     }
     if (!cliffs.enabled) {
         return;
     }
     updateFarCliffs(device, params, cameraPos, holdRequests);
+    updateStones(device, params, cameraPos, holdRequests);
     cliffStreamer.pump(cliffStreamer.kUploadCountCap,
                        cliffStreamer.kUploadMsBudget,
                        [&](u64 key, auto& built) {
@@ -492,6 +491,11 @@ void VegetationSystem::updateCliffs(rhi::Device& device,
         chunk.instance = { device, device.createBuffer(
             { .usage = rhi::BufferUsage::Vertex, .size = sizeof(Instance) },
             &built.payload.instance) };
+        Instance over = built.payload.instance;
+        over.params.z = -glm::max(cliffsBuilt.stoneDistance, 60.0f);
+        chunk.overStones = { device, device.createBuffer(
+            { .usage = rhi::BufferUsage::Vertex, .size = sizeof(Instance) },
+            &over) };
         const f32 baseY = built.payload.instance.positionScale.y;
         if (built.payload.groundSize != 0) {
             chunk.ground = { device, device.createTexture(
@@ -533,7 +537,8 @@ void VegetationSystem::updateCliffs(rhi::Device& device,
                      cz] {
                         CliffBuilt built =
                             buildChunkCliff(params, look, cx, cz);
-                        built.relief = withBoulders(params, bounds, cx, cz,
+                        built.relief = withBoulders(params, bounds, look.blocks,
+                                                    cx, cz,
                                                     built.relief);
                         return built;
                     });
@@ -551,14 +556,141 @@ void VegetationSystem::updateCliffs(rhi::Device& device,
     }
 }
 
+void VegetationSystem::updateStones(rhi::Device& device,
+                                    const TerrainParams& params,
+                                    const Vec3& cameraPos,
+                                    bool holdRequests) {
+    if (cliffs.stoneDistance <= 0.0f || cliffs.blocks.fracture.depth <= 0.0f) {
+        return;
+    }
+    // A chunk's stones weigh as much as a ring edge of anything else.
+    constexpr u32 kUploads = 1;
+    constexpr u32 kRequests = 1;
+    stoneStreamer.pump(kUploads, 0.0, [&](u64 key, auto& built) {
+        const auto it = stoneStreamer.chunks.find(key);
+        if (it == stoneStreamer.chunks.end() || it->second.resident) {
+            return false;
+        }
+        if (it->second.stale) {
+            stoneStreamer.chunks.erase(it);
+            return false;
+        }
+        CliffStones& stones = it->second;
+        stones.resident = true;
+        if (built.payload.sharp.indices.empty()) {
+            return false;
+        }
+        for (const auto& [mesh, form] :
+             { std::pair { &built.payload.sharp, &stones.sharp },
+               std::pair { &built.payload.rounded, &stones.rounded } }) {
+            uploadMeshBuffers(device, *mesh, form->vertices, form->indices,
+                              form->indexCount);
+        }
+        return true;
+    });
+    const i32 camCx =
+        core::chunkCoordOf(cameraPos.x, TerrainSystem::kChunkSize);
+    const i32 camCz =
+        core::chunkCoordOf(cameraPos.z, TerrainSystem::kChunkSize);
+    const i32 radius = cliffRadius(cliffs.stoneDistance);
+    if (!holdRequests) {
+        stoneStreamer.requestMissing(
+            camCx, camCz, radius, kRequests,
+            [&](i32 cx, i32 cz, i32, i32) {
+                // Where the blocks turned out to be, and only there.
+                const u64 key = core::chunkKey(cx, cz);
+                const auto blocks = cliffStreamer.chunks.find(key);
+                return blocks != cliffStreamer.chunks.end() &&
+                       blocks->second.indexCount != 0 &&
+                       !stoneStreamer.chunks.contains(key);
+            },
+            [&](i32 cx, i32 cz, i32, i32) {
+                stoneStreamer.chunks.emplace(core::chunkKey(cx, cz),
+                                             CliffStones {});
+                stoneStreamer.enqueueBuild(
+                    cx, cz, [params, look = cliffs, cx, cz] {
+                        vector<MeshData> made;
+                        buildChunkCliff(params, look, cx, cz,
+                                        { { .fractured = true },
+                                          { .bevels = true,
+                                            .fractured = true } },
+                                        &made);
+                        CliffStonesBuilt stones;
+                        if (made.size() == 2) {
+                            stones.sharp = std::move(made[0]);
+                            stones.rounded = std::move(made[1]);
+                        }
+                        return stones;
+                    });
+            });
+    }
+    stoneStreamer.evictFar(camCx, camCz, radius + 1, [](CliffStones&) {});
+    stoneTriangles = 0;
+    for (const auto& [key, stones] : stoneStreamer.chunks) {
+        stoneTriangles += stones.sharp.indexCount / 3;
+    }
+}
+
+const VegetationSystem::CliffStones*
+VegetationSystem::stonesOf(u64 key) const {
+    const auto it = stoneStreamer.chunks.find(key);
+    return cliffs.stoneDistance > 0.0f && it != stoneStreamer.chunks.end() &&
+                   it->second.sharp.indexCount != 0
+               ? &it->second
+               : nullptr;
+}
+
 u32 VegetationSystem::drawCliffChunk(rhi::CommandBuffer& cmd, u64 key,
-                                     const CliffChunk& chunk,
-                                     const Vec3& eye) const {
+                                     const CliffChunk& chunk, const Vec3& eye,
+                                     const std::function<void(bool)>& wear)
+    const {
+    const bool caster = !wear;
     const f32 size = TerrainSystem::kChunkSize;
-    const f32 dx =
-        (static_cast<f32>(core::chunkKeyCx(key)) + 0.5f) * size - eye.x;
-    const f32 dz =
-        (static_cast<f32>(core::chunkKeyCz(key)) + 0.5f) * size - eye.z;
+    const f32 x0 = static_cast<f32>(core::chunkKeyCx(key)) * size;
+    const f32 z0 = static_cast<f32>(core::chunkKeyCz(key)) * size;
+    const f32 dx = x0 + 0.5f * size - eye.x;
+    const f32 dz = z0 + 0.5f * size - eye.z;
+    u32 drawn = 0;
+    // The stones, up to where the last of the chunk is whole blocks again;
+    // the blocks over them, from where the first is. The blocks overhang
+    // the chunk's square.
+    constexpr f32 kPad = 8.0f;
+    const CliffStones* stones = stonesOf(key);
+    const f32 from = glm::max(cliffs.stoneDistance, 60.0f);
+    if (stones != nullptr) {
+        const Vec2 near { glm::clamp(eye.x, x0 - kPad, x0 + size + kPad),
+                          glm::clamp(eye.z, z0 - kPad, z0 + size + kPad) };
+        const Vec2 off = glm::max(
+            glm::abs(Vec2 { x0 - kPad, z0 - kPad } - Vec2 { eye.x, eye.z }),
+            glm::abs(Vec2 { x0 + size + kPad, z0 + size + kPad } -
+                     Vec2 { eye.x, eye.z }));
+        const f32 nearest = glm::distance(near, Vec2 { eye.x, eye.z });
+        if (nearest > from) {
+            stones = nullptr;
+        } else {
+            const CliffStones::Form& form =
+                !caster && nearest < cliffs.roundedDistance ? stones->rounded
+                                                            : stones->sharp;
+            if (wear) {
+                wear(true);
+            }
+            cmd.setVertexBuffer(0, form.vertices.get());
+            cmd.setIndexBuffer(form.indices.get(), rhi::IndexFormat::U32);
+            cmd.setVertexBuffer(1, chunk.instance.get());
+            cmd.drawIndexed(form.indexCount, 1, 0, 0);
+            drawn += form.indexCount;
+            // A caster is one or the other: the blocks would shade the
+            // stones that lie inside them. And a chunk near all over has
+            // nothing left of its blocks.
+            if (caster || glm::length(off) < 0.86f * from) {
+                return drawn;
+            }
+        }
+    }
+    if (wear) {
+        const f32 whole = 0.86f * cliffs.reach;
+        wear(stones == nullptr && dx * dx + dz * dz < whole * whole);
+    }
     const bool plain =
         chunk.plainIndexCount != 0 &&
         dx * dx + dz * dz > cliffs.plainDistance * cliffs.plainDistance;
@@ -566,35 +698,38 @@ u32 VegetationSystem::drawCliffChunk(rhi::CommandBuffer& cmd, u64 key,
                                  : chunk.vertices.get());
     cmd.setIndexBuffer(plain ? chunk.plainIndices.get() : chunk.indices.get(),
                        rhi::IndexFormat::U32);
-    cmd.setVertexBuffer(1, chunk.instance.get());
+    cmd.setVertexBuffer(1, stones != nullptr ? chunk.overStones.get()
+                                             : chunk.instance.get());
     const u32 count = plain ? chunk.plainIndexCount : chunk.indexCount;
     cmd.drawIndexed(count, 1, 0, 0);
-    return count;
+    return drawn + count;
 }
 
 VegetationSystem::CliffSolid
 VegetationSystem::chunkCliffSolid(const TerrainParams& params,
                                   const rock::CliffParams& blocks, i32 cx,
-                                  i32 cz) {
+                                  i32 cz, bool stones) {
     CliffLook look;
     look.blocks = blocks;
-    look.plainDistance = 0.0f;
-    const CliffBuilt built = buildChunkCliff(params, look, cx, cz);
+    vector<MeshData> made;
+    const CliffBuilt built = buildChunkCliff(
+        params, look, cx, cz, { { .fractured = stones } }, &made);
     CliffSolid solid;
-    if (built.mesh.indices.empty()) {
+    if (made.empty() || made.front().indices.empty()) {
         return solid;
     }
+    const MeshData& mesh = stones ? made.front() : built.mesh;
     const Vec3 origin { built.instance.positionScale };
     const f32 c = dmath::cos(built.instance.params.x);
     const f32 s = dmath::sin(built.instance.params.x);
-    solid.vertices.reserve(built.mesh.vertices.size());
-    for (const MeshVertex& v : built.mesh.vertices) {
+    solid.vertices.reserve(mesh.vertices.size());
+    for (const MeshVertex& v : mesh.vertices) {
         const Vec3& p = v.position;
         solid.vertices.push_back({ origin.x + p.x * c - p.z * s,
                                    origin.y + p.y,
                                    origin.z + p.x * s + p.z * c });
     }
-    solid.indices = built.mesh.indices;
+    solid.indices = mesh.indices;
     return solid;
 }
 
@@ -612,22 +747,30 @@ bool VegetationSystem::cliffInside(const Frustum& frustum, u64 key,
 
 void VegetationSystem::drawCliffs(rhi::CommandBuffer& cmd,
                                   std::optional<PropSurface>& surface,
-                                  const Frustum* frustum) {
+                                  const Frustum* frustum,
+                                  const std::unordered_set<u64>* occluded) {
     if (!cliffs.enabled || cliffChunks == 0 || showcaseCount != 0) {
         return;
     }
-    useSurface(cmd, PropSurface::Stone, surface);
     const f32 size = TerrainSystem::kChunkSize;
     const f32 reach = cliffs.reach + size;
     for (u32 stone = 0; stone < kCliffStones.size(); ++stone) {
-        if (cliffGroups[stone].get().id != 0) {
-            cmd.setBindGroup(1, cliffGroups[stone].get());
-        }
         const MatterPush push =
             stonePush({ true, glm::radians(cliffs.blocks.dipDeg),
                         kCliffStones[stone], 1.0f, 1.0f, 1.0f, 1.0f,
                         1.0f });
-        cmd.setPushConstants(&push, sizeof(push));
+        rhi::BindGroupHandle group;
+        // The groups after the pipeline: they are bound in its layout.
+        const std::function<void(bool)> wear = [&](bool solid) {
+            useSurface(cmd, solid ? PropSurface::Wall : PropSurface::Stone,
+                       surface);
+            if (group.id != 0) {
+                cmd.setBindGroup(1, group);
+            }
+            cmd.setPushConstants(&push, sizeof(push));
+        };
+        // The nearest first: what stands before hides what stands behind.
+        vector<std::tuple<f32, u64, const CliffChunk*>> order;
         for (const auto& [key, chunk] : cliffStreamer.chunks) {
             if (chunk.indexCount == 0 || chunk.stone != stone) {
                 continue;
@@ -639,17 +782,22 @@ void VegetationSystem::drawCliffs(rhi::CommandBuffer& cmd,
                 (static_cast<f32>(core::chunkKeyCz(key)) + 0.5f) * size -
                 cliffCamera.z;
             if (dx * dx + dz * dz > reach * reach ||
-                (frustum != nullptr && !cliffInside(*frustum, key, chunk))) {
+                (frustum != nullptr && !cliffInside(*frustum, key, chunk)) ||
+                (occluded != nullptr && occluded->contains(key))) {
                 continue;
             }
+            order.emplace_back(dx * dx + dz * dz, key, &chunk);
+        }
+        std::sort(order.begin(), order.end());
+        for (const auto& [away, key, at] : order) {
+            const CliffChunk& chunk = *at;
             // Its own group: the stone, with its ground map.
-            if (chunk.group.get().id != 0) {
-                cmd.setBindGroup(1, chunk.group.get());
-            }
-            frameIndices += drawCliffChunk(cmd, key, chunk, cliffCamera);
+            group = chunk.group.get().id != 0 ? chunk.group.get()
+                                              : cliffGroups[stone].get();
+            frameIndices += drawCliffChunk(cmd, key, chunk, cliffCamera, wear);
         }
     }
-    drawFarCliffs(cmd, frustum);
+    drawFarCliffs(cmd, surface, frustum, occluded);
     cmd.setBindGroup(1, leafMaskGroup);
 }
 
@@ -676,7 +824,7 @@ void VegetationSystem::drawCliffsDepth(rhi::CommandBuffer& cmd,
         if (frustum != nullptr && !cliffInside(*frustum, key, chunk)) {
             continue;
         }
-        frameIndices += drawCliffChunk(cmd, key, chunk, cameraPos);
+        frameIndices += drawCliffChunk(cmd, key, chunk, cameraPos, {});
     }
 }
 

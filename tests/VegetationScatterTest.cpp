@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include "engine/assets/MeshSimplify.hpp"
+#include "engine/render/landscape/CliffDressing.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/render/landscape/VegetationSystem.hpp"
 #include "engine/terrain/HeightPatches.hpp"
@@ -129,7 +131,8 @@ TEST_CASE("scatter: boulders enter the relief the water reads") {
         VegetationSystem::familyTraits(VegetationSystem::PropFamily::Rock);
     u32 chunksWithRocks = 0;
     for (i32 c = -6; c <= 6 && chunksWithRocks < 3; ++c) {
-        const auto buckets = render::scatterProps(params, c, -c + 1);
+        const rock::CliffParams cliffs;
+        const auto buckets = render::standingProps(params, &cliffs, c, -c + 1);
         const VegetationSystem::Instance* first = nullptr;
         for (u32 v = rocks.first; v < rocks.end() && first == nullptr; ++v) {
             for (const auto& prop : buckets[v]) {
@@ -145,7 +148,8 @@ TEST_CASE("scatter: boulders enter the relief the water reads") {
             }
         }
         const auto relief =
-            VegetationSystem::withBoulders(params, bounds, c, -c + 1, nullptr);
+            VegetationSystem::withBoulders(params, bounds, cliffs, c, -c + 1,
+                                           nullptr);
         if (first == nullptr) {
             continue;
         }
@@ -160,43 +164,133 @@ TEST_CASE("scatter: boulders enter the relief the water reads") {
     CHECK(chunksWithRocks > 0);
 }
 
-TEST_CASE("far cliffs: a tile's shell stands on its blocks, within budget" *
+TEST_CASE("far cliffs: a tile holds the blocks of its chunks" *
           doctest::test_suite("slow")) {
     using render::VegetationSystem;
     render::TerrainParams params;
     rock::CliffParams blocks;
-    constexpr u32 kBudget = 400;
     // The first tile around the origin that holds a cliff.
-    VegetationSystem::FarCliffBuilt shell;
+    VegetationSystem::FarCliffBuilt far;
     i32 tx = 0;
-    for (; tx < 12 && shell.mesh.indices.empty(); ++tx) {
-        shell = VegetationSystem::buildFarCliffTile(params, blocks, kBudget,
-                                                    tx, 0);
+    for (; tx < 12 && far.mesh.indices.empty(); ++tx) {
+        far = VegetationSystem::buildFarCliffTile(params, blocks, 1.0f, tx, 0);
     }
-    REQUIRE(!shell.mesh.indices.empty());
+    REQUIRE(!far.mesh.indices.empty());
     --tx;
-    const size_t triangles = shell.mesh.indices.size() / 3;
-    CHECK(triangles <= kBudget + kBudget / 4);
-    // Every vertex lies in the tile and no lower than the rim's sink
-    // under the ground.
-    f32 lowest = 1.0e30f;
-    for (const auto& v : shell.mesh.vertices) {
-        CHECK(v.position.x >= -0.01f);
-        CHECK(v.position.x <= VegetationSystem::kFarCliffTile + 0.01f);
-        const f32 ground = render::terrain::height(
-            params,
-            static_cast<f32>(tx) * VegetationSystem::kFarCliffTile +
-                v.position.x,
-            v.position.z);
-        lowest = glm::min(lowest, v.position.y - ground);
+    // The full blocks of the tile's chunks, for the ground they span.
+    Vec3 lo { 1.0e30f };
+    Vec3 hi { -1.0e30f };
+    size_t full = 0;
+    const i32 chunks = static_cast<i32>(VegetationSystem::kFarCliffTile /
+                                        render::TerrainSystem::kChunkSize);
+    for (i32 cz = 0; cz < chunks; ++cz) {
+        for (i32 cx = 0; cx < chunks; ++cx) {
+            const auto solid = VegetationSystem::chunkCliffSolid(
+                params, blocks, tx * chunks + cx, cz);
+            full += solid.indices.size() / 3;
+            for (const Vec3& p : solid.vertices) {
+                lo = glm::min(lo, p);
+                hi = glm::max(hi, p);
+            }
+        }
     }
-    CHECK(lowest > -4.0f);
-    // The same tile twice is the same shell.
+    const f32 x0 = static_cast<f32>(tx) * VegetationSystem::kFarCliffTile;
+    // A sharp corner stands out further than its rounded one, by the
+    // least cut and the bevel.
+    for (const auto& v : far.mesh.vertices) {
+        const Vec3 p = v.position + Vec3 { x0, 0.0f, 0.0f };
+        CHECK(glm::all(glm::greaterThan(p, lo - Vec3 { 3.0f })));
+        CHECK(glm::all(glm::lessThan(p, hi + Vec3 { 3.0f })));
+    }
+    const size_t triangles = far.mesh.indices.size() / 3;
+    CHECK(triangles * 2 < full);
     const auto again =
-        VegetationSystem::buildFarCliffTile(params, blocks, kBudget, tx, 0);
-    CHECK(again.mesh.indices == shell.mesh.indices);
-    MESSAGE("far cliff tile " << tx << " 0: " << triangles << " triangles, "
-                              << shell.milliseconds << " ms");
+        VegetationSystem::buildFarCliffTile(params, blocks, 1.0f, tx, 0);
+    CHECK(again.mesh.indices == far.mesh.indices);
+    // Packed for the disk, it comes back the same to the eye.
+    const vector<u8> bytes = assets::packStone(far.mesh);
+    render::MeshData back;
+    REQUIRE(assets::unpackStone(bytes, back));
+    CHECK(back.indices.size() == far.mesh.indices.size());
+    REQUIRE(back.vertices.size() == far.mesh.vertices.size());
+    // The codec may turn a triangle's three corners about.
+    for (size_t i = 0; i < back.indices.size(); i += 3) {
+        Vec3 was { 0.0f };
+        Vec3 is { 0.0f };
+        for (size_t k = i; k < i + 3; ++k) {
+            was += far.mesh.vertices[far.mesh.indices[k]].position;
+            is += back.vertices[back.indices[k]].position;
+        }
+        CHECK(glm::distance(was, is) < 0.1f);
+    }
+    CHECK(bytes.size() * 5 <
+          far.mesh.vertices.size() * sizeof(render::MeshVertex));
+    CHECK(!assets::unpackStone({ bytes.begin(), bytes.end() - 7 }, back));
+    CHECK(back.indices.empty());
+    MESSAGE("far cliff tile " << tx << " 0: " << triangles << " triangles of "
+                              << full << ", " << far.milliseconds << " ms");
+}
+
+TEST_CASE("cliffs: a talus at the foot of the blocks, nothing inside them") {
+    using render::CliffTops;
+    using Family = VegetationSystem::PropFamily;
+    render::TerrainParams params;
+    const rock::CliffParams blocks;
+    u32 rocky = 0;
+    u32 onLedges = 0;
+    f64 nearSize = 0.0;
+    f64 farSize = 0.0;
+    u32 nearStones = 0;
+    u32 farStones = 0;
+    for (i32 cz = 0; cz < 24 && rocky < 6; ++cz) {
+        for (i32 cx = 0; cx < 24 && rocky < 6; ++cx) {
+            const auto tops = CliffTops::build(params, blocks, cx, cz);
+            if (!tops) {
+                CHECK(hashBuckets(render::standingProps(params, &blocks, cx,
+                                                        cz)) ==
+                      hashBuckets(render::scatterProps(params, cx, cz)));
+                continue;
+            }
+            ++rocky;
+            const auto props = render::standingProps(params, &blocks, cx, cz);
+            CHECK(hashBuckets(props) ==
+                  hashBuckets(render::standingProps(params, &blocks, cx, cz)));
+            for (u32 v = 0; v < VegetationSystem::kVariantCount; ++v) {
+                const Family family = VegetationSystem::familyOf(v);
+                for (const auto& prop : props[v]) {
+                    const Vec3 at { prop.positionScale };
+                    const f32 top = tops->topAt(at.x, at.z);
+                    if (top > 0.5f * CliffTops::kNone) {
+                        CHECK(top - at.y < 1.0f);
+                        onLedges += at.y > render::terrain::height(
+                                                   params, at.x, at.z) +
+                                               1.0f
+                                        ? 1
+                                        : 0;
+                        continue;
+                    }
+                    const f32 talus = tops->talusAt(
+                        params, at.x, at.z,
+                        render::terrain::height(params, at.x, at.z));
+                    CHECK(talus >= 0.0f);
+                    CHECK(talus <= 1.0f);
+                    if (family == Family::Rock && talus > 0.0f) {
+                        const bool near = talus > 0.7f;
+                        (near ? nearSize : farSize) += prop.positionScale.w;
+                        ++(near ? nearStones : farStones);
+                    }
+                }
+            }
+        }
+    }
+    REQUIRE(rocky > 0);
+    CHECK(onLedges > 0);
+    REQUIRE(nearStones > 10);
+    REQUIRE(farStones > 10);
+    CHECK(nearSize / nearStones > farSize / farStones);
+    MESSAGE(rocky << " rocky chunks: " << nearStones
+                  << " stones against the rock, " << farStones
+                  << " further out, " << onLedges << " plants on ledges");
 }
 
 TEST_CASE("cliffs: no block stands over ground levelled by hand") {

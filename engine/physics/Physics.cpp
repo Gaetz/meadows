@@ -205,12 +205,16 @@ BodyId PhysicsWorld::addHeightField(const f32* samples, u32 sampleCount,
     return toBodyId(body);
 }
 
-BodyId PhysicsWorld::addStaticMesh(const Vec3* vertices, u32 vertexCount,
-                                   const u32* indices, u32 indexCount,
-                                   const Vec3& position,
-                                   const Quat& rotation, const Vec3& scale) {
+struct PhysicsWorld::CookedMesh {
+    JPH::ShapeRefC shape;
+};
+
+sptr<const PhysicsWorld::CookedMesh>
+PhysicsWorld::cookStaticMesh(const Vec3* vertices, u32 vertexCount,
+                             const u32* indices, u32 indexCount,
+                             const Vec3& scale) {
     if (!vertices || !indices || vertexCount == 0 || indexCount < 3) {
-        return 0;
+        return nullptr;
     }
     JPH::VertexList jphVertices;
     jphVertices.reserve(vertexCount);
@@ -231,9 +235,15 @@ BodyId PhysicsWorld::addStaticMesh(const Vec3* vertices, u32 vertexCount,
     if (result.HasError()) {
         LOG_ERROR("Physics: mesh shape rejected: {}",
                   result.GetError().c_str());
-        return 0;
+        return nullptr;
     }
-    JPH::BodyCreationSettings settings { result.Get(), toJph(position),
+    return std::make_shared<const CookedMesh>(CookedMesh { result.Get() });
+}
+
+BodyId PhysicsWorld::addStaticMesh(const CookedMesh& mesh,
+                                   const Vec3& position,
+                                   const Quat& rotation) {
+    JPH::BodyCreationSettings settings { mesh.shape, toJph(position),
                                          toJph(rotation),
                                          JPH::EMotionType::Static,
                                          kLayerStatic };
@@ -241,6 +251,15 @@ BodyId PhysicsWorld::addStaticMesh(const Vec3* vertices, u32 vertexCount,
         pimpl->system.GetBodyInterface().CreateAndAddBody(
             settings, JPH::EActivation::DontActivate);
     return toBodyId(body);
+}
+
+BodyId PhysicsWorld::addStaticMesh(const Vec3* vertices, u32 vertexCount,
+                                   const u32* indices, u32 indexCount,
+                                   const Vec3& position,
+                                   const Quat& rotation, const Vec3& scale) {
+    const sptr<const CookedMesh> mesh =
+        cookStaticMesh(vertices, vertexCount, indices, indexCount, scale);
+    return mesh ? addStaticMesh(*mesh, position, rotation) : 0;
 }
 
 BodyId PhysicsWorld::addDynamicConvex(const Vec3* vertices, u32 vertexCount,

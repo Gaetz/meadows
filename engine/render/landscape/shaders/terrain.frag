@@ -90,6 +90,12 @@ void main() {
         terrainWeights(h, ruleSlope, wander, vColor.r, seaLevel,
                        snowLine + snowOffset, rockShift, shade1.b,
                        shade1.a);
+    // The foot of a masoned cliff: broken rock, what the blocks are made
+    // of, with the ground's scree between; the snow still buries it.
+    float talus = talusAt(vWorldPos.xz) * (1.0 - w.snow);
+    w.rock = max(w.rock, talus * (1.0 - w.cliff));
+    w.sand = max(w.sand, 0.35 * talus);
+    w.grass *= 1.0 - talus;
     float ws[kSplatLayers];
     ws[0] = w.grass;
     ws[1] = w.rock;
@@ -109,7 +115,8 @@ void main() {
     // Scree bias for the sand family's pick (terrain_weights.glsl
     // screeFactor — the same band that grew the sand apron).
     float screeMix =
-        clamp(screeFactor(ruleSlope, vColor.r, wander) * 1.6, 0.0, 1.0);
+        clamp(max(screeFactor(ruleSlope, vColor.r, wander) * 1.6, talus), 0.0,
+              1.0);
     // What the climate settles on the grass, stage by stage
     // (terrain_grass.glsl).
     GrassStages stages = grassStages(vWorldPos.xz, h + wander * 26.0,

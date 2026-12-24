@@ -379,7 +379,8 @@ using FrameVec4x36 = Vec4[36];
       "the reflection pass reads the same flags.") \
     X(Vec4, pathMapInfo, (), vec4, uPathMapInfo, 0, \
       "The trodden paths' map (TerrainPathMap::info, pathmap.glsl): xy =\n" \
-      "window centre, z = 1/span, w = valid (0 = no path drawn).") \
+      "window centre, z = 1/span, w = 0 nothing, 1 the talus alone, 2 paths\n" \
+      "too.") \
     X(Vec4, pathLook, (), vec4, uPathLook, 0, \
       "The path's look (PathLook): x = half width of the bare strip (m),\n" \
       "y = verge width (m), z = border stones, w = centre grass ribbon.") \

@@ -4722,6 +4722,25 @@ void LandscapeScene::createConsole() {
         return renderClockFrozen ? "render clocks frozen"
                                  : "render clocks running";
     });
+    // `cliffs <reach> <plain from> [far reach] [far least cut]
+    // [stones up to]`: where a
+    // cliff changes form, to compare the forms from one spot.
+    panel.addCommand("cliffs", [this](const str& args) -> str {
+        std::istringstream in { args };
+        auto& veg = renderer.vegetationSystem();
+        in >> veg.cliffs.reach >> veg.cliffs.plainDistance >>
+            veg.farCliffs.reach >> veg.farCliffs.leastCut >>
+            veg.cliffs.stoneDistance;
+        return std::format("blocks to {:.0f} m, plain from {:.0f} m, far ones to "
+                           "{:.0f} m less cuts under {:.1f} m; {} tiles, {} "
+                           "triangles; stones up to {:.0f} m, {} triangles",
+                           veg.cliffs.reach, veg.cliffs.plainDistance,
+                           veg.farCliffs.reach, veg.farCliffs.leastCut,
+                           veg.farCliffTileCount(),
+                           veg.farCliffTriangleCount(),
+                           veg.cliffs.stoneDistance,
+                           veg.cliffStoneTriangleCount());
+    });
     // `drowned`: the trees and shrubs of the chunks around that stand in
     // water, by the bodies the scatter knows and by the water one sees.
     panel.addCommand("drowned", [this](const str&) -> str {

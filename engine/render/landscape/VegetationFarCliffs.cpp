@@ -1,8 +1,9 @@
 // The cliffs far away: past the reach of the masoned blocks
-// (VegetationCliffs.cpp) the same masses are drawn as one simplified
-// shell per tile, laid over the blocks' tops.
+// (VegetationCliffs.cpp) the same blocks are drawn as one mesh per tile,
+// in a lighter form (rock::CliffForm).
 #include "engine/render/landscape/VegetationSystem.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -10,6 +11,7 @@
 
 #include "engine/assets/MeshSimplify.hpp"
 #include "engine/core/Clock.hpp"
+#include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/platform/Paths.hpp"
@@ -23,17 +25,22 @@ namespace render {
 
 namespace {
 
-// The shell is read off the blocks every so many metres.
-constexpr f32 kFarCell = 8.0f;
-// Around the blocks the shell runs this far into the ground, so the
-// coarser ground drawn at its distances never shows under its rim.
-constexpr f32 kFarSkirt = 3.0f;
-// A cell of the shell stands where this share of it carries blocks.
-constexpr f32 kFarCovered = 0.25f;
+// A face this deep in the ground is left out: deeper than the coarser
+// ground drawn at these distances ever falls below the true one.
+constexpr f32 kFarBuried = 3.0f;
 // Tiles baking at once: each one bakes the blocks of all its chunks.
 constexpr u32 kFarInFlight = 2;
 constexpr u32 kFarUploadsPerFrame = 1;
-constexpr u32 kFarCacheVersion = 2;
+constexpr u32 kFarCacheVersion = 7;
+
+// Where a far block is wholly there. A chunk of near blocks dissolves as
+// one, by the distance of its centre, over the last 14 % of the reach
+// (propPresence): the far ones are in place before the nearest corner of
+// it begins to go, or the ground would show through both.
+f32 farCliffFrom(f32 reach) {
+    return glm::max(0.86f * reach - 0.7072f * TerrainSystem::kChunkSize,
+                    60.0f);
+}
 
 u64 hashBytes(u64 h, const void* data, size_t size) {
     const u8* bytes = static_cast<const u8*>(data);
@@ -43,15 +50,17 @@ u64 hashBytes(u64 h, const void* data, size_t size) {
     return h;
 }
 
-// What a tile's shell is made from: the ground under it, read on a
-// coarse grid, and the blocks' parameters. A cached shell is the one
+// What a tile is made from: the ground under it, read on a
+// coarse grid, and the blocks' parameters. A cached tile is the one
 // to draw exactly when this key is the same.
 u64 farCliffKey(const TerrainParams& params, const rock::CliffParams& blocks,
-                u32 budget, i32 tx, i32 tz) {
+                f32 leastCut, i32 tx, i32 tz) {
     u64 h = core::kFnv64Basis;
     h = hashBytes(h, &kFarCacheVersion, sizeof(kFarCacheVersion));
-    h = hashBytes(h, &blocks, sizeof(blocks));
-    h = hashBytes(h, &budget, sizeof(budget));
+    rock::CliffParams made = blocks;
+    made.fracture = {}; // seen near only
+    h = hashBytes(h, &made, sizeof(made));
+    h = hashBytes(h, &leastCut, sizeof(leastCut));
     h = hashBytes(h, &tx, sizeof(tx));
     h = hashBytes(h, &tz, sizeof(tz));
     constexpr i32 kProbes = 16;
@@ -76,10 +85,9 @@ std::filesystem::path cachePath(const std::filesystem::path& dir, u64 key) {
 }
 
 struct CacheHeader {
-    u32 magic { 0x4c434631u };
+    u32 magic { 0x4c434632u };
     u32 stone { 0 };
-    u32 vertexCount { 0 };
-    u32 indexCount { 0 };
+    u32 bytes { 0 }; // the packed mesh's (assets::packStone)
     f32 minY { 0.0f };
     f32 maxY { 0.0f };
 };
@@ -90,22 +98,19 @@ bool readCache(const std::filesystem::path& path,
     CacheHeader header;
     if (!in.read(reinterpret_cast<char*>(&header), sizeof(header)) ||
         header.magic != CacheHeader {}.magic ||
-        header.vertexCount > 1'000'000 || header.indexCount > 6'000'000) {
+        header.bytes > (64u << 20)) {
         return false;
     }
-    out.mesh.vertices.resize(header.vertexCount);
-    out.mesh.indices.resize(header.indexCount);
-    in.read(reinterpret_cast<char*>(out.mesh.vertices.data()),
-            static_cast<std::streamsize>(header.vertexCount *
-                                         sizeof(MeshVertex)));
-    in.read(reinterpret_cast<char*>(out.mesh.indices.data()),
-            static_cast<std::streamsize>(header.indexCount * sizeof(u32)));
-    if (!in) {
-        out.mesh = {};
+    in.read(reinterpret_cast<char*>(out.parts.data()), sizeof(out.parts));
+    vector<u8> bytes(header.bytes);
+    in.read(reinterpret_cast<char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+    if (!in || !assets::unpackStone(bytes, out.mesh)) {
         return false;
     }
-    for (const u32 index : out.mesh.indices) {
-        if (index >= header.vertexCount) {
+    for (const VegetationSystem::FarCliffPart& part : out.parts) {
+        if (part.first > out.mesh.indices.size() ||
+            part.count > out.mesh.indices.size() - part.first) {
             out.mesh = {};
             return false;
         }
@@ -127,19 +132,17 @@ void writeCache(const std::filesystem::path& path,
     partial += ".part";
     {
         std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+        const vector<u8> bytes = assets::packStone(built.mesh);
         CacheHeader header;
         header.stone = built.stone;
-        header.vertexCount = static_cast<u32>(built.mesh.vertices.size());
-        header.indexCount = static_cast<u32>(built.mesh.indices.size());
+        header.bytes = static_cast<u32>(bytes.size());
         header.minY = built.minY;
         header.maxY = built.maxY;
         out.write(reinterpret_cast<const char*>(&header), sizeof(header));
-        out.write(reinterpret_cast<const char*>(built.mesh.vertices.data()),
-                  static_cast<std::streamsize>(header.vertexCount *
-                                               sizeof(MeshVertex)));
-        out.write(reinterpret_cast<const char*>(built.mesh.indices.data()),
-                  static_cast<std::streamsize>(header.indexCount *
-                                               sizeof(u32)));
+        out.write(reinterpret_cast<const char*>(built.parts.data()),
+                  sizeof(built.parts));
+        out.write(reinterpret_cast<const char*>(bytes.data()),
+                  static_cast<std::streamsize>(bytes.size()));
         if (!out) {
             return;
         }
@@ -152,176 +155,57 @@ void writeCache(const std::filesystem::path& path,
 VegetationSystem::FarCliffBuilt
 VegetationSystem::buildFarCliffTile(const TerrainParams& params,
                                     const rock::CliffParams& blocks,
-                                    u32 budget, i32 tx, i32 tz) {
+                                    f32 leastCut, i32 tx, i32 tz) {
     FarCliffBuilt built;
     const auto start = core::clockNow();
-    const f32 chunkSize = TerrainSystem::kChunkSize;
-    const i32 chunks = static_cast<i32>(kFarCliffTile / chunkSize);
-    const i32 fine = static_cast<i32>(chunkSize / terrain::GroundRelief::kCell);
-    const i32 perCell = static_cast<i32>(kFarCell / terrain::GroundRelief::kCell);
-    const i32 perChunk = fine / perCell;
-    const i32 n = chunks * perChunk; // cells a side
-    constexpr f32 kNone = terrain::GroundRelief::kNone;
-    const auto standing = [](f32 top) { return top > 0.5f * kNone; };
-
-    // The blocks' tops, cell by cell: the mean over what stands there.
-    vector<f32> cells(static_cast<size_t>(n) * n, kNone);
-    array<u32, 2> stones {};
+    const i32 chunks =
+        static_cast<i32>(kFarCliffTile / TerrainSystem::kChunkSize);
+    const Vec3 origin { static_cast<f32>(tx) * kFarCliffTile, 0.0f,
+                        static_cast<f32>(tz) * kFarCliffTile };
+    const rock::CliffForm form { .leastCut = leastCut, .buried = kFarBuried };
     CliffLook look;
     look.blocks = blocks;
-    look.plainDistance = 0.0f;
-    bool any = false;
+    array<u32, 2> stones {};
+    MeshData& mesh = built.mesh;
+    built.minY = 1.0e30f;
+    built.maxY = -1.0e30f;
     for (i32 cj = 0; cj < chunks; ++cj) {
         for (i32 ci = 0; ci < chunks; ++ci) {
             const CliffBuilt chunk =
                 buildChunkCliff(params, look, tx * chunks + ci,
-                                tz * chunks + cj);
-            if (!chunk.relief || chunk.mesh.indices.empty()) {
+                                tz * chunks + cj, { form });
+            if (chunk.plain.indices.empty()) {
                 continue;
             }
             ++stones[glm::min(chunk.stone, 1u)];
-            const vector<f32>& tops = *chunk.relief;
-            for (i32 j = 0; j < perChunk; ++j) {
-                for (i32 i = 0; i < perChunk; ++i) {
-                    f32 sum = 0.0f;
-                    i32 count = 0;
-                    for (i32 sj = 0; sj < perCell; ++sj) {
-                        for (i32 si = 0; si < perCell; ++si) {
-                            const f32 top =
-                                tops[static_cast<size_t>(j * perCell + sj) *
-                                         fine +
-                                     static_cast<size_t>(i * perCell + si)];
-                            if (standing(top)) {
-                                sum += top;
-                                ++count;
-                            }
-                        }
-                    }
-                    if (static_cast<f32>(count) >=
-                        kFarCovered * static_cast<f32>(perCell * perCell)) {
-                        cells[static_cast<size_t>(cj * perChunk + j) * n +
-                              static_cast<size_t>(ci * perChunk + i)] =
-                            sum / static_cast<f32>(count);
-                        any = true;
-                    }
-                }
+            const Vec3 at = Vec3 { chunk.instance.positionScale } - origin;
+            const f32 c = dmath::cos(chunk.instance.params.x);
+            const f32 s = dmath::sin(chunk.instance.params.x);
+            const auto turned = [&](const Vec3& v) {
+                return Vec3 { v.x * c - v.z * s, v.y, v.x * s + v.z * c };
+            };
+            const u32 base = static_cast<u32>(mesh.vertices.size());
+            FarCliffPart& part =
+                built.parts[static_cast<size_t>(cj * chunks + ci)];
+            part = { .first = static_cast<u32>(mesh.indices.size()),
+                     .count = static_cast<u32>(chunk.plain.indices.size()),
+                     .minY = 1.0e30f,
+                     .maxY = -1.0e30f };
+            for (MeshVertex v : chunk.plain.vertices) {
+                v.position = at + turned(v.position);
+                v.normal = turned(v.normal);
+                part.minY = glm::min(part.minY, v.position.y);
+                part.maxY = glm::max(part.maxY, v.position.y);
+                mesh.vertices.push_back(v);
+            }
+            built.minY = glm::min(built.minY, part.minY);
+            built.maxY = glm::max(built.maxY, part.maxY);
+            for (const u32 index : chunk.plain.indices) {
+                mesh.indices.push_back(base + index);
             }
         }
-    }
-    if (!any) {
-        built.milliseconds = static_cast<f32>(core::millisecondsSince(start));
-        return built;
     }
     built.stone = stones[1] > stones[0] ? 1u : 0u;
-
-    // A sheet over the cells' corners: a corner stands as high as the
-    // tallest cell around it, and the corners nothing stands on carry
-    // the sheet's rim into the ground.
-    const f32 x0 = static_cast<f32>(tx) * kFarCliffTile;
-    const f32 z0 = static_cast<f32>(tz) * kFarCliffTile;
-    const i32 corners = n + 1;
-    vector<f32> heights(static_cast<size_t>(corners) * corners);
-    vector<u8> covered(heights.size(), 0);
-    for (i32 r = 0; r < corners; ++r) {
-        for (i32 c = 0; c < corners; ++c) {
-            f32 top = kNone;
-            for (i32 dr = -1; dr <= 0; ++dr) {
-                for (i32 dc = -1; dc <= 0; ++dc) {
-                    const i32 cr = r + dr;
-                    const i32 cc = c + dc;
-                    if (cr >= 0 && cr < n && cc >= 0 && cc < n) {
-                        top = glm::max(
-                            top, cells[static_cast<size_t>(cr) * n +
-                                       static_cast<size_t>(cc)]);
-                    }
-                }
-            }
-            const f32 ground =
-                terrain::height(params, x0 + static_cast<f32>(c) * kFarCell,
-                                z0 + static_cast<f32>(r) * kFarCell);
-            const size_t at = static_cast<size_t>(r) * corners +
-                              static_cast<size_t>(c);
-            covered[at] = standing(top) ? 1 : 0;
-            heights[at] =
-                standing(top) ? glm::max(top, ground) : ground - kFarSkirt;
-        }
-    }
-    constexpr u32 kUnset = 0xffffffffu;
-    vector<u32> slot(heights.size(), kUnset);
-    MeshData& mesh = built.mesh;
-    const auto vertex = [&](i32 r, i32 c) {
-        const size_t at = static_cast<size_t>(r) * corners +
-                          static_cast<size_t>(c);
-        if (slot[at] == kUnset) {
-            slot[at] = static_cast<u32>(mesh.vertices.size());
-            MeshVertex v {};
-            v.position = { static_cast<f32>(c) * kFarCell, heights[at],
-                           static_cast<f32>(r) * kFarCell };
-            v.normal = { 0.0f, 1.0f, 0.0f };
-            v.color = Vec3 { 1.0f };
-            mesh.vertices.push_back(v);
-        }
-        return slot[at];
-    };
-    for (i32 r = 0; r < n; ++r) {
-        for (i32 c = 0; c < n; ++c) {
-            const auto at = [&](i32 rr, i32 cc) {
-                return covered[static_cast<size_t>(rr) * corners +
-                               static_cast<size_t>(cc)] != 0;
-            };
-            if (!at(r, c) && !at(r, c + 1) && !at(r + 1, c) &&
-                !at(r + 1, c + 1)) {
-                continue;
-            }
-            const u32 a = vertex(r, c);
-            const u32 b = vertex(r, c + 1);
-            const u32 d = vertex(r + 1, c);
-            const u32 e = vertex(r + 1, c + 1);
-            mesh.indices.insert(mesh.indices.end(), { a, d, b, b, d, e });
-        }
-    }
-    assets::simplifySurface(mesh, budget);
-
-    // The sheet is the envelope of walls and ledges, and is shaded as
-    // them: each triangle on its own, a wall (its normal laid toward
-    // the horizontal) or a ledge (its normal up). A slope shaded as a
-    // slope would wear the matter of settled ground, which no block
-    // shows.
-    constexpr f32 kLedge = 0.8f;    // normal.y from which a face is one
-    constexpr f32 kWallLean = 0.3f; // what a wall keeps of its normal.y
-    MeshData flat;
-    flat.vertices.reserve(mesh.indices.size());
-    flat.indices.reserve(mesh.indices.size());
-    built.minY = 1.0e30f;
-    built.maxY = -1.0e30f;
-    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-        const Vec3& a = mesh.vertices[mesh.indices[i]].position;
-        const Vec3& b = mesh.vertices[mesh.indices[i + 1]].position;
-        const Vec3& c = mesh.vertices[mesh.indices[i + 2]].position;
-        Vec3 face = glm::cross(b - a, c - a);
-        const f32 length = glm::length(face);
-        if (length < 1.0e-6f) {
-            continue;
-        }
-        face /= length;
-        Vec3 normal { 0.0f, 1.0f, 0.0f };
-        if (face.y < kLedge) {
-            normal = glm::normalize(
-                Vec3 { face.x, face.y * kWallLean, face.z });
-        }
-        for (const Vec3& p : { a, b, c }) {
-            MeshVertex v {};
-            v.position = p;
-            v.normal = normal;
-            v.color = Vec3 { 1.0f };
-            flat.indices.push_back(static_cast<u32>(flat.vertices.size()));
-            flat.vertices.push_back(v);
-            built.minY = glm::min(built.minY, p.y);
-            built.maxY = glm::max(built.maxY, p.y);
-        }
-    }
-    mesh = std::move(flat);
-    flagTriplanar(mesh);
     built.milliseconds = static_cast<f32>(core::millisecondsSince(start));
     return built;
 }
@@ -338,8 +222,8 @@ void VegetationSystem::updateFarCliffs(rhi::Device& device,
                                        const Vec3& cameraPos,
                                        bool holdRequests) {
     if (!(farCliffs == farCliffsBuilt)) {
-        // The reach alone moves the ring; the rest remakes the shells.
-        const bool remake = farCliffs.budget != farCliffsBuilt.budget ||
+        // The reach alone moves the ring; the rest remakes the tiles.
+        const bool remake = farCliffs.leastCut != farCliffsBuilt.leastCut ||
                             farCliffs.enabled != farCliffsBuilt.enabled;
         farCliffsBuilt = farCliffs;
         if (remake) {
@@ -375,12 +259,13 @@ void VegetationSystem::updateFarCliffs(rhi::Device& device,
                                0.0f,
                                static_cast<f32>(built.cz) * kFarCliffTile,
                                1.0f },
-            .params = { 0.0f, 0.5f, -glm::max(cliffs.reach, 60.0f), 1.0e6f }
+            .params = { 0.0f, 0.5f, -farCliffFrom(cliffs.reach), 1.0e6f }
         };
         tile.instance = { device, device.createBuffer(
             { .usage = rhi::BufferUsage::Vertex, .size = sizeof(Instance) },
             &instance) };
         tile.stone = shell.stone;
+        tile.parts = shell.parts;
         tile.minY = shell.minY;
         tile.maxY = shell.maxY;
         return true;
@@ -405,15 +290,18 @@ void VegetationSystem::updateFarCliffs(rhi::Device& device,
                 farCliffStreamer.enqueueBuild(
                     tx, tz,
                     [params, blocks = cliffs.blocks,
-                     budget = farCliffs.budget, cacheDir, tx, tz] {
+                     leastCut = farCliffs.leastCut, cacheDir, tx, tz] {
                         const std::filesystem::path file = cachePath(
                             cacheDir,
-                            farCliffKey(params, blocks, budget, tx, tz));
+                            farCliffKey(params, blocks, leastCut, tx, tz));
                         FarCliffBuilt built;
                         if (readCache(file, built)) {
+                            // What packing does not keep: every vertex
+                            // wears the stone.
+                            flagTriplanar(built.mesh);
                             return built;
                         }
-                        built = buildFarCliffTile(params, blocks, budget, tx,
+                        built = buildFarCliffTile(params, blocks, leastCut, tx,
                                                   tz);
                         writeCache(file, built);
                         return built;
@@ -432,69 +320,130 @@ void VegetationSystem::updateFarCliffs(rhi::Device& device,
     }
 }
 
-void VegetationSystem::drawFarCliffs(rhi::CommandBuffer& cmd,
-                                     const Frustum* frustum) {
+void VegetationSystem::drawFarCliffs(
+    rhi::CommandBuffer& cmd, std::optional<PropSurface>& surface,
+    const Frustum* frustum,
+    const std::unordered_set<u64>* occluded) {
     if (!farCliffs.enabled || farCliffTiles == 0) {
         return;
     }
-    // A tile wholly inside the blocks' reach shows nothing of itself.
-    const f32 inside = cliffs.reach * 0.86f;
+    // A chunk wholly inside the blocks' reach shows nothing of its far
+    // form.
+    const f32 inside = farCliffFrom(cliffs.reach) * 0.86f;
     const f32 reach = farCliffs.reach;
-    for (u32 stone = 0; stone < kCliffStones.size(); ++stone) {
-        bool bound = false;
-        for (const auto& [key, tile] : farCliffStreamer.chunks) {
-            if (tile.indexCount == 0 || tile.stone != stone) {
-                continue;
+    const Vec2 eye { cliffCamera.x, cliffCamera.z };
+    // The nearest and the farthest of a square from the eye.
+    const auto span = [&](f32 x0, f32 z0, f32 size) {
+        const Vec2 lo { x0, z0 };
+        const Vec2 hi { x0 + size, z0 + size };
+        const Vec2 off = glm::max(glm::abs(lo - eye), glm::abs(hi - eye));
+        return Vec2 { glm::length(glm::clamp(eye, lo, hi) - eye),
+                      glm::length(off) };
+    };
+    struct Seen {
+        const FarCliffTile* tile;
+        Vec2 at;
+        f32 nearest;
+    };
+    vector<Seen> seen;
+    for (const auto& [key, tile] : farCliffStreamer.chunks) {
+        if (tile.indexCount == 0) {
+            continue;
+        }
+        const Vec2 at {
+            static_cast<f32>(core::chunkKeyCx(key)) * kFarCliffTile,
+            static_cast<f32>(core::chunkKeyCz(key)) * kFarCliffTile
+        };
+        const Vec2 far = span(at.x, at.y, kFarCliffTile);
+        if (far.x <= reach && far.y >= inside) {
+            seen.push_back({ &tile, at, far.x });
+        }
+    }
+    // The nearest first: what stands before hides what stands behind.
+    std::sort(seen.begin(), seen.end(), [](const Seen& a, const Seen& b) {
+        return a.nearest != b.nearest ? a.nearest < b.nearest
+               : a.at.x != b.at.x     ? a.at.x < b.at.x
+                                      : a.at.y < b.at.y;
+    });
+    constexpr f32 kPad = 8.0f; // the blocks overhang their chunk
+    constexpr f32 kPart = TerrainSystem::kChunkSize;
+    constexpr u32 kSide = static_cast<u32>(kFarCliffTile / kPart);
+    static_assert(kSide * kSide == kFarCliffParts);
+    u32 bound = ~0u; // the stone, and whether nothing of it dissolves
+    for (const Seen& each : seen) {
+        const FarCliffTile& tile = *each.tile;
+        if (frustum != nullptr &&
+            !frustum->intersectsAabb(
+                { each.at.x - kPad, tile.minY - kPad, each.at.y - kPad },
+                { each.at.x + kFarCliffTile + kPad, tile.maxY + kPad,
+                  each.at.y + kFarCliffTile + kPad })) {
+            continue;
+        }
+        bool ready = false;
+        // Chunks that follow one another in the indices go in one draw.
+        u32 first = 0;
+        u32 count = 0;
+        const auto flush = [&] {
+            if (count == 0) {
+                return;
             }
-            const f32 x0 =
-                static_cast<f32>(core::chunkKeyCx(key)) * kFarCliffTile;
-            const f32 z0 =
-                static_cast<f32>(core::chunkKeyCz(key)) * kFarCliffTile;
-            // The nearest and the farthest of the tile's square.
-            const f32 nearX = glm::clamp(cliffCamera.x, x0, x0 + kFarCliffTile);
-            const f32 nearZ = glm::clamp(cliffCamera.z, z0, z0 + kFarCliffTile);
-            const f32 farX = cliffCamera.x - x0 > 0.5f * kFarCliffTile
-                                 ? x0
-                                 : x0 + kFarCliffTile;
-            const f32 farZ = cliffCamera.z - z0 > 0.5f * kFarCliffTile
-                                 ? z0
-                                 : z0 + kFarCliffTile;
-            const f32 nearest = glm::length(
-                Vec2 { nearX - cliffCamera.x, nearZ - cliffCamera.z });
-            const f32 farthest = glm::length(
-                Vec2 { farX - cliffCamera.x, farZ - cliffCamera.z });
-            if (nearest > reach || farthest < inside) {
-                continue;
-            }
-            constexpr f32 kPad = 8.0f; // the shell overhangs its tile
-            if (frustum != nullptr &&
-                !frustum->intersectsAabb(
-                    { x0 - kPad, tile.minY - kPad, z0 - kPad },
-                    { x0 + kFarCliffTile + kPad, tile.maxY + kPad,
-                      z0 + kFarCliffTile + kPad })) {
-                continue;
-            }
-            if (!bound) {
-                bound = true;
-                if (cliffGroups[stone].get().id != 0) {
-                    cmd.setBindGroup(1, cliffGroups[stone].get());
+            const bool solid = each.nearest >= farCliffFrom(cliffs.reach);
+            if (bound != tile.stone * 2 + (solid ? 1u : 0u)) {
+                bound = tile.stone * 2 + (solid ? 1u : 0u);
+                useSurface(cmd,
+                           solid ? PropSurface::Wall : PropSurface::Stone,
+                           surface);
+                if (cliffGroups[tile.stone].get().id != 0) {
+                    cmd.setBindGroup(1, cliffGroups[tile.stone].get());
                 }
                 // The blocks' stone, without what reads their ground
-                // map: a shell has none.
+                // map: a tile has none.
                 MatterPush push =
                     stonePush({ true, glm::radians(cliffs.blocks.dipDeg),
-                                kCliffStones[stone], 1.0f, 1.0f, 1.0f, 1.0f,
-                                1.0f });
+                                kCliffStones[tile.stone], 1.0f, 1.0f, 1.0f,
+                                1.0f, 1.0f });
                 push.matter4.w = 0.0f;
                 push.matter.y = 0.0f; // nor a relief no eye resolves there
                 cmd.setPushConstants(&push, sizeof(push));
             }
-            cmd.setVertexBuffer(0, tile.vertices.get());
-            cmd.setIndexBuffer(tile.indices.get(), rhi::IndexFormat::U32);
-            cmd.setVertexBuffer(1, tile.instance.get());
-            cmd.drawIndexed(tile.indexCount, 1, 0, 0);
-            frameIndices += tile.indexCount;
+            if (!ready) {
+                ready = true;
+                cmd.setVertexBuffer(0, tile.vertices.get());
+                cmd.setIndexBuffer(tile.indices.get(), rhi::IndexFormat::U32);
+                cmd.setVertexBuffer(1, tile.instance.get());
+            }
+            cmd.drawIndexed(count, 1, first, 0);
+            frameIndices += count;
+            count = 0;
+        };
+        for (u32 p = 0; p < kFarCliffParts; ++p) {
+            const FarCliffPart& part = tile.parts[p];
+            if (part.count == 0) {
+                continue;
+            }
+            const f32 x0 = each.at.x + static_cast<f32>(p % kSide) * kPart;
+            const f32 z0 = each.at.y + static_cast<f32>(p / kSide) * kPart;
+            const Vec2 far = span(x0, z0, kPart);
+            const bool shown =
+                far.x <= reach && far.y >= inside &&
+                (occluded == nullptr ||
+                 !occluded->contains(
+                     core::chunkKey(core::chunkCoordOf(x0 + 1.0f, kPart),
+                                    core::chunkCoordOf(z0 + 1.0f, kPart)))) &&
+                (frustum == nullptr ||
+                 frustum->intersectsAabb(
+                     { x0 - kPad, part.minY, z0 - kPad },
+                     { x0 + kPart + kPad, part.maxY, z0 + kPart + kPad }));
+            if (!shown) {
+                flush();
+                continue;
+            }
+            if (count == 0) {
+                first = part.first;
+            }
+            count += part.count;
         }
+        flush();
     }
 }
 

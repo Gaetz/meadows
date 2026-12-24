@@ -65,6 +65,18 @@ public:
                          const Quat& rotation = { 1.0f, 0.0f, 0.0f, 0.0f },
                          const Vec3& scale = { 1.0f, 1.0f, 1.0f });
 
+    // The same in two steps, for a mesh too heavy to build in a frame: the
+    // shape on any thread (null = degenerate), its body on the main one.
+    struct CookedMesh;
+    static sptr<const CookedMesh> cookStaticMesh(const Vec3* vertices,
+                                                 u32 vertexCount,
+                                                 const u32* indices,
+                                                 u32 indexCount,
+                                                 const Vec3& scale = {
+                                                     1.0f, 1.0f, 1.0f });
+    BodyId addStaticMesh(const CookedMesh& mesh, const Vec3& position,
+                         const Quat& rotation = { 1.0f, 0.0f, 0.0f, 0.0f });
+
     void removeBody(BodyId body);
 
     // --- Dynamic bodies (the earth spirit's controlled rocks) ---------

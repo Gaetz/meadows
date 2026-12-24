@@ -182,27 +182,11 @@ void drawSpecies(const TerrainParams& params,
                  const vector<TreeHabitat>& species, u32 first,
                  const Candidate& c, f32 ofTreeLine, HashRng& rng,
                  Placement& out) {
-    constexpr size_t kMost = 32;
-    const terrain::RegionFields fields =
-        terrain::regionFieldsAt(params, c.x, c.z);
-    array<f32, kMost> upTo {};
-    const size_t count = glm::min(species.size(), kMost);
-    f32 all = 0.0f;
-    for (size_t i = 0; i < count; ++i) {
-        all += treeSuits(species[i], fields.temperature, fields.biomeWetness,
-                         ofTreeLine);
-        upTo[i] = all;
+    const i32 kind = pickSpecies(params, species, c.x, c.z, ofTreeLine, rng);
+    if (kind >= 0) {
+        out.firstVariant = first + static_cast<u32>(kind);
+        out.drawn = true;
     }
-    if (all <= 0.0f) {
-        return;
-    }
-    const f32 pick = rng.next() * all;
-    u32 kind = 0;
-    while (kind + 1 < count && pick >= upTo[kind]) {
-        ++kind;
-    }
-    out.firstVariant = first + kind;
-    out.drawn = true;
 }
 
 bool acceptTree(const ChunkScatter& chunk, const ScatterRule&,
@@ -751,6 +735,29 @@ constexpr ScatterRule kRules[] = {
 };
 
 } // namespace
+
+i32 pickSpecies(const TerrainParams& params, const vector<TreeHabitat>& species,
+                f32 x, f32 z, f32 ofTreeLine, core::HashRng& rng) {
+    constexpr size_t kMost = 32;
+    const terrain::RegionFields fields = terrain::regionFieldsAt(params, x, z);
+    array<f32, kMost> upTo {};
+    const size_t count = glm::min(species.size(), kMost);
+    f32 all = 0.0f;
+    for (size_t i = 0; i < count; ++i) {
+        all += treeSuits(species[i], fields.temperature, fields.biomeWetness,
+                         ofTreeLine);
+        upTo[i] = all;
+    }
+    if (all <= 0.0f) {
+        return -1;
+    }
+    const f32 pick = rng.next() * all;
+    size_t kind = 0;
+    while (kind + 1 < count && pick >= upTo[kind]) {
+        ++kind;
+    }
+    return static_cast<i32>(kind);
+}
 
 // Forest belts: broad noise thresholded, so woods come as forests and
 // clearings — not confetti. Public: FarTerrain raises and darkens its
