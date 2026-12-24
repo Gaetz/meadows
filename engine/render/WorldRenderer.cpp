@@ -2296,6 +2296,10 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
             core::FrameProbe::Scope probe { *view.probe, "veg" };
             vegetation.update(frame.device, terrain.params,
                               view.camera.position, streamingHold);
+            const bool live = mounted.water && water.simIsValid() &&
+                              !water.simIsSettling();
+            const auto sim = live ? water.simSnapshot() : nullptr;
+            vegetation.hideDrowned(frame.device, sim.get());
         }
         if (mounted.water) {
             core::FrameProbe::Scope probe { *view.probe, "water" };

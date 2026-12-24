@@ -36,6 +36,9 @@ class Device;
 namespace render {
 
 class ShaderLibrary;
+namespace terrain {
+struct WaterSimSnapshot;
+}
 
 // Procedural props: trees, rocks and bushes. A handful of
 // generated mesh variants are built once; worker threads scatter instances
@@ -261,6 +264,15 @@ public:
     // the base regions are published — see TerrainSystem::update).
     void update(rhi::Device& device, const TerrainParams& params,
                 const Vec3& cameraPos, bool holdRequests = false);
+
+    // The scatter keeps off the BAKED water, the same for everyone; the live
+    // water runs further, and a shrub on the bed of a flood reads as a
+    // mistake. Where one's foot is under it, it is not drawn; it comes back
+    // when the water goes. `sim` = the water on display, null = none. Main
+    // thread, once a frame: a few chunks each time. Trees stay: they stand
+    // in a flood, and their trunks are solid.
+    void hideDrowned(rhi::Device& device,
+                     const terrain::WaterSimSnapshot* sim);
 
     // Drops every chunk (terrain seed changed). Variant meshes are reseeded
     // on the next update.
@@ -522,6 +534,7 @@ public:
     bool barkGroupsDirty { false }; // panel edits; applied in update()
     // Fade the resident chunks scattered with (per-instance, frozen):
     // a live radius change re-scatters the ring against it. -1 = none.
+    u32 drownTurn { 0 }; // whose chunks' turn it is (hideDrowned)
     f32 scatteredFadeEnd { -1.0f };
 
     void refreshPipeline(rhi::Device& device, ShaderLibrary& shaders);
@@ -700,6 +713,15 @@ private:
         f32 minY { 0.0f };
         f32 maxY { 0.0f };
         vector<GiProp> giProps; // CPU copy for the GI injection
+        // The shrubs and low plants, which leave the picture where the
+        // live water drowns their foot (hideDrowned).
+        struct LowPlant {
+            u32 slot { 0 }; // in the chunk's block of the pool
+            f32 scale { 1.0f };
+            Vec3 foot { 0.0f };
+            bool hidden { false };
+        };
+        vector<LowPlant> lowPlants;
         // A variant's instances cell by cell (they are packed in cell
         // order): ranges [rangeFirst[v], rangeFirst[v + 1]).
         vector<CullRange> ranges;

@@ -13,6 +13,7 @@
 #include "engine/render/landscape/PropEncoding.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/assets/VertexAoCache.hpp"
+#include "engine/terrain/WaterSim.hpp"
 #include "engine/platform/Paths.hpp"
 #include "engine/render/landscape/TreeSpecies.hpp"
 #include "engine/rhi/CommandBuffer.hpp"
@@ -232,6 +233,7 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
         Chunk& chunk = it->second;
         vector<Instance> packed;
         chunk.giProps.clear();
+        chunk.lowPlants.clear();
         chunk.ranges.clear();
         // The cell of an instance in its chunk (fine culling): a
         // variant's instances are packed cell by cell.
@@ -289,6 +291,18 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
                 // |w|: the textured flag rides the sign (PropEncoding).
                 chunk.reach[v] =
                     glm::max(chunk.reach[v], std::abs(instance.params.w));
+            }
+            const PropFamily family = familyOf(v);
+            if (family == PropFamily::Bush || family == PropFamily::Plant ||
+                family == PropFamily::Mass) {
+                for (const Instance& instance : built.payload[v]) {
+                    chunk.lowPlants.push_back(
+                        { static_cast<u32>(packed.size()) +
+                              static_cast<u32>(&instance -
+                                               built.payload[v].data()),
+                          instance.positionScale.w,
+                          Vec3 { instance.positionScale } });
+                }
             }
             packed.insert(packed.end(), built.payload[v].begin(),
                           built.payload[v].end());
@@ -370,6 +384,60 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
             instances -= chunk.total;
         }
     });
+}
+
+void VegetationSystem::hideDrowned(rhi::Device& device,
+                                   const terrain::WaterSimSnapshot* sim) {
+    // A chunk's turn comes twice a second: the water is slower than that.
+    constexpr u32 kTurns = 30;
+    // Apart, or a wavelet at the shore would blink a shrub.
+    constexpr f32 kDrowned = 0.20f; // m over its foot
+    constexpr f32 kClear = 0.08f;
+    drownTurn = (drownTurn + 1) % kTurns;
+    if (sim == nullptr || sim->depth.empty()) {
+        return;
+    }
+    const auto& grid = sim->spec;
+    const f32 span = static_cast<f32>(grid.n) * grid.texelSize;
+    for (auto& [key, chunk] : streamer.chunks) {
+        if (!chunk.resident || chunk.lowPlants.empty() ||
+            core::hashU32(static_cast<u32>(key ^ (key >> 32))) % kTurns !=
+                drownTurn) {
+            continue;
+        }
+        const f32 x0 = static_cast<f32>(core::chunkKeyCx(key)) *
+                       TerrainSystem::kChunkSize;
+        const f32 z0 = static_cast<f32>(core::chunkKeyCz(key)) *
+                       TerrainSystem::kChunkSize;
+        if (x0 > grid.originX + span || z0 > grid.originZ + span ||
+            x0 + TerrainSystem::kChunkSize < grid.originX ||
+            z0 + TerrainSystem::kChunkSize < grid.originZ) {
+            continue;
+        }
+        for (Chunk::LowPlant& plant : chunk.lowPlants) {
+            const i32 cx = static_cast<i32>(
+                std::floor((plant.foot.x - grid.originX) / grid.texelSize + 0.5f));
+            const i32 cz = static_cast<i32>(
+                std::floor((plant.foot.z - grid.originZ) / grid.texelSize + 0.5f));
+            if (cx < 0 || cz < 0 || cx >= static_cast<i32>(grid.n) ||
+                cz >= static_cast<i32>(grid.n)) {
+                continue;
+            }
+            const f32 depth =
+                sim->depth[static_cast<size_t>(cz) * grid.n +
+                           static_cast<size_t>(cx)];
+            const bool hidden = plant.hidden ? depth > kClear : depth > kDrowned;
+            if (hidden == plant.hidden) {
+                continue;
+            }
+            plant.hidden = hidden;
+            const Vec4 placed { plant.foot, hidden ? 0.0f : plant.scale };
+            device.updateBuffer(
+                instancePool.buffer.get(), &placed, sizeof(placed),
+                u64(chunk.poolOffset + plant.slot) * sizeof(Instance) +
+                    offsetof(Instance, positionScale));
+        }
+    }
 }
 
 } // namespace render

@@ -333,6 +333,10 @@ ligne des arbres), puis l'acceptation propre à la famille.
   ombre, entre dans la GI, a un modèle détaillé.
 - **L'ordre des tirages est un contrat**, figé par `VegetationScatterTest`. Une règle
   s'ajoute à la fin de la table.
+- Le semis évite l'eau **cuite**, la même pour tous. L'eau **simulée** déborde plus
+  loin : un buisson ou une plante basse dont le pied y est noyé n'est pas dessiné
+  (`hideDrowned`), et revient quand elle se retire. Les arbres restent. Console :
+  `drowned` les compte.
 - Une instance n'a **aucune identité** : ni numéro, ni espèce (§5.5).
 - La collision rejoue le même semis près du joueur (`VegetationCollision`) : troncs,
   rochers, débris et falaises solides, buissons traversables.

@@ -4722,6 +4722,60 @@ void LandscapeScene::createConsole() {
         return renderClockFrozen ? "render clocks frozen"
                                  : "render clocks running";
     });
+    // `drowned`: the trees and shrubs of the chunks around that stand in
+    // water, by the bodies the scatter knows and by the water one sees.
+    panel.addCommand("drowned", [this](const str&) -> str {
+        using Veg = render::VegetationSystem;
+        const render::terrain::WaterQuery seen = makeWaterQuery();
+        const i32 cx = static_cast<i32>(
+            std::floor(flyCamera.camera.position.x / 64.0f));
+        const i32 cz = static_cast<i32>(
+            std::floor(flyCamera.camera.position.z / 64.0f));
+        str out = std::format("sim {};", seen.sim ? "on" : "off");
+        const auto census = [&](const char* name, u32 first, u32 end) {
+            u32 all = 0;
+            u32 known = 0;
+            u32 wet = 0;
+            f32 deepest = 0.0f;
+            Vec3 where { 0.0f };
+            for (i32 dz = -3; dz <= 3; ++dz) {
+                for (i32 dx = -3; dx <= 3; ++dx) {
+                    const auto props =
+                        render::scatterProps(terrainParams, cx + dx, cz + dz);
+                    for (u32 v = first; v < end; ++v) {
+                        for (const auto& prop : props[v]) {
+                            const Vec3 at { prop.positionScale };
+                            const f32 ground = render::terrain::height(
+                                terrainParams, at.x, at.z);
+                            ++all;
+                            known += render::terrain::underLocalWater(
+                                         terrainParams, at.x, at.z, ground,
+                                         0.0f)
+                                         ? 1
+                                         : 0;
+                            const auto surface =
+                                render::terrain::waterSurfaceQuery(
+                                    seen, at.x, at.z, ground);
+                            if (surface && *surface - ground > 0.1f) {
+                                ++wet;
+                                if (*surface - ground > deepest) {
+                                    deepest = *surface - ground;
+                                    where = at;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            out += std::format(" {} {}: {} in known water, {} in water seen "
+                               "(deepest {:.1f} m at {:.0f} {:.0f});",
+                               all, name, known, wet, deepest, where.x,
+                               where.z);
+        };
+        census("trees", 0, Veg::kTreeVariants);
+        census("shrubs", Veg::kFirstBush, Veg::kFirstBush + Veg::kBushVariants);
+        return out;
+    });
     // `totree <variant> [distance]`: in front of the nearest tree of that
     // variant slot (bush slots follow the rocks'), as a walker sees it.
     panel.addCommand("totree", [this](const str& args) -> str {
