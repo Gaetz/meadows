@@ -19,7 +19,7 @@ layout(binding = 6) uniform sampler2D uTreeAtlas;
 
 MEADOWS_PUSH_CONSTANTS(ImpostorPush) {
     vec4 uImpostorInfo;       // x atlas on, y azimuths, z rings, w ring step (rad)
-    vec4 uImpostorVariant[5]; // x fit/height, y crown start/height
+    vec4 uImpostorVariant[6]; // two variants each: fit/height, crown start/height
     vec4 uRingHorizonInfo;     // far_horizon.glsl
 };
 
@@ -31,7 +31,14 @@ layout(location = 4) in vec3 vToCam;
 layout(location = 5) in float vHandoff;
 layout(location = 0) out vec4 fragColor;
 
-const float kRows = 5.0;        // atlas rows = tree variants
+const float kRows = 12.0;       // atlas rows = tree variants
+
+// A tree variant's shape: x = fit/height, y = crown start/height.
+vec2 impostorShape(int variant) {
+    vec4 two = uImpostorVariant[variant / 2];
+    return variant % 2 == 0 ? two.xy : two.zw;
+}
+
 const float kBakedAlpha = 0.745; // tree.frag's neutral relief alpha
 
 float hash1(float n) {
@@ -87,7 +94,7 @@ void main() {
         vec3 fwd = normalize(vToCam);
         vec3 right = normalize(vec3(fwd.z, 0.0, -fwd.x));
         vec3 up = vec3(0.0, 1.0, 0.0);
-        float crown = uImpostorVariant[variant].y / max(uImpostorVariant[variant].x, 1.0);
+        float crown = impostorShape(variant).y / max(impostorShape(variant).x, 1.0);
         float mid = mix(crown, 1.0, 0.55);
         vec3 nl = normalize(vec3(vUv.x * 2.0, (vUv.y - mid) * 1.5, 0.8));
         vec3 n = normalize(right * nl.x + up * nl.y + fwd * nl.z);

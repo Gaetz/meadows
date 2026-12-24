@@ -45,6 +45,7 @@
 #include "LandscapeReport.hpp"
 #include "PreBakeTool.hpp"
 #include "ScatterBenchTool.hpp"
+#include "TreeBenchTool.hpp"
 #include "WaterBenchTool.hpp"
 #include "WaterReplayTool.hpp"
 #include "WaterSolveTool.hpp"
@@ -657,6 +658,9 @@ int main(int argc, char** argv) {
     }
     if (command == "scatter-bench" && argc >= 7) {
         return cooker::scatterBench(argv, argc);
+    }
+    if (command == "tree-bench" && argc >= 3) {
+        return cooker::treeBench(argv, argc);
     }
     if (command == "water-bench" && argc >= 7) {
         return cooker::waterBench(argv, argc);

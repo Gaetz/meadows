@@ -15,7 +15,8 @@
 #include "engine/core/ChunkStreamer.hpp"
 #include "engine/render/landscape/GpuOcclusion.hpp"
 #include "engine/render/landscape/TerrainNoise.hpp"
-#include "engine/render/landscape/TreeGenerator.hpp" // *TreeParams (builder)
+#include "engine/render/landscape/TreeSpecies.hpp"
+#include "engine/render/landscape/PropEncoding.hpp"
 #include "engine/rhi/Rhi.hpp"
 #include "engine/rock/Cliff.hpp"
 #include "engine/terrain/GroundRelief.hpp"
@@ -47,7 +48,7 @@ class ShaderLibrary;
 // firstInstance offsets into the chunk's variant-sorted instance buffer.
 class VegetationSystem {
 public:
-    static constexpr u32 kTreeVariants = 5;
+    static constexpr u32 kTreeVariants = 12;
     // Measured from the GENERATED tree variant meshes at the mean
     // scatter scale — the far-tree impostors size and shape themselves
     // from it, so retuned trees (and, later, per-type forests) reshape
@@ -79,7 +80,7 @@ public:
                variantMeshes[variant].indexCount != 0;
     }
     static constexpr u32 kRockVariants = 4;
-    static constexpr u32 kBushVariants = 3;
+    static constexpr u32 kBushVariants = 4;
     // Forest-floor debris (stumps, fallen trunks — scanned-prop
     // overrides, docs/PAYSAGE.md §1.7): rigid like rocks, scattered on the
     // forest floor only.
@@ -207,44 +208,39 @@ public:
     // Hero-near reach: world XZ distance from the camera to the chunk
     // square below which tree draws use the near twin.
     static constexpr f32 kNearDetailDistance = 25.0f;
-    // A/B — tree variants regenerate through generateColonizedTree (Runions
-    // skeleton + SDF-normal billboard-card foliage; the default). Flip via
-    // reseedVariantMeshes; the lobe trees stay one checkbox away in the
-    // Vegetation / Tree builder panels. docs/RENDERING.md brique 27b.
-    bool colonizationTrees { true };
-    // Tree builder: the generators' knobs, mapped from the
-    // *TreeTuningForm records by the scene and edited live by the panel
-    // (apply through reseedVariantMeshes). Defaults = shipped look.
-    LobeTreeParams lobeTreeParams {};
-    ColonizedTreeParams colonizedTreeParams {};
-    // Per-slot tree SPECIES: generator pick + params, wired by the
-    // scene from named tree-type records. A slot without an override
-    // follows the live panel-edited params above (the shipped default —
-    // and the Trees panel keeps its A/B). Slot partition contract:
-    // 0..kBroadleafVariants-1 = broadleaf, the rest = conifer; the
-    // altitude bands pick among them.
+    // The species of each tree slot, from the records (TreeFloraBuilder);
+    // unset = a plain broadleaf. Slot partition contract:
+    // 0..kBroadleafVariants-1 = broadleaf, the rest = conifer; without a flora
+    // (TerrainParams::treeFlora) the altitude bands pick among them.
     struct TreeSpecies {
-        bool colonized { true };
-        LobeTreeParams lobes {};
-        ColonizedTreeParams params {};
+        sptr<const TreeSpeciesParams> grown {};
+        i32 leafSlot { 0 }; // its tile of the leaf atlas
     };
-    static constexpr u32 kBroadleafVariants = 3;
-    // Leaf-mask atlas slots (ColonizedTreeParams::leafStyle range).
-    static constexpr i32 kLeafStyleCount = 8;
+    // Every level of one tree: far, mid, near, the camera's chunk, and the
+    // far cascades' caster. Any thread.
+    struct TreeLevels {
+        array<MeshData, 4> mesh;
+        MeshData caster;
+    };
+    static TreeLevels buildTree(const TreeSpecies& species, u32 seed);
+    static constexpr u32 kBroadleafVariants = 7;
+    // Tiles of the leaf atlas.
+    static constexpr i32 kLeafStyleCount = propenc::kLeafTileCount;
     array<std::optional<TreeSpecies>, kTreeVariants> treeSpecies {};
-    // The params whose bark material a variant draw pushes: tree slots
-    // -> their wired species, bushes -> the bush species, everything
-    // else (and unwired slots) -> the live default params.
-    const ColonizedTreeParams& barkParamsFor(u32 variant) const;
     // Per-slot season data (rgb = autumn tint, a = seasonality), filled
     // by rebuildLeafMask from the claiming species — the frame UBO
     // ships it to tree.vert/frag.
     const array<Vec4, kLeafStyleCount>& leafSeason() const {
         return leafSeasonTable;
     }
-    // Bush species (slots kFirstBush..): a small colonized canopy; unset
-    // = the legacy blob generator. One species, three seeds.
-    std::optional<TreeSpecies> bushSpecies {};
+    // Per slot: the leaves' own colour, a = 1 when the slot pictures sprigs.
+    const array<Vec4, kLeafStyleCount>& leafColour() const {
+        return leafColourTable;
+    }
+    // The bush slots' species; unset = a plain shrub.
+    array<std::optional<TreeSpecies>, kBushVariants> bushSpecies {};
+    // The species grown in a tree or bush slot, null when none is.
+    const TreeSpeciesParams* grownAt(u32 variant) const;
     // Chunk-AABB pads for the culling tests (draw/drawDepth): chunk
     // min/maxY track prop BASES, so Y must absorb the tallest scaled
     // tree (~7.5 m mesh x 11.2 scale) and XZ the widest canopy overhang.
@@ -275,7 +271,7 @@ public:
     // finish streaming. Keys share the terrain chunk grid (keyOf).
     void invalidateChunks(rhi::Device& device, const vector<u64>& keys);
 
-    // Mesh-only swap (the colonizationTrees A/B): variant meshes rebuild
+    // Mesh-only swap: variant meshes rebuild
     // with the current seed, chunks and instance buffers stay resident
     // (instances reference variants by index — nothing to re-scatter).
     // The leaf mask rebuilds too — its knobs ride the same panel.
@@ -520,7 +516,9 @@ public:
     // Marks a generated mesh as rigid triplanar matter (PropEncoding.hpp:
     // no sway, the slot's bark or stone instead of mesh uv).
     static void flagTriplanar(MeshData& mesh);
-    array<u8, kTreeVariants> variantBark { { 0, 0, 0, 1, 1 } };
+    array<u8, kTreeVariants> variantBark {
+        { 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1 }
+    };
     bool barkGroupsDirty { false }; // panel edits; applied in update()
     // Fade the resident chunks scattered with (per-instance, frozen):
     // a live radius change re-scatters the ring against it. -1 = none.
@@ -606,12 +604,15 @@ public:
     };
 
     // Tool scenes (tree and rock builders): when set, draw()/drawDepth()
-    // render ONLY these explicit instances with `variant`'s full-detail
-    // mesh, and update() skips the scatter streaming — the showcase
-    // replaces the streamed world, it does not overlay it. Empty list =
-    // off.
+    // render ONLY these explicit instances, and update() skips the scatter
+    // streaming — the showcase replaces the streamed world, it does not
+    // overlay it. All with `variant`'s mesh, or, for a `row`, each with the
+    // next variant's. Empty list = off.
     void setShowcase(rhi::Device& device, const vector<Instance>& list,
-                     u32 variant = 0);
+                     u32 variant = 0, bool row = false);
+    // The level the showcase draws: 3 the nearest there is, 0 near, 1 mid,
+    // 2 far (levelMesh's order).
+    u32 showcaseLevel { 3 };
     bool showcaseActive() const { return showcaseCount != 0; }
 
     // The impostor atlas bake (TreeImpostorAtlas): ONE instance of
@@ -761,7 +762,7 @@ private:
         u32 nearIndexCount { 0 };
         // Shadow proxy for the far cascades (colonized trees: solid
         // metaball blobs instead of the card cloud — see
-        // generateColonizedTreeShadowProxy). Empty = cast with the LODs.
+        // plantShadowProxy). Empty = cast with the LODs.
         rhi::UniqueBuffer casterVertexBuffer;
         rhi::UniqueBuffer casterIndexBuffer;
         u32 casterIndexCount { 0 };
@@ -807,6 +808,7 @@ private:
     void rebuildLeafMask(rhi::Device& device);
     // The slot's species: its override, else the live global params.
     TreeSpecies speciesFor(u32 slot) const;
+    void uploadTree(rhi::Device& device, u32 variant, const TreeLevels& tree);
 
     // The shared ring mechanics live in core::ChunkStreamer.
     core::ChunkStreamer<Chunk, VariantBuckets> streamer;
@@ -1011,6 +1013,7 @@ private:
     void rebuildTreeBarkGroups(rhi::Device& device);
     // Shared leaf-cluster cutout mask (all tree variants; cards only).
     array<Vec4, kLeafStyleCount> leafSeasonTable {};
+    array<Vec4, kLeafStyleCount> leafColourTable {};
     rhi::UniqueTexture leafMask;
     rhi::UniqueSampler leafMaskSampler;
     rhi::UniqueBindGroup leafMaskGroup;
@@ -1028,16 +1031,14 @@ private:
     rhi::UniqueBuffer showcaseInstances;
     u32 showcaseCount { 0 };
     u32 showcaseVariant { 0 };
+    bool showcaseRow { false };
 
     // Async reseed state (reseedVariantMeshesAsync): inputs snapshotted
     // by value, outputs filled by the worker, swapped in pumpReseed().
     struct ReseedJob {
         u32 seed { 0 };
         array<TreeSpecies, kTreeVariants> species {}; // resolved per slot
-        std::filesystem::path aoCacheDir;
-        // [variant][lod] — 3 = the hero-near twin (colonized only).
-        array<array<MeshData, 4>, kTreeVariants> lods;
-        array<MeshData, kTreeVariants> casters;        // colonization only
+        array<TreeLevels, kTreeVariants> trees;
         std::atomic<u32> completed { 0 };
         u32 total { 1 };
         std::atomic<bool> done { false };

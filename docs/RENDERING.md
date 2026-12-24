@@ -881,6 +881,17 @@ follow the ring, for the day a cap hides somewhere:
 - **One shader per kind of plant surface** (`prop_surface.glsl`: wood and leaf,
   scanned, stone). Code a draw never runs still costs: registers, fetches.
   Splitting it gave 2 ms in a wood on the M1, for the same image.
+- **Foliage is sprigs, not billboards** (`TreeSpecies.hpp`): a card fixed in
+  space pictures a leafy twig, so a crown needs 5 to 9 layers of cards where the
+  clouds of small ones took up to 17. The far level keeps a sixth of them, twice
+  as large. The bar the picture is cut at comes down with the mips
+  (`sprigBar`), and its gaps hold the leaves' mean shade: a crown neither thins
+  nor darkens far away. Both faces of a card are drawn, so the wood's pipeline
+  culls none. On the M1 the vegetation went from 8.5 to about 7 ms on
+  a wooded hillside, from 13.6 to 7 to 10 in a wood.
+- **The camera chunk's level belongs to trees alone**: `kGroupBase` gives a cull
+  group per (variant, level) and that fourth one only to them. Any other family
+  that uploads it writes into another variant's draws, and the picture breaks up.
 - **Small foliage steps down by its apparent size**, not by the chunk rings,
   which are cut for trees: a bush a metre high kept 1 900 triangles at 200 m, and
   bushes were more than half of all the triangles drawn
@@ -966,9 +977,8 @@ Numbered; other documents cite the numbers.
     keeps the previous one: run `vksmoke`.
 16. **A billboard faces the viewpoint of the pass that draws it**, never "the
     camera": it reads the matrix the pass has bound, so shadow, mirror and atlas
-    passes orient it for free. A mirrored pass must also flip its corners
-    (`uLeafLodInfo.z`), or the inverted front face culls it: leafless trees in
-    the water.
+    passes orient it for free. A mirrored pass must also flip its corners, or
+    the inverted front face culls it.
 17. **A barrier is recorded for a queue family**, and **an unfenced submit made
     between frames is covered only by the next frame's fence** (§1.2). For weeks
     validation errors on uploads were read as noise while the game crashed in
@@ -1039,7 +1049,7 @@ once.
 | User | Mounts |
 |---|---|
 | `LandscapeScene` | everything |
-| `TreeCreationScene` (R5) | no water, GI, froxels or occlusion |
+| `TreeCreationScene` (R5) | no water, grass, GI, froxels or occlusion |
 | `RockCreationScene` | the same, without grass |
 | `WorldDemoScene` | sprites only |
 

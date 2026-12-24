@@ -14,7 +14,7 @@
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/assets/VertexAoCache.hpp"
 #include "engine/platform/Paths.hpp"
-#include "engine/render/landscape/TreeGenerator.hpp"
+#include "engine/render/landscape/TreeSpecies.hpp"
 #include "engine/rhi/CommandBuffer.hpp"
 #include "engine/rhi/Device.hpp"
 #include "engine/render/PipelinePresets.hpp"

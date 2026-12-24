@@ -14,7 +14,7 @@
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/assets/VertexAoCache.hpp"
 #include "engine/platform/Paths.hpp"
-#include "engine/render/landscape/TreeGenerator.hpp"
+#include "engine/render/landscape/TreeSpecies.hpp"
 #include "engine/rhi/CommandBuffer.hpp"
 #include "engine/rhi/Device.hpp"
 #include "engine/render/PipelinePresets.hpp"
@@ -40,9 +40,11 @@ VegetationSystem::matterPushFor(u32 variant) const {
     if (rock.declared) {
         return stonePush(rock);
     }
-    const ColonizedTreeParams& bp = barkParamsFor(variant);
-    return { Vec4(bp.barkTint, barkLoaded() ? bp.barkTileScale : 0.0f),
-             Vec4(bp.barkHexCell, bp.barkHexSharpness, 0.0f, 0.0f),
+    static const TreeSpeciesParams kPlain;
+    const TreeSpeciesParams* grown = grownAt(variant);
+    const TreeSpeciesParams& tree = grown != nullptr ? *grown : kPlain;
+    return { Vec4(tree.barkTint, barkLoaded() ? tree.barkTileScale : 0.0f),
+             Vec4(tree.barkHexCell, tree.barkHexSharpness, 0.0f, 0.0f),
              Vec4(0.0f, kBarkParallax, 0.0f, 0.0f), Vec4(0.0f), Vec4(0.0f),
              Vec4(0.0f) };
 }
@@ -79,23 +81,14 @@ VegetationSystem::stonePush(const RockSlot& rock) const {
 
 
 
-const ColonizedTreeParams&
-VegetationSystem::barkParamsFor(u32 variant) const {
-    switch (familyOf(variant)) {
-    case PropFamily::Tree:
-        if (treeSpecies[variant]) {
-            return treeSpecies[variant]->params;
-        }
-        break;
-    case PropFamily::Bush:
-        if (bushSpecies) {
-            return bushSpecies->params;
-        }
-        break;
-    default:
-        break;
+const TreeSpeciesParams* VegetationSystem::grownAt(u32 variant) const {
+    const std::optional<TreeSpecies>* slot = nullptr;
+    if (variant < kTreeVariants) {
+        slot = &treeSpecies[variant];
+    } else if (familyOf(variant) == PropFamily::Bush) {
+        slot = &bushSpecies[variant - kFirstBush];
     }
-    return colonizedTreeParams;
+    return slot != nullptr && *slot ? (*slot)->grown.get() : nullptr;
 }
 
 void VegetationSystem::buildPipeline(rhi::Device& device,
@@ -118,7 +111,10 @@ void VegetationSystem::buildPipeline(rhi::Device& device,
                                   .format = rhi::VertexFormat::F32x4,
                                   .offset = offsetof(Instance, params) } } } },
                   .depth = render::kDepthOpaque,
-                  .cull = rhi::CullMode::Back,
+                  // A sprig is a single sheet, seen from both sides.
+                  .cull = kind == static_cast<size_t>(PropSurface::Wood)
+                              ? rhi::CullMode::None
+                              : rhi::CullMode::Back,
                   .pushConstantSize = sizeof(MatterPush) });
         });
     }
@@ -177,7 +173,7 @@ void VegetationSystem::buildCasterPipeline(rhi::Device& device,
                               .format = rhi::VertexFormat::F32x4,
                               .offset = offsetof(Instance, params) } } } },
               .depth = render::kDepthCaster,
-              .cull = rhi::CullMode::Back,
+              .cull = rhi::CullMode::None, // the sprigs are single sheets
               .depthBias = render::kDepthBias,
               .depthBiasSlope = render::kDepthBiasSlope });
     });
@@ -396,36 +392,33 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
     // full-detail mesh, nothing else (tool scenes — the streamer holds
     // no chunks).
     if (showcaseCount != 0) {
-        const VariantMesh& mesh = variantMeshes[showcaseVariant];
-        // The slot's bark group, like the streamed path — without it
-        // the builder's specimen showed flat-normal trunks while the
-        // forest showed bark.
-        if (mesh.albedoGroup.get().id != 0) {
-            cmd.setBindGroup(1, mesh.albedoGroup.get());
+        for (u32 i = 0; i < (showcaseRow ? showcaseCount : 1u); ++i) {
+            const u32 v = showcaseVariant + i;
+            const VariantMesh& mesh = variantMeshes[v];
+            if (mesh.indexCount == 0) {
+                continue; // still growing
+            }
+            if (mesh.albedoGroup.get().id != 0) {
+                cmd.setBindGroup(1, mesh.albedoGroup.get());
+            }
+            const MatterPush push = matterPushFor(v);
+            cmd.setPushConstants(&push, sizeof(push));
+            const u32 level = showcaseLevel == 3 && mesh.nearIndexCount == 0
+                                  ? 0u
+                              : showcaseLevel == 2 && mesh.ultraIndexCount == 0
+                                  ? 0u
+                              : showcaseLevel == 1 && mesh.lowIndexCount == 0
+                                  ? 0u
+                                  : showcaseLevel;
+            const LevelMesh lod = levelMesh(mesh, level);
+            cmd.setVertexBuffer(0, lod.vertices);
+            cmd.setIndexBuffer(lod.indices, rhi::IndexFormat::U32);
+            cmd.setVertexBuffer(1, showcaseInstances.get());
+            const u32 count = showcaseRow ? 1u : showcaseCount;
+            cmd.drawIndexed(lod.indexCount, count, 0, i);
+            frameIndices += lod.indexCount * count;
+            frameHighInstances += count;
         }
-        // A tree specimen shows the live panel params, whatever species
-        // its slot is wired to; a rock shows its slot's stone.
-        MatterPush push = matterPushFor(showcaseVariant);
-        if (!rockSlots[showcaseVariant].declared) {
-            push.tintTile = Vec4(colonizedTreeParams.barkTint,
-                                 colonizedTreeParams.barkTileScale);
-            push.hex = Vec4(colonizedTreeParams.barkHexCell,
-                            colonizedTreeParams.barkHexSharpness, 0.0f,
-                            0.0f);
-        }
-        cmd.setPushConstants(&push, sizeof(push));
-        // The specimen IS the close-up case: near twin when built.
-        const bool near = mesh.nearIndexCount != 0;
-        cmd.setVertexBuffer(0, near ? mesh.nearVertexBuffer.get()
-                                    : mesh.vertexBuffer.get());
-        cmd.setIndexBuffer(near ? mesh.nearIndexBuffer.get()
-                                : mesh.indexBuffer.get(),
-                           rhi::IndexFormat::U32);
-        cmd.setVertexBuffer(1, showcaseInstances.get());
-        const u32 count = near ? mesh.nearIndexCount : mesh.indexCount;
-        cmd.drawIndexed(count, showcaseCount, 0, 0);
-        frameIndices += count * showcaseCount;
-        frameHighInstances += showcaseCount;
         return;
     }
     // Variant-major, split by LOD (canopyLevel — THREE levels: 320-face
@@ -735,12 +728,18 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
     // Showcase mode: the explicit instances cast with the full-detail
     // mesh — one tree, no LOD/proxy economics needed.
     if (showcaseCount != 0) {
-        const VariantMesh& mesh = variantMeshes[showcaseVariant];
-        cmd.setVertexBuffer(0, mesh.vertexBuffer.get());
-        cmd.setIndexBuffer(mesh.indexBuffer.get(), rhi::IndexFormat::U32);
-        cmd.setVertexBuffer(1, showcaseInstances.get());
-        cmd.drawIndexed(mesh.indexCount, showcaseCount, 0, 0);
-        frameIndices += mesh.indexCount * showcaseCount;
+        for (u32 i = 0; i < (showcaseRow ? showcaseCount : 1u); ++i) {
+            const VariantMesh& mesh = variantMeshes[showcaseVariant + i];
+            if (mesh.indexCount == 0) {
+                continue;
+            }
+            const u32 count = showcaseRow ? 1u : showcaseCount;
+            cmd.setVertexBuffer(0, mesh.vertexBuffer.get());
+            cmd.setIndexBuffer(mesh.indexBuffer.get(), rhi::IndexFormat::U32);
+            cmd.setVertexBuffer(1, showcaseInstances.get());
+            cmd.drawIndexed(mesh.indexCount, count, 0, i);
+            frameIndices += mesh.indexCount * count;
+        }
         return;
     }
     // The chunks this pass can see, judged once: the variants below walk

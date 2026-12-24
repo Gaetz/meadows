@@ -19,6 +19,10 @@ file = "base/rocks.toml"
 [[plugins]]
 file = "base/grass.toml"
 
+# The trees (docs/PAYSAGE.md): the species, how each grows and where.
+[[plugins]]
+file = "base/trees.toml"
+
 # Characters (docs/PERSONNAGES.md): the retargeting tables, then the
 # sliders and appearances of the character creator.
 [[plugins]]
@@ -117,12 +121,11 @@ file = "mods/terrain-gen.toml"
 [[plugins]]
 file = "mods/level-edits.toml"
 
-# Tree-type library: records CREATED by the Tree creation scene (one
-# LobeTreeTuningForm/ColonizedTreeTuningForm per type — the singleton
-# tuning records above stay the forest's source). Absent until the
-# first save.
+# The Tree creation scene's own layer: the species made there, and the fields
+# it changed on the game's (patches on trees.toml). Absent until the first
+# save.
 [[plugins]]
-file = "mods/tree-types.toml"
+file = "mods/tree-species.toml"
 
 # Rock-look overlay: written by the "Rock creation" panel (a patch on the
 # RockLookForm record of rocks.toml). Absent until the first save.

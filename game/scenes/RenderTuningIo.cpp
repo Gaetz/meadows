@@ -196,37 +196,6 @@ void RenderTuningIo::applyAtmosphere(
                         kFogSunAndClouds, kCloudGeometry, kBloom);
 }
 
-void RenderTuningIo::applyTreeTuning(
-    render::WorldRenderer& r, const data::LobeTreeTuningForm& lobes,
-    const data::ColonizedTreeTuningForm& colonized) {
-    r.vegetationSystem().lobeTreeParams = toLobeParams(lobes);
-    r.vegetationSystem().colonizedTreeParams = toColonizedParams(colonized);
-}
-
-render::LobeTreeParams RenderTuningIo::toLobeParams(
-    const data::LobeTreeTuningForm& lobes) {
-    // Form -> flat engine params through the lane tables (§4: engine
-    // never sees data/). The Trees panel then edits the params live.
-    render::LobeTreeParams l;
-    reflect::applyLanes(l, lobes, kLobeTrunk, kLobeBranchCount, kLobeCrown);
-    return l;
-}
-
-render::ColonizedTreeParams RenderTuningIo::toColonizedParams(
-    const data::ColonizedTreeTuningForm& colonized) {
-    render::ColonizedTreeParams c;
-    reflect::applyLanes(c, colonized, kColonizedGrowth, kColonizedAttractors,
-                        kColonizedPipe, kColonizedTubeSides, kColonizedWood,
-                        kColonizedCurveSubdiv, kColonizedWoodNoise,
-                        kColonizedFlareLobes, kColonizedBark, kColonizedTints,
-                        kColonizedCrown, kColonizedConifer,
-                        kColonizedLeafStyle, kColonizedLeafShape,
-                        kColonizedSeason, kColonizedFoliage,
-                        kColonizedLeafCount, kColonizedLeafSize,
-                        kColonizedLeafLod);
-    return c;
-}
-
 void RenderTuningIo::applyRcTuning(render::WorldRenderer& r,
                                    const data::RcTuningForm& rc) {
     render::RcTuning& t = r.giTuning();
@@ -365,25 +334,6 @@ void RenderTuningIo::captureRcTuning(const render::WorldRenderer& r,
                           kRcScheduling, kRcApply, kRcIntervalExtension);
     out.technique =
         t.technique == render::GiTechnique::RadianceCascades ? 1 : 0;
-}
-
-void RenderTuningIo::captureTreeTuning(
-    const render::WorldRenderer& r, data::LobeTreeTuningForm& lobes,
-    data::ColonizedTreeTuningForm& colonized) {
-    const render::LobeTreeParams& l = r.vegetationSystem().lobeTreeParams;
-    reflect::captureLanes(l, lobes, kLobeTrunk, kLobeBranchCount, kLobeCrown);
-    const render::ColonizedTreeParams& c =
-        r.vegetationSystem().colonizedTreeParams;
-    reflect::captureLanes(c, colonized, kColonizedGrowth,
-                          kColonizedAttractors, kColonizedPipe,
-                          kColonizedTubeSides, kColonizedWood,
-                          kColonizedCurveSubdiv, kColonizedWoodNoise,
-                          kColonizedFlareLobes, kColonizedBark,
-                          kColonizedTints, kColonizedCrown,
-                          kColonizedConifer, kColonizedLeafStyle,
-                          kColonizedLeafShape, kColonizedSeason,
-                          kColonizedFoliage, kColonizedLeafCount,
-                          kColonizedLeafSize, kColonizedLeafLod);
 }
 
 } // namespace game

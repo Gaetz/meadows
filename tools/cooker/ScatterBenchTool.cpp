@@ -24,6 +24,7 @@
 #include "game/TerrainGenTuning.hpp"
 #include "world/terrain/BiomeMapBuilder.hpp"
 #include "world/terrain/GrassFloraBuilder.hpp"
+#include "world/terrain/TreeFloraBuilder.hpp"
 
 namespace cooker {
 
@@ -112,6 +113,12 @@ int scatterBench(char** argv, int argc) {
     tp.seaLevel = tuning.seaLevel;
     tp.snowLine = tuning.sandboxSnowLine;
     tp.treeLineFactor = tuning.treeLineFactor;
+    using Veg = render::VegetationSystem;
+    tp.treeFlora =
+        world::buildTreeCast(forms, Veg::kBroadleafVariants,
+                             Veg::kTreeVariants - Veg::kBroadleafVariants,
+                             Veg::kBushVariants)
+            .flora;
     tp.treeScaleMin = tuning.treeScaleMin;
     tp.treeScaleMax = tuning.treeScaleMax;
     tp.outcropDensity = tuning.outcrops ? tuning.outcropDensity : 0.0f;
@@ -288,6 +295,9 @@ int scatterBench(char** argv, int argc) {
     render::ScatterTiming timing {};
     vector<f64> chunkMs;
     u64 instances = 0;
+    // Trees by storey (below 0.45 of the tree line, to 0.7, above):
+    // broadleaves, then conifers.
+    array<array<u64, 2>, 3> storeys {};
     const auto tAll = Clock::now();
     for (i32 cz = ccz - radius; cz <= ccz + radius; ++cz) {
         for (i32 cx = ccx - radius; cx <= ccx + radius; ++cx) {
@@ -297,6 +307,16 @@ int scatterBench(char** argv, int argc) {
             chunkMs.push_back(msSince(t0));
             for (const auto& bucket : buckets) {
                 instances += bucket.size();
+            }
+            for (u32 v = 0; v < Veg::kTreeVariants; ++v) {
+                for (const auto& tree : buckets[v]) {
+                    const f32 high = tree.positionScale.y /
+                                     render::terrain::treeLine(tp);
+                    auto& storey = storeys[high < 0.45f  ? 0
+                                           : high < 0.7f ? 1
+                                                         : 2];
+                    ++storey[v < Veg::kBroadleafVariants ? 0 : 1];
+                }
             }
         }
     }
@@ -330,6 +350,10 @@ int scatterBench(char** argv, int argc) {
                                      static_cast<f64>(row.gated)
                                : 0.0);
     }
+    LOG_INFO("scatter-bench: trees, broadleaf + conifer — low {} + {}, mixed "
+             "storey {} + {}, high {} + {}",
+             storeys[0][0], storeys[0][1], storeys[1][0], storeys[1][1],
+             storeys[2][0], storeys[2][1]);
     return 0;
 }
 

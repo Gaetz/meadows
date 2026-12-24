@@ -1,0 +1,344 @@
+# The trees (TreeSpeciesForm, docs/PAYSAGE.md §1.7): how each species grows,
+# its leaves, its bark, and the climate it lives in. Lengths in metres, for a
+# grown tree; shares of the height for the crown. `cooker tree-bench` draws
+# them all without the game.
+
+[plugin]
+id = "9a550000-0000-4000-8000-00000000e000"
+name = "true-adventurer-trees"
+
+# Broad, open, its trunk soon lost in a few great limbs.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000e001"
+type = "TreeSpeciesForm"
+new = true
+[records.fields]
+editorId = "TreeOak"
+order = 0
+height = 17.0
+trunkRadius = 0.42
+crownBase = 0.24
+crownWidth = 0.95
+crownPeak = 0.42
+crownFull = 0.45
+crownLumps = 0.3
+leader = 0.35
+branching = 1.0
+wander = 0.5
+rise = 0.02
+flare = 0.7
+foliage = 1.0
+sprigLength = 1.3
+sprigWidth = 0.9
+droop = 0.2
+leafShape = "Lobed"
+leafLength = 0.13
+leafWidth = 0.58
+leafColour = [0.056, 0.115, 0.022]
+autumnColour = [0.26, 0.12, 0.03]
+bark = "Oak"
+barkTint = [0.9, 0.88, 0.85]
+temperature = [-0.25, 0.9]
+wetness = [-1.0, 0.7]
+altitude = [-9.0, 0.67]
+
+# Tall, dense, smooth and grey: a dome over a clean trunk.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000e002"
+type = "TreeSpeciesForm"
+new = true
+[records.fields]
+editorId = "TreeBeech"
+order = 1
+height = 21.0
+trunkRadius = 0.36
+crownBase = 0.3
+crownWidth = 0.62
+crownPeak = 0.45
+crownFull = 0.4
+crownLumps = 0.16
+leader = 0.7
+branching = 1.15
+wander = 0.2
+rise = 0.22
+flare = 0.5
+foliage = 1.25
+sprigLength = 1.2
+sprigWidth = 0.9
+droop = 0.1
+leafShape = "Ovate"
+leafLength = 0.09
+leafWidth = 0.62
+leafColour = [0.046, 0.12, 0.022]
+autumnColour = [0.34, 0.13, 0.02]
+bark = "Oak"
+barkTint = [1.15, 1.18, 1.2]
+barkTileScale = 0.18
+temperature = [-0.4, 0.2]
+wetness = [0.1, 0.8]
+altitude = [-9.0, 0.67]
+
+# Slender and light, one white stem and hanging twigs.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000e003"
+type = "TreeSpeciesForm"
+new = true
+[records.fields]
+editorId = "TreeBirch"
+order = 2
+height = 15.0
+trunkRadius = 0.15
+crownBase = 0.3
+crownWidth = 0.42
+crownPeak = 0.36
+crownFull = 0.65
+crownLumps = 0.2
+leader = 0.92
+branching = 0.85
+wander = 0.25
+rise = 0.3
+flare = 0.25
+foliage = 1.2
+sprigLength = 1.1
+sprigWidth = 0.75
+droop = 0.75
+leafShape = "Toothed"
+leafLength = 0.06
+leafWidth = 0.75
+leafColour = [0.085, 0.155, 0.032]
+autumnColour = [0.48, 0.3, 0.03]
+bark = "Oak"
+barkTint = [2.1, 2.05, 1.95]
+barkTileScale = 0.4
+abundance = 0.8
+temperature = [-1.0, 0.15]
+wetness = [-1.0, 0.9]
+altitude = [-9.0, 0.67]
+
+# The dark spire of cold woods: storeys that sag and turn up again.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000e101"
+type = "TreeSpeciesForm"
+new = true
+[records.fields]
+editorId = "TreeSpruce"
+order = 10
+habit = "Conifer"
+height = 23.0
+heightVariety = 0.35
+trunkRadius = 0.3
+crownBase = 0.08
+crownWidth = 0.38
+crownPeak = 0.06
+crownFull = 0.75
+crownLumps = 0.12
+storey = 0.7
+storeyLimbs = 5.5
+limbAngle = -14.0
+limbAngleTop = 42.0
+limbCurl = 0.45
+wander = 0.25
+flare = 0.35
+foliage = 1.25
+sprigLength = 1.1
+sprigWidth = 0.8
+droop = 0.95
+leafShape = "Needles"
+leafLength = 0.055
+leafWidth = 0.07
+leafColour = [0.026, 0.062, 0.024]
+seasonality = 0.0
+bark = "Pine"
+barkTint = [0.95, 0.9, 0.88]
+temperature = [-2.0, 0.1]
+wetness = [-1.0, 1.2]
+altitude = [0.52, 1.0]
+
+# Broader and bluer, its limbs level.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000e102"
+type = "TreeSpeciesForm"
+new = true
+[records.fields]
+editorId = "TreeFir"
+order = 11
+habit = "Conifer"
+height = 20.0
+heightVariety = 0.3
+trunkRadius = 0.29
+crownBase = 0.1
+crownWidth = 0.44
+crownPeak = 0.08
+crownFull = 0.6
+crownLumps = 0.1
+storey = 0.75
+storeyLimbs = 6.0
+limbAngle = 2.0
+limbAngleTop = 38.0
+limbCurl = 0.1
+wander = 0.2
+flare = 0.3
+foliage = 1.3
+sprigLength = 1.1
+sprigWidth = 0.85
+droop = 0.4
+leafShape = "Needles"
+leafLength = 0.05
+leafWidth = 0.09
+leafColour = [0.026, 0.068, 0.036]
+seasonality = 0.0
+bark = "Pine"
+barkTint = [1.25, 1.25, 1.25]
+temperature = [-0.5, 0.2]
+wetness = [0.1, 1.2]
+altitude = [0.52, 1.0]
+abundance = 0.7
+
+# A tall bare trunk, rust above, and a loose crown of long needles.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000e103"
+type = "TreeSpeciesForm"
+new = true
+[records.fields]
+editorId = "TreePine"
+order = 12
+habit = "Conifer"
+height = 19.0
+heightVariety = 0.3
+trunkRadius = 0.27
+crownBase = 0.5
+crownWidth = 0.42
+crownPeak = 0.4
+crownFull = 0.5
+crownLumps = 0.35
+storey = 0.7
+storeyLimbs = 4.5
+limbAngle = 12.0
+limbAngleTop = 50.0
+limbCurl = 0.5
+bare = 0.2
+wander = 0.9
+flare = 0.3
+foliage = 2.2
+sprigLength = 1.15
+sprigWidth = 1.0
+droop = -0.15
+leafShape = "Tufts"
+leafLength = 0.15
+leafWidth = 0.035
+leafColour = [0.04, 0.082, 0.034]
+seasonality = 0.0
+bark = "Pine"
+barkTint = [1.5, 1.05, 0.8]
+temperature = [-0.6, 1.0]
+wetness = [-1.0, 0.35]
+altitude = [0.52, 1.0]
+abundance = 0.7
+
+# A head-high sheaf of straight stems, broad soft leaves.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000e201"
+type = "TreeSpeciesForm"
+new = true
+[records.fields]
+editorId = "ShrubHazel"
+order = 20
+habit = "Shrub"
+height = 2.6
+heightVariety = 0.4
+trunkRadius = 0.06
+crownBase = 0.05
+crownWidth = 1.05
+crownPeak = 0.55
+crownFull = 0.4
+crownLumps = 0.25
+branching = 1.1
+wander = 0.3
+rise = 0.3
+flare = 0.0
+foliage = 1.0
+sprigLength = 0.55
+sprigWidth = 0.95
+droop = 0.1
+leafShape = "Rounded"
+leafLength = 0.085
+leafWidth = 0.8
+leafColour = [0.062, 0.13, 0.028]
+autumnColour = [0.42, 0.27, 0.04]
+bark = "Oak"
+barkTileScale = 1.2
+temperature = [-0.4, 0.4]
+wetness = [0.0, 1.2]
+altitude = [-9.0, 0.8]
+
+# Low, dense and blue, for poor and high ground.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000e202"
+type = "TreeSpeciesForm"
+new = true
+[records.fields]
+editorId = "ShrubJuniper"
+order = 21
+habit = "Shrub"
+height = 1.3
+heightVariety = 0.45
+trunkRadius = 0.05
+crownBase = 0.02
+crownWidth = 1.6
+crownPeak = 0.4
+crownFull = 0.35
+crownLumps = 0.35
+branching = 1.2
+wander = 0.45
+rise = 0.15
+flare = 0.0
+foliage = 0.95
+sprigLength = 0.32
+sprigWidth = 0.75
+droop = -0.1
+leafShape = "Needles"
+leafLength = 0.022
+leafWidth = 0.12
+leafColour = [0.038, 0.082, 0.040]
+seasonality = 0.0
+bark = "Pine"
+barkTileScale = 1.5
+temperature = [-2.0, 0.0]
+wetness = [-1.0, 1.2]
+altitude = [-9.0, 1.4]
+
+# Twisted, tangled, small dark leaves: hedges and dry slopes.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000e203"
+type = "TreeSpeciesForm"
+new = true
+[records.fields]
+editorId = "ShrubHawthorn"
+order = 22
+habit = "Shrub"
+height = 2.1
+heightVariety = 0.45
+trunkRadius = 0.065
+crownBase = 0.05
+crownWidth = 1.2
+crownPeak = 0.6
+crownFull = 0.35
+crownLumps = 0.4
+branching = 0.9
+wander = 0.7
+rise = 0.1
+flare = 0.0
+foliage = 1.1
+sprigLength = 0.42
+sprigWidth = 0.9
+droop = 0.1
+leafShape = "Lobed"
+leafLength = 0.045
+leafWidth = 0.75
+leafColour = [0.046, 0.094, 0.022]
+autumnColour = [0.36, 0.09, 0.03]
+bark = "Oak"
+barkTileScale = 1.4
+temperature = [-0.2, 0.9]
+wetness = [-1.0, 0.5]
+altitude = [-9.0, 1.0]

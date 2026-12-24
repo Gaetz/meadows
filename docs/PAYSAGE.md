@@ -359,11 +359,41 @@ ligne des arbres), puis l'acceptation propre à la famille.
 - C'est le même maillage qui est vu, solide et lu par l'eau.
 - Banc : la scène Rock creation.
 
-**Les arbres** : colonisation de l'espace (`SpaceColonizationTree.cpp`), feuilles en
-cartes, écorce triplanaire, espèces en `ColonizedTreeTuningForm`. Taille :
-`treeScaleMin/Max` (feuillus de 10 à 30 m). Au loin, des imposteurs cuits depuis les
-vrais arbres (`TreeImpostorAtlas`), posés par le **même** semis (`replayTreeScatter`) ;
-le passage de l'un à l'autre est un tramage d'écran.
+**Les arbres et les buissons** (`TreeSpecies.hpp`, `TreeGrowth.cpp`) : un seul
+générateur, en **mètres réels**, trois ports.
+- **Feuillu** : le tronc pousse d'abord seul, jusqu'où l'espèce le garde entier ; les
+  branches colonisent ensuite le houppier (Runions 2007) sans jamais rebrousser chemin.
+- **Conifère** : un tronc jusqu'à la pointe et des **étages** de branches plus courtes
+  vers le haut. La colonisation ne sait pas le faire : elle va vers l'espace libre, donc
+  ses branches remontent et la cime reste nue.
+- **Buisson** : une gerbe de tiges depuis un seul pied, sans tronc.
+- **Le rayon du bois se lit au nombre de rameaux portés** : le pied a la grosseur de
+  l'espèce, à toute taille. Une épaisseur de rameau fixe donnait un tronc de 25 cm à un
+  buisson de 70 cm.
+- **Le feuillage est fait de rameaux** (`Sprig`) : une carte fixe dans l'espace, portant
+  l'image d'une branche feuillue (`sprigPixels`), ancrée au bois. Elle connaît sa part
+  de ciel (`lightSprigs`), qui l'assombrit : aucun rayon n'est lancé. Les feuilles y
+  sont peu nombreuses, grandes et de tons différents ; trop serrées, le rameau entier
+  se lit comme une seule feuille géante.
+- **Les espèces sont des Forms** (`TreeSpeciesForm`, `trees.toml`) avec leur climat
+  (`treeSuits`). `buildTreeCast` les répartit : 7 modèles de feuillus, 5 de conifères,
+  4 de buissons, une espèce au plus par modèle. L'altitude garde l'ordre voulu :
+  feuillus en bas, mélange de 0,45 à 0,7 de la limite des arbres, conifères au-dessus. Le tirage prend la place de l'ancien : l'arbre est au même endroit,
+  son espèce suit le climat. La collision prend la grosseur de son tronc.
+- La couleur des feuilles et celle d'automne sont lues au dessin (`uLeafColour`,
+  `uLeafSeason`) : les changer ne refait pas les modèles.
+- Au loin, des imposteurs cuits depuis les vrais arbres (`TreeImpostorAtlas`), posés
+  par le **même** semis (`replayTreeScatter`) ; le passage est un tramage d'écran.
+- **Banc** : `cooker tree-bench <gameDir> [planche.bmp] [espèces] [graines] [détail]`
+  mesure chaque espèce et dessine la planche sans le jeu. Console : `totree
+  <modèle> [distance]`, `season <automne> [chute]`.
+- **L'atelier** (`TreeCreationScene`, mode édition, Scenes ; `MEADOWS_BOOT=trees`)
+  édite ces mêmes fiches et les montre comme la forêt les fait pousser, plusieurs
+  graines côte à côte. Il passe par une `EditSession` : ce qu'il écrit ne contient que
+  ce qui a changé, champ par champ. `mods/tree-species.toml` est la couche du joueur ;
+  « Export as a mod » écrit une espèce seule, à partager.
+- Une couronne peut aussi être **pleine** (`solid`) : des boules à la place des
+  rameaux, pour un style.
 
 **L'herbe** (`GrassSystem`) : une instance est une **touffe** de brins fins qui
 s'ouvrent autour d'une racine, parfois un épi, une plume, une fleur ou une massette.
@@ -448,7 +478,7 @@ instruments, lancés à la main.
 | `TerrainGenTuningForm` : le pupitre (monde, rythme, points d'intérêt, macro, zones, érosion, eau), défauts égaux aux défauts C++ | `FinalizeParams` : **villages, hameaux, chemins**, lits, gués, berges |
 | `ZoneArchetypeForm` : les 14 archétypes et leurs points d'intérêt | formes et règles des points d'intérêt (`PoiPlan.cpp`) ; table C++ miroir pour les tests |
 | `LandscapeTuningForm` : graine, mer, neige, ligne des arbres, falaises, simulation d'eau, matières | portes de ligne, constantes du marcheur |
-| `BiomeForm`, `RockTypeForm`, `GrassSpeciesForm`, types d'arbres, matières | règles du semis, habitats des plantes autres que l'herbe |
+| `BiomeForm`, `RockTypeForm`, `GrassSpeciesForm`, `TreeSpeciesForm`, matières | règles du semis, habitats des plantes basses |
 | Records d'une carte exportée | |
 
 `WorldspaceForm` déclare `mapSeed`, `seaLevel`, `snowLine` et `dominantBiome`, que rien
@@ -793,8 +823,8 @@ Une seule liste. Les validations en jeu sont au §5.7.
 ### 6.2 Végétation et sol
 
 - **Du semis à l'objet** (§5.5).
-- **Espèces en Forms** : plantes, habitats, constantes du semis, comme l'herbe
-  aujourd'hui (§1.7) ; un ensemble par type de zone.
+- **Espèces en Forms** : plantes basses et constantes du semis, comme l'herbe et les
+  arbres aujourd'hui (§1.7) ; un ensemble par type de zone.
 - Éboulis posés d'après le dépôt cuit ; plages de lac.
 - Semer des détails sur les chemins (touffes, cailloux).
 - Chemins absents du reflet et au-delà de 2 km ; réglages « Paths » non sauvegardés dans

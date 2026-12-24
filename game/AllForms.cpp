@@ -8,6 +8,7 @@
 #include "data/forms/LandscapeForms.hpp"
 #include "data/forms/LocForms.hpp"
 #include "data/forms/GrassForms.hpp"
+#include "data/forms/TreeForms.hpp"
 #include "data/forms/RockForms.hpp"
 #include "data/forms/SpiritForms.hpp"
 #include "data/forms/UiForms.hpp"
@@ -39,6 +40,7 @@ void registerAllFormTypes(data::FormTypeRegistry& types) {
     data::registerDungeonFormTypes(types);
     data::registerRockFormTypes(types);
     data::registerGrassFormTypes(types);
+    data::registerTreeFormTypes(types);
     world::registerWorldFormTypes(types);
     data::registerSpiritFormTypes(types); // chantier ESPRITS
     gameplay::registerGameplayFormTypes(types);

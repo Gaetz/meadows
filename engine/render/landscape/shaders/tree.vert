@@ -41,13 +41,11 @@ void main() {
     vec3 normal = vec3(aNormal.x * c - aNormal.z * s, aNormal.y,
                        aNormal.x * s + aNormal.z * c);
 
-    // Billboard leaf card (space-colonization trees): the mesh stores a
-    // DEGENERATE quad at the clump center; the uv flag carries the
-    // corner and the atlas slot (prop_encoding.glsl, appendBillboardCard).
-    // The card expands toward the CAMERA here; its lighting normal stays
-    // the SDF gradient (rotated with the instance like everything else).
-    bool leafCard = isLeafCard(aUv);
-    float slot = leafCard ? cardSlot(aUv) : 0.0;
+    // A sprig's card (TreeSpecies.hpp): a quad that stands in space, with
+    // the picture of a leafy twig; its light is mostly the crown's there.
+    bool sprig = isSprig(aUv);
+    vec4 sprigAt = sprig ? sprigCorner(aUv) : vec4(0.0);
+    float slot = sprigAt.x;
     // Textured prop: uv carries texture coords, so the sway weight comes
     // from the local height instead — base planted, tips ride the gust.
     // A RIGID prop (rocks, stumps: photogrammetry never waves) stays put.
@@ -55,7 +53,7 @@ void main() {
     float sway = texturedProp
                      ? (isRigid(aParams) ? 0.0
                                          : clamp(aPos.y * 1.2, 0.0, 0.8))
-                 : leafCard ? 0.85
+                 : sprig ? 0.55 + 0.35 * sprigAt.w
                             : aUv.x;
 
     // Distance fade, per category: trees carry to the fog line, rocks
@@ -85,9 +83,15 @@ void main() {
     world.xz += uWindDirInfo.xy * 0.96 *
                 (gust * 0.07 * uWindInfo.y * sway * aPosScale.w * fade);
 
+    if (sprig) { // each twig stirs on its own
+        world += normal * (sin(uWindInfo.x * 2.3 + sprigAt.y * 1.7 +
+                               aParams.z) *
+                           0.018 * uWindInfo.y * sprigAt.w * aPosScale.w);
+    }
+
     vCardUv = kNoCardUv;
     // Winter leaf fall: a per-card hash against (global fall x the
-    // slot's seasonality) collapses the quad — deciduous crowns thin to
+    // slot's seasonality) drops the card — deciduous crowns thin to
     // bare branches, evergreens (seasonality 0) keep every needle. The
     // shadow caster runs the SAME rule (shadow_prop.vert).
     // The fire's own leaf fall (chantier ESPRITS E3.e): a burnt tree's
@@ -95,43 +99,24 @@ void main() {
     // cell regrows — the same collapse rule as winter.
     float burn = fireCanopyAt(aPosScale.xz);
     bool dropped = false;
-    if (leafCard) {
+    if (sprig) {
         float fall = max(uSeasonInfo.y * uLeafSeason[int(slot)].a, burn);
         if (fall > 0.0) {
-            float h = fract(sin(dot(aPosScale.xyz + aPos,
+            float h = fract(sin(dot(aPosScale.xyz + vec3(sprigAt.y),
                                     vec3(12.9898, 78.233, 45.164))) *
                             43758.5453);
             dropped = h < fall;
         }
     }
-    if (leafCard && !dropped) {
-        // Screen-aligned expansion: viewProj rows 0/1 are the camera
-        // right/up directions (projection only scales them).
-        vec3 camRight = normalize(
-            vec3(uViewProj[0][0], uViewProj[1][0], uViewProj[2][0]));
-        vec3 camUp = normalize(
-            vec3(uViewProj[0][1], uViewProj[1][1], uViewProj[2][1]));
-        vec2 corner = cardCorner(aUv, slot);
-        // Mirror pass: the card re-aims at the mirrored camera, so its
-        // winding does not flip like static geometry's under the pass's
-        // inverted front face — flip the corners to match (the mirrored
-        // mask uv is invisible on a leaf-cluster cutout).
-        if (uLeafLodInfo.z > 0.5) {
-            corner.x = -corner.x;
-        }
-        world += (camRight * corner.x + camUp * corner.y) *
-                 (aPosScale.w * fade);
-        // Corners are exactly +-halfSize: the sign recovers the mask
-        // uv; u lands in the card's atlas slot.
-        vec2 uv01 = sign(corner) * 0.5 + 0.5;
-        vCardUv = vec2((uv01.x + slot) / kPropCardSlotCount, uv01.y);
+    if (sprig) {
+        vCardUv = vec2((sprigAt.z + slot) / kPropCardSlotCount, sprigAt.w);
     }
 
     vPropUv = texturedProp ? aUv : kNoPropUv;
     // The bark lane packs flag + yaw — the frag needs the instance yaw
     // to move between world and object space for the triplanar
     // normal/parallax.
-    bool bark = !leafCard && !texturedProp && isBark(aUv);
+    bool bark = !sprig && !texturedProp && isBark(aUv);
     vObjPos = vec4(aPos * aPosScale.w, barkLane(bark, yaw));
     vObjNormal = aNormal;
     vNormal = normal;
@@ -150,5 +135,6 @@ void main() {
                               distance(world.xz, uCameraPos.xz));
     }
     vPresence = presence;
-    gl_Position = uViewProj * vec4(world, 1.0);
+    gl_Position = sprig && dropped ? vec4(2.0, 0.0, 2.0, 1.0) // off the screen
+                                   : uViewProj * vec4(world, 1.0);
 }

@@ -217,6 +217,63 @@ altitude = [-9000.0, -150.0]  # metres above the snow line
   `abundance` of one to 0: that frees its place for yours.
 - In the console, `flora` tells the climate under the camera and what grows there.
 
+## Trees and shrubs
+
+Each species is a `TreeSpeciesForm` (`base/trees.toml`). As for the grass, a
+species states its climate and grows where the land has it.
+
+```toml
+[[records]]
+form = "YOUR-GUID"
+type = "TreeSpeciesForm"
+new = true
+[records.fields]
+editorId = "TreeMaple"
+habit = "Broadleaf"        # "Broadleaf", "Conifer", "Shrub"
+order = 1                  # low = first served
+height = 16.0              # metres, a grown tree
+trunkRadius = 0.3
+crownBase = 0.25           # where the crown starts, share of the height
+crownWidth = 0.8           # share of the height
+leader = 0.45              # how far up the crown the trunk stays one
+leafShape = "Lobed"        # "Ovate", "Lobed", "Toothed", "Rounded",
+                           # "Narrow", "Needles", "Tufts"
+leafLength = 0.12
+leafColour = [0.055, 0.12, 0.022]   # linear
+autumnColour = [0.5, 0.08, 0.02]
+temperature = [-0.4, 0.2]  # as BiomeForm
+wetness = [0.0, 0.8]
+altitude = [-9.0, 0.7]     # share of the tree line
+```
+
+- A conifer also has `storey`, `storeyLimbs`, `limbAngle`, `limbAngleTop`,
+  `limbCurl` and `bare` (the needle-less share of a limb).
+- At most **seven** broadleaves, **five** conifers and **four** shrubs grow
+  together; the last in `order` are left out. `abundance = 0` frees a place.
+- `solid = true` replaces the leafy twigs by a few solid lumps, for a stylized
+  look (`solidLumps`, `solidSize`, `solidFlatten`).
+
+### Making a tree without writing a line
+
+In the game, **F3** (edit mode), then **Scenes → Tree creation**:
+
+1. Pick a species close to what you want, type a name, **New from this one**.
+2. Shape it. Three trees grow side by side as you turn the knobs, because no two
+   in the forest are the same; **Other seeds** shows more. Hover a label for
+   what it does. *Seen from* shows the cheaper trees drawn far away, *Autumn*
+   and *Leaves fallen* the year.
+3. **Save**: it grows in your own game from its next start
+   (`data/mods/tree-species.toml`).
+4. **Export as a mod** writes that species alone to `data/mods/<name>.toml`, and
+   tells the lines others add to their `plugins.toml`.
+
+You can also change the game's own species: only the knobs you turned are
+written, so two mods that change different knobs of the same oak get along.
+**Revert** puts one back as the game ships it.
+
+To see a species without starting the game:
+`cooker tree-bench <gameDir> sheet.bmp TreeMaple 8`.
+
 ## A generated world you can edit
 
 The world of the game is generated from a seed: terrain, villages, houses,

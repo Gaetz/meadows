@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "engine/core/Assert.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Jobs.hpp"
 #include "engine/render/MeshVertexLayout.hpp"
@@ -15,7 +16,7 @@
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/assets/VertexAoCache.hpp"
 #include "engine/platform/Paths.hpp"
-#include "engine/render/landscape/TreeGenerator.hpp"
+#include "engine/render/landscape/TreeSpecies.hpp"
 #include "engine/rhi/CommandBuffer.hpp"
 #include "engine/rhi/Device.hpp"
 
@@ -25,7 +26,7 @@ namespace render {
 using core::hashU32;
 
 void VegetationSystem::rebuildLeafMask(rhi::Device& device) {
-    constexpr u32 kMaskSize = 256;
+    constexpr u32 kMaskSize = 512;
     // Full mip chain when the device can fill it — alpha-tested cards
     // shrink to a few pixels at the ring edge; base-level-only sampling
     // there is pure shimmer.
@@ -40,34 +41,35 @@ void VegetationSystem::rebuildLeafMask(rhi::Device& device) {
     // unclaimed slots copy slot 0 (a mis-set style never shows holes).
     // The per-slot SEASON table (autumn tint + seasonality) rides the
     // same claim pass — the shaders read it from the frame UBO.
-    array<std::optional<ColonizedTreeParams>, kLeafStyleCount> claims {};
-    claims[0] = colonizedTreeParams;
-    const auto claim = [&](const TreeSpecies& species) {
-        if (!species.colonized) {
-            return;
+    const TreeSpeciesParams plain;
+    array<const TreeSpeciesParams*, kLeafStyleCount> grown {};
+    const auto take = [&](const std::optional<TreeSpecies>& slot) {
+        if (slot && slot->grown) {
+            grown[static_cast<size_t>(
+                glm::clamp(slot->leafSlot, 0, kLeafStyleCount - 1))] =
+                slot->grown.get();
         }
-        const u32 slot = static_cast<u32>(
-            glm::clamp(species.params.leafStyle, 0, kLeafStyleCount - 1));
-        claims[slot] = species.params;
     };
-    for (u32 i = 0; i < kTreeVariants; ++i) {
-        if (treeSpecies[i]) {
-            claim(*treeSpecies[i]);
-        }
+    for (const auto& slot : treeSpecies) {
+        take(slot);
     }
-    if (bushSpecies) {
-        claim(*bushSpecies);
+    for (const auto& slot : bushSpecies) {
+        take(slot);
     }
     vector<u8> pixels(static_cast<size_t>(kMaskSize) * kMaskSize *
                       kLeafStyleCount * 4);
     const u32 atlasWidth = kMaskSize * kLeafStyleCount;
     for (u32 slot = 0; slot < static_cast<u32>(kLeafStyleCount); ++slot) {
-        const ColonizedTreeParams& p =
-            claims[slot] ? *claims[slot] : *claims[0];
-        leafSeasonTable[slot] = { p.autumnTint.x, p.autumnTint.y,
-                                  p.autumnTint.z, p.seasonality };
-        const vector<u8> tile = generateLeafMaskPixels(
-            kMaskSize, meshSeed, p, claims[slot] ? p.leafShape : 0);
+        const TreeSpeciesParams& species =
+            grown[slot] != nullptr ? *grown[slot] : plain;
+        leafSeasonTable[slot] =
+            Vec4 { species.autumnColour, species.seasonality };
+        leafColourTable[slot] = Vec4 { species.leafColour, 1.0f };
+        if (grown[slot] == nullptr && slot != 0) {
+            continue; // nobody's tile (0 is the plain species')
+        }
+        const vector<u8> tile =
+            sprigPixels(kMaskSize, hashU32(slot), species);
         for (u32 row = 0; row < kMaskSize; ++row) {
             std::memcpy(&pixels[(static_cast<size_t>(row) * atlasWidth +
                                  slot * kMaskSize) *
@@ -148,55 +150,11 @@ void VegetationSystem::createVariantMeshes(rhi::Device& device,
         const u32 seed = hashU32(terrainSeed) + i * 977u;
         switch (familyOf(i)) {
         case PropFamily::Tree: {
-            const TreeSpecies species = speciesFor(i);
-            const auto tree = [&](u32 lod) {
-                return species.colonized
-                           ? generateColonizedTree(seed, lod,
-                                                   species.params)
-                           : generateTree(seed, lod, species.lobes);
-            };
-            uploadVariantMesh(device, i, baked(tree(2), 0.6f));
-            uploadLowDetailMesh(device, i, baked(tree(1), 0.6f));
-            // Bare-icosahedron lobes (~150 tris/tree) for the far
-            // ring — same seed, same composition, facets invisible there.
-            uploadUltraDetailMesh(device, i, baked(tree(0), 0.6f));
-            if (species.colonized) {
-                // Hero-near twin: 24-sided wood for the camera chunk.
-                uploadNearDetailMesh(device, i, baked(tree(3), 0.6f));
-                // Far-cascade caster: solid metaball blobs, no AO bake
-                // (depth-only) — see generateColonizedTreeShadowProxy.
-                uploadShadowProxyMesh(
-                    device, i,
-                    generateColonizedTreeShadowProxy(seed,
-                                                     species.params));
-            }
+            uploadTree(device, i, buildTree(speciesFor(i), seed));
             break;
         }
         case PropFamily::Bush:
-            if (bushSpecies) {
-                // A knee-high colonized canopy: real branches + card
-                // foliage, three LODs like the trees.
-                const auto bush = [&](u32 lod) {
-                    return bushSpecies->colonized
-                               ? generateColonizedTree(
-                                     seed, lod, bushSpecies->params)
-                               : generateTree(seed, lod,
-                                              bushSpecies->lobes);
-                };
-                uploadVariantMesh(device, i, baked(bush(2), 0.55f));
-                uploadLowDetailMesh(device, i, baked(bush(1), 0.55f));
-                uploadUltraDetailMesh(device, i, baked(bush(0), 0.55f));
-                if (bushSpecies->colonized) {
-                    uploadShadowProxyMesh(
-                        device, i,
-                        generateColonizedTreeShadowProxy(
-                            seed, bushSpecies->params, /*blobs=*/8,
-                            /*wood=*/false));
-                }
-            } else {
-                uploadVariantMesh(device, i,
-                                  baked(generateBush(seed), 0.55f));
-            }
+            uploadTree(device, i, buildTree(speciesFor(i), seed));
             break;
         case PropFamily::Rock:
         case PropFamily::Outcrop: {
@@ -306,22 +264,11 @@ void VegetationSystem::growVariantExtent(u32 variant, const MeshData& mesh) {
     }
     VariantExtent& extent = variantExtents[variant];
     for (const MeshVertex& v : mesh.vertices) {
-        // A leaf card is a degenerate quad the vertex shader expands by
-        // its corner (PropEncoding.hpp), toward the camera or the light:
-        // any direction.
-        f32 card = 0.0f;
-        if (v.uv.x < propenc::kCardThreshold) {
-            const f32 slot = std::floor((-v.uv.x + propenc::kCardThreshold) /
-                                        -propenc::kCardSlotStep);
-            const f32 cornerX = v.uv.x - propenc::kCardFlagBias +
-                                slot * -propenc::kCardSlotStep;
-            card = glm::length(Vec2 { cornerX, v.uv.y });
-        }
         extent.radial = glm::max(
             extent.radial,
-            glm::length(Vec2 { v.position.x, v.position.z }) + card);
-        extent.top = glm::max(extent.top, v.position.y + card);
-        extent.bottom = glm::min(extent.bottom, v.position.y - card);
+            glm::length(Vec2 { v.position.x, v.position.z }));
+        extent.top = glm::max(extent.top, v.position.y);
+        extent.bottom = glm::min(extent.bottom, v.position.y);
     }
     extent.known = true;
 }
@@ -598,6 +545,12 @@ void VegetationSystem::rebuildTreeBarkGroups(rhi::Device& device) {
             variantMeshes[i].albedoGroup =
                 matterGroup(device, glm::min<u32>(variantBark[i], 1u));
         }
+        for (u32 i = 0; i < kBushVariants; ++i) {
+            if (const TreeSpeciesParams* shrub = grownAt(kFirstBush + i)) {
+                variantMeshes[kFirstBush + i].albedoGroup =
+                    matterGroup(device, glm::min<u32>(shrub->bark, 1u));
+            }
+        }
     }
     // Generated rock slots draw their stone set; a slot a textured scan
     // overrides keeps its own albedo group.
@@ -699,10 +652,50 @@ void VegetationSystem::destroyVariantMeshes(rhi::Device& device) {
 
 VegetationSystem::TreeSpecies VegetationSystem::speciesFor(
     u32 slot) const {
-    if (slot < kTreeVariants && treeSpecies[slot]) {
-        return *treeSpecies[slot];
+    const bool bush = familyOf(slot) == PropFamily::Bush;
+    const auto& wired = bush ? bushSpecies[slot - kFirstBush]
+                             : treeSpecies[glm::min(slot, kTreeVariants - 1)];
+    if (wired && wired->grown) {
+        return *wired;
     }
-    return { colonizationTrees, lobeTreeParams, colonizedTreeParams };
+    TreeSpeciesParams plain;
+    if (bush) {
+        plain.habit = TreeHabit::Shrub;
+        plain.height = 1.2f;
+        plain.trunkRadius = 0.05f;
+        plain.crownBase = 0.05f;
+        plain.crownWidth = 1.3f;
+        plain.sprigLength = 0.4f;
+        plain.leafLength = 0.05f;
+    }
+    return { std::make_shared<const TreeSpeciesParams>(plain), 0 };
+}
+
+VegetationSystem::TreeLevels VegetationSystem::buildTree(
+    const TreeSpecies& species, u32 seed) {
+    TreeLevels tree;
+    const GrownPlant plant = growPlant(seed, *species.grown);
+    for (u32 level = 0; level < tree.mesh.size(); ++level) {
+        tree.mesh[level] =
+            plantMesh(plant, *species.grown, seed, level, species.leafSlot);
+    }
+    tree.caster = plantShadowProxy(plant, *species.grown, seed);
+    return tree;
+}
+
+void VegetationSystem::uploadTree(rhi::Device& device, u32 variant,
+                                  const TreeLevels& tree) {
+    uploadVariantMesh(device, variant, tree.mesh[2]);
+    uploadLowDetailMesh(device, variant, tree.mesh[1]);
+    uploadUltraDetailMesh(device, variant, tree.mesh[0]);
+    // Trees alone own a cull group for this level (kGroupBase): a bush's
+    // would write into another variant's draws.
+    if (variant < kTreeVariants && !tree.mesh[3].vertices.empty()) {
+        uploadNearDetailMesh(device, variant, tree.mesh[3]);
+    }
+    if (!tree.caster.vertices.empty()) {
+        uploadShadowProxyMesh(device, variant, tree.caster);
+    }
 }
 
 void VegetationSystem::reseedVariantMeshesAsync(core::JobSystem& jobs,
@@ -718,42 +711,21 @@ void VegetationSystem::reseedVariantMeshesAsync(core::JobSystem& jobs,
     meshSeed = seed;
     auto job = std::make_shared<ReseedJob>();
     job->seed = seed;
-    job->total = 0;
+    job->total = kTreeVariants;
     for (u32 i = 0; i < kTreeVariants; ++i) {
         job->species[i] = speciesFor(i);
-        job->total += job->species[i].colonized ? 5u : 3u;
     }
-    job->aoCacheDir =
-        platform::executableDir() / "data" / "cache" / "ao";
     reseedJob = job;
     jobs.enqueue([job, jobsRef = &jobs] {
         core::JobProbe::Scope probe { &jobsRef->probe(), "vegReseed" };
-        // Pure CPU (mesh generation + content-keyed AO bake) — the
-        // MeshCache decode-worker pattern; only the sptr is captured.
-        const auto baked = [&](MeshData mesh) {
-            assets::applyContentKeyedVertexAo(mesh, job->aoCacheDir, 0.6f);
-            return mesh;
-        };
+        // Pure CPU: only the sptr is captured.
         for (u32 i = 0; i < kTreeVariants; ++i) {
-            const TreeSpecies& species = job->species[i];
-            const u32 variantSeed = hashU32(job->seed) + i * 977u;
-            const u32 lodCount = species.colonized ? 4u : 3u;
-            for (u32 lod = 0; lod < lodCount; ++lod) {
-                if (jobsRef->isStopping()) {
-                    return; // abandonable at shutdown: never marks done
-                }
-                job->lods[i][lod] = baked(
-                    species.colonized
-                        ? generateColonizedTree(variantSeed, lod,
-                                                species.params)
-                        : generateTree(variantSeed, lod, species.lobes));
-                job->completed.fetch_add(1, std::memory_order_release);
+            if (jobsRef->isStopping()) {
+                return; // abandonable at shutdown: never marks done
             }
-            if (species.colonized) {
-                job->casters[i] = generateColonizedTreeShadowProxy(
-                    variantSeed, species.params);
-                job->completed.fetch_add(1, std::memory_order_release);
-            }
+            job->trees[i] = buildTree(job->species[i],
+                                      hashU32(job->seed) + i * 977u);
+            job->completed.fetch_add(1, std::memory_order_release);
         }
         job->done.store(true, std::memory_order_release);
     });
@@ -778,13 +750,7 @@ void VegetationSystem::pumpReseed(rhi::Device& device) {
             continue; // authored meshes keep their single level
         }
         variantMeshes[i] = {}; // clears a stale caster on an algo switch
-        uploadVariantMesh(device, i, job->lods[i][2]);
-        uploadLowDetailMesh(device, i, job->lods[i][1]);
-        uploadUltraDetailMesh(device, i, job->lods[i][0]);
-        if (job->species[i].colonized) {
-            uploadNearDetailMesh(device, i, job->lods[i][3]);
-            uploadShadowProxyMesh(device, i, job->casters[i]);
-        }
+        uploadTree(device, i, job->trees[i]);
     }
     rebuildLeafMask(device); // its knobs ride the same panel
     if (reseedQueued) {
@@ -796,11 +762,15 @@ void VegetationSystem::pumpReseed(rhi::Device& device) {
 }
 
 void VegetationSystem::setShowcase(rhi::Device& device,
-                                   const vector<Instance>& list,
-                                   u32 variant) {
+                                   const vector<Instance>& list, u32 variant,
+                                   bool row) {
     showcaseInstances.reset();
     showcaseVariant = glm::min(variant, kVariantCount - 1);
     showcaseCount = static_cast<u32>(list.size());
+    showcaseRow = row;
+    ENGINE_ASSERT_MSG(!row || showcaseVariant + showcaseCount <= kVariantCount,
+                      "a showcase row of {} runs past the variants",
+                      showcaseCount);
     if (list.empty()) {
         return;
     }

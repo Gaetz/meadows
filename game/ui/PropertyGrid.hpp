@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 #include "data/plugins/EditSession.hpp"
 #include "engine/reflect/ValueText.hpp"
 
@@ -14,6 +16,16 @@ namespace game {
 //
 // Returns true when a field was committed this frame.
 bool drawPropertyGrid(data::EditSession& session, const core::Guid& id);
+
+// The same widgets for the named fields alone, in the order given and under
+// readable labels: a tool scene lays a form out in groups of its own.
+struct GridField {
+    const char* name;  // as reflected
+    const char* label; // as shown
+    const char* hint;  // on hover, may be null
+};
+bool drawPropertyFields(data::EditSession& session, const core::Guid& id,
+                        std::span<const GridField> fields);
 
 // The same grid over a PLAIN reflected object (no EditSession, no
 // undo): the tuning pupitres edit a live struct and commit through the

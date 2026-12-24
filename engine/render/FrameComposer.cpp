@@ -85,7 +85,6 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
         .grassBaseTint = in.grassBaseTint,
         .grassTipTint = in.grassTipTint,
         // BASE too: the reflection pass draws the tree cards.
-        .leafLodInfo = in.leafLodInfo,
         // BASE too: the fog applies in the reflection as well.
         .fogSunInfo = { in.atmos.fogSunScatter, in.atmos.fogSunPhase, 0.0f,
                         0.0f },
@@ -112,8 +111,9 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
     // array<>): season lanes are BASE — the reflection pass must show
     // the same autumn/bare canopies as the main view.
     base.seasonInfo = { in.seasonAutumn, in.seasonLeafFall, 0.0f, 0.0f };
-    for (u32 i = 0; i < 8; ++i) {
+    for (u32 i = 0; i < in.leafSeason.size(); ++i) {
         base.leafSeason[i] = in.leafSeason[i];
+        base.leafColour[i] = in.leafColour[i];
     }
     base.splatDetailInfo = { in.splatBlendDepth, in.terrainTintStrength,
                              in.splatDetailFade, in.pomDistance };

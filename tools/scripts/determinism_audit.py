@@ -45,8 +45,8 @@ SCOPE = [
     'world/building',
     'world/dungeon',
     'engine/render/landscape/VegetationScatter.cpp',
-    'engine/render/landscape/SpaceColonizationTree.cpp',
-    'engine/render/landscape/TreeGenerator.cpp',
+    'engine/render/landscape/TreeWood.cpp',
+    'engine/render/landscape/TreeGrowth.cpp',
     'engine/render/landscape/GrassSystem.cpp',
     'game/MapBaker.cpp',
 ]

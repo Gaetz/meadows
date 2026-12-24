@@ -85,7 +85,7 @@ TEST_CASE("vertex AO: zero strength is a strict no-op") {
 #include <filesystem>
 #include <fstream>
 
-#include "engine/render/landscape/TreeGenerator.hpp"
+#include "engine/render/landscape/TreeSpecies.hpp"
 #include "engine/rock/Rock.hpp"
 
 namespace {
@@ -145,10 +145,14 @@ vector<f32> occlusionByEveryTriangle(const render::MeshData& mesh,
 } // namespace
 
 TEST_CASE("the occlusion's box hierarchy misses no triangle, to the bit") {
+    const auto tree = [](u32 seed, u32 level) {
+        const render::TreeSpeciesParams species;
+        return render::plantMesh(render::growPlant(seed, species), species,
+                                 seed, level, 0);
+    };
     for (const u32 seed : { 3u, 1337u }) {
         for (const render::MeshData& mesh :
-             { render::generateColonizedTree(seed, 0),
-               render::generateTree(seed, 1),
+             { tree(seed, 0), tree(seed, 1),
                rock::bakeRock(rock::paramsFor(rock::baseType(
                                                   rock::RockShape::Boulder),
                                               seed),

@@ -68,6 +68,12 @@ public:
     // Ops recorded outside a gesture group alone.
     void undo();
     void redo();
+    // What was done so far can no longer be undone: a tool that reads an
+    // earlier layer back as edits starts from there.
+    void forgetHistory() {
+        undoStack.clear();
+        redoStack.clear();
+    }
 
     class Gesture {
     public:

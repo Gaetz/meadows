@@ -1931,12 +1931,6 @@ void WorldRenderer::recordReflection(engine::FrameContext& frame, const RenderVi
         reflectionUniforms.cameraPos = { camera.position.x,
                                          2.0f * waterY - camera.position.y,
                                          camera.position.z, 1.0f };
-        // Billboard leaf cards re-aim at the MIRRORED camera in
-        // tree.vert, so unlike static geometry their screen winding does
-        // NOT flip with this pass's clockwise front face — they would be
-        // back-face culled (leafless reflected trees). The flag makes
-        // tree.vert flip the card corners to match.
-        reflectionUniforms.leafLodInfo.z = 1.0f;
         frame.device.updateBuffer(reflectionUbo, &reflectionUniforms,
                                   sizeof(reflectionUniforms), 0);
 
@@ -2189,7 +2183,11 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
                 static_cast<f32>(render::TreeImpostorAtlas::kElevations),
                 render::TreeImpostorAtlas::kElevationStep
             };
-            farImpostorPush.variants = in.trees.variants;
+            for (u32 v = 0; v < in.trees.variants.size(); ++v) {
+                Vec4& pair = farImpostorPush.variants[v / 2];
+                (v % 2 == 0 ? pair.x : pair.z) = in.trees.variants[v].x;
+                (v % 2 == 0 ? pair.y : pair.w) = in.trees.variants[v].y;
+            }
             for (u32 ring = 0; ring < kFarRingCount; ++ring) {
                 if (farRingEnabled(ring)) {
                     // The mean of what a block stands proud of its
@@ -2880,6 +2878,7 @@ FrameComposerInputs WorldRenderer::composerInputs(
         .seasonAutumn = tuning.seasonAutumn,
         .seasonLeafFall = tuning.seasonLeafFall,
         .leafSeason = vegetation.leafSeason(),
+        .leafColour = vegetation.leafColour(),
         .debugBuffer = tuning.debugBuffer,
         .stylized = tuning.stylized,
         .tonemap = tuning.tonemap,
@@ -2920,9 +2919,6 @@ FrameComposerInputs WorldRenderer::composerInputs(
                             grass.renderTuning.brightMax,
                             grass.renderTuning.turfReach, 0.0f },
         .grassFlora = grass.scatterTuning.flora.get(),
-        .leafLodInfo = { vegetation.colonizedTreeParams.leafSolidStart,
-                         vegetation.colonizedTreeParams.leafSolidEnd, 0.0f,
-                         0.0f },
         .stylizedDiffuseInfo = tuning.stylizedDiffuse,
         .stylizedShadowInfo = tuning.stylizedShadow,
         .stylizedSpecInfo = tuning.stylizedSpec,

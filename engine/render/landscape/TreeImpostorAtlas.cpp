@@ -120,7 +120,6 @@ void TreeImpostorAtlas::bake(
             u.windInfo = Vec4 { 0.0f };
             u.fireScorchInfo.w = 0.0f;
             u.postInfo.z = 0.0f;
-            u.leafLodInfo.z = 0.0f;
             u.stormInfo = Vec4 { 0.0f };
             const u32 i = e * kAzimuths + a;
             device.updateBuffer(viewUbos[i], &u, sizeof(u), 0);

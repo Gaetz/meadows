@@ -98,10 +98,11 @@ public:
     // far_tree's push block (mirrors ImpostorPush in the shaders, change
     // both together): info.x = the baked atlas look (0 = analytic
     // discs, the A/B), y = azimuths, z = elevation rings, w = ring step
-    // (rad); variants = TreeSilhouette::variants.
+    // (rad); variants from TreeSilhouette::variants.
     struct ImpostorPush {
         Vec4 info {};
-        array<Vec4, VegetationSystem::kTreeVariants> variants {};
+        // Two variants a vector: fit / height, crown start / height.
+        array<Vec4, (VegetationSystem::kTreeVariants + 1) / 2> variants {};
         Vec4 horizon {}; // far_horizon.glsl's info; draw() fills it
     };
     // The ring's relief light (far_horizon.glsl): the terrain's horizon

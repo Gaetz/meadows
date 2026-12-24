@@ -145,12 +145,6 @@ layout(std140, binding = 0) uniform FrameUbo {
     // ambient floor (fraction of classic - grid-border seam killer),
     // w unused.
     vec4 uGiBandInfo;
-    // Foliage-card leaf cutout -> solid ramp (tree.frag/shadow_prop.frag):
-    // xy = mip window start/end of the blend. z = mirror-pass flag (the
-    // planar reflection sets 1): billboard cards re-aim at the mirrored
-    // camera, so their winding does NOT flip with the pass's inverted
-    // front face - tree.vert flips the card corners instead. w unused.
-    vec4 uLeafLodInfo;
     // Fog sun single-scatter: x = strength (weather-crossfaded), y = phase
     // exponent, z = volumetric march reach (m) - the analytic fog of the
     // surfaces starts where the march ends (froxel reach, or 1400 for the
@@ -246,7 +240,7 @@ layout(std140, binding = 0) uniform FrameUbo {
     vec4 uSeasonInfo;
     // Per leaf-mask atlas slot: rgb = autumn tint, a = seasonality
     // (0 = evergreen - conifers keep needles and color).
-    vec4 uLeafSeason[8];
+    vec4 uLeafSeason[16];
     // Splat material detail (docs/PAYSAGE.md sec. 1.6): x = height-blend band
     // depth (0 = plain weighted blend), y = macro tint strength (0 = off),
     // z = detail-normal fade end (m), w = parallax occlusion reach
@@ -439,6 +433,9 @@ layout(std140, binding = 0) uniform FrameUbo {
     // lifted, y = how far the bright ones are held, z = detail strength,
     // w = 1 when on.
     vec4 uLocalExposureInfo;
+    // Per leaf-mask atlas slot: rgb = the leaves' own colour (what the
+    // vertices shade), a = 1 when the slot pictures sprigs (TreeSpecies.hpp).
+    vec4 uLeafColour[16];
 };
 
 #endif

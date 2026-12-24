@@ -278,101 +278,26 @@ void RenderTuningPanels::drawPerfPanel(render::WorldRenderer& r,
     ImGui::Text("total: %.2f Mtri", terrainMTri + vegMTri + grassMTri);
 }
 
-bool RenderTuningPanels::drawTreeKnobs(render::WorldRenderer& r) {
-    // Every knob reports dirty on RELEASE — regen meshes only,
-    // scatter/instances stay. New content re-bakes AO once
-    // (content-keyed disk cache). Labels and order ride the lane tables
-    // (game/scenes/RenderTuningIo.hpp); the ranges are the tree Forms'
-    // reflected metadata.
-    bool dirty = false;
-
-    if (ImGui::CollapsingHeader("Lobe trees (classic)")) {
-        render::LobeTreeParams& p = r.vegetationSystem().lobeTreeParams;
-        dirty |= drawLanes<kLobeTrunk>(p);
-        dirty |= drawLanes<kLobeBranchCount>(p);
-        dirty |= drawLanes<kLobeCrown>(p);
-    }
-    if (ImGui::CollapsingHeader("Space colonization",
-                                ImGuiTreeNodeFlags_DefaultOpen)) {
-        render::ColonizedTreeParams& p =
-            r.vegetationSystem().colonizedTreeParams;
-        ImGui::SeparatorText("Skeleton (Runions)");
-        dirty |= drawLanes<kColonizedGrowth>(p);
-        dirty |= drawLanes<kColonizedAttractors>(p);
-        dirty |= drawLanes<kColonizedPipe>(p);
-        ImGui::SeparatorText("Wood");
-        dirty |= drawLanes<kColonizedTubeSides>(p);
-        dirty |= drawLanes<kColonizedWood>(p);
-        dirty |= drawLanes<kColonizedCurveSubdiv>(p);
-        dirty |= drawLanes<kColonizedWoodNoise>(p);
-        dirty |= drawLanes<kColonizedFlareLobes>(p);
-        ImGui::SeparatorText("Bark material (live, no rebuild)");
-        drawLanes<kColonizedBark>(p);
-        ImGui::ColorEdit3("Bark tint", &p.barkTint.x,
-                          ImGuiColorEditFlags_Float);
-        ImGui::SeparatorText("Crown envelope");
-        dirty |= drawLanes<kColonizedCrown>(p);
-        ImGui::SeparatorText("Conifer habit");
-        dirty |= drawLanes<kColonizedConifer>(p);
-        ImGui::SeparatorText("Leaf style (atlas slot + season)");
-        dirty |= drawLanes<kColonizedLeafStyle>(p);
-        const char* kShapes =
-            "Pointed ellipse\0Needles\0Rounded\0Lobed\0Serrated\0";
-        dirty |= ImGui::Combo("Leaf shape", &p.leafShape, kShapes);
-        dirty |= ImGui::ColorEdit3("Autumn tint", &p.autumnTint.x,
-                                   ImGuiColorEditFlags_Float);
-        dirty |= drawLanes<kColonizedSeason>(p);
-        ImGui::SeparatorText("Foliage SDF + cards");
-        dirty |= drawLanes<kColonizedFoliage>(p);
-        ImGui::SeparatorText("Leaf mask (card texture)");
-        dirty |= drawLanes<kColonizedLeafCount>(p);
-        dirty |= drawLanes<kColonizedLeafSize>(p);
-        // Live shader window (uLeafLodInfo) — no rebuild.
-        drawLanes<kColonizedLeafLod>(p);
-    }
-    return dirty;
-}
-
 void RenderTuningPanels::drawTreeBuilderPanel(render::WorldRenderer& r) {
-    render::VegetationSystem& vegetation = r.vegetationSystem();
-    bool dirty = false;
-    if (ImGui::Checkbox("Space-colonization trees (A/B)",
-                        &vegetation.colonizationTrees)) {
-        dirty = true;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Regenerate")) {
-        dirty = true;
-    }
-    // The CLAUDE.md §5 round trip: the scene captures the live params
-    // into the tuning records and writes the overlay plugin.
-    if (ImGui::Button("Save render tuning (mods/render-tuning.toml)")) {
-        r.requestSaveTuning();
-    }
-
-    // Bark pick per tree slot (oak / spruce) — group rebuild lands at
-    // the next update() safe point.
-    if (vegetation.barkLoaded() && ImGui::TreeNode("Bark")) {
-        static const char* kBarkNames[] = { "Oak", "Spruce" };
-        static const char* kSlotNames[] = {
-            "Slot 0 (broadleaf)", "Slot 1 (broadleaf)",
-            "Slot 2 (broadleaf)", "Slot 3 (conifer)", "Slot 4 (conifer)",
-        };
-        for (u32 i = 0; i < render::VegetationSystem::kTreeVariants;
-             ++i) {
-            int pick = vegetation.variantBark[i];
-            if (ImGui::Combo(kSlotNames[i], &pick, kBarkNames, 2)) {
-                vegetation.variantBark[i] = static_cast<u8>(pick);
-                vegetation.barkGroupsDirty = true;
-            }
+    ImGui::TextWrapped("The species are edited in the Tree creation scene "
+                       "(edit mode, F3, then Scenes): what it saves grows "
+                       "here.");
+    ImGui::SeparatorText("The trees through the year");
+    drawLanes<kSeasons>(r.tuning);
+    ImGui::SeparatorText("What stands in each slot");
+    const render::VegetationSystem& vegetation = r.vegetationSystem();
+    const auto line = [&](u32 variant, const char* slot) {
+        if (const auto* species = vegetation.grownAt(variant)) {
+            ImGui::BulletText("%s: %.1f m tall, trunk %.0f cm", slot,
+                              species->height, species->trunkRadius * 200.0f);
         }
-        ImGui::TreePop();
+    };
+    for (u32 i = 0; i < render::VegetationSystem::kTreeVariants; ++i) {
+        line(i, i < render::VegetationSystem::kBroadleafVariants ? "broadleaf"
+                                                                 : "conifer");
     }
-
-    dirty |= drawTreeKnobs(r);
-
-    if (dirty) {
-        r.requestReseedVegetation();
+    for (u32 i = 0; i < render::VegetationSystem::kBushVariants; ++i) {
+        line(render::VegetationSystem::kFirstBush + i, "shrub");
     }
 }
 
@@ -439,15 +364,6 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
         // 80-face twins within; 20-face ultra beyond.
         rangedSliderInt<&Tuning::vegLowDetailRadius>(
             "Veg low-detail radius", vegetation.lowDetailRadius);
-        // EXPERIMENT (feature/space-colonization-trees): Runions skeleton
-        // + SDF-normal cross-plane foliage vs the solid-lobe trees. The
-        // swap re-bakes AO for the new meshes (disk-cached after once).
-        if (ImGui::Checkbox("Space-colonization trees (A/B)",
-                            &vegetation.colonizationTrees)) {
-            // applied at the render()-top safe point
-            r.requestReseedVegetation();
-        }
-        ImGui::TextDisabled("(generation knobs: Trees panel)");
         // The scene swaps the rock meshes and scatters again.
         ImGui::Checkbox("Scanned rocks (A/B)", &vegetation.scannedRocks);
         ImGui::TextDisabled("(stone knobs: Rock creation scene)");

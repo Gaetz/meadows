@@ -13,11 +13,7 @@
 //   wood / lobe        uv.x = sway weight in [0,1], uv.y = height01
 //   bark (procedural)  uv.y = kBarkUvY (below kBarkThreshold): tree.frag
 //                      samples the slot's bark triplanarly, no mesh uv.
-//   leaf card          uv.x = cardSlotBias(slot) + cornerX * halfSize,
-//                      uv.y = cornerY * halfSize (a degenerate quad the
-//                      vertex shader expands; the bias is below
-//                      kCardThreshold and steps kCardSlotStep per
-//                      leaf-mask atlas slot).
+//   sprig card         uv.x at or below kSprigBias (see sprigUv).
 //   textured prop      uv = real texture coordinates; the INSTANCE
 //                      carries the flag (next block).
 // Per INSTANCE (VegetationSystem::Instance::params):
@@ -26,18 +22,23 @@
 //       (|w| stays the fade end).
 namespace render::propenc {
 
-inline constexpr f32 kCardFlagBias = -10.0f;
-inline constexpr f32 kCardSlotStep = -20.0f;
-inline constexpr f32 kCardThreshold = -5.0f;
-inline constexpr i32 kCardSlotCount = 8; // leaf-mask atlas tiles
+inline constexpr i32 kLeafTileCount = 16; // tiles of the leaf atlas
 inline constexpr f32 kBarkUvY = -1.0f;
 inline constexpr f32 kBarkThreshold = -0.5f;
 
-// uv.x origin of a leaf card in atlas slot `slot` (clamped to the atlas).
-constexpr f32 cardSlotBias(i32 slot) {
-    return kCardFlagBias +
-           kCardSlotStep *
-               static_cast<f32>(std::clamp(slot, 0, kCardSlotCount - 1));
+// A SPRIG card (TreeSpecies.hpp): a quad that stands in space as it is, with
+// the picture of a leafy twig. uv.x = kSprigBias - slot * 2 - u, u in [0, 1];
+// uv.y = the card's number (0..255) + v * 0.5: the shaders tell the cards
+// apart by it when the leaves fall.
+inline constexpr f32 kSprigBias = -200.0f;
+inline constexpr f32 kSprigThreshold = -190.0f;
+
+inline Vec2 sprigUv(i32 slot, u32 number, f32 u, f32 v) {
+    return { kSprigBias -
+                 2.0f * static_cast<f32>(std::clamp(slot, 0,
+                                                    kLeafTileCount - 1)) -
+                 u,
+             static_cast<f32>(number & 255u) + v * 0.5f };
 }
 
 // Instance sway-phase lane of a rigid prop.

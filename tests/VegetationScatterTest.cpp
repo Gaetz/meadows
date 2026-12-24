@@ -115,7 +115,7 @@ TEST_CASE("vegetation scatter: instance buffers are frozen (golden)") {
         h *= 1099511628211ull;
     }
     MESSAGE("scatter golden hash: " << h);
-    CHECK(h == 12614828174484163251ull);
+    CHECK(h == 13799023996115356381ull);
 }
 
 TEST_CASE("scatter: boulders enter the relief the water reads") {

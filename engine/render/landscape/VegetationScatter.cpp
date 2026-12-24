@@ -14,6 +14,7 @@
 #include "engine/core/Math.hpp"
 #include "engine/render/landscape/PropEncoding.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
+#include "engine/render/landscape/TreeSpecies.hpp"
 #include "engine/terrain/PathField.hpp"
 
 namespace render {
@@ -91,6 +92,7 @@ struct Placement {
     f32 fadeEnd;
     bool textured;
     bool rigid;
+    bool drawn { false }; // the accept hook drew the variant itself
 };
 
 // How the variant slot is chosen: one RNG draw across the family's
@@ -174,6 +176,35 @@ WallsNear wallsNear(const TerrainParams& params, const Candidate& c,
     return walls;
 }
 
+// The species at home at a spot share the variant's own draw, taken here at
+// its place in the order; none at home = no draw, the caller's range stands.
+void drawSpecies(const TerrainParams& params,
+                 const vector<TreeHabitat>& species, u32 first,
+                 const Candidate& c, f32 ofTreeLine, HashRng& rng,
+                 Placement& out) {
+    constexpr size_t kMost = 32;
+    const terrain::RegionFields fields =
+        terrain::regionFieldsAt(params, c.x, c.z);
+    array<f32, kMost> upTo {};
+    const size_t count = glm::min(species.size(), kMost);
+    f32 all = 0.0f;
+    for (size_t i = 0; i < count; ++i) {
+        all += treeSuits(species[i], fields.temperature, fields.biomeWetness,
+                         ofTreeLine);
+        upTo[i] = all;
+    }
+    if (all <= 0.0f) {
+        return;
+    }
+    const f32 pick = rng.next() * all;
+    u32 kind = 0;
+    while (kind + 1 < count && pick >= upTo[kind]) {
+        ++kind;
+    }
+    out.firstVariant = first + kind;
+    out.drawn = true;
+}
+
 bool acceptTree(const ChunkScatter& chunk, const ScatterRule&,
                 const Candidate& c, HashRng& rng, Placement& out) {
     const f32 forest = aridForestAt(chunk.params, c.x, c.z);
@@ -205,6 +236,10 @@ bool acceptTree(const ChunkScatter& chunk, const ScatterRule&,
             out.scaleMin = 0.8f;
             out.scaleSpan = 1.5f - 0.8f;
             out.fadeEnd = 660.0f;
+            if (chunk.params.treeFlora) {
+                drawSpecies(chunk.params, chunk.params.treeFlora->shrubs,
+                            bushes.first, c, h01, rng, out);
+            }
             return true;
         }
         return false;
@@ -228,6 +263,11 @@ bool acceptTree(const ChunkScatter& chunk, const ScatterRule&,
     out.scaleMin = scaleMin;
     out.scaleSpan = scaleMax - scaleMin;
     out.fadeEnd = chunk.treeFadeEnd;
+    // Where none is at home the bands above decide.
+    if (chunk.params.treeFlora) {
+        drawSpecies(chunk.params, chunk.params.treeFlora->variants, 0, c, h01,
+                    rng, out);
+    }
     return true;
 }
 
@@ -403,7 +443,7 @@ bool acceptPlant(const ChunkScatter& chunk, const ScatterRule& rule,
 
 // Bushes: grassy ground, biased toward forest edges.
 bool acceptBush(const ChunkScatter& chunk, const ScatterRule& rule,
-                const Candidate& c, HashRng& rng, Placement&) {
+                const Candidate& c, HashRng& rng, Placement& out) {
     // 0.5 keeps bushes alive in the alpine biome (grassPresence 0.6);
     // arid scrub stays excluded.
     if (terrain::materialWeightsAt(chunk.params, c.x, c.z, c.h, c.n).grass <
@@ -425,8 +465,15 @@ bool acceptBush(const ChunkScatter& chunk, const ScatterRule& rule,
     }
     const f32 forest = forestAt(chunk.params, c.x, c.z);
     const f32 edge = forest * (1.0f - forest) * 4.0f;
-    return !(rng.next() >=
-             glm::max(clump * (0.35f + 0.65f * edge), fringe));
+    if (rng.next() >= glm::max(clump * (0.35f + 0.65f * edge), fringe)) {
+        return false;
+    }
+    if (chunk.params.treeFlora) {
+        drawSpecies(chunk.params, chunk.params.treeFlora->shrubs,
+                    VegetationSystem::kFirstBush, c,
+                    c.h / terrain::treeLine(chunk.params), rng, out);
+    }
+    return true;
 }
 
 // Cliff outcrops: on the steep bare faces, as many as the face is cliff.
@@ -799,7 +846,7 @@ void scatterRule(const ChunkScatter& chunk, const ScatterRule& rule, i32 cx,
         // Draw order is a CONTRACT: variant, scale, yaw, tint,
         // phase — reordering reseeds every prop in the world.
         u32 variant = p.firstVariant;
-        if (rule.pick == VariantPick::Draw) {
+        if (rule.pick == VariantPick::Draw && !p.drawn) {
             variant += glm::min(
                 static_cast<u32>(rng.next() *
                                  static_cast<f32>(p.variantCount)),

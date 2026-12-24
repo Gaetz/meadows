@@ -5,7 +5,6 @@
 #include "engine/reflect/FieldLane.hpp"
 #include "engine/render/AtmosphereParams.hpp"
 #include "engine/render/WorldRenderer.hpp"
-#include "engine/render/landscape/TreeGenerator.hpp" // by-value params
 
 namespace render {
 struct HeightPatches;
@@ -34,130 +33,7 @@ using Tuning = data::LandscapeTuningForm;
 template <typename Params, typename T>
 using WorldLane = reflect::FieldLane<Params, Tuning, T>;
 template <typename T>
-using LobeLane = reflect::FieldLane<render::LobeTreeParams, data::LobeTreeTuningForm, T>;
-template <typename T>
-using ColonizedLane = reflect::FieldLane<render::ColonizedTreeParams, data::ColonizedTreeTuningForm, T>;
-template <typename T>
 using RcLane = reflect::FieldLane<render::RcTuning, data::RcTuningForm, T>;
-
-// --- Tree builder panel: "Lobe trees (classic)" ---
-inline constexpr LobeLane<f32> kLobeTrunk[] = {
-    { &render::LobeTreeParams::trunkHeightMin, &data::LobeTreeTuningForm::trunkHeightMin, "Trunk height min" },
-    { &render::LobeTreeParams::trunkHeightMax, &data::LobeTreeTuningForm::trunkHeightMax, "Trunk height max" },
-    { &render::LobeTreeParams::trunkRadiusMin, &data::LobeTreeTuningForm::trunkRadiusMin, "Trunk radius min" },
-    { &render::LobeTreeParams::trunkRadiusMax, &data::LobeTreeTuningForm::trunkRadiusMax, "Trunk radius max" },
-    { &render::LobeTreeParams::trunkTaper, &data::LobeTreeTuningForm::trunkTaper, "Trunk taper" },
-    { &render::LobeTreeParams::lean, &data::LobeTreeTuningForm::lean, "Lean" },
-};
-inline constexpr LobeLane<i32> kLobeBranchCount[] = {
-    { &render::LobeTreeParams::branchCountMin, &data::LobeTreeTuningForm::branchCountMin, "Branches min" },
-    { &render::LobeTreeParams::branchCountMax, &data::LobeTreeTuningForm::branchCountMax, "Branches max" },
-};
-inline constexpr LobeLane<f32> kLobeCrown[] = {
-    { &render::LobeTreeParams::branchLengthMin, &data::LobeTreeTuningForm::branchLengthMin, "Branch length min" },
-    { &render::LobeTreeParams::branchLengthMax, &data::LobeTreeTuningForm::branchLengthMax, "Branch length max" },
-    { &render::LobeTreeParams::crownLobeRadiusMin, &data::LobeTreeTuningForm::crownLobeRadiusMin, "Crown lobe min" },
-    { &render::LobeTreeParams::crownLobeRadiusMax, &data::LobeTreeTuningForm::crownLobeRadiusMax, "Crown lobe max" },
-    { &render::LobeTreeParams::branchLobeRadiusMin, &data::LobeTreeTuningForm::branchLobeRadiusMin, "Branch lobe min" },
-    { &render::LobeTreeParams::branchLobeRadiusMax, &data::LobeTreeTuningForm::branchLobeRadiusMax, "Branch lobe max" },
-    { &render::LobeTreeParams::lobeFlatten, &data::LobeTreeTuningForm::lobeFlatten, "Lobe flatten" },
-    { &render::LobeTreeParams::normalSpherize, &data::LobeTreeTuningForm::normalSpherize, "Normal spherize" },
-};
-
-// --- Tree builder panel: "Space colonization" ---
-// Skeleton (Runions)
-inline constexpr ColonizedLane<f32> kColonizedGrowth[] = {
-    { &render::ColonizedTreeParams::segment, &data::ColonizedTreeTuningForm::segment, "Growth step D (m)" },
-    { &render::ColonizedTreeParams::killDistance, &data::ColonizedTreeTuningForm::killDistance, "Kill distance (m)" },
-};
-inline constexpr ColonizedLane<i32> kColonizedAttractors[] = {
-    { &render::ColonizedTreeParams::attractorCount, &data::ColonizedTreeTuningForm::attractorCount, "Attractors" },
-};
-inline constexpr ColonizedLane<f32> kColonizedPipe[] = {
-    { &render::ColonizedTreeParams::pipeExponent, &data::ColonizedTreeTuningForm::pipeExponent, "Pipe exponent" },
-    { &render::ColonizedTreeParams::tropism, &data::ColonizedTreeTuningForm::tropism, "Tropism (up bias)" },
-};
-// Wood
-inline constexpr ColonizedLane<i32> kColonizedTubeSides[] = {
-    { &render::ColonizedTreeParams::tubeSides, &data::ColonizedTreeTuningForm::tubeSides, "Tube sides (max)" },
-};
-inline constexpr ColonizedLane<f32> kColonizedWood[] = {
-    { &render::ColonizedTreeParams::sideMinFraction, &data::ColonizedTreeTuningForm::sideMinFraction, "Side taper floor" },
-    { &render::ColonizedTreeParams::curvePreserve, &data::ColonizedTreeTuningForm::curvePreserve, "Curve preserve" },
-};
-inline constexpr ColonizedLane<i32> kColonizedCurveSubdiv[] = {
-    { &render::ColonizedTreeParams::curveSubdiv, &data::ColonizedTreeTuningForm::curveSubdiv, "Curve subdivision" },
-};
-inline constexpr ColonizedLane<f32> kColonizedWoodNoise[] = {
-    { &render::ColonizedTreeParams::pathJitter, &data::ColonizedTreeTuningForm::pathJitter, "Path noise (kinks)" },
-    { &render::ColonizedTreeParams::ringIrregularity, &data::ColonizedTreeTuningForm::ringIrregularity, "Ring irregularity" },
-    { &render::ColonizedTreeParams::flareAmount, &data::ColonizedTreeTuningForm::flareAmount, "Root flare amount" },
-    { &render::ColonizedTreeParams::flareHeight, &data::ColonizedTreeTuningForm::flareHeight, "Root flare height (m)" },
-};
-inline constexpr ColonizedLane<i32> kColonizedFlareLobes[] = {
-    { &render::ColonizedTreeParams::flareLobes, &data::ColonizedTreeTuningForm::flareLobes, "Root flare lobes" },
-};
-// Bark material (live, no rebuild)
-inline constexpr ColonizedLane<f32> kColonizedBark[] = {
-    { &render::ColonizedTreeParams::barkTileScale, &data::ColonizedTreeTuningForm::barkTileScale, "Bark tile (tiles/m)" },
-    { &render::ColonizedTreeParams::barkHexCell, &data::ColonizedTreeTuningForm::barkHexCell, "Hex cell (uv units)" },
-    { &render::ColonizedTreeParams::barkHexSharpness, &data::ColonizedTreeTuningForm::barkHexSharpness, "Hex seam sharpness" },
-};
-// Colour edits (not drawn through the tables).
-inline constexpr ColonizedLane<Vec3> kColonizedTints[] = {
-    { &render::ColonizedTreeParams::barkTint, &data::ColonizedTreeTuningForm::barkTint, "Bark tint" },
-    { &render::ColonizedTreeParams::autumnTint, &data::ColonizedTreeTuningForm::autumnTint, "Autumn tint" },
-};
-// Crown envelope
-inline constexpr ColonizedLane<f32> kColonizedCrown[] = {
-    { &render::ColonizedTreeParams::trunkBaseMin, &data::ColonizedTreeTuningForm::trunkBaseMin, "Bare trunk min (m)" },
-    { &render::ColonizedTreeParams::trunkBaseMax, &data::ColonizedTreeTuningForm::trunkBaseMax, "Bare trunk max (m)" },
-    { &render::ColonizedTreeParams::crownHeightMin, &data::ColonizedTreeTuningForm::crownHeightMin, "Crown height min" },
-    { &render::ColonizedTreeParams::crownHeightMax, &data::ColonizedTreeTuningForm::crownHeightMax, "Crown height max" },
-    { &render::ColonizedTreeParams::crownRadiusMin, &data::ColonizedTreeTuningForm::crownRadiusMin, "Crown radius min" },
-    { &render::ColonizedTreeParams::crownRadiusMax, &data::ColonizedTreeTuningForm::crownRadiusMax, "Crown radius max" },
-};
-// Conifer habit
-inline constexpr ColonizedLane<f32> kColonizedConifer[] = {
-    { &render::ColonizedTreeParams::crownTaper, &data::ColonizedTreeTuningForm::crownTaper, "Crown taper (cone)" },
-    { &render::ColonizedTreeParams::leaderBias, &data::ColonizedTreeTuningForm::leaderBias, "Leader bias" },
-    { &render::ColonizedTreeParams::lateralFlatten, &data::ColonizedTreeTuningForm::lateralFlatten, "Lateral flatten" },
-    { &render::ColonizedTreeParams::sprayFoliage, &data::ColonizedTreeTuningForm::sprayFoliage, "Spray foliage" },
-};
-// Leaf style (atlas slot + season); leafShape is a combo (not drawn).
-inline constexpr ColonizedLane<i32> kColonizedLeafStyle[] = {
-    { &render::ColonizedTreeParams::leafStyle, &data::ColonizedTreeTuningForm::leafStyle, "Atlas slot" },
-};
-inline constexpr ColonizedLane<i32> kColonizedLeafShape[] = {
-    { &render::ColonizedTreeParams::leafShape, &data::ColonizedTreeTuningForm::leafShape, "Leaf shape" },
-};
-inline constexpr ColonizedLane<f32> kColonizedSeason[] = {
-    { &render::ColonizedTreeParams::seasonality, &data::ColonizedTreeTuningForm::seasonality, "Seasonality" },
-};
-// Foliage SDF + cards
-inline constexpr ColonizedLane<f32> kColonizedFoliage[] = {
-    { &render::ColonizedTreeParams::tipBallRadius, &data::ColonizedTreeTuningForm::tipBallRadius, "Tip ball radius" },
-    { &render::ColonizedTreeParams::tipBallMin, &data::ColonizedTreeTuningForm::tipBallMin, "Tip ball floor" },
-    { &render::ColonizedTreeParams::tipOrderFalloff, &data::ColonizedTreeTuningForm::tipOrderFalloff, "Tip order falloff" },
-    { &render::ColonizedTreeParams::smoothK, &data::ColonizedTreeTuningForm::smoothK, "Smooth-min k" },
-    { &render::ColonizedTreeParams::cardHalfSizeMin, &data::ColonizedTreeTuningForm::cardHalfSizeMin, "Card size min" },
-    { &render::ColonizedTreeParams::cardHalfSizeMax, &data::ColonizedTreeTuningForm::cardHalfSizeMax, "Card size max" },
-    { &render::ColonizedTreeParams::densityGradient, &data::ColonizedTreeTuningForm::densityGradient, "Density gradient G" },
-    { &render::ColonizedTreeParams::foliageDensity, &data::ColonizedTreeTuningForm::foliageDensity, "Card density x" },
-};
-// Leaf mask (card texture)
-inline constexpr ColonizedLane<i32> kColonizedLeafCount[] = {
-    { &render::ColonizedTreeParams::leafCount, &data::ColonizedTreeTuningForm::leafCount, "Leaf count" },
-};
-inline constexpr ColonizedLane<f32> kColonizedLeafSize[] = {
-    { &render::ColonizedTreeParams::leafSizeMin, &data::ColonizedTreeTuningForm::leafSizeMin, "Leaf size min" },
-    { &render::ColonizedTreeParams::leafSizeMax, &data::ColonizedTreeTuningForm::leafSizeMax, "Leaf size max" },
-};
-// Live shader window (no rebuild).
-inline constexpr ColonizedLane<f32> kColonizedLeafLod[] = {
-    { &render::ColonizedTreeParams::leafSolidStart, &data::ColonizedTreeTuningForm::leafSolidStart, "Leaf solid start (mip)" },
-    { &render::ColonizedTreeParams::leafSolidEnd, &data::ColonizedTreeTuningForm::leafSolidEnd, "Leaf solid end (mip)" },
-};
 
 // --- Render panel: "Global illumination" (technique and debug view are
 // combos, hand-drawn) ---
@@ -515,18 +391,6 @@ public:
     // moves them, then scatters again.
     static void applyOutcropTuning(render::TerrainParams& terrain,
                                    const data::LandscapeTuningForm& tuning);
-    // Tree builder: the two *TreeTuningForm records mapped onto the
-    // generators' flat engine params (the TerrainParams pattern) —
-    // startup values; the Trees panel edits them live.
-    static void applyTreeTuning(render::WorldRenderer& r,
-                                const data::LobeTreeTuningForm& lobes,
-                                const data::ColonizedTreeTuningForm& colonized);
-    // The same field-for-field mappings as pure functions — the species
-    // wiring (named tree-type records -> variant slots) reuses them.
-    static render::LobeTreeParams toLobeParams(
-        const data::LobeTreeTuningForm& lobes);
-    static render::ColonizedTreeParams toColonizedParams(
-        const data::ColonizedTreeTuningForm& colonized);
     // GI tuning record -> the live RcTuning struct (same contract).
     static void applyRcTuning(render::WorldRenderer& r,
                               const data::RcTuningForm& rc);
@@ -543,9 +407,6 @@ public:
                                   data::LandscapeTuningForm& out);
     static void captureRcTuning(const render::WorldRenderer& r,
                                 data::RcTuningForm& out);
-    static void captureTreeTuning(const render::WorldRenderer& r,
-                                  data::LobeTreeTuningForm& lobes,
-                                  data::ColonizedTreeTuningForm& colonized);
 };
 
 } // namespace game

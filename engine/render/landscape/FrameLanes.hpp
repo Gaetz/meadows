@@ -169,12 +169,6 @@ using FrameVec4x36 = Vec4[36];
       "(0 = smooth), y = anti-aliasing width across a band edge, z = GI\n" \
       "ambient floor (fraction of classic - grid-border seam killer),\n" \
       "w unused.") \
-    X(Vec4, leafLodInfo, (4.0f, 7.0f, 0.0f, 0.0f), vec4, uLeafLodInfo, 0, \
-      "Foliage-card leaf cutout -> solid ramp (tree.frag/shadow_prop.frag):\n" \
-      "xy = mip window start/end of the blend. z = mirror-pass flag (the\n" \
-      "planar reflection sets 1): billboard cards re-aim at the mirrored\n" \
-      "camera, so their winding does NOT flip with the pass's inverted\n" \
-      "front face - tree.vert flips the card corners instead. w unused.") \
     X(Vec4, fogSunInfo, (0.5f, 8.0f, 0.0f, 0.0f), vec4, uFogSunInfo, 0, \
       "Fog sun single-scatter: x = strength (weather-crossfaded), y = phase\n" \
       "exponent, z = volumetric march reach (m) - the analytic fog of the\n" \
@@ -283,7 +277,7 @@ using FrameVec4x36 = Vec4[36];
     X(Vec4, seasonInfo, (0.0f, 0.0f, 0.0f, 0.0f), vec4, uSeasonInfo, 0, \
       "Seasons: x = autumn blend 0..1, y = leaf fall 0..1, zw unused.\n" \
       "Applied per leaf-mask atlas slot through uLeafSeason.") \
-    X(FrameVec4x8, leafSeason, (), vec4, uLeafSeason, 8, \
+    X(FrameVec4x16, leafSeason, (), vec4, uLeafSeason, 16, \
       "Per leaf-mask atlas slot: rgb = autumn tint, a = seasonality\n" \
       "(0 = evergreen - conifers keep needles and color).") \
     X(Vec4, splatDetailInfo, (0.15f, 0.0f, 0.0f, 0.0f), vec4, \
@@ -489,7 +483,10 @@ using FrameVec4x36 = Vec4[36];
     X(Vec4, localExposureInfo, (), vec4, uLocalExposureInfo, 0, \
       "Local exposure (local_exposure.glsl): x = how far the dark areas are\n" \
       "lifted, y = how far the bright ones are held, z = detail strength,\n" \
-      "w = 1 when on.")
+      "w = 1 when on.") \
+    X(FrameVec4x16, leafColour, (), vec4, uLeafColour, 16, \
+      "Per leaf-mask atlas slot: rgb = the leaves' own colour (what the\n" \
+      "vertices shade), a = 1 when the slot pictures sprigs (TreeSpecies.hpp).")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

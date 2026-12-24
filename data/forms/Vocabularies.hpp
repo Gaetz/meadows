@@ -68,4 +68,15 @@ inline constexpr reflect::EnumTable kSpellTrajectories {
 inline constexpr std::string_view kSpellAreaNames[] = { "disc", "ring" };
 inline constexpr reflect::EnumTable kSpellAreas { kSpellAreaNames };
 
+// render::TreeHabit, render::LeafShape and the bark photos' order
+// (world/terrain/TreeFloraBuilder.cpp pins them).
+inline constexpr std::string_view kTreeHabitNames[] = { "Broadleaf", "Conifer",
+                                                        "Shrub" };
+inline constexpr reflect::EnumTable kTreeHabits { kTreeHabitNames };
+inline constexpr std::string_view kLeafShapeNames[] = {
+    "Ovate", "Lobed", "Toothed", "Rounded", "Narrow", "Needles", "Tufts" };
+inline constexpr reflect::EnumTable kLeafShapes { kLeafShapeNames };
+inline constexpr std::string_view kBarkNames[] = { "Oak", "Pine" };
+inline constexpr reflect::EnumTable kBarks { kBarkNames };
+
 } // namespace data::vocab

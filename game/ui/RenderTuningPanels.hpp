@@ -29,14 +29,9 @@ public:
     // sun FX, fog, water, post) + the atmosphere sliders.
     static void drawRenderPanel(render::WorldRenderer& r,
                                 render::AtmosphereParams& atmos);
-    // Tree builder: every generation knob of both tree types, live —
-    // regen on slider release; the Save button requests the CLAUDE.md §5
-    // round trip (the scene captures the records and writes the plugin).
+    // Tree builder: what grows in this world, and its seasons (the species
+    // themselves are edited in the TreeCreation scene).
     static void drawTreeBuilderPanel(render::WorldRenderer& r);
-    // The generation knobs alone (both tree types' headers) — shared by
-    // drawTreeBuilderPanel and the TreeCreation scene. Returns true on a
-    // knob RELEASE (the regen trigger); the caller owns what regen means.
-    static bool drawTreeKnobs(render::WorldRenderer& r);
     // Per-pass GPU/CPU budget table ("GPU Perf" window).
     // `cpuProbe` = the scene's FrameProbe for the CPU column (nullable).
     static void drawPerfPanel(render::WorldRenderer& r,

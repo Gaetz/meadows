@@ -4,14 +4,15 @@
 
 #include "engine/core/ChunkStreamer.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
+#include "engine/render/landscape/TreeSpecies.hpp"
 #include "engine/render/landscape/VegetationSystem.hpp"
 
 namespace game {
 
 namespace {
 
-// Collider proportions, calibrated on the generators (TreeGenerator:
-// trunk radius 0.17-0.24 x scale, height 4.2-6.1 x scale; rocks: the
+// Collider proportions. A trunk's girth comes from its species
+// (TreeFlora); kTrunkHalfXZ stands in where there is no flora. Rocks: the
 // generated mesh's own bounds, or a ~unit boulder x scale). Slightly generous radii so the capsule never clips
 // visible bark; a box is plenty — nobody circles a trunk with a caliper.
 constexpr f32 kTrunkHalfXZ = 0.28f;
@@ -70,8 +71,13 @@ VegetationCollision::CookedChunk VegetationCollision::cookColliders(
     };
     const auto& trees = family(PropFamily::Tree);
     for (u32 v = trees.first; v < trees.end(); ++v) {
+        // A little more than the bark: a capsule never clips it.
+        const render::TreeFlora* flora = params.treeFlora.get();
+        const f32 half = flora != nullptr && v < flora->variants.size()
+                             ? flora->variants[v].trunk * 1.15f
+                             : kTrunkHalfXZ;
         for (const auto& prop : buckets[v]) {
-            add(prop, kTrunkHalfXZ, kTrunkHalfY);
+            add(prop, half, kTrunkHalfY);
         }
     }
     // Pebbles are their own family (never iterated here): thousands of

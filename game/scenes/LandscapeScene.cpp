@@ -115,6 +115,7 @@
 #include "engine/terrain/generation/MasterNetwork.hpp"
 #include "world/terrain/BiomeMapBuilder.hpp"
 #include "world/terrain/GrassFloraBuilder.hpp"
+#include "world/terrain/TreeFloraBuilder.hpp"
 #include "world/terrain/TerrainPatches.hpp"
 #include "world/terrain/MapRecords.hpp"
 #include "world/terrain/TerrainRegions.hpp"
@@ -331,63 +332,32 @@ void LandscapeScene::bootstrapData() {
     // the atmosphere half here (the weather crossfade owns `atmos`).
     RenderTuningIo::applyTuning(renderer, terrainParams, tuning,
                                 heightPatches, terrainBase, activeSnowLine);
-    // Tree builder: generation knobs ride two ordinary
-    // records (§5) — mods retune the species; the Trees panel edits live.
     bootLap("render tuning");
-    RenderTuningIo::applyTreeTuning(renderer, data::resolveLobeTreeTuning(forms),
-                             data::resolveColonizedTreeTuning(forms));
-    bootLap("tree tuning");
-    // Species per slot: named tree-type records (the TreeCreationScene
-    // library, §5-layered) assigned to the variant partition — broadleaf
-    // low slots, conifer high slots; the altitude bands pick among them.
-    // Empty name = the slot follows the live default params above.
+    // The species (trees.toml) share the slots of their habit; the climate
+    // decides which stands where (TerrainParams::treeFlora).
     {
-        const auto wireSpecies = [&](const str& name, u32 first,
-                                     u32 count) {
-            if (name.empty()) {
-                return;
-            }
-            render::VegetationSystem::TreeSpecies species;
-            if (const auto* colonized =
-                    data::findByEditorId<data::ColonizedTreeTuningForm>(
-                        forms, name)) {
-                species.colonized = true;
-                species.params =
-                    RenderTuningIo::toColonizedParams(*colonized);
-            } else if (const auto* lobes =
-                           data::findByEditorId<data::LobeTreeTuningForm>(
-                               forms, name)) {
-                species.colonized = false;
-                species.lobes = RenderTuningIo::toLobeParams(*lobes);
-            } else {
-                LOG_WARN("Tree type '{}' not found: slots {}..{} keep "
-                         "the default species",
-                         name, first, first + count - 1);
-                return;
-            }
-            for (u32 i = 0; i < count; ++i) {
-                renderer.vegetationSystem().treeSpecies[first + i] =
-                    species;
+        using Veg = render::VegetationSystem;
+        Veg& vegetation = renderer.vegetationSystem();
+        const world::TreeCast cast = world::buildTreeCast(
+            forms, Veg::kBroadleafVariants,
+            Veg::kTreeVariants - Veg::kBroadleafVariants, Veg::kBushVariants);
+        const auto plant = [](const world::TreeSlot& slot,
+                              std::optional<Veg::TreeSpecies>& into) {
+            if (slot.species) {
+                into = Veg::TreeSpecies { .grown = slot.species,
+                                          .leafSlot = slot.leafSlot };
             }
         };
-        using Veg = render::VegetationSystem;
-        wireSpecies(tuning.broadleafTreeType, 0, Veg::kBroadleafVariants);
-        wireSpecies(tuning.coniferTreeType, Veg::kBroadleafVariants,
-                    Veg::kTreeVariants - Veg::kBroadleafVariants);
-        if (!tuning.bushTreeType.empty()) {
-            if (const auto* record =
-                    data::findByEditorId<data::ColonizedTreeTuningForm>(
-                        forms, tuning.bushTreeType)) {
-                renderer.vegetationSystem().bushSpecies =
-                    render::VegetationSystem::TreeSpecies {
-                        true, {},
-                        RenderTuningIo::toColonizedParams(*record)
-                    };
-            } else {
-                LOG_WARN("Bush type '{}' not found: legacy blob bushes",
-                         tuning.bushTreeType);
+        for (u32 i = 0; i < Veg::kTreeVariants; ++i) {
+            plant(cast.trees[i], vegetation.treeSpecies[i]);
+            if (const auto* species = vegetation.grownAt(i)) {
+                vegetation.variantBark[i] = static_cast<u8>(species->bark);
             }
         }
+        for (u32 i = 0; i < Veg::kBushVariants; ++i) {
+            plant(cast.shrubs[i], vegetation.bushSpecies[i]);
+        }
+        terrainParams.treeFlora = cast.flora;
     }
     bootLap("tree species");
     wireRockTypes(renderer, forms);
@@ -4752,6 +4722,67 @@ void LandscapeScene::createConsole() {
         return renderClockFrozen ? "render clocks frozen"
                                  : "render clocks running";
     });
+    // `totree <variant> [distance]`: in front of the nearest tree of that
+    // variant slot (bush slots follow the rocks'), as a walker sees it.
+    panel.addCommand("totree", [this](const str& args) -> str {
+        std::istringstream in { args };
+        u32 variant = 0;
+        f32 away = 12.0f;
+        in >> variant >> away;
+        if (variant >= render::VegetationSystem::kVariantCount) {
+            return "no such variant";
+        }
+        const Vec3 from = flyCamera.camera.position;
+        const i32 cx = static_cast<i32>(std::floor(from.x / 64.0f));
+        const i32 cz = static_cast<i32>(std::floor(from.z / 64.0f));
+        f32 best = 1e18f;
+        Vec4 at { 0.0f };
+        for (i32 dz = -5; dz <= 5; ++dz) {
+            for (i32 dx = -5; dx <= 5; ++dx) {
+                const auto props =
+                    render::scatterProps(terrainParams, cx + dx, cz + dz);
+                for (const auto& tree : props[variant]) {
+                    const Vec3 to = Vec3 { tree.positionScale } - from;
+                    if (glm::dot(to, to) < best) {
+                        best = glm::dot(to, to);
+                        at = tree.positionScale;
+                    }
+                }
+            }
+        }
+        if (best > 1e17f) {
+            return "none within 350 m";
+        }
+        if (mode != SceneMode::Spectator) {
+            restoreMode(SceneMode::Spectator);
+        }
+        // From where the camera was, so a second call steps closer.
+        const Vec2 side =
+            glm::normalize(Vec2 { from.x - at.x, from.z - at.z } + 1e-4f);
+        const f32 x = at.x + side.x * away;
+        const f32 z = at.z + side.y * away;
+        const Vec3 eye { x, render::terrain::height(terrainParams, x, z) + 1.7f,
+                         z };
+        const Vec3 look = glm::normalize(
+            Vec3 { at.x, at.y + 0.35f * away, at.z } - eye);
+        flyCamera.camera.position = eye;
+        flyCamera.camera.yaw = std::atan2(look.x, -look.z);
+        flyCamera.camera.pitch = std::asin(look.y);
+        return std::format("variant {} at {:.0f} {:.0f}, scale {:.2f}", variant,
+                           at.x, at.z, at.w);
+    });
+    // `season <autumn 0..1> [leaf fall 0..1]`: the trees through the year.
+    panel.addCommand("season", [this](const str& args) -> str {
+        std::istringstream in { args };
+        f32 autumn = 0.0f;
+        f32 fall = 0.0f;
+        in >> autumn >> fall;
+        renderer.tuning.seasonAutumn = glm::clamp(autumn, 0.0f, 1.0f);
+        renderer.tuning.seasonLeafFall = glm::clamp(fall, 0.0f, 1.0f);
+        return std::format("autumn {:.2f}, leaves fallen {:.2f}",
+                           renderer.tuning.seasonAutumn,
+                           renderer.tuning.seasonLeafFall);
+    });
     // `ssdm <mode 0..2> [metres]`: the screen relief, live.
     panel.addCommand("ssdm", [this](const str& args) -> str {
         std::istringstream in { args };
@@ -6796,10 +6827,6 @@ void LandscapeScene::saveRenderTuning() {
     RenderTuningIo::captureAtmosphere(atmos, tuning);
     data::RcTuningForm rc = data::resolveRcTuning(forms);
     RenderTuningIo::captureRcTuning(renderer, rc);
-    data::LobeTreeTuningForm lobes = data::resolveLobeTreeTuning(forms);
-    data::ColonizedTreeTuningForm colonized =
-        data::resolveColonizedTreeTuning(forms);
-    RenderTuningIo::captureTreeTuning(renderer, lobes, colonized);
 
     data::Plugin plugin;
     plugin.id =
@@ -6824,11 +6851,6 @@ void LandscapeScene::saveRenderTuning() {
                 data::LandscapeTuningForm::staticTypeInfo());
     patchRecord(data::rcTuningGuid(), rc,
                 data::RcTuningForm::staticTypeInfo());
-    patchRecord(data::lobeTreeTuningGuid(), lobes,
-                data::LobeTreeTuningForm::staticTypeInfo());
-    patchRecord(data::colonizedTreeTuningGuid(), colonized,
-                data::ColonizedTreeTuningForm::staticTypeInfo());
-
     const auto path = platform::executableDir() / "data" / "mods" /
                       "render-tuning.toml";
     std::error_code errc;

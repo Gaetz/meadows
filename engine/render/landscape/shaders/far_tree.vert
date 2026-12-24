@@ -20,7 +20,7 @@ layout(location = 1) in vec4 aParams;   // x crown seed, y variant + tint jitter
 // Mirrors FarTerrain::ImpostorPush (change both together).
 MEADOWS_PUSH_CONSTANTS(ImpostorPush) {
     vec4 uImpostorInfo;       // x atlas on, y azimuths, z rings, w ring step (rad)
-    vec4 uImpostorVariant[5]; // x fit/height, y crown start/height
+    vec4 uImpostorVariant[6]; // two variants each: fit/height, crown start/height
     vec4 uRingHorizonInfo;     // far_horizon.glsl
 };
 
@@ -32,6 +32,13 @@ layout(location = 4) out vec3 vToCam;
 layout(location = 5) out float vHandoff; // real tree's presence (dither mode)
 
 const float kBoxHalf = 0.75;
+const float kTreeVariants = 12.0; // VegetationSystem::kTreeVariants
+
+// A tree variant's shape: x = fit/height, y = crown start/height.
+vec2 impostorShape(int variant) {
+    vec4 two = uImpostorVariant[variant / 2];
+    return variant % 2 == 0 ? two.xy : two.zw;
+}
 
 void main() {
     const vec2 kCorners[6] =
@@ -48,8 +55,8 @@ void main() {
         // The tile box in metres: one fit unit = the tree's height
         // times the variant's fit/height; the box is +-kBoxHalf
         // around half a unit up.
-        int variant = int(clamp(floor(aParams.y), 0.0, 4.0));
-        float unit = h * max(uImpostorVariant[variant].x, 1.0);
+        int variant = int(clamp(floor(aParams.y), 0.0, kTreeVariants - 1.0));
+        float unit = h * max(impostorShape(variant).x, 1.0);
         float side = 2.0 * kBoxHalf * unit;
         p = ground + right * (c.x * side) +
             vec3(0.0, (0.5 - kBoxHalf) * unit + c.y * side, 0.0);

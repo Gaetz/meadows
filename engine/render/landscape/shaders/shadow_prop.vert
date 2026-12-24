@@ -24,13 +24,12 @@ void main() {
     vec3 local = vec3(aPos.x * c - aPos.z * s, aPos.y,
                       aPos.x * s + aPos.z * c);
 
-    // Billboard leaf card (see tree.vert): expand toward the LIGHT here —
-    // every leaf faces the sun, the canopy casts at full density.
-    bool leafCard = isLeafCard(aUv);
-    float slot = leafCard ? cardSlot(aUv) : 0.0;
+    bool sprig = isSprig(aUv);
+    vec4 sprigAt = sprig ? sprigCorner(aUv) : vec4(0.0);
+    float slot = sprigAt.x;
     // Textured props: uv is texture coords, not a sway weight — every
     // textured CASTER is rigid (plants never cast).
-    float sway = isTextured(aParams) ? 0.0 : (leafCard ? 0.85 : aUv.x);
+    float sway = isTextured(aParams) ? 0.0 : (sprig ? 0.55 + 0.35 * sprigAt.w : aUv.x);
 
     float dist = distance(aPosScale.xyz, uCameraPos.xyz);
     // The textured plants never reach this caster — drawDepth skips
@@ -55,30 +54,21 @@ void main() {
     // Same leaf-fall rule as tree.vert (winter AND the fire's canopy
     // burn): bare crowns cast bare shadows.
     bool dropped = false;
-    if (leafCard) {
+    if (sprig) {
         float fall = max(uSeasonInfo.y * uLeafSeason[int(slot)].a,
                          fireCanopyAt(aPosScale.xz));
         if (fall > 0.0) {
-            float h = fract(sin(dot(aPosScale.xyz + aPos,
+            float h = fract(sin(dot(aPosScale.xyz + vec3(sprigAt.y),
                                     vec3(12.9898, 78.233, 45.164))) *
                             43758.5453);
             dropped = h < fall;
         }
     }
-    if (leafCard && !dropped) {
-        vec3 lightRight = normalize(vec3(uLightViewProj[0][0],
-                                         uLightViewProj[1][0],
-                                         uLightViewProj[2][0]));
-        vec3 lightUp = normalize(vec3(uLightViewProj[0][1],
-                                      uLightViewProj[1][1],
-                                      uLightViewProj[2][1]));
-        vec2 corner = cardCorner(aUv, slot);
-        world += (lightRight * corner.x + lightUp * corner.y) *
-                 (aPosScale.w * fade);
-        vec2 uv01 = sign(corner) * 0.5 + 0.5; // corners are +-halfSize
-        vCardUv = vec2((uv01.x + slot) / kPropCardSlotCount, uv01.y);
+    if (sprig) {
+        vCardUv = vec2((sprigAt.z + slot) / kPropCardSlotCount, sprigAt.w);
     }
 
     vPresence = presence;
-    gl_Position = uLightViewProj * vec4(world, 1.0);
+    gl_Position = sprig && dropped ? vec4(2.0, 0.0, 2.0, 1.0) // off the map
+                                   : uLightViewProj * vec4(world, 1.0);
 }

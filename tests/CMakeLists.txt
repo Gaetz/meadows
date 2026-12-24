@@ -162,7 +162,7 @@
     TerrainRegionsTest.cpp
     TileBakeTest.cpp
     WaterBodiesTest.cpp
-    TreeGeneratorTest.cpp
+    TreeGrowthTest.cpp
     TriggerSystemTest.cpp
     TypedDamageTest.cpp
     VegetationCollisionTest.cpp

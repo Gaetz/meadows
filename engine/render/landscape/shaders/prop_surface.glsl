@@ -88,13 +88,7 @@ void main() {
     if (vPresence < 1.0 && vPresence <= ignJitter(gl_FragCoord.xy)) {
         discard;
     }
-    // Leaf cards: cutout through the shared leaf-cluster mask, plus a
-    // per-leaf shade roll (r channel) so a card reads as many leaves.
-    // Mip averaging thins alpha-tested coverage until distant foliage
-    // evaporates, so the mask ramps toward SOLID as the card's on-screen
-    // footprint shrinks: near = crisp leaves, mid = thickened leaves,
-    // far = the full stylized canopy mass (per-leaf shade off — noise at
-    // that size). Mip-driven, so tree scale is accounted for free.
+    // A sprig's card: the leaves of its picture, each with its own shade.
     float leafShade = 1.0;
     vec3 baseColor = vColor;
 #ifdef PROP_CARDS
@@ -102,21 +96,26 @@ void main() {
         if (vBurn > 0.98) {
             discard; // a consumed canopy: nothing left of the card
         }
-        vec2 mask = texture(uLeafMask, vCardUv, uAaInfo.z).ra;
+        vec3 mask3 = texture(uLeafMask, vCardUv, uAaInfo.z).rga;
+        vec2 mask = mask3.xz;
+        int slot = int(clamp(floor(vCardUv.x * kPropCardSlotCount), 0.0,
+                             kPropCardSlotCount - 1.0));
+        vec4 own = uLeafColour[slot];
         float lod = textureQueryLod(uLeafMask, vCardUv).x + uAaInfo.z;
-        float solid = smoothstep(uLeafLodInfo.x, uLeafLodInfo.y, lod);
-        if (mix(mask.y, 1.0, solid) < 0.5) {
+        if (mask.y < sprigBar(lod)) {
             discard;
         }
-        leafShade = mix(mix(0.7, 1.3, mask.x), 1.0, solid);
+        leafShade = mix(0.4, 1.4, mask.x);
         // Season: mix toward the slot's autumn tint, weighted by its
         // seasonality — evergreens stay green.
-        vec4 season = uLeafSeason[int(clamp(floor(vCardUv.x * kPropCardSlotCount),
-                                            0.0, kPropCardSlotCount - 1.0))];
+        vec4 season = uLeafSeason[slot];
         // Burning leaves russet like autumn first (evergreen or not),
         // over the first 40 % of the burn, then char below.
         float russet = max(uSeasonInfo.x * season.a, clamp(vBurn * 2.5, 0.0, 1.0));
-        baseColor = mix(vColor, season.rgb, russet);
+        // A sprig's vertices carry the shade of the crown, over the colour
+        // of the species; the twig in its picture is wood.
+        baseColor = vColor * mix(mix(own.rgb, season.rgb, russet),
+                                 vec3(0.06, 0.045, 0.03), mask3.y);
     }
 #endif
     // A burning / burnt tree chars: the russet leaves that remain go
@@ -237,7 +236,8 @@ void main() {
         float roughness = 0.8;
 #ifdef PROP_CARDS
         bool leaf = hasCardUv(vCardUv);
-        roughness = leaf ? 0.5 : roughness;
+        // A sprig is many leaves turned every way: its gloss is spread.
+        roughness = leaf ? 0.85 : roughness;
         // A leaf between the eye and the sun lights up from inside.
         if (leaf) {
             float facing = clamp(

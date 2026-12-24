@@ -175,8 +175,8 @@ add_library(meadows-render STATIC
     render/landscape/BuildingMaterials.cpp
     render/landscape/FireScorchMap.cpp
     render/landscape/TerrainSystem.cpp
-    render/landscape/TreeGenerator.cpp
-    render/landscape/SpaceColonizationTree.cpp
+    render/landscape/TreeWood.cpp
+    render/landscape/TreeGrowth.cpp
     render/landscape/VegetationAssets.cpp
     render/landscape/VegetationCliffs.cpp
     render/landscape/VegetationFarCliffs.cpp

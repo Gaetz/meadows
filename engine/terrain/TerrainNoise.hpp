@@ -29,6 +29,8 @@ constexpr f32 kSnowLine = 165.0f;
 // population becomes moddable it converts into a reflected Form patched
 // through the §5 plugin system (precedent: StatsTuningForm), and this stays a
 // local change.
+struct TreeFlora;
+
 struct TerrainParams {
     u32 seed { 1337 };
 
@@ -135,6 +137,8 @@ struct TerrainParams {
     // meshes (5 to 9 m tall at scale 1).
     f32 treeScaleMin { 2.2f };
     f32 treeScaleMax { 4.5f };
+    // Which species stands where (TreeSpecies.hpp); null = any, by altitude.
+    std::shared_ptr<const TreeFlora> treeFlora;
     // The cliff outcrops (docs/PAYSAGE.md): the share of its candidates
     // a full cliff face keeps (0 = no outcrop) and their uniform-scale
     // range over the generated masses (about 10 m wide at scale 1).

@@ -14,6 +14,7 @@ add_executable(cooker cooker/Main.cpp cooker/TextureCook.cpp
                cooker/WaterReplayTool.cpp
                cooker/WaterBenchTool.cpp
                cooker/ScatterBenchTool.cpp
+               cooker/TreeBenchTool.cpp
     cooker/WaterSolveTool.cpp
                cooker/PreBakeTool.cpp
                cooker/LandscapeReport.cpp

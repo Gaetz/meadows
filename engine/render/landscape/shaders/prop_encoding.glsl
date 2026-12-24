@@ -3,26 +3,22 @@
 // instance aParams lanes carry flags as NEGATIVE values below the ranges
 // real data uses; the helpers below are the only decoders.
 
-const float kPropCardFlagBias = -10.0;
-const float kPropCardSlotStep = -20.0;
-const float kPropCardThreshold = -5.0;
-const float kPropCardSlotCount = 8.0; // leaf-mask atlas tiles
+const float kSprigBias = -200.0;
+const float kSprigThreshold = -190.0;
+const float kPropCardSlotCount = 16.0; // leaf-mask atlas tiles
 const float kPropBarkThreshold = -0.5;
 
-// Vertex: a degenerate billboard leaf card (space-colonization trees).
-bool isLeafCard(vec2 uv) {
-    return uv.x < kPropCardThreshold;
+// Vertex: a sprig's card (sprigUv in PropEncoding.hpp): a quad that stands in
+// space as it is. x = atlas slot, y = the card's number, zw = the corner of
+// the picture.
+bool isSprig(vec2 uv) {
+    return uv.x < kSprigThreshold;
 }
-
-// Vertex: the card's leaf-mask atlas slot (the bias steps per slot).
-float cardSlot(vec2 uv) {
-    return floor((-uv.x + kPropCardThreshold) / -kPropCardSlotStep);
-}
-
-// Vertex: the corner (x halfSize) a card vertex encodes around its
-// slot's bias — exactly +-halfSize on each axis.
-vec2 cardCorner(vec2 uv, float slot) {
-    return vec2(uv.x - kPropCardFlagBias + slot * -kPropCardSlotStep, uv.y);
+vec4 sprigCorner(vec2 uv) {
+    float past = kSprigBias - uv.x;
+    float slot = floor(past * 0.5);
+    float number = floor(uv.y);
+    return vec4(slot, number, past - 2.0 * slot, 2.0 * (uv.y - number));
 }
 
 // Vertex: procedural wood carrying the bark flag (non-card vertex).
@@ -69,6 +65,13 @@ bool hasBark(float lane) {
 }
 float barkYaw(float lane) {
     return lane - 1.0;
+}
+
+// How much of a sprig's picture still counts as leaf: the mips average the
+// leaves with the gaps between them, so the bar comes down with them and the
+// crown keeps its mass far away.
+float sprigBar(float lod) {
+    return mix(0.5, 0.3, smoothstep(3.0, 6.0, lod));
 }
 
 // Real prop presence at `dist` (1 = drawn, 0 = gone) at the end of its

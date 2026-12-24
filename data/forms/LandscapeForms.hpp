@@ -386,11 +386,7 @@ struct LandscapeTuningForm : Form {
     // editorId string lookup ("Overworld"), which broke the day two
     // records shipped with that name. Null = legacy editorId fallback.
     core::Guid startWorldspace;
-    // Named tree-type records (editorId in the TreeCreationScene
-    // library) assigned to the scatter's variant-slot partition:
-    // broadleaf = the low slots, conifer = the high ones (the altitude
-    // bands pick among them). Empty = every slot follows the default
-    // *TreeTuningForm records.
+    // Deprecated: the species are records of their own (TreeForms.hpp).
     str broadleafTreeType {};
     str coniferTreeType {};
     str bushTreeType {};
@@ -683,9 +679,9 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD(sandboxTerrain)
         REFLECT_FIELD(sandboxSnowLine)
         REFLECT_FIELD(startWorldspace)
-        REFLECT_FIELD(broadleafTreeType)
-        REFLECT_FIELD(coniferTreeType)
-        REFLECT_FIELD(bushTreeType)
+        REFLECT_FIELD_FLAGS(broadleafTreeType, reflect::Deprecated)
+        REFLECT_FIELD_FLAGS(coniferTreeType, reflect::Deprecated)
+        REFLECT_FIELD_FLAGS(bushTreeType, reflect::Deprecated)
         REFLECT_FIELD(treeLineFactor)
         REFLECT_FIELD_RANGE(treeScaleMin, 1.0f, 10.0f, 1)
         REFLECT_FIELD_RANGE(treeScaleMax, 1.0f, 10.0f, 1)
@@ -738,10 +734,6 @@ struct LandscapeTuningForm : Form {
     REFLECT_END()
 };
 
-// Tree builder: the generation knobs of each procedural tree
-// type, as ordinary records (§5 — a mod retunes a species in pure TOML).
-// Mirrors render::LobeTreeParams field-for-field; the scene maps Form ->
-// flat engine params (engine/* never includes data/*, §4).
 // TerrainGenTuningForm — the generation PUPITRE (docs/PAYSAGE.md §7.7):
 // every generation knob the dev turns without recompiling, one record,
 // canonical guid, resolved by resolveTerrainGenTuning(). game::
@@ -1101,156 +1093,6 @@ struct ZoneArchetypeForm : Form {
     REFLECT_END()
 };
 
-struct LobeTreeTuningForm : Form {
-    f32 trunkHeightMin { 4.2f };
-    f32 trunkHeightMax { 6.1f };
-    f32 trunkRadiusMin { 0.17f };
-    f32 trunkRadiusMax { 0.24f };
-    f32 trunkTaper { 0.42f };
-    f32 lean { 0.16f };
-    i32 branchCountMin { 3 };
-    i32 branchCountMax { 5 };
-    f32 branchLengthMin { 0.9f };
-    f32 branchLengthMax { 1.7f };
-    f32 crownLobeRadiusMin { 0.85f };
-    f32 crownLobeRadiusMax { 1.25f };
-    f32 branchLobeRadiusMin { 0.60f };
-    f32 branchLobeRadiusMax { 0.98f };
-    f32 lobeFlatten { 0.85f };
-    f32 normalSpherize { 0.4f };
-
-    REFLECT_BEGIN(LobeTreeTuningForm, Form)
-        REFLECT_FIELD_RANGE(trunkHeightMin, 1.0f, 12.0f, 3)
-        REFLECT_FIELD_RANGE(trunkHeightMax, 1.0f, 14.0f, 3)
-        REFLECT_FIELD_RANGE(trunkRadiusMin, 0.05f, 0.6f, 3)
-        REFLECT_FIELD_RANGE(trunkRadiusMax, 0.05f, 0.8f, 3)
-        REFLECT_FIELD_RANGE(trunkTaper, 0.1f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(lean, 0.0f, 0.5f, 3)
-        REFLECT_FIELD_RANGE(branchCountMin, 1.0f, 6.0f)
-        REFLECT_FIELD_RANGE(branchCountMax, 1.0f, 6.0f)
-        REFLECT_FIELD_RANGE(branchLengthMin, 0.3f, 3.0f, 3)
-        REFLECT_FIELD_RANGE(branchLengthMax, 0.3f, 4.0f, 3)
-        REFLECT_FIELD_RANGE(crownLobeRadiusMin, 0.3f, 2.5f, 3)
-        REFLECT_FIELD_RANGE(crownLobeRadiusMax, 0.3f, 3.0f, 3)
-        REFLECT_FIELD_RANGE(branchLobeRadiusMin, 0.2f, 2.0f, 3)
-        REFLECT_FIELD_RANGE(branchLobeRadiusMax, 0.2f, 2.5f, 3)
-        REFLECT_FIELD_RANGE(lobeFlatten, 0.5f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(normalSpherize, 0.0f, 1.0f, 3)
-    REFLECT_END()
-};
-
-// Mirrors render::ColonizedTreeParams (the Runions/SDF-card tree).
-struct ColonizedTreeTuningForm : Form {
-    // Wood look: MAX ring vertices (trunk; LODs derive), how much of
-    // the growth trajectory's bends survive decimation (0 = straight
-    // runs), Catmull-Rom points per segment rounding the elbows, kink
-    // noise on the kept trajectory points, angular irregularity of the
-    // tube faces, and the ring-count HALVING floor for thin branches
-    // (fraction of tubeSides; 1 = constant count; pick an even
-    // tubeSides for clean halvings).
-    i32 tubeSides { 12 };
-    f32 curvePreserve { 0.0f };
-    // Root flare (buttress base): ground widening amount (x trunk
-    // radius), decay height (m), angular lobe count.
-    f32 flareAmount { 0.6f };
-    f32 flareHeight { 1.2f };
-    i32 flareLobes { 4 };
-    i32 curveSubdiv { 0 };
-    f32 pathJitter { 0.0f };
-    f32 ringIrregularity { 0.0f };
-    f32 sideMinFraction { 0.5f };
-    f32 segment { 0.28f };
-    f32 killDistance { 0.70f };
-    i32 attractorCount { 350 };
-    f32 pipeExponent { 2.6f };
-    f32 tropism { 0.14f };
-    f32 trunkBaseMin { 1.6f };
-    f32 trunkBaseMax { 2.5f };
-    f32 crownHeightMin { 2.6f };
-    f32 crownHeightMax { 3.8f };
-    f32 crownRadiusMin { 1.9f };
-    f32 crownRadiusMax { 3.0f };
-    // Conifer habit (0 = broadleaf): cone profile, apical leader,
-    // whorled shelves, branch-riding foliage sprays.
-    f32 crownTaper { 0.0f };
-    f32 leaderBias { 0.0f };
-    f32 lateralFlatten { 0.0f };
-    f32 sprayFoliage { 0.0f };
-    f32 tipBallRadius { 0.95f };
-    f32 tipOrderFalloff { 0.78f };
-    f32 tipBallMin { 0.30f };
-    i32 leafStyle { 0 };   // leaf-mask atlas slot (0..7)
-    i32 leafShape { 0 };   // 0 ellipse, 1 needles, 2 rounded, 3 lobed,
-                           // 4 serrated
-    Vec3 autumnTint { 0.62f, 0.30f, 0.08f };
-    f32 seasonality { 1.0f }; // 0 = evergreen (no autumn, no leaf fall)
-    f32 smoothK { 0.7f };
-    f32 cardHalfSizeMin { 0.084f };
-    f32 cardHalfSizeMax { 0.144f };
-    f32 densityGradient { 3.0f };
-    f32 foliageDensity { 2.5f };
-    i32 leafCount { 60 };
-    f32 leafSizeMin { 0.10f };
-    f32 leafSizeMax { 0.25f };
-    f32 leafSolidStart { 4.0f };
-    f32 leafSolidEnd { 7.0f };
-    // Bark material (draw-time — no mesh rebuild): triplanar tile
-    // density, hex-tiling lattice cell + seam sharpness, and a tint
-    // multiplier over the bark texture (1,1,1 = the texture's own hue).
-    f32 barkTileScale { 0.3f };
-    f32 barkHexCell { 0.85f };
-    f32 barkHexSharpness { 6.0f };
-    Vec3 barkTint { 1.0f, 1.0f, 1.0f };
-
-    REFLECT_BEGIN(ColonizedTreeTuningForm, Form)
-        REFLECT_FIELD_RANGE(tubeSides, 3.0f, 12.0f)
-        REFLECT_FIELD_RANGE(curvePreserve, 0.0f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(flareAmount, 0.0f, 2.0f, 3)
-        REFLECT_FIELD_RANGE(flareHeight, 0.2f, 4.0f, 3)
-        REFLECT_FIELD_RANGE(flareLobes, 1.0f, 8.0f)
-        REFLECT_FIELD_RANGE(curveSubdiv, 0.0f, 3.0f)
-        REFLECT_FIELD_RANGE(pathJitter, 0.0f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(ringIrregularity, 0.0f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(sideMinFraction, 0.25f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(segment, 0.04f, 0.8f, 3)
-        REFLECT_FIELD_RANGE(killDistance, 0.08f, 2.0f, 3)
-        REFLECT_FIELD_RANGE(attractorCount, 50.0f, 2000.0f)
-        REFLECT_FIELD_RANGE(pipeExponent, 2.0f, 3.0f, 3)
-        REFLECT_FIELD_RANGE(tropism, 0.0f, 0.6f, 3)
-        REFLECT_FIELD_RANGE(trunkBaseMin, 0.5f, 5.0f, 3)
-        REFLECT_FIELD_RANGE(trunkBaseMax, 0.5f, 6.0f, 3)
-        REFLECT_FIELD_RANGE(crownHeightMin, 1.0f, 7.0f, 3)
-        REFLECT_FIELD_RANGE(crownHeightMax, 1.0f, 8.0f, 3)
-        REFLECT_FIELD_RANGE(crownRadiusMin, 0.8f, 5.0f, 3)
-        REFLECT_FIELD_RANGE(crownRadiusMax, 0.8f, 6.0f, 3)
-        REFLECT_FIELD_RANGE(crownTaper, 0.0f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(leaderBias, 0.0f, 0.8f, 3)
-        REFLECT_FIELD_RANGE(lateralFlatten, 0.0f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(sprayFoliage, 0.0f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(tipBallRadius, 0.05f, 2.0f, 3)
-        REFLECT_FIELD_RANGE(tipOrderFalloff, 0.5f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(tipBallMin, 0.03f, 0.5f, 3)
-        REFLECT_FIELD_RANGE(leafStyle, 0.0f, 7.0f)
-        REFLECT_FIELD_RANGE(leafShape, 0.0f, 4.0f)
-        REFLECT_FIELD(autumnTint)
-        REFLECT_FIELD_RANGE(seasonality, 0.0f, 1.0f, 3)
-        REFLECT_FIELD_RANGE(smoothK, 0.1f, 2.0f, 3)
-        REFLECT_FIELD_RANGE(cardHalfSizeMin, 0.01f, 0.25f, 3)
-        REFLECT_FIELD_RANGE(cardHalfSizeMax, 0.01f, 0.35f, 3)
-        REFLECT_FIELD_RANGE(densityGradient, 1.0f, 6.0f, 3)
-        REFLECT_FIELD_RANGE(foliageDensity, 0.25f, 8.0f, 3)
-        REFLECT_FIELD_RANGE(leafCount, 10.0f, 200.0f)
-        REFLECT_FIELD_RANGE(leafSizeMin, 0.03f, 0.4f, 3)
-        REFLECT_FIELD_RANGE(leafSizeMax, 0.03f, 0.5f, 3)
-        REFLECT_FIELD_RANGE(leafSolidStart, 0.0f, 8.0f)
-        REFLECT_FIELD_RANGE(leafSolidEnd, 0.0f, 8.0f)
-        REFLECT_FIELD_RANGE(barkTileScale, 0.05f, 1.0f)
-        REFLECT_FIELD_RANGE(barkHexCell, 0.2f, 3.0f)
-        REFLECT_FIELD_RANGE(barkHexSharpness, 1.0f, 12.0f)
-        REFLECT_FIELD(barkTint)
-    REFLECT_END()
-};
-
 // Radiance-cascades GI tuning (mirrors render::RcTuning; §5 precedent:
 // StatsTuningForm). One record, canonical guid, resolved by
 // resolveRcTuning(); the scene maps it onto the renderer's live struct.
@@ -1418,10 +1260,6 @@ void registerLandscapeFormTypes(FormTypeRegistry& registry);
 // Resolves the tuning from the database (canonical guid), or defaults.
 LandscapeTuningForm resolveLandscapeTuning(const FormDatabase& forms);
 
-// Tree builder: fixed-GUID singletons like the landscape tuning —
-// defaults when the record is absent (older plugin stacks).
-LobeTreeTuningForm resolveLobeTreeTuning(const FormDatabase& forms);
-ColonizedTreeTuningForm resolveColonizedTreeTuning(const FormDatabase& forms);
 RcTuningForm resolveRcTuning(const FormDatabase& forms);
 // The generation pupitre: defaults (= the C++ defaults) when absent.
 TerrainGenTuningForm resolveTerrainGenTuning(const FormDatabase& forms);
@@ -1430,8 +1268,6 @@ TerrainGenTuningForm resolveTerrainGenTuning(const FormDatabase& forms);
 // "Save" button patches THESE records (into the render-tuning overlay
 // plugin), never a copy.
 const core::Guid& landscapeTuningGuid();
-const core::Guid& lobeTreeTuningGuid();
-const core::Guid& colonizedTreeTuningGuid();
 const core::Guid& rcTuningGuid();
 const core::Guid& terrainGenTuningGuid();
 

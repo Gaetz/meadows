@@ -87,7 +87,8 @@ struct FrameComposerInputs {
     // seasonality — VegetationSystem::leafSeason()).
     f32 seasonAutumn { 0.0f };
     f32 seasonLeafFall { 0.0f };
-    array<Vec4, 8> leafSeason {};
+    array<Vec4, 16> leafSeason {};
+    array<Vec4, 16> leafColour {}; // VegetationSystem::leafColour()
 
     // Dev toggles (the render panel's A/B state).
     i32 debugBuffer { 0 };
@@ -124,8 +125,6 @@ struct FrameComposerInputs {
     Vec4 grassShadeInfo { 1.0f, 0.5f, 0.0f, 0.0f };
     Vec4 grassBladeInfo { 1.0f, 1.0f, 0.0f, 0.0f };
     const GrassFlora* grassFlora { nullptr }; // what grows
-    // Foliage-card leaf cutout -> solid mip window (Tree builder).
-    Vec4 leafLodInfo { 4.0f, 7.0f, 0.0f, 0.0f };
     // Stylized ramp lanes (see FrameUniforms).
     Vec4 stylizedDiffuseInfo { 0.02f, 0.09f, 0.32f, 0.40f };
     Vec4 stylizedShadowInfo { 0.45f, 0.55f, 0.0f, 0.6f };
