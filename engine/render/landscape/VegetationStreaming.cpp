@@ -93,19 +93,22 @@ void VegetationSystem::create(rhi::Device& device, ShaderLibrary& shaders,
     instancePool.freeBlocks = { { 0, InstancePool::kCapacity } };
     createVariantMeshes(device, terrainSeed);
     rebuildLeafMask(device);
-    shaders.load(kTreeShader, { render::kFrameUbo },
-                 { { "uLeafMask", 0 },
-                   { "uShadowMap", 1 },
-                   { "uPropNormal", 12 },
-                   { "uTerrainShade0", 4 },
-                   { "uTerrainShade1", 5 },
-                   { "uTerrainLight", 7 },
-                   { "uScreenGi", 3 },
-                   { "uBark", 13 },
-                   { "uBarkNrm", 14 },
-                   { "uGroundSplat", 17 },
-                   { "uGroundSplatNormal", 18 },
-                   { "uFireScorch", 10 } });
+    for (const char* shader : kSurfaceShaders) {
+        shaders.load(shader, { render::kFrameUbo },
+                     { { "uLeafMask", 0 },
+                       { "uShadowMap", 1 },
+                       { "uPropNormal", 12 },
+                       { "uTerrainShade0", 4 },
+                       { "uTerrainShade1", 5 },
+                       { "uTerrainLight", 7 },
+                       { "uScreenGi", 3 },
+                       { "uBark", 13 },
+                       { "uBarkNrm", 14 },
+                       { "uGroundSplat", 17 },
+                       { "uGroundSplatNormal", 18 },
+                       { "uFireScorch", 10 } },
+                     "tree"); // one vertex stage
+    }
     buildPipeline(device, shaders);
     shaders.load(kPropCasterShader, { render::kFrameUbo, render::kShadowUbo },
                  { { "uLeafMask", 0 }, { "uFireScorch", 10 } });
@@ -123,7 +126,9 @@ void VegetationSystem::destroy(rhi::Device& device) {
     showcaseCount = 0;
     reseedJob.reset(); // a worker still running keeps its own copy
     reseedQueued = false;
-    pipeline.reset();
+    for (WatchedPipeline& pipeline : surfacePipelines) {
+        pipeline.reset();
+    }
     casterPipeline.reset();
     leafMaskGroup.reset();
     leafMaskSampler.reset();
@@ -275,6 +280,11 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
                 range.maxScale = glm::max(range.maxScale, scale);
             }
             chunk.reach[v] = 0.0f;
+            chunk.maxScale[v] = 0.0f;
+            for (u32 r = chunk.rangeFirst[v]; r < chunk.ranges.size(); ++r) {
+                chunk.maxScale[v] =
+                    glm::max(chunk.maxScale[v], chunk.ranges[r].maxScale);
+            }
             for (const Instance& instance : built.payload[v]) {
                 // |w|: the textured flag rides the sign (PropEncoding).
                 chunk.reach[v] =

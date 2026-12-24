@@ -177,7 +177,14 @@ public:
     }
     // Shader names, shared by create() (loads), the pipeline builds and
     // nothing else — the split TUs all see them here.
-    static constexpr const char* kTreeShader = "tree";
+    // What a variant's fragments are made of: each kind has its own shader,
+    // one body compiled for it (prop_surface.glsl). A shader that carried
+    // all three cost the M1 two milliseconds a frame in a wood.
+    enum class PropSurface : u8 { Wood, Textured, Stone, Count };
+    static constexpr const char* kSurfaceShaders[] = { "tree", "prop_textured",
+                                                       "prop_stone" };
+    static_assert(std::size(kSurfaceShaders) ==
+                  static_cast<size_t>(PropSurface::Count));
     static constexpr const char* kPropCasterShader = "shadow_prop";
     // Runtime knobs — live-safe: the ring streamer adapts on its own
     // (requestMissing reads the new radius, evictFar drains the excess).
@@ -551,7 +558,7 @@ public:
                       rhi::BindGroupHandle frameBindGroup,
                       rhi::BindGroupHandle shadowBindGroup,
                       rhi::BufferHandle commands, const u32* groupFirst,
-                      const u32* groupCount);
+                      const u32* groupCount, const Frustum* frustum);
 
     // Chunks the last culled draw() recorded (for the debug panel).
     u32 drawnLastFrame() const { return lastDrawn; }
@@ -579,11 +586,13 @@ public:
     // TerrainSystem::drawDepth).
     // `ultraDetail` = far cascades: the 20-face level throws the same
     // soft shadow — cascade 0 keeps the 80-face twin (close-ups).
+    // `texelWorld` = the size of one shadow texel (m): a prop smaller
+    // than it draws no shadow, only noise, and is left out. 0 = keep all.
     void drawDepth(rhi::CommandBuffer& cmd,
                    rhi::BindGroupHandle frameBindGroup,
                    rhi::BindGroupHandle casterBindGroup, const Vec3& cameraPos,
                    i32 maxChunkDistance, const Frustum* frustum = nullptr,
-                   bool ultraDetail = false);
+                   bool ultraDetail = false, f32 texelWorld = 0.0f);
 
     u32 propTotal() const { return instances; }
 
@@ -684,6 +693,7 @@ private:
         // variant (m): past it every one of them has dissolved
         // (propPresence), so the chunk submits nothing for the variant.
         array<f32, kVariantCount> reach {};
+        array<f32, kVariantCount> maxScale {}; // the largest instance's
         u32 total { 0 };
         // Prop-base height range, for the frustum AABB.
         f32 minY { 0.0f };
@@ -761,8 +771,15 @@ private:
     // the GPU-driven collectDrawCandidates, so the two paths cannot
     // drift: 0 = hero, 1 = low twin, 2 = ultra, 3 = hero-near
     // (`nearChunk` already folds the cheb<=1 + world-distance test).
+    // `sizesAway` = the distance counted in the prop's own size: the rings
+    // are cut for trees, and a shrub a tenth as tall must step down ten
+    // times sooner to keep the same triangles per pixel.
     u32 canopyLevel(const VariantMesh& mesh, u32 variant, i32 cheb,
-                    bool nearChunk, bool forceLowDetail) const;
+                    bool nearChunk, f32 sizesAway,
+                    bool forceLowDetail) const;
+    // The size of a variant's largest instance at `scale` (m); 0 = its
+    // mesh has not landed.
+    f32 propSize(u32 variant, f32 scale) const;
     // The (vertex buffer, index buffer, index count) of one canopy level.
     struct LevelMesh {
         rhi::BufferHandle vertices {};
@@ -941,7 +958,11 @@ private:
     void dropCliffs();
     // The resident cliffs within reach; the caller has bound the prop
     // pipeline and its frame groups.
-    void drawCliffs(rhi::CommandBuffer& cmd);
+    static bool cliffInside(const Frustum& frustum, u64 key,
+                            const CliffChunk& chunk);
+    void drawCliffs(rhi::CommandBuffer& cmd,
+                    std::optional<PropSurface>& surface,
+                    const Frustum* frustum);
     // Binds and draws one chunk's mesh, the plain one past the plain
     // distance from `eye`; returns the indices drawn.
     u32 drawCliffChunk(rhi::CommandBuffer& cmd, u64 key,
@@ -967,7 +988,7 @@ private:
     void updateFarCliffs(rhi::Device& device, const TerrainParams& params,
                          const Vec3& cameraPos, bool holdRequests);
     void dropFarCliffs();
-    void drawFarCliffs(rhi::CommandBuffer& cmd);
+    void drawFarCliffs(rhi::CommandBuffer& cmd, const Frustum* frustum);
     CliffLook cliffsBuilt {}; // what the resident chunks were built with
     array<rhi::UniqueBindGroup, 2> cliffGroups;
     rhi::UniqueSampler cliffGroundSampler;
@@ -993,7 +1014,15 @@ private:
     rhi::UniqueTexture leafMask;
     rhi::UniqueSampler leafMaskSampler;
     rhi::UniqueBindGroup leafMaskGroup;
-    WatchedPipeline pipeline;
+    // One per PropSurface.
+    array<WatchedPipeline, static_cast<size_t>(PropSurface::Count)>
+        surfacePipelines;
+    PropSurface surfaceOf(u32 variant) const;
+    // Binds the surface's pipeline unless `bound` already is it. The bind
+    // groups survive (the command buffer replays them), push constants
+    // do not: set them after.
+    void useSurface(rhi::CommandBuffer& cmd, PropSurface surface,
+                    std::optional<PropSurface>& bound) const;
     WatchedPipeline casterPipeline;
     // Showcase mode (tool scenes): explicit instances of one variant.
     rhi::UniqueBuffer showcaseInstances;

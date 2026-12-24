@@ -186,6 +186,13 @@ void VegetationSystem::createVariantMeshes(rhi::Device& device,
                 uploadVariantMesh(device, i, baked(bush(2), 0.55f));
                 uploadLowDetailMesh(device, i, baked(bush(1), 0.55f));
                 uploadUltraDetailMesh(device, i, baked(bush(0), 0.55f));
+                if (bushSpecies->colonized) {
+                    uploadShadowProxyMesh(
+                        device, i,
+                        generateColonizedTreeShadowProxy(
+                            seed, bushSpecies->params, /*blobs=*/8,
+                            /*wood=*/false));
+                }
             } else {
                 uploadVariantMesh(device, i,
                                   baked(generateBush(seed), 0.55f));

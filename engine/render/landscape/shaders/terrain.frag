@@ -314,28 +314,28 @@ void main() {
                 // ORM stays a single tap per stage: its low-frequency
                 // AO/roughness never shows the tile grid.
                 if (wantOrm) {
-                    if (stages.dryBand > 0.001) {
+                    if (grass.dry > 0.0) {
                         layerOrm = mix(
                             layerOrm,
                             texture(uSplatOrm,
                                     vec3(baseUv, kSteppeGrassLayer)).rg,
                             grass.dry);
                     }
-                    if (stages.turfBand > 0.001) {
+                    if (grass.turf > 0.0) {
                         layerOrm = mix(
                             layerOrm,
                             texture(uSplatOrm,
                                     vec3(baseUv, kHeathTurfLayer)).rg,
                             grass.turf);
                     }
-                    if (stages.meadowBand > 0.001) {
+                    if (grass.meadow > 0.0) {
                         layerOrm = mix(
                             layerOrm,
                             texture(uSplatOrm,
                                     vec3(baseUv, kHeathMeadowLayer)).rg,
                             grass.meadow);
                     }
-                    if (stages.snowBand > 0.001) {
+                    if (grass.frost + grass.snow > 0.0) {
                         layerOrm = mix(
                             mix(layerOrm,
                                 texture(uSplatOrm,

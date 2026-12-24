@@ -598,10 +598,25 @@ VegetationSystem::chunkCliffSolid(const TerrainParams& params,
     return solid;
 }
 
-void VegetationSystem::drawCliffs(rhi::CommandBuffer& cmd) {
+bool VegetationSystem::cliffInside(const Frustum& frustum, u64 key,
+                                   const CliffChunk& chunk) {
+    // The blocks stand a few metres proud of their chunk's ground.
+    constexpr f32 kPad = 8.0f;
+    const f32 size = TerrainSystem::kChunkSize;
+    const f32 x0 = static_cast<f32>(core::chunkKeyCx(key)) * size;
+    const f32 z0 = static_cast<f32>(core::chunkKeyCz(key)) * size;
+    return frustum.intersectsAabb(
+        { x0 - kPad, chunk.minY, z0 - kPad },
+        { x0 + size + kPad, chunk.maxY, z0 + size + kPad });
+}
+
+void VegetationSystem::drawCliffs(rhi::CommandBuffer& cmd,
+                                  std::optional<PropSurface>& surface,
+                                  const Frustum* frustum) {
     if (!cliffs.enabled || cliffChunks == 0 || showcaseCount != 0) {
         return;
     }
+    useSurface(cmd, PropSurface::Stone, surface);
     const f32 size = TerrainSystem::kChunkSize;
     const f32 reach = cliffs.reach + size;
     for (u32 stone = 0; stone < kCliffStones.size(); ++stone) {
@@ -623,7 +638,8 @@ void VegetationSystem::drawCliffs(rhi::CommandBuffer& cmd) {
             const f32 dz =
                 (static_cast<f32>(core::chunkKeyCz(key)) + 0.5f) * size -
                 cliffCamera.z;
-            if (dx * dx + dz * dz > reach * reach) {
+            if (dx * dx + dz * dz > reach * reach ||
+                (frustum != nullptr && !cliffInside(*frustum, key, chunk))) {
                 continue;
             }
             // Its own group: the stone, with its ground map.
@@ -633,7 +649,7 @@ void VegetationSystem::drawCliffs(rhi::CommandBuffer& cmd) {
             frameIndices += drawCliffChunk(cmd, key, chunk, cliffCamera);
         }
     }
-    drawFarCliffs(cmd);
+    drawFarCliffs(cmd, frustum);
     cmd.setBindGroup(1, leafMaskGroup);
 }
 
@@ -657,14 +673,7 @@ void VegetationSystem::drawCliffsDepth(rhi::CommandBuffer& cmd,
             maxChunkDistance) {
             continue;
         }
-        // The blocks stand a few metres proud of their chunk's ground.
-        constexpr f32 kPad = 8.0f;
-        const f32 x0 = static_cast<f32>(cx) * size;
-        const f32 z0 = static_cast<f32>(cz) * size;
-        if (frustum != nullptr &&
-            !frustum->intersectsAabb(
-                { x0 - kPad, chunk.minY, z0 - kPad },
-                { x0 + size + kPad, chunk.maxY, z0 + size + kPad })) {
+        if (frustum != nullptr && !cliffInside(*frustum, key, chunk)) {
             continue;
         }
         frameIndices += drawCliffChunk(cmd, key, chunk, cameraPos);

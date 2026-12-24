@@ -432,7 +432,8 @@ void VegetationSystem::updateFarCliffs(rhi::Device& device,
     }
 }
 
-void VegetationSystem::drawFarCliffs(rhi::CommandBuffer& cmd) {
+void VegetationSystem::drawFarCliffs(rhi::CommandBuffer& cmd,
+                                     const Frustum* frustum) {
     if (!farCliffs.enabled || farCliffTiles == 0) {
         return;
     }
@@ -463,6 +464,14 @@ void VegetationSystem::drawFarCliffs(rhi::CommandBuffer& cmd) {
             const f32 farthest = glm::length(
                 Vec2 { farX - cliffCamera.x, farZ - cliffCamera.z });
             if (nearest > reach || farthest < inside) {
+                continue;
+            }
+            constexpr f32 kPad = 8.0f; // the shell overhangs its tile
+            if (frustum != nullptr &&
+                !frustum->intersectsAabb(
+                    { x0 - kPad, tile.minY - kPad, z0 - kPad },
+                    { x0 + kFarCliffTile + kPad, tile.maxY + kPad,
+                      z0 + kFarCliffTile + kPad })) {
                 continue;
             }
             if (!bound) {

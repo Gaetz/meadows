@@ -48,6 +48,8 @@ layout(location = 3) out float vLodOut; // high-detail fade-out [0,1]
 layout(location = 4) out vec3 vNormal1;
 layout(location = 5) out vec3 vNormal2;
 layout(location = 6) out vec3 vWorldPos;
+// The fire at the blade's root (firescorch.glsl): x = charred, y = glow.
+layout(location = 7) out vec2 vFire;
 
 #include "noise2d.glsl"
 mat3 rotAxis(vec3 axis, float angle) {
@@ -113,11 +115,19 @@ void main() {
     float fadeStart = uGrassBaseTint.w + fadeKey * 0.7 * fadeSpan;
     float fade = 1.0 - smoothstep(fadeStart, uGrassTipTint.w, dist);
     float height = uGrassShapeInfo.x * aPosScale.w * fade;
-    // The burn front: blades shrivel as their cell chars (the fragment
-    // culls them past the threshold).
+    // The burn front: blades shrivel as their cell chars, and are gone
+    // past the threshold. Decided HERE, whole blade by whole blade: a
+    // discard in the fragment stage would keep a tiled GPU from skipping
+    // the hidden blades of every meadow, burnt or not.
     float fireCharred, fireGlow;
     fireFront(aPosScale.xz, fireCharred, fireGlow);
-    height *= 1.0 - 0.8 * fireBurn(fireCharred, fireGlow);
+    float fireBurnt = fireBurn(fireCharred, fireGlow);
+    if (fireBurnt > uFireCharInfo.w) {
+        gl_Position = vec4(2.0, 0.0, 2.0, 1.0);
+        return;
+    }
+    vFire = vec2(fireCharred, fireGlow);
+    height *= 1.0 - 0.8 * fireBurnt;
     // A trodden path (pathmap.glsl): no blade on the bare strip, short
     // ones on its verge and on the ribbon between the wheel tracks. Each
     // blade reads the border a little off its place, so the meadow's

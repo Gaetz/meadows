@@ -29,6 +29,7 @@ layout(location = 3) in float vLodOut;
 layout(location = 4) in vec3 vNormal1;
 layout(location = 5) in vec3 vNormal2;
 layout(location = 6) in vec3 vWorldPos;
+layout(location = 7) in vec2 vFire;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -42,15 +43,12 @@ void main() {
     float middle = 1.0 - uGrassBladeInfo.z * (1.0 - acrossEdge) *
                              (1.0 - acrossEdge);
     albedo *= mix(middle, 1.0, vLodOut);
-    // Burnt ground (firescorch.glsl): blades char with their cell and
-    // are gone once it is consumed; the coal bed lights the survivors.
-    float fireCharred, fireGlow;
-    fireFront(vWorldPos.xz, fireCharred, fireGlow);
-    float fireBurnt = fireBurn(fireCharred, fireGlow);
-    if (fireBurnt > uFireCharInfo.w) {
-        discard;
-    }
-    albedo = mix(albedo, uFireCharInfo.rgb, fireBurnt);
+    // Burnt ground (firescorch.glsl): blades char with their cell (the
+    // vertex stage drops the consumed ones); the coal bed lights the
+    // survivors. No discard here, ever: see grass.vert.
+    float fireCharred = vFire.x;
+    float fireGlow = vFire.y;
+    albedo = mix(albedo, uFireCharInfo.rgb, fireBurn(fireCharred, fireGlow));
 
     // Root occlusion (density AO, easeIn^2 up) — kept GENTLE so near
     // blades hold the ground's color down to the carpet. Eases out with

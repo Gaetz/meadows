@@ -1746,7 +1746,7 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
                 tuning.gpuIndirect && tuning.gpuOcclusion &&
                 frame.device.caps().multiDrawIndirect &&
                 occlusionCommandsFresh && gpuOcclusion.commandsValid();
-            if (mounted.vegetation) {
+            if (mounted.vegetation && !tuning.leftOut(FramePart::Vegetation)) {
                 render::GpuProbe::Scope sub { subProbe, subDevice,
                                               "mainVeg" };
                 vegetation.groundTextures = terrain.groundTexturesGroup();
@@ -1756,7 +1756,7 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
                         shadows.receiverBindGroup(),
                         gpuOcclusion.commandBuffer(),
                         gpuOcclusion.groupFirst().data(),
-                        gpuOcclusion.groupCount().data());
+                        gpuOcclusion.groupCount().data(), &viewFrustum);
                 } else {
                     vegetation.draw(frame.cmd, frameBindGroup,
                                     shadows.receiverBindGroup(),
@@ -1766,7 +1766,7 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
                                     occludedSet);
                 }
             }
-            if (mounted.grass) {
+            if (mounted.grass && !tuning.leftOut(FramePart::Grass)) {
                 render::GpuProbe::Scope sub { subProbe, subDevice,
                                               "mainGrass" };
                 grass.draw(frame.cmd, frameBindGroup,
@@ -1777,7 +1777,7 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
             // shader is the costliest of the frame, and the depth test
             // then rejects every pixel a tree, a cliff or a blade of
             // grass already covers.
-            if (mounted.terrain) {
+            if (mounted.terrain && !tuning.leftOut(FramePart::Ground)) {
                 render::GpuProbe::Scope sub { subProbe, subDevice,
                                               "mainTerrain" };
                 if (indirectDraw) {
@@ -1795,11 +1795,16 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
         }
         {
             render::GpuProbe::Scope sub { subProbe, subDevice, "mainMeshes" };
-            drawSceneMeshes(frame, snapshot, view,
-                            &viewFrustum); // RenderSnapshot.meshes
-            drawSkinned(frame, snapshot, view); // the Forms-driven skinned NPCs
+            if (!tuning.leftOut(FramePart::Meshes)) {
+                drawSceneMeshes(frame, snapshot, view,
+                                &viewFrustum); // RenderSnapshot.meshes
+            }
+            if (!tuning.leftOut(FramePart::Characters)) {
+                drawSkinned(frame, snapshot, view); // the skinned characters
+            }
         }
-        if (!view.interiorMode && mounted.terrain && tuning.farTerrain) {
+        if (!view.interiorMode && mounted.terrain && tuning.farTerrain &&
+            !tuning.leftOut(FramePart::Far)) {
             render::GpuProbe::Scope sub { subProbe, subDevice, "mainFar" };
             // Far silhouettes AFTER every nearer opaque, the inner ring
             // first: what the near world hides is never shaded. They
@@ -1814,7 +1819,8 @@ void WorldRenderer::recordMainPass(engine::FrameContext& frame,
                 }
             }
         }
-        if (mounted.sky && !view.interiorMode) {
+        if (mounted.sky && !view.interiorMode &&
+            !tuning.leftOut(FramePart::Sky)) {
             sky.draw(frame.cmd, frameBindGroup); // background only
         }
         // Placed water surfaces (alpha) after every opaque.
@@ -1969,14 +1975,16 @@ void WorldRenderer::recordShadowCascades(engine::FrameContext& frame,
             frame.cmd.setScissor(0, 0, effRes, effRes);
             const i32 casterChunks =
                 i + 1 == render::ShadowMapper::kCascadeCount ? 26 : 13;
-            if (mounted.terrain) {
+            if (mounted.terrain && !tuning.leftOut(FramePart::GroundCasters)) {
                 terrain.drawDepth(frame.cmd, shadows.casterBindGroup(i),
                                   camera.position, casterChunks,
                                   &cascadeFrustum);
             }
-            // The same caster ring as the ground. Far cascades cast with the solid shadow
-            // proxies (metaball blobs), cascade 0 with the leafy cards.
-            if (mounted.vegetation) {
+            // The same caster ring as the ground. Far cascades cast with
+            // the solid proxies (metaball blobs), cascade 0 with
+            // the leafy cards.
+            if (mounted.vegetation &&
+                !tuning.leftOut(FramePart::VegetationCasters)) {
                 if (fireScorch.bindGroup().id != 0) {
                     // The caster drops the burnt canopies too (slot 8,
                     // bound per pass: the frame's replay starts empty).
@@ -1986,10 +1994,12 @@ void WorldRenderer::recordShadowCascades(engine::FrameContext& frame,
                                      shadows.casterBindGroup(i),
                                      camera.position, casterChunks,
                                      &cascadeFrustum,
-                                     /*ultraDetail=*/i > 0);
+                                     /*ultraDetail=*/i > 0,
+                                     cascades.texelWorld[i]);
             }
             // Scene meshes + NPCs join the casters (A/B toggle).
-            if (tuning.meshShadowCasters) {
+            if (tuning.meshShadowCasters &&
+                !tuning.leftOut(FramePart::MeshCasters)) {
                 drawShadowCasters(frame, snapshot, view, i,
                                   &cascadeFrustum);
             }

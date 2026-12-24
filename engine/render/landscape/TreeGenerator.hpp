@@ -174,9 +174,12 @@ MeshData generateColonizedTree(u32 seed, u32 detail = 2,
 // metaballs instead of the billboard-card cloud — ~6x fewer vertices, no
 // alpha test, and a stable full-mass shadow (cards re-aim at the light
 // every frame; blobs don't). Cascade 0 keeps the leafy cutout casters.
+// `blobs` caps the balls kept (largest first); `wood` = false leaves the
+// branches out, for a shrub whose foliage hides them.
 MeshData generateColonizedTreeShadowProxy(u32 seed,
                                           const ColonizedTreeParams& params
-                                          = {});
+                                          = {},
+                                          u32 blobs = 16, bool wood = true);
 
 // The leaf-cluster cutout mask every foliage card samples (an ATLAS —
 // left half broadleaf, right half needles; the card's flag bias picks

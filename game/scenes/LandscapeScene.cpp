@@ -1778,7 +1778,7 @@ void LandscapeScene::updateSim(f32 dt) {
     // paused with the sim; tickCharacter gets REAL game-seconds
     // (regen/survival at timescale).
     gameClock.timescale = animateTime ? 720.0f : 12.0f;
-    const f64 gameDt = gameClock.advance(dt);
+    const f64 gameDt = gameClock.advance(renderClockFrozen ? 0.0f : dt);
     if (playerEntity.is_alive()) {
         core::FrameProbe::Scope probe { frameProbe, "charTick" };
         const gameplay::CharacterTickContext tickCtx { derivedStats,
@@ -2099,11 +2099,13 @@ void LandscapeScene::extractViewmodel() {
 void LandscapeScene::updateAtmosphere(f32 dt) {
     // Wind phase integrates the CURRENT strength: speed changes bend the
     // drift/sway smoothly instead of teleporting the pattern.
-    windTime += renderClockFrozen
-                    ? 0.0f
-                    : dt * glm::max(atmos.windStrength, 0.05f);
-    windDrift += render::terrain::windDirectionFromDegrees(atmos.windDirectionDeg) *
-                 (dt * glm::max(atmos.windStrength, 0.05f));
+    const f32 blown = renderClockFrozen
+                          ? 0.0f
+                          : dt * glm::max(atmos.windStrength, 0.05f);
+    windTime += blown;
+    windDrift += render::terrain::windDirectionFromDegrees(
+                     atmos.windDirectionDeg) *
+                 blown;
     // Weather crossfade (owned by WeatherController): slides `atmos` from the
     // captured start state to the selected weather over its duration.
     weather.update(atmos, dt);
@@ -4557,8 +4559,8 @@ void LandscapeScene::createConsole() {
         }
         return out;
     });
-    // `freeze [off]`: hold the render clocks (shader time, wind phase)
-    // so two captures of one view differ only by what was changed.
+    // `freeze [off]`: hold the clocks (shader time, wind and clouds, the
+    // hour) so two captures of one view differ only by what was changed.
     panel.addCommand("freeze", [this](const str& args) -> str {
         renderClockFrozen = args.find("off") == str::npos;
         return renderClockFrozen ? "render clocks frozen"
@@ -4581,6 +4583,30 @@ void LandscapeScene::createConsole() {
                 glm::clamp(std::strtof(args.c_str(), nullptr), 0.5f, 1.0f);
         }
         return std::format("render scale {:.2f}", renderer.tuning.renderScale);
+    });
+    // `leaveout [part ...]`: draw the frame without these parts, to know
+    // what they cost where a pass cannot be timed inside; alone, draws
+    // everything again.
+    panel.addCommand("leaveout", [this](const str& args) -> str {
+        using Renderer = render::WorldRenderer;
+        std::istringstream in { args };
+        str part;
+        u32 bits = 0;
+        while (in >> part) {
+            const auto* at = std::find(std::begin(Renderer::kFramePartNames),
+                                       std::end(Renderer::kFramePartNames),
+                                       part);
+            if (at == std::end(Renderer::kFramePartNames)) {
+                str names;
+                for (const std::string_view name : Renderer::kFramePartNames) {
+                    names += str { " " } + str { name };
+                }
+                return "parts:" + names;
+            }
+            bits |= 1u << (at - std::begin(Renderer::kFramePartNames));
+        }
+        renderer.tuning.leaveOut = bits;
+        return bits ? "left out: " + args : str { "whole frame" };
     });
     panel.addCommand("vegload", [this](const str&) -> str {
         return renderer.vegetationSystem().describeLoad(

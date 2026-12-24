@@ -725,15 +725,18 @@ MeshData generateColonizedTree(u32 seed, u32 detail,
 }
 
 MeshData generateColonizedTreeShadowProxy(u32 seed,
-                                          const ColonizedTreeParams& params) {
+                                          const ColonizedTreeParams& params,
+                                          u32 blobs, bool wood) {
     const GrownTree tree = growColonizedTree(seed, params);
     MeshData mesh;
-    appendWood(mesh, tree.nodes, 0, params, seed);
+    if (wood) {
+        appendWood(mesh, tree.nodes, 0, params, seed);
+    }
     // The canopy metaballs ARE the shadow volume: one 20-face icosahedron
     // per ball (largest first — they define the mass) instead of the card
     // cloud. Opaque, so shadow_prop skips the leaf-mask cutout entirely.
     const Vec3 leafColor { 0.158f, 0.358f, 0.116f }; // meadow family
-    const size_t ballCount = std::min<size_t>(tree.balls.size(), 16);
+    const size_t ballCount = std::min<size_t>(tree.balls.size(), blobs);
     for (size_t i = 0; i < ballCount; ++i) {
         appendBlob(mesh,
                    hashU32(seed ^ (0xb10bca57u + static_cast<u32>(i))),

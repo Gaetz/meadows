@@ -113,6 +113,22 @@ TEST_CASE("colonized trees are well-formed at every detail level") {
     }
 }
 
+TEST_CASE("a shrub's shadow proxy is solid, light and deterministic") {
+    for (const u32 seed : { 1u, 42u, 1337u }) {
+        const render::MeshData shrub =
+            render::generateColonizedTreeShadowProxy(seed, {}, 8, false);
+        CHECK(sameMesh(shrub, render::generateColonizedTreeShadowProxy(
+                                  seed, {}, 8, false)));
+        REQUIRE(!shrub.indices.empty());
+        CHECK(shrub.indices.size() <= 8 * 20 * 3);
+        CHECK(shrub.indices.size() <
+              render::generateColonizedTreeShadowProxy(seed).indices.size());
+        for (const render::MeshVertex& v : shrub.vertices) {
+            CHECK(v.uv.x > -5.0f); // no leaf card: no cutout
+        }
+    }
+}
+
 TEST_CASE("different seeds generate different colonized trees") {
     CHECK(!sameMesh(render::generateColonizedTree(3u),
                     render::generateColonizedTree(4u)));

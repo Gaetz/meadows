@@ -249,7 +249,7 @@ overlap, so moving one moves the others (double light, holes).
 |---|---|---|---|---|---|---|
 | Ground (`terrain.frag`) | yes | yes | yes | yes | yes | yes |
 | Buildings, dungeon rock (`building.frag`) | yes | yes | yes | yes | yes | yes |
-| Trees, rocks, plants, cliffs (`tree.frag`) | yes | yes | yes | **no** | yes | yes |
+| Trees, rocks, plants, cliffs (`prop_surface.glsl`) | yes | yes | yes | **no** | yes | yes |
 | Grass (`grass.frag`) | yes | yes | yes | yes | no (chosen) | yes |
 | Placed meshes, weapons (`mesh_surface.glsl`) | yes | yes | yes | yes | yes | yes |
 | Characters (`skinned.frag`) | yes | yes | yes | yes | yes | yes |
@@ -604,8 +604,14 @@ looks broken.
   `MEADOWS_BOOT_SECONDS`, and `MEADOWS_BOOT_CONSOLE`: console lines separated by
   `;`, with `wait s` between them.
 - **Same view twice**: `look x z up tx tz [tup]`, `village n`, `settime h`,
-  `weather n`, `freeze` (holds the render clocks), `capture file.png` (960×540,
-  read back from the GPU: no bloom, mist, fog volume, exposure or ImGui).
+  `weather n s` (give the seconds: the default crossfade outlasts a measure),
+  `freeze` (holds the hour, the wind and the clouds), `where` (seed, map, spot),
+  `capture file.png` (960×540, read back from the GPU: no bloom, mist, fog volume, exposure or ImGui).
+- **What a part costs**: `leaveout veg|grass|ground|meshes|characters|far|sky`
+  drops it from the main pass, `groundcast|vegcast|meshcast` from the cascades;
+  alone it brings all back. The difference is the cost, on a tiled GPU too.
+  Shaders reload while the game runs: swapping a file tells vertices from
+  pixels (send every vertex off the screen, or shade flat).
 - **A/B from the console**: `gi`, `skyambient`, `skybounce`, `screengi`, `ssao`,
   `farrelief`, `cloudmarch`, `cloudsea`, `ssdmwalk`, `renderscale`,
   `debugbuffer`; load: `vegload` (triangles by variant and level),
@@ -658,19 +664,25 @@ After the cell culling: `mainVeg` 0.6 to 1.6, `mainTerrain` 0.3 to 0.8,
 | 2026-12-22 | another view, close characters | 61 to 64 | 7 more characters: +2.5 to 5 |
 | 2026-12-21 | dungeons (cave, crypt, mine) | 17, 15, 18 | `rcInject` 6 to 7 when torches are lit, 1 in the dark; main pass 6 to 7.6 |
 
-The four spots, 2026-12-24 (1440×797, on battery, `settime 12`, `weather 0`;
-two runs):
+The four spots, 2026-12-24 (1440×797, on mains, `settime 12`, clear sky, the
+two versions minutes apart): before → after the work on the main pass and the
+shadows.
 
-| Spot | Frame | Main pass | Shadows | Screen relief | GI (async) |
-|---|---|---|---|---|---|
-| Spawn | 38 to 41 | 22 to 25 | 5.3 to 6.1 | 2.4 | 9 |
-| Hills | 37 to 39 | 23 to 24 | 4.6 to 5.8 | 2.0 | 11 |
-| High | 22 | 10 | 2.8 | 2.0 | 11 |
-| Village | 41 | 27 | 4.2 | 2.2 | 8 |
+| Spot | Frame | Main pass | Shadows | Vegetation and grass triangles |
+|---|---|---|---|---|
+| Spawn | 36.4 → 30.8 | 21.4 → 17.7 | 4.8 → 3.4 | 3.6 M → 1.9 M |
+| Hills | 35.6 → 30.5 | 22.1 → 18.7 | 4.4 → 3.0 | 2.7 M → 2.0 M |
+| High | 21.7 → 19.5 | 9.8 → 8.5 | 2.7 → 2.1 | 2.5 M → 1.5 M |
+| Village | 40.0 → 32.3 | 26.5 → 20.8 | 3.9 → 1.9 | 2.5 M → 1.1 M |
 
-The whole frame, CPU and wait included, is 27 to 46 ms; the main thread's
-render work is 1.5 to 4 ms of it. `village n` keeps the heading of the camera
-that asked for it: keep the order of the spots, or the view is another one.
+What else the frame holds at the spawn, by switching each off: Hi-Z culling
+saves 4.4 ms; the screen relief costs 2.1, the screen GI 1.5, the SSAO 1.4, the
+mist 0.9, contact shadows 0.3, sky clouds 0.1. **The radiance cascades cost the
+frame nothing** (their 9 ms run beside the main pass, on the async queue).
+
+The main thread's render work is 2.5 to 4 ms of it. `village n` keeps the heading
+of the camera that asked for it: keep the order of the spots, or the view is
+another one.
 
 ### 4.3 What binds each machine
 - **RTX 4070**: geometry and fixed-size work (cascades, GI). A quarter of the
@@ -689,6 +701,9 @@ Settled levers:
 |---|---|
 | Temporal upscaling, ground material cache, visibility buffer | closed on the RTX (ceiling 0.2 to 0.3 ms); open on a pixel-bound GPU, where `renderScale` comes first |
 | Cached sun cascades | closed: without the ground the pass costs the same; its cost is trees, which sway and fade |
+| Depth pre-pass of the vegetation | refused on the M1: 1.4 to 2.4 ms **more**. Its vertices are drawn twice, and they are half its cost |
+| Far blades of grass on two segments instead of six | refused on the M1: 1.6 ms **more** in a meadow. Long thin triangles cost it more than the vertices saved |
+| Early fragment tests, simpler bark or shadow filter far away | under 0.6 ms each on the M1 |
 | Grass born on the GPU | not built: at most 0.5 ms to gain, for a second copy of every scatter rule |
 | Vegetation ring of 24 chunks, ground ring of 36 by default | refused on the M1 |
 | Render thread | closed on the PC: the main thread is not the limit |
@@ -737,7 +752,20 @@ follow the ring, for the day a cap hides somewhere:
   cell cuts its density at its own nearest point, from a table of counts per
   density (`Cell::kept`), always a superset of what `grass.vert` keeps.
 - **Draw order** (§2.2). Indirect draws run front to back: the candidates are
-  sorted by distance and the cull keeps that order.
+  sorted by distance and the cull keeps that order; the near levels of every
+  plant go before the far levels of any (1 ms in a wood on the M1).
+- **One shader per kind of plant surface** (`prop_surface.glsl`: wood and leaf,
+  scanned, stone). Code a draw never runs still costs: registers, fetches.
+  Splitting it gave 2 ms in a wood on the M1, for the same image.
+- **Small foliage steps down by its apparent size**, not by the chunk rings,
+  which are cut for trees: a bush a metre high kept 1 900 triangles at 200 m, and
+  bushes were more than half of all the triangles drawn
+  (`VegetationSystem::canopyLevel`).
+- **The ground reads only the materials that show** (`grassCover`): how far dry
+  grass, heath, frost and snow cover is known before any texture is read
+  (1.5 ms in a meadow on the M1).
+- **Shadow casters**: the cost is vertices, never pixels. A bush casts with eight
+  solid blobs; a prop smaller than a shadow texel does not cast in that cascade.
 - **Screen relief by scatter** (§3.6). `ssdm_scatter.glsl` packs depth and
   source order in one key, so equal depths resolve as the former walk did.
 - **Render scale** (`renderScale`): the scene and its passes follow it, the
@@ -939,8 +967,9 @@ By effect on the image or the frame.
     mist lit through a mountain's shadow, caustics.
 
 **Frame**
-1. **The main pass on the M1** (§4.3): 22 to 27 ms of a 40 ms frame. Split it by
-   material and by triangle count before choosing between geometry and shader.
+1. **The main pass on the M1** (§4.2): 18 to 21 ms of a 31 ms frame. What is
+   left is spread out: plants 8 (half vertices), ground 5, grass 5. The next big
+   lever is `renderScale`, or fewer blades and bushes, which is a matter of taste.
 2. **GI injection with lit torches**: 6 to 7 ms on the M1 in a crypt, against 1
    in the dark. Then the whole chain; the knobs are in the GI panel.
 3. **A dungeon's own mesh**: 6 to 7.6 ms of main pass on the M1, 120k to 190k
@@ -948,7 +977,8 @@ By effect on the image or the frame.
 4. **`copyHizWater` indoors** (1.5 to 1.9 ms on the M1). With the screen relief
    on, the scene colour is copied twice a frame; check who still reads the first
    copy indoors. The depth copy is needed there (SSAO).
-5. **SSAO on top of the screen GI**: nearly redundant on buildings.
+5. **SSAO on top of the screen GI**: both darken creases, for 2.9 ms together on
+   the M1; nearly redundant on buildings. To judge by eye (`ssao 0`).
 6. **Cost of a 160 m interior reach**, never measured on its own.
 7. Light levels of detail: past some metres a torch could be only halo and
    bloom.

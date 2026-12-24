@@ -366,7 +366,24 @@ public:
     // (game/scenes/RenderTuningIo) edit it in place, render() reads it.
     // Sub-system knobs stay on their system, reached through the
     // accessors above; requests go through the request*() verbs.
+    //
+    // What a measure can leave out of the frame (`leaveout` in the console).
+    // A tiled GPU runs a pass as one unit and cannot be timed inside it:
+    // there, the cost of a part is the frame with it less the frame without.
+    enum class FramePart : u32 {
+        Vegetation, Grass, Ground, Meshes, Characters, Far, Sky,
+        GroundCasters, VegetationCasters, MeshCasters, Count
+    };
+    static constexpr std::string_view kFramePartNames[] = {
+        "veg", "grass", "ground", "meshes", "characters", "far", "sky",
+        "groundcast", "vegcast", "meshcast" };
+    static_assert(std::size(kFramePartNames) ==
+                  static_cast<size_t>(FramePart::Count));
     struct RenderTuning {
+        u32 leaveOut { 0 }; // bits of FramePart
+        bool leftOut(FramePart part) const {
+            return (leaveOut >> static_cast<u32>(part)) & 1u;
+        }
         bool occlusion { true }; // height-horizon occlusion culling (A/B)
         // Seasons (until a season system drives them): autumn color blend
         // and deciduous leaf fall, per-slot weighting from the species.

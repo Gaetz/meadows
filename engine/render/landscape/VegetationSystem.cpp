@@ -100,25 +100,57 @@ VegetationSystem::barkParamsFor(u32 variant) const {
 
 void VegetationSystem::buildPipeline(rhi::Device& device,
                                      ShaderLibrary& shaders) {
-    pipeline.ensure(device, shaders, [&] {
-        return device.createPipeline(
-            { .shader = shaders.get(kTreeShader),
-              .vertexBuffers =
-                  { meshVertexLayout(), // the caster keeps its own
-                                        // position+uv layout — sway weights
-                    { .stride = sizeof(Instance),
-                      .stepMode = rhi::VertexStepMode::Instance,
-                      .attributes =
-                          { { .location = 4,
-                              .format = rhi::VertexFormat::F32x4,
-                              .offset = offsetof(Instance, positionScale) },
-                            { .location = 5,
-                              .format = rhi::VertexFormat::F32x4,
-                              .offset = offsetof(Instance, params) } } } },
-              .depth = render::kDepthOpaque,
-              .cull = rhi::CullMode::Back,
-              .pushConstantSize = sizeof(MatterPush) });
-    });
+    for (size_t kind = 0; kind < surfacePipelines.size(); ++kind) {
+        surfacePipelines[kind].ensure(device, shaders, [&] {
+            return device.createPipeline(
+                { .shader = shaders.get(kSurfaceShaders[kind]),
+                  .vertexBuffers =
+                      { meshVertexLayout(), // the caster keeps its own
+                                            // position+uv layout
+                        { .stride = sizeof(Instance),
+                          .stepMode = rhi::VertexStepMode::Instance,
+                          .attributes =
+                              { { .location = 4,
+                                  .format = rhi::VertexFormat::F32x4,
+                                  .offset =
+                                      offsetof(Instance, positionScale) },
+                                { .location = 5,
+                                  .format = rhi::VertexFormat::F32x4,
+                                  .offset = offsetof(Instance, params) } } } },
+                  .depth = render::kDepthOpaque,
+                  .cull = rhi::CullMode::Back,
+                  .pushConstantSize = sizeof(MatterPush) });
+        });
+    }
+}
+
+VegetationSystem::PropSurface VegetationSystem::surfaceOf(u32 variant) const {
+    switch (familyOf(variant)) {
+    case PropFamily::Debris:
+    case PropFamily::Plant:
+    case PropFamily::Mass:
+        return PropSurface::Textured;
+    case PropFamily::Rock:
+    case PropFamily::Pebble:
+        if (scannedRocks) {
+            return PropSurface::Textured;
+        }
+        break;
+    default:
+        break;
+    }
+    return rockSlots[variant].declared ? PropSurface::Stone
+                                       : PropSurface::Wood;
+}
+
+void VegetationSystem::useSurface(rhi::CommandBuffer& cmd,
+                                  PropSurface surface,
+                                  std::optional<PropSurface>& bound) const {
+    if (bound == surface) {
+        return;
+    }
+    cmd.setPipeline(surfacePipelines[static_cast<size_t>(surface)]);
+    bound = surface;
 }
 
 void VegetationSystem::buildCasterPipeline(rhi::Device& device,
@@ -173,6 +205,19 @@ static bool chunkNear(i32 cx, i32 cz, const Vec3& cameraPos) {
 }
 
 // Horizontal distance from the camera to a chunk's square (0 inside).
+// The hand-over distances of small foliage, in sizes of the prop: what the
+// chunk rings give a tree ten metres tall.
+constexpr f32 kHeroSizesAway = 13.0f; // [cpp-tuning]
+constexpr f32 kLowSizesAway = 32.0f;  // [cpp-tuning]
+constexpr f32 kMinPropSize = 0.05f;   // m, guards the division
+
+// Camera to a box, XZ (m); 0 inside.
+static f32 boxDistance(const Vec3& lo, const Vec3& hi, const Vec3& from) {
+    const f32 dx = glm::max(glm::max(lo.x - from.x, from.x - hi.x), 0.0f);
+    const f32 dz = glm::max(glm::max(lo.z - from.z, from.z - hi.z), 0.0f);
+    return std::sqrt(dx * dx + dz * dz);
+}
+
 static f32 chunkDistance(i32 cx, i32 cz, const Vec3& cameraPos) {
     const f32 size = TerrainSystem::kChunkSize;
     const f32 x0 = static_cast<f32>(cx) * size;
@@ -194,7 +239,7 @@ static bool withinReach(f32 chunkDistance, f32 reach) {
 }
 
 u32 VegetationSystem::canopyLevel(const VariantMesh& mesh, u32 variant,
-                                  i32 cheb, bool nearChunk,
+                                  i32 cheb, bool nearChunk, f32 sizesAway,
                                   bool forceLowDetail) const {
     if (mesh.lowIndexCount == 0) {
         return 0u; // rocks, bushes, authored overrides: main mesh only
@@ -210,15 +255,27 @@ u32 VegetationSystem::canopyLevel(const VariantMesh& mesh, u32 variant,
     // Short-reach families (plants fade at ~60 m): the tree radii (2/4
     // chunks) would keep them full-detail everywhere they are visible.
     // Hero mesh in the camera chunk ring only; twins carry the rest.
+    const PropFamily family = familyOf(variant);
+    const bool small =
+        family == PropFamily::Bush || family == PropFamily::Plant;
     const i32 highRadius =
         traitsOf(variant).hasHighDetailRadius ? highDetailRadius : 0;
-    if (cheb <= highRadius) {
+    if (cheb <= highRadius && !(small && sizesAway > kHeroSizesAway)) {
         return 0u;
     }
-    if (mesh.ultraIndexCount == 0 || cheb <= lowDetailRadius) {
+    if (mesh.ultraIndexCount == 0 ||
+        (cheb <= lowDetailRadius && !(small && sizesAway > kLowSizesAway))) {
         return 1u;
     }
     return 2u;
+}
+
+f32 VegetationSystem::propSize(u32 variant, f32 scale) const {
+    const VariantExtent& extent = variantExtents[variant];
+    return extent.known ? glm::max(2.0f * extent.radial,
+                                   extent.top - extent.bottom) *
+                              scale
+                        : 0.0f;
 }
 
 VegetationSystem::LevelMesh
@@ -245,14 +302,16 @@ void VegetationSystem::drawTreeVariantBake(rhi::CommandBuffer& cmd,
                                            u32 variant,
                                            rhi::BufferHandle instanceBuffer,
                                            u64 instanceOffset) {
-    if (variant >= kTreeVariants || pipeline.id() == 0) {
+    std::optional<PropSurface> surface;
+    if (variant >= kTreeVariants ||
+        surfacePipelines[static_cast<size_t>(surfaceOf(variant))].id() == 0) {
         return;
     }
     const VariantMesh& mesh = variantMeshes[variant];
     if (mesh.indexCount == 0) {
         return;
     }
-    cmd.setPipeline(pipeline);
+    useSurface(cmd, surfaceOf(variant), surface);
     cmd.setBindGroup(0, frameBindGroup);
     if (groundTextures.id != 0) {
         cmd.setBindGroup(kGroundTexturesSlot, groundTextures);
@@ -322,7 +381,9 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
         lastDrawn = static_cast<u32>(drawScratch.size());
     }
 
-    cmd.setPipeline(pipeline);
+    std::optional<PropSurface> surface;
+    useSurface(cmd, surfaceOf(showcaseCount != 0 ? showcaseVariant : 0u),
+               surface);
     cmd.setBindGroup(0, frameBindGroup);
     cmd.setBindGroup(1, leafMaskGroup);
     if (shadowBindGroup.id != 0) {
@@ -377,6 +438,7 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
     bool albedoBound = false;
     for (u32 v = 0; v < variantLimit; ++v) {
         const VariantMesh& mesh = variantMeshes[v];
+        useSurface(cmd, surfaceOf(v), surface);
         const MatterPush push = matterPushFor(v);
         cmd.setPushConstants(&push, sizeof(push));
         // Textured plants swap group 1 for the variant's albedo (same
@@ -401,6 +463,9 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
                 if (chunk.counts[v] == 0 ||
                     !withinReach(ref.distance, chunk.reach[v]) ||
                     canopyLevel(mesh, v, ref.cheb, ref.nearChunk,
+                                ref.distance /
+                                    glm::max(propSize(v, chunk.maxScale[v]),
+                                             kMinPropSize),
                                 forceLowDetail) != level) {
                     continue;
                 }
@@ -422,7 +487,7 @@ void VegetationSystem::draw(rhi::CommandBuffer& cmd,
             }
         }
     }
-    drawCliffs(cmd);
+    drawCliffs(cmd, surface, frustum);
 }
 
 // Every (variant, level) batch must have its own group slot — an
@@ -469,13 +534,17 @@ void VegetationSystem::collectDrawCandidates(
             // hero-near twin, group slot appended past the 3-level
             // block so the existing indexing never moves.
             const VariantMesh& mesh = variantMeshes[v];
-            const u32 level = canopyLevel(
-                mesh, v, cheb,
-                cheb <= 1 && chunkNear(cx, cz, cameraPos),
-                /*forceLowDetail=*/false);
-            const u32 group =
-                level == 3 ? kGroupBase + kVariantCount * 3 + v
-                           : kGroupBase + v * 3 + level;
+            const bool nearChunk = cheb <= 1 && chunkNear(cx, cz, cameraPos);
+            const auto levelAt = [&](f32 away, f32 scale) {
+                return canopyLevel(
+                    mesh, v, cheb, nearChunk,
+                    away / glm::max(propSize(v, scale), kMinPropSize),
+                    /*forceLowDetail=*/false);
+            };
+            const auto groupOf = [&](u32 level) {
+                return level == 3 ? kGroupBase + kVariantCount * 3 + v
+                                  : kGroupBase + v * 3 + level;
+            };
             // Around the camera, cell by cell (kFineCullRing).
             const VariantExtent& extent = variantExtents[v];
             const u32 cells = static_cast<u32>(chunk.rangeFirst[v + 1]) -
@@ -483,10 +552,12 @@ void VegetationSystem::collectDrawCandidates(
             if (cheb <= kFineCullRing && extent.known && cells > 0 &&
                 cells <= fineLeft) {
                 fineLeft -= cells;
-                const u32 indexCount = levelMesh(mesh, level).indexCount;
                 for (u32 r = chunk.rangeFirst[v]; r < chunk.rangeFirst[v + 1];
                      ++r) {
                     const CullRange& range = chunk.ranges[r];
+                    const u32 level =
+                        levelAt(boxDistance(range.lo, range.hi, cameraPos),
+                                range.maxScale);
                     const f32 side =
                         (extent.radial + kSwayReach) * range.maxScale;
                     out.push_back(
@@ -496,13 +567,15 @@ void VegetationSystem::collectDrawCandidates(
                           { range.hi.x + side,
                             range.hi.y + extent.top * range.maxScale,
                             range.hi.z + side },
-                          group, indexCount, 0, range.count,
-                          chunk.poolOffset + range.first });
+                          groupOf(level), levelMesh(mesh, level).indexCount,
+                          0, range.count, chunk.poolOffset + range.first });
                 }
                 continue;
             }
-            out.push_back({ lo, hi, group, levelMesh(mesh, level).indexCount,
-                            0, chunk.counts[v],
+            const u32 level = levelAt(distance, chunk.maxScale[v]);
+            out.push_back({ lo, hi, groupOf(level),
+                            levelMesh(mesh, level).indexCount, 0,
+                            chunk.counts[v],
                             chunk.poolOffset + chunk.firstInstance[v] });
         }
     }
@@ -537,7 +610,11 @@ str VegetationSystem::describeLoad(const Vec3& cameraPos) const {
                 continue;
             }
             const VariantMesh& mesh = variantMeshes[v];
-            const u32 level = canopyLevel(mesh, v, cheb, nearChunk, false);
+            const u32 level = canopyLevel(
+                mesh, v, cheb, nearChunk,
+                distance / glm::max(propSize(v, chunk.maxScale[v]),
+                                    kMinPropSize),
+                false);
             const u32 meshTriangles = levelMesh(mesh, level).indexCount / 3;
             Cell& cell = cells[v * 4 + level];
             cell.variant = v;
@@ -585,8 +662,11 @@ void VegetationSystem::drawIndirect(rhi::CommandBuffer& cmd,
                                     rhi::BindGroupHandle shadowBindGroup,
                                     rhi::BufferHandle commands,
                                     const u32* groupFirst,
-                                    const u32* groupCount) {
-    cmd.setPipeline(pipeline);
+                                    const u32* groupCount,
+                                    const Frustum* frustum) {
+    std::optional<PropSurface> surface;
+    useSurface(cmd, surfaceOf(showcaseCount != 0 ? showcaseVariant : 0u),
+               surface);
     cmd.setBindGroup(0, frameBindGroup);
     cmd.setBindGroup(1, leafMaskGroup);
     if (shadowBindGroup.id != 0) {
@@ -600,28 +680,31 @@ void VegetationSystem::drawIndirect(rhi::CommandBuffer& cmd,
     cmd.setVertexBuffer(1, instancePool.buffer.get());
     constexpr u32 kStride = sizeof(rhi::DrawIndexedIndirectCommand);
     bool albedoBound = false;
-    for (u32 v = 0; v < kVariantCount; ++v) {
-        const VariantMesh& mesh = variantMeshes[v];
-        const MatterPush push = matterPushFor(v);
-        cmd.setPushConstants(&push, sizeof(push));
-        if (mesh.albedoGroup.get().id != 0) {
-            cmd.setBindGroup(1, mesh.albedoGroup.get());
-            albedoBound = true;
-        } else if (albedoBound) {
-            cmd.setBindGroup(1, leafMaskGroup);
-            albedoBound = false;
-        }
-        const u32 levels = mesh.lowIndexCount == 0
-                               ? 1u
+    // The near levels of every variant first, the far ones last: the depth
+    // test then rejects most of what stands behind. A leaf card's cutout
+    // keeps a tiled GPU from sorting that out by itself.
+    for (const u32 level : { 3u, 0u, 1u, 2u }) {
+        for (u32 v = 0; v < kVariantCount; ++v) {
+            const VariantMesh& mesh = variantMeshes[v];
+            const u32 levels = mesh.lowIndexCount == 0     ? 1u
                                : mesh.ultraIndexCount == 0 ? 2u
                                : mesh.nearIndexCount == 0  ? 3u
                                                            : 4u;
-        for (u32 level = 0; level < levels; ++level) {
             const u32 group = level == 3
                                   ? kGroupBase + kVariantCount * 3 + v
                                   : kGroupBase + v * 3 + level;
-            if (groupCount[group] == 0) {
+            if (level >= levels || groupCount[group] == 0) {
                 continue;
+            }
+            useSurface(cmd, surfaceOf(v), surface);
+            const MatterPush push = matterPushFor(v);
+            cmd.setPushConstants(&push, sizeof(push));
+            if (mesh.albedoGroup.get().id != 0) {
+                cmd.setBindGroup(1, mesh.albedoGroup.get());
+                albedoBound = true;
+            } else if (albedoBound) {
+                cmd.setBindGroup(1, leafMaskGroup);
+                albedoBound = false;
             }
             const LevelMesh lod = levelMesh(mesh, level);
             cmd.setVertexBuffer(0, lod.vertices);
@@ -633,7 +716,7 @@ void VegetationSystem::drawIndirect(rhi::CommandBuffer& cmd,
     }
     // (The per-level instance counters can't be known CPU-side on this
     // path — the panel's dissection belongs to the legacy A/B.)
-    drawCliffs(cmd);
+    drawCliffs(cmd, surface, frustum);
 }
 
 void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
@@ -641,7 +724,8 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
                                  rhi::BindGroupHandle casterBindGroup,
                                  const Vec3& cameraPos,
                                  i32 maxChunkDistance,
-                                 const Frustum* frustum, bool ultraDetail) {
+                                 const Frustum* frustum, bool ultraDetail,
+                                 f32 texelWorld) {
     const i32 camCx = core::chunkCoordOf(cameraPos.x, TerrainSystem::kChunkSize);
     const i32 camCz = core::chunkCoordOf(cameraPos.z, TerrainSystem::kChunkSize);
     cmd.setPipeline(casterPipeline);
@@ -697,6 +781,10 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
                       // out of the cascades (shadow_prop.vert keeps the
                       // pebble-scale guard for explicit instances)
         }
+        const VariantExtent& extent = variantExtents[v];
+        // A bush is a mass at any distance: its leafiest twin costs four
+        // times the solid one and nothing in the shadow tells them apart.
+        const bool coarse = ultraDetail || familyOf(v) == PropFamily::Bush;
         bool meshBound = false;
         for (const DrawChunkRef& ref : casters) {
             const Chunk& chunk = *ref.chunk;
@@ -706,6 +794,9 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
             if (!withinReach(ref.distance, chunk.reach[v])) {
                 continue; // every instance has dissolved: no caster left
             }
+            if (extent.known && propSize(v, chunk.maxScale[v]) < texelWorld) {
+                continue;
+            }
             // Casters use the cheapest twin the cascade tolerates: the
             // 80-face lobe throws the same soft shadow as a 320-face one;
             // the far cascades (ultraDetail) prefer the SOLID shadow
@@ -714,7 +805,7 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
             const VariantMesh& mesh = variantMeshes[v];
             const bool proxy = ultraDetail && mesh.casterIndexCount != 0;
             const bool ultra =
-                !proxy && ultraDetail && mesh.ultraIndexCount != 0;
+                !proxy && coarse && mesh.ultraIndexCount != 0;
             const bool low = !proxy && !ultra && mesh.lowIndexCount != 0;
             if (!meshBound) {
                 cmd.setVertexBuffer(0,
@@ -738,7 +829,6 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
             // Around the camera, cell by cell against the pass's volume
             // (see kFineCullRing): the first cascade is narrower than a
             // padded chunk.
-            const VariantExtent& extent = variantExtents[v];
             if (frustum != nullptr && extent.known &&
                 ref.cheb <= kFineCullRing) {
                 for (u32 r = chunk.rangeFirst[v]; r < chunk.rangeFirst[v + 1];
