@@ -10,7 +10,8 @@ namespace game {
 
 void NewWorldScreen::open(const NewWorldScreenContext& ctx) {
     ctx.ui.setBool("newworld", "underWay", ctx.gameUnderWay);
-    drawSeed(ctx);
+    // The world behind the menu: starting there waits for nothing.
+    ctx.ui.setString("newworld", "seed", std::to_string(ctx.seed));
     ctx.screenStack.show("newworld");
 }
 

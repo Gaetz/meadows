@@ -2869,6 +2869,7 @@ NewWorldScreenContext LandscapeScene::makeNewWorldScreenContext() {
     return NewWorldScreenContext {
         uiSystem,
         screenStack,
+        tuning.terrainSeed,
         sandboxActive && worldPlayed,
         [this](u32 seed) { startNewGame({ .seed = seed }); },
         [this] { beginPlay(BootMode::Sandbox); },

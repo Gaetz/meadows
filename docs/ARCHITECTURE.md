@@ -239,7 +239,9 @@ generation parameter, a mod's included.
 - The seed comes from the loaded save, else from the new-game screen, else from
   the data (`LandscapeScene::chooseWorld`). `tuning.terrainSeed` is only the
   default; code reads the scene's copy, never the record.
-- Another seed re-enters the scene: everything is built from it.
+- Another seed re-enters the scene: everything is built from it. The new-game
+  screen proposes the seed already loaded, whose world is baked; a drawn one is
+  a choice, for it costs minutes.
 - **When the generators changed** (`WorldMatch::Changed`), the game goes on in
   the world they make today: the player keeps all they carry, is told, and is
   set down on dry ground near where they stood (at the map's start, if that
