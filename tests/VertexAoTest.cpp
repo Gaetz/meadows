@@ -85,6 +85,82 @@ TEST_CASE("vertex AO: zero strength is a strict no-op") {
 #include <filesystem>
 #include <fstream>
 
+#include "engine/render/landscape/TreeGenerator.hpp"
+#include "engine/rock/Rock.hpp"
+
+namespace {
+
+// The definition the hierarchy must agree with: every ray against every
+// triangle.
+vector<f32> occlusionByEveryTriangle(const render::MeshData& mesh,
+                                     u32 rayCount, f32 maxDistance) {
+    vector<f32> result;
+    for (const render::MeshVertex& vertex : mesh.vertices) {
+        const Vec3 n = glm::normalize(vertex.normal);
+        const Vec3 helper = std::abs(n.y) < 0.9f ? Vec3 { 0.0f, 1.0f, 0.0f }
+                                                 : Vec3 { 1.0f, 0.0f, 0.0f };
+        const Vec3 tangent = glm::normalize(glm::cross(helper, n));
+        const Vec3 bitangent = glm::cross(n, tangent);
+        const Vec3 origin = vertex.position + n * 0.01f;
+        f32 occlusion = 0.0f;
+        for (u32 i = 0; i < rayCount; ++i) {
+            const f32 z =
+                (static_cast<f32>(i) + 0.5f) / static_cast<f32>(rayCount);
+            const f32 r = std::sqrt(std::max(0.0f, 1.0f - z * z));
+            const f32 angle = 2.3999632f * static_cast<f32>(i);
+            const Vec3 d = tangent * (r * std::cos(angle)) +
+                           bitangent * (r * std::sin(angle)) + n * z;
+            f32 nearest = maxDistance;
+            for (size_t k = 0; k + 2 < mesh.indices.size(); k += 3) {
+                const Vec3& a = mesh.vertices[mesh.indices[k]].position;
+                const Vec3 e1 =
+                    mesh.vertices[mesh.indices[k + 1]].position - a;
+                const Vec3 e2 =
+                    mesh.vertices[mesh.indices[k + 2]].position - a;
+                const Vec3 p = glm::cross(d, e2);
+                const f32 det = glm::dot(e1, p);
+                if (std::abs(det) < 1e-7f) {
+                    continue;
+                }
+                const f32 inv = 1.0f / det;
+                const Vec3 s = origin - a;
+                const f32 u = glm::dot(s, p) * inv;
+                const Vec3 q = glm::cross(s, e1);
+                const f32 v = glm::dot(d, q) * inv;
+                const f32 t = glm::dot(e2, q) * inv;
+                if (u >= 0.0f && u <= 1.0f && v >= 0.0f && u + v <= 1.0f &&
+                    t > 1e-4f) {
+                    nearest = glm::min(nearest, t);
+                }
+            }
+            if (nearest < maxDistance) {
+                occlusion += 1.0f - nearest / maxDistance;
+            }
+        }
+        result.push_back(occlusion / static_cast<f32>(rayCount));
+    }
+    return result;
+}
+
+} // namespace
+
+TEST_CASE("the occlusion's box hierarchy misses no triangle, to the bit") {
+    for (const u32 seed : { 3u, 1337u }) {
+        for (const render::MeshData& mesh :
+             { render::generateColonizedTree(seed, 0),
+               render::generateTree(seed, 1),
+               rock::bakeRock(rock::paramsFor(rock::baseType(
+                                                  rock::RockShape::Boulder),
+                                              seed),
+                              1) }) {
+            REQUIRE(mesh.indices.size() > 60);
+            const vector<f32> fast =
+                assets::computeVertexOcclusion(mesh, 16, 2.5f);
+            CHECK(fast == occlusionByEveryTriangle(mesh, 16, 2.5f));
+        }
+    }
+}
+
 #include "engine/assets/VertexAoCache.hpp"
 
 namespace {

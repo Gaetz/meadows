@@ -12,10 +12,9 @@ namespace assets {
 //
 // Per vertex: `rayCount` fixed golden-spiral rays over the normal
 // hemisphere against the mesh's own triangles; a hit within
-// `maxDistance` occludes with linear falloff. Brute force O(V*N*T) —
-// fine for procedural low-poly assets (a 320-face canopy bakes in
-// milliseconds) but SECONDS for authored kit meshes: those go through
-// the disk cache (VertexAoCache.hpp) instead of re-baking per launch.
+// `maxDistance` occludes with linear falloff. The triangles are walked
+// through a box hierarchy; a new world bakes some seventy meshes before it
+// shows, so what is baked goes through the disk cache (VertexAoCache.hpp).
 void bakeVertexAo(render::MeshData& mesh, f32 strength = 0.6f,
                   u32 rayCount = 16, f32 maxDistance = 2.5f);
 
