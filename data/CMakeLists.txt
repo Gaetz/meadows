@@ -9,6 +9,7 @@ add_library(meadows-data STATIC
     forms/BuildingForms.cpp
     forms/DungeonForms.cpp
     forms/RockForms.cpp
+    forms/GrassForms.cpp
     forms/CoreForms.cpp
     forms/FormDatabase.cpp
     forms/LandscapeForms.cpp

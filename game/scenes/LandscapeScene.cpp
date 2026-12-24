@@ -114,6 +114,7 @@
 #include "engine/terrain/SandboxTerrain.hpp"
 #include "engine/terrain/generation/MasterNetwork.hpp"
 #include "world/terrain/BiomeMapBuilder.hpp"
+#include "world/terrain/GrassFloraBuilder.hpp"
 #include "world/terrain/TerrainPatches.hpp"
 #include "world/terrain/MapRecords.hpp"
 #include "world/terrain/TerrainRegions.hpp"
@@ -304,6 +305,7 @@ void LandscapeScene::bootstrapData() {
     }
     sandboxWorld.publishWaterBodies(makeSandboxContext());
     terrainParams.biomes = world::buildBiomeSet(forms, assetDb);
+    renderer.grassScatterTuning().flora = world::buildGrassFlora(forms);
     activeSnowLine = tuning.snowLine;
     // Boot clocks (docs/archive/chantiers/CPU-PERF.md): the steps of the data bootstrap
     // that touch the terrain and the renderer.
@@ -4750,6 +4752,18 @@ void LandscapeScene::createConsole() {
         return renderClockFrozen ? "render clocks frozen"
                                  : "render clocks running";
     });
+    // `ssdm <mode 0..2> [metres]`: the screen relief, live.
+    panel.addCommand("ssdm", [this](const str& args) -> str {
+        std::istringstream in { args };
+        if (i32 to = 0; in >> to) {
+            renderer.tuning.ssdmMode = glm::clamp(to, 0, 2);
+        }
+        if (f32 metres = 0.0f; in >> metres) {
+            renderer.tuning.ssdmAmp = glm::clamp(metres, 0.0f, 0.3f);
+        }
+        return std::format("screen relief: mode {}, {:.2f} m",
+                           renderer.tuning.ssdmMode, renderer.tuning.ssdmAmp);
+    });
     // `ssdmwalk [on|off]`: resolve the screen relief by the quadtree
     // walk instead of the scatter compute — the two must give one image.
     panel.addCommand("ssdmwalk", [this](const str& args) -> str {
@@ -4758,7 +4772,105 @@ void LandscapeScene::createConsole() {
         return chain.walking() ? "screen relief: quadtree walk"
                                : "screen relief: scatter compute";
     });
-    // `vegload`: the vegetation ring's triangles by variant and level.
+    // `grasslod <turfReach> <thinStart> <thinEnd> <farDensity> <fadeStart>
+    // <fadeEnd>`: what the grass's cost hangs on, to measure it.
+    panel.addCommand("grasslod", [this](const str& args) -> str {
+        std::istringstream in { args };
+        render::GrassRenderTuning& grass = renderer.grassRenderTuning();
+        in >> grass.turfReach >> grass.thinStart >> grass.thinEnd >>
+            grass.farDensity >> grass.fadeStart >> grass.fadeEnd;
+        return std::format("turf {:.0f} m, thins {:.0f}-{:.0f} m to {:.2f}, "
+                           "sinks {:.0f}-{:.0f} m",
+                           grass.turfReach, grass.thinStart, grass.thinEnd,
+                           grass.farDensity, grass.fadeStart, grass.fadeEnd);
+    });
+    // `flora`: the climate under the camera, and what it lets grow.
+    // `flora <temperature> <wetness> [forest]`: first goes to the nearest
+    // gentle, dry, grassy ground of that climate, at a walker's height.
+    panel.addCommand("flora", [this](const str& args) -> str {
+        std::istringstream in { args };
+        if (f32 warm = 0.0f, wet = 0.0f; in >> warm >> wet) {
+            f32 wood = 0.0f;
+            in >> wood;
+            const Vec3 from = flyCamera.camera.position;
+            const auto suits = [&](f32 x, f32 z) {
+                const auto fields =
+                    render::terrain::regionFieldsAt(terrainParams, x, z);
+                const f32 h = render::terrain::height(terrainParams, x, z);
+                const Vec3 n = render::terrain::normal(terrainParams, x, z);
+                return std::abs(fields.temperature - warm) < 0.08f &&
+                       std::abs(fields.biomeWetness - wet) < 0.1f &&
+                       n.y > 0.965f && h > terrainParams.seaLevel + 3.0f &&
+                       h < terrainParams.snowLine + fields.snowLineOffset -
+                               60.0f &&
+                       std::abs(render::forestAt(terrainParams, x, z) - wood) <
+                           0.25f &&
+                       !render::terrain::underLocalWater(terrainParams, x, z, h,
+                                                         1.0f) &&
+                       render::terrain::materialWeightsAt(terrainParams, x, z,
+                                                          h, n)
+                               .grass > 0.3f;
+            };
+            bool found = false;
+            for (i32 ring = 1; ring < 100 && !found; ++ring) {
+                const i32 around = ring * 8;
+                for (i32 i = 0; i < around && !found; ++i) {
+                    const f32 a = core::kTau * static_cast<f32>(i) /
+                                  static_cast<f32>(around);
+                    const f32 x =
+                        from.x + std::cos(a) * static_cast<f32>(ring) * 40.0f;
+                    const f32 z =
+                        from.z + std::sin(a) * static_cast<f32>(ring) * 40.0f;
+                    if (suits(x, z)) {
+                        if (mode != SceneMode::Spectator) {
+                            restoreMode(SceneMode::Spectator);
+                        }
+                        flyCamera.camera.position = {
+                            x,
+                            render::terrain::height(terrainParams, x, z) + 1.6f,
+                            z
+                        };
+                        flyCamera.camera.pitch = glm::radians(-14.0f);
+                        found = true;
+                    }
+                }
+            }
+            if (!found) {
+                return "no such ground within 4 km";
+            }
+        }
+        const Vec3& at = flyCamera.camera.position;
+        const auto& flora = renderer.grassScatterTuning().flora;
+        if (!flora) {
+            return "no flora";
+        }
+        const auto fields =
+            render::terrain::regionFieldsAt(terrainParams, at.x, at.z);
+        const render::GrassClimate climate {
+            .temperature = fields.temperature,
+            .wetness = fields.biomeWetness,
+            .forest = render::forestAt(terrainParams, at.x, at.z),
+            .altitude =
+                render::terrain::height(terrainParams, at.x, at.z) -
+                (terrainParams.snowLine + fields.snowLineOffset)
+        };
+        str out = std::format("temperature {:.2f}, wetness {:.2f}, forest "
+                              "{:.2f}, {:.0f} m from the snow line;",
+                              climate.temperature, climate.wetness,
+                              climate.forest, climate.altitude);
+        for (size_t i = 0; i < flora->species.size(); ++i) {
+            const auto& species = flora->species[i];
+            if (const f32 fit = render::grassHabitat(species, climate);
+                fit > 0.0f) {
+                out += std::format(" #{} {} {:.0f} cm: {:.2f};", i,
+                                   species.tier == render::GrassTier::Turf
+                                       ? "turf"
+                                       : "tall",
+                                   species.height * 100.0f, fit);
+            }
+        }
+        return out;
+    });
     // `renderscale [0.5..1]`: the scene's resolution against the window's
     // (the "Render scale" slider), for scripted measurements.
     panel.addCommand("renderscale", [this](const str& args) -> str {
@@ -4827,6 +4939,7 @@ void LandscapeScene::createConsole() {
         renderer.tuning.leaveOut = bits;
         return bits ? "left out: " + args : str { "whole frame" };
     });
+    // `vegload`: the vegetation ring's triangles by variant and level.
     panel.addCommand("vegload", [this](const str&) -> str {
         return renderer.vegetationSystem().describeLoad(
             flyCamera.camera.position);

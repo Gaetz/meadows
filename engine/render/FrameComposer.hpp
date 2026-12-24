@@ -4,6 +4,7 @@
 
 #include "engine/render/landscape/FrameUniforms.hpp"
 #include "engine/render/landscape/ShadowMapper.hpp"
+#include "engine/render/landscape/GrassSpecies.hpp"
 #include "engine/render/landscape/SkySystem.hpp"
 #include "engine/render/AtmosphereParams.hpp"
 
@@ -122,6 +123,7 @@ struct FrameComposerInputs {
     Vec4 grassTipTint { 1.0f, 1.0f, 1.0f, 190.0f };
     Vec4 grassShadeInfo { 1.0f, 0.5f, 0.0f, 0.0f };
     Vec4 grassBladeInfo { 1.0f, 1.0f, 0.0f, 0.0f };
+    const GrassFlora* grassFlora { nullptr }; // what grows
     // Foliage-card leaf cutout -> solid mip window (Tree builder).
     Vec4 leafLodInfo { 4.0f, 7.0f, 0.0f, 0.0f };
     // Stylized ramp lanes (see FrameUniforms).

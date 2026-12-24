@@ -2,7 +2,6 @@
 
 #include <chrono>
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <optional>
 #include <unordered_map>
@@ -16,6 +15,7 @@
 #include "engine/render/landscape/SplatTextures.hpp"
 #include "engine/render/landscape/VegetationSystem.hpp" // forestMask
 #include "engine/render/landscape/TerrainSystem.hpp"
+#include "engine/terrain/PathField.hpp"
 #include "engine/rhi/CommandBuffer.hpp"
 #include "engine/rhi/Device.hpp"
 #include "engine/render/PipelinePresets.hpp"
@@ -45,39 +45,104 @@ f32 patchMask(u32 seed, const GrassScatterTuning& tuning, f32 x, f32 z) {
 using core::hashU32;
 using core::HashRng;
 
-// The root albedo rides the instance's spare lane (groundNormal.w) as
-// packed display-space bytes; grass.vert unpacks with
-// unpackUnorm4x8(floatBitsToUint(...)) and sRGB-decodes like the
-// terrain's sampler. Alpha byte stays 0 — the bit pattern can never be
-// a NaN/Inf, so the f32 attribute fetch is lossless.
+// Lanes carry whole numbers under 2^24, which a float holds exactly
+// (GrassSystem::Instance::packed); grass.vert takes them apart.
 f32 packAlbedo(const Vec3& color) {
-    const u32 r = static_cast<u32>(glm::clamp(color.r, 0.0f, 1.0f) * 255.0f);
-    const u32 g = static_cast<u32>(glm::clamp(color.g, 0.0f, 1.0f) * 255.0f);
-    const u32 b = static_cast<u32>(glm::clamp(color.b, 0.0f, 1.0f) * 255.0f);
-    return std::bit_cast<f32>(r | (g << 8) | (b << 16));
+    const auto byte = [](f32 v) {
+        return static_cast<u32>(glm::clamp(v, 0.0f, 1.0f) * 255.0f);
+    };
+    return static_cast<f32>(byte(color.r) | (byte(color.g) << 8) |
+                            (byte(color.b) << 16));
 }
 
-// One blade (the SimonDev Quick_Grass model): 6 straight
-// segments, sides at ±1 with NO baked taper — grass.vert shapes the
-// 1-t^2 taper and the forward arc per vertex. 13 vertices, 11 triangles;
-// one-sided strip, cull off (the fragment normals are ground-dominated,
-// no back-face flip needed).
-constexpr f32 kBladeVertices[] = {
-    // side,  t
-    -1.0f, 0.0f,       1.0f, 0.0f,
-    -1.0f, 1.0f/6.0f,  1.0f, 1.0f/6.0f,
-    -1.0f, 2.0f/6.0f,  1.0f, 2.0f/6.0f,
-    -1.0f, 3.0f/6.0f,  1.0f, 3.0f/6.0f,
-    -1.0f, 4.0f/6.0f,  1.0f, 4.0f/6.0f,
-    -1.0f, 5.0f/6.0f,  1.0f, 5.0f/6.0f,
-     0.0f, 1.0f, // the tip
-};
-constexpr u16 kBladeIndices[] = {
-    0, 1, 2,   1, 3, 2,   2, 3, 4,   3, 5, 4,
-    4, 5, 6,   5, 7, 6,   6, 7, 8,   7, 9, 8,
-    8, 9, 10,  9, 11, 10, 10, 11, 12,
-};
+u32 quantized(f32 value01, u32 steps) {
+    return glm::min(static_cast<u32>(glm::clamp(value01, 0.0f, 1.0f) *
+                                     static_cast<f32>(steps)),
+                    steps - 1);
+}
 
+// The tuft's meshes: blades of a few straight segments, their sides at +-1 and
+// their taper left to grass.vert, then a rosette the shader turns into an ear,
+// a plume, a flower or a cattail. Vertex: x, y = side and height along the
+// blade (rosette: a point of the unit circle), z = the blade's number (rim
+// vertex's parity), w = 0 blade, 1 rosette's rim, 2 its heart.
+struct TuftMesh {
+    u32 firstIndex { 0 };
+    u32 indexCount { 0 };
+    u32 blades { 0 };
+    // Used while the cell's nearest point is closer than this (m).
+    f32 until { 0.0f };
+};
+struct TuftMeshes {
+    vector<Vec4> vertices;
+    vector<u16> indices;
+    // Nearest first. grass.vert has shrunk the blades the next mesh lacks
+    // by the distance it takes over at: nothing pops.
+    TuftMesh tall[4];
+    TuftMesh turf[2];
+
+    TuftMeshes() {
+        tall[0] = add(7, 4, 10, 16.0f);
+        tall[1] = add(4, 3, 6, 40.0f);
+        tall[2] = add(2, 2, 0, 75.0f);
+        // A blade is a few pixels tall there: its curve no longer shows.
+        tall[3] = add(1, 1, 0, 1.0e9f);
+        turf[0] = add(20, 2, 6, 10.0f);
+        turf[1] = add(6, 1, 0, 1.0e9f);
+    }
+
+private:
+    TuftMesh add(u32 blades, u32 segments, u32 rim, f32 until) {
+        TuftMesh mesh;
+        mesh.firstIndex = static_cast<u32>(indices.size());
+        mesh.blades = blades;
+        mesh.until = until;
+        const auto triangle = [&](u32 a, u32 b, u32 c) {
+            for (const u32 v : { a, b, c }) {
+                indices.push_back(static_cast<u16>(v));
+            }
+        };
+        for (u32 blade = 0; blade < blades; ++blade) {
+            const u32 base = static_cast<u32>(vertices.size());
+            const f32 id = static_cast<f32>(blade);
+            for (u32 s = 0; s < segments; ++s) {
+                const f32 up = static_cast<f32>(s) / static_cast<f32>(segments);
+                vertices.push_back({ -1.0f, up, id, 0.0f });
+                vertices.push_back({ 1.0f, up, id, 0.0f });
+            }
+            vertices.push_back({ 0.0f, 1.0f, id, 0.0f });
+            for (u32 s = 0; s + 1 < segments; ++s) {
+                const u32 at = base + s * 2;
+                triangle(at, at + 1, at + 2);
+                triangle(at + 1, at + 3, at + 2);
+            }
+            const u32 top = base + (segments - 1) * 2;
+            triangle(top, top + 1, top + 2);
+        }
+        if (rim > 0) {
+            const u32 heart = static_cast<u32>(vertices.size());
+            vertices.push_back({ 0.0f, 0.0f, 0.0f, 2.0f });
+            for (u32 i = 0; i < rim; ++i) {
+                const f32 a = core::kTau * static_cast<f32>(i) /
+                              static_cast<f32>(rim);
+                // det-ok: a mesh of the GPU, no part of the world
+                vertices.push_back({ std::cos(a), std::sin(a),
+                                     static_cast<f32>(i & 1u), 1.0f });
+                triangle(heart, heart + 1 + i, heart + 1 + (i + 1) % rim);
+            }
+        }
+        mesh.indexCount = static_cast<u32>(indices.size()) - mesh.firstIndex;
+        return mesh;
+    }
+};
+// Of the far density, what is left where the tufts start to sink. Same
+// constant in grass.vert. [cpp-tuning]
+constexpr f32 kDistantShare = 0.4f;
+
+const TuftMeshes& tuftMeshes() {
+    static const TuftMeshes meshes;
+    return meshes;
+}
 
 // ---------------------------------------------------------------------------
 // scatterGrass pieces. The scatter is CELL-MAJOR: per-candidate noise
@@ -107,15 +172,14 @@ struct ChunkFrame {
     // the full scan (WaterBodies.hpp).
     terrain::WaterBodiesSubset water;
 
-    static ChunkFrame build(const TerrainParams& params,
-                            const GrassScatterTuning& tuning, i32 cx,
+    static ChunkFrame build(const TerrainParams& params, f32 spacing, i32 cx,
                             i32 cz) {
         ChunkFrame frame;
         frame.cx = cx;
         frame.cz = cz;
         frame.originX = static_cast<f32>(cx) * TerrainSystem::kChunkSize;
         frame.originZ = static_cast<f32>(cz) * TerrainSystem::kChunkSize;
-        frame.spacing = glm::max(0.05f, tuning.spacing);
+        frame.spacing = glm::max(0.05f, spacing);
         frame.perSide =
             static_cast<u32>(TerrainSystem::kChunkSize / frame.spacing);
         frame.cells = (frame.perSide + kCell - 1) / kCell;
@@ -155,24 +219,39 @@ struct ChunkFrame {
 // the eager lattice held, whatever the order; the corners of the cells
 // outside every patch (half of a chunk, measured) are never paid.
 struct CornerLattice {
+    // What the climate does to the ground's colour, drifting over tens of
+    // metres.
+    struct Region {
+        Vec3 tint { 1.0f };
+        f32 sandiness { 0.0f };
+        f32 snowLine { 0.0f }; // the biome's own (m)
+    };
     u32 cells { 0 };
     const TerrainParams* params { nullptr };
     const GrassScatterTuning* tuning { nullptr };
     f32 originX { 0.0f };
     f32 originZ { 0.0f };
     f32 cellSize { 0.0f };
-    // Coarse tint sub-lattice (~8 m), built eagerly: a handful of evals.
-    vector<Vec3> coarseTint;
+    // Coarse region sub-lattice (~8 m), built eagerly: a handful of evals.
+    vector<Region> coarse;
     u32 coarseN { 0 };
     f32 coarseStep { 0.0f };
     mutable vector<f32> height; // (cells + 1)^2, row-major along z
     mutable vector<Vec3> albedo;
+    mutable vector<f32> snow; // how much of it lies there
     mutable vector<u8> ready;
     mutable u64 evaluated { 0 }; // corners sampled (bench census)
 
-    Vec3 tintAt(f32 wx, f32 wz) const {
+    static Region regionOf(const TerrainParams& params, f32 wx, f32 wz) {
+        const terrain::RegionShading shading =
+            terrain::regionShadingAt(params, wx, wz);
+        return { shading.tint, shading.fields.sandiness,
+                 params.snowLine + shading.fields.snowLineOffset };
+    }
+
+    Region regionAt(f32 wx, f32 wz) const {
         if (!tuning->coarseTint) {
-            return terrain::regionShadingAt(*params, wx, wz).tint;
+            return regionOf(*params, wx, wz);
         }
         const f32 u =
             glm::clamp((wx - originX) / coarseStep, 0.0f,
@@ -184,12 +263,46 @@ struct CornerLattice {
         const u32 v0 = glm::min(static_cast<u32>(v), coarseN - 2);
         const f32 tu = u - static_cast<f32>(u0);
         const f32 tv = v - static_cast<f32>(v0);
-        const auto at = [&](u32 col, u32 row) {
-            return coarseTint[static_cast<size_t>(row) * coarseN + col];
+        const auto blend = [](const Region& a, const Region& b, f32 k) {
+            return Region { glm::mix(a.tint, b.tint, k),
+                            glm::mix(a.sandiness, b.sandiness, k),
+                            glm::mix(a.snowLine, b.snowLine, k) };
         };
-        const Vec3 a = glm::mix(at(u0, v0), at(u0 + 1, v0), tu);
-        const Vec3 b = glm::mix(at(u0, v0 + 1), at(u0 + 1, v0 + 1), tu);
-        return glm::mix(a, b, tv);
+        const auto at = [&](u32 col, u32 row) -> const Region& {
+            return coarse[static_cast<size_t>(row) * coarseN + col];
+        };
+        return blend(blend(at(u0, v0), at(u0 + 1, v0), tu),
+                     blend(at(u0, v0 + 1), at(u0 + 1, v0 + 1), tu), tv);
+    }
+
+    // The ground's mean colour (display space), the climate's deposits on it
+    // included: grassGround() of terrain_grass.glsl, its patch field at its
+    // mean. Without them green blades stood on straw. Also how much snow lies
+    // there.
+    Vec3 groundColour(const Region& region, f32 h, u32 variant,
+                      f32& snowCover) const {
+        const auto cover = [](f32 lo, f32 hi, f32 v) {
+            return glm::smoothstep(lo, hi, v);
+        };
+        const f32 level = h - region.snowLine;
+        const f32 snowBand = cover(-90.0f, 60.0f, level);
+        const f32 dry =
+            cover(0.08f, 0.75f,
+                  cover(0.10f, 0.42f, region.sandiness) * 1.05f - 0.22f);
+        const Vec4& heath = tuning->heath;
+        const f32 turf = cover(
+            0.08f, 0.75f, cover(-heath.x, -heath.y, level) * 1.1f - 0.25f);
+        const f32 meadow = cover(
+            0.08f, 0.75f, cover(-heath.z, -heath.w, level) * 1.1f - 0.25f);
+        const f32 frost = cover(0.05f, 0.6f, snowBand * 1.15f - 0.15f);
+        snowCover = cover(0.4f, 0.95f, snowBand * 1.25f - 0.25f);
+        const auto& stage = tuning->stageAlbedo;
+        Vec3 colour = tuning->rootAlbedoBase[variant];
+        colour = glm::mix(colour, stage[GrassGroundStage_Dry], dry);
+        colour = glm::mix(colour, stage[GrassGroundStage_Turf], turf);
+        colour = glm::mix(colour, stage[GrassGroundStage_Meadow], meadow);
+        colour = glm::mix(colour, stage[GrassGroundStage_Frost], frost);
+        return glm::mix(colour, stage[GrassGroundStage_Snow], snowCover);
     }
 
     void ensure(u32 gx, u32 gz) const {
@@ -204,15 +317,14 @@ struct CornerLattice {
         const f32 sv = wz * tuning->splatUvScale;
         // Macro tint applies to the root color exactly as the terrain
         // shader applies it to the ground (same regionShadingAt, same
-        // strength lerp) — meadow and terrain keep ONE color source. The
-        // base color is the ACTIVE set's mean for the corner's ground
-        // variant (grass zones), so the raccord holds on the cooked set
-        // and across zone borders alike.
+        // strength lerp) — meadow and terrain keep ONE color source.
+        const Region region = regionAt(wx, wz);
         const Vec3 tint =
-            glm::mix(Vec3 { 1.0f }, tintAt(wx, wz), tuning->tintStrength);
-        const Vec3 base =
-            tuning->rootAlbedoBase[terrain::grassZoneAt(wx, wz).variantA];
-        albedo[i] = base * grassBlotch(su - std::floor(su), sv - std::floor(sv)) *
+            glm::mix(Vec3 { 1.0f }, region.tint, tuning->tintStrength);
+        albedo[i] = groundColour(region, height[i],
+                                 terrain::grassZoneAt(wx, wz).variantA,
+                                 snow[i]) *
+                    grassBlotch(su - std::floor(su), sv - std::floor(sv)) *
                     tint;
         ready[i] = 1;
         ++evaluated;
@@ -222,6 +334,8 @@ struct CornerLattice {
     struct Corners {
         f32 h00, h10, h01, h11;
         Vec3 a00, a10, a01, a11;
+        f32 snow;     // the cell's mean cover
+        f32 snowLine; // m
     };
     Corners corners(u32 cgx, u32 cgz) const {
         ensure(cgx, cgz);
@@ -231,7 +345,12 @@ struct CornerLattice {
         const u32 i00 = cgz * (cells + 1) + cgx;
         const u32 i01 = (cgz + 1) * (cells + 1) + cgx;
         return { height[i00], height[i00 + 1], height[i01], height[i01 + 1],
-                 albedo[i00], albedo[i00 + 1], albedo[i01], albedo[i01 + 1] };
+                 albedo[i00], albedo[i00 + 1], albedo[i01], albedo[i01 + 1],
+                 0.25f * (snow[i00] + snow[i00 + 1] + snow[i01] +
+                          snow[i01 + 1]),
+                 regionAt(originX + (static_cast<f32>(cgx) + 0.5f) * cellSize,
+                          originZ + (static_cast<f32>(cgz) + 0.5f) * cellSize)
+                     .snowLine };
     }
 
     static CornerLattice build(const TerrainParams& params,
@@ -247,6 +366,7 @@ struct CornerLattice {
         lattice.cellSize = frame.cellSize;
         lattice.height.resize((cells + 1) * (cells + 1));
         lattice.albedo.resize((cells + 1) * (cells + 1));
+        lattice.snow.resize((cells + 1) * (cells + 1));
         lattice.ready.assign((cells + 1) * (cells + 1), 0);
 
         // Coarse tint sub-lattice (~8 m): regionShadingAt drifts over
@@ -260,17 +380,15 @@ struct CornerLattice {
             cornerSpan / static_cast<f32>(lattice.coarseN - 1);
         if (tuning.coarseTint) {
             const u32 n = lattice.coarseN;
-            lattice.coarseTint.resize(static_cast<size_t>(n) * n);
+            lattice.coarse.resize(static_cast<size_t>(n) * n);
             for (u32 gz = 0; gz < n; ++gz) {
                 for (u32 gx = 0; gx < n; ++gx) {
-                    lattice.coarseTint[static_cast<size_t>(gz) * n + gx] =
-                        terrain::regionShadingAt(
-                            params,
-                            frame.originX +
-                                static_cast<f32>(gx) * lattice.coarseStep,
-                            frame.originZ +
-                                static_cast<f32>(gz) * lattice.coarseStep)
-                            .tint;
+                    lattice.coarse[static_cast<size_t>(gz) * n + gx] =
+                        regionOf(params,
+                                 frame.originX + static_cast<f32>(gx) *
+                                                     lattice.coarseStep,
+                                 frame.originZ + static_cast<f32>(gz) *
+                                                     lattice.coarseStep);
                 }
             }
         }
@@ -278,43 +396,35 @@ struct CornerLattice {
     }
 };
 
-// Ground-variant bias (terrain_zones — v0 grass, v1 worn path, v2 stones,
-// v3 dirt): what the ground texture shows and what grows on it agree —
-// wear and stones thin the meadow, dirt turns strawy, worn ground grows
-// moss plates. Species columns in GrassSpeciesId order (hand-tuned).
-constexpr f32 kZoneSpeciesBias[kGrassVariantCount][kGrassSpeciesCount] = {
-    //  meadow  dry    oat    flower moss   lichen
-    { 1.25f, 1.0f,  1.0f,  1.0f,  1.0f,  1.0f }, // grass
-    { 0.6f,  1.0f,  0.8f,  0.7f,  1.5f,  1.0f }, // worn path
-    { 0.75f, 1.3f,  1.0f,  1.0f,  1.0f,  1.0f }, // stones
-    { 0.55f, 1.5f,  1.0f,  1.0f,  1.4f,  1.0f }, // dirt
-};
+// How thick the tall grass stands on each ground variant (terrain_zones: v0
+// grass, v1 worn path, v2 stones, v3 dirt): wear and stones thin it.
+constexpr f32 kZoneGrowth[kGrassVariantCount] = { 1.0f, 0.6f, 0.75f, 0.6f };
 
-// Species per Voronoi clump (jittered grid, ~2.4 m): neighboring blades
-// share species/shade and fan away from their clump center — patches
-// read as vegetation, not per-blade noise (the GoT model,
-// docs/PAYSAGE.md §1.7). Sites are resolved per blade (nearest of the
-// 3x3 neighbor sites — pure arithmetic) and their pick is cached per
-// chunk build; per-species low-frequency noises make one species win
-// over several clumps at a time.
+// Species per Voronoi clump (jittered grid, ~2.4 m): neighboring tufts share
+// a shade and mostly a species, so patches read as vegetation, not as noise
+// (docs/PAYSAGE.md §1.7). Which species: the climate of the spot against
+// each one's habitat (grassHabitat), times a colony field of its own, so one
+// wins over several clumps at a time. Sites are resolved per tuft (nearest of
+// the 3x3 neighbor sites — pure arithmetic), their mix once per chunk build.
 class ClumpPicker {
 public:
     static constexpr f32 kClumpSize = 2.4f;
 
     struct Clump {
-        u8 species { 0 };
+        i32 dominant { -1 }; // -1 = nothing of this tier lives here
         f32 shade { 1.0f };
         Vec2 center {};
+        // Running sums of the species' shares, up to 1.
+        array<f32, kGrassSpeciesCount> upTo {};
     };
 
-    explicit ClumpPicker(const TerrainParams& terrainParams)
-        : params(terrainParams) {}
+    ClumpPicker(const TerrainParams& terrainParams, const GrassFlora& plants,
+                GrassTier kind)
+        : params(terrainParams), flora(plants), tier(kind) {}
 
-    // The clump owning (x, z): nearest of the 3x3 neighbor sites, its
-    // species resolved on first visit from the fields the caller sampled
-    // at the cell and the cell's patch presence.
-    const Clump& pick(f32 x, f32 z, const terrain::RegionFields& fields,
-                      f32 presence) {
+    // The clump owning (x, z), its mix resolved on first visit from the
+    // climate the caller sampled at the cell.
+    const Clump& pick(f32 x, f32 z, const GrassClimate& climate) {
         const i32 bx = static_cast<i32>(std::floor(x / kClumpSize));
         const i32 bz = static_cast<i32>(std::floor(z / kClumpSize));
         i32 bestX = bx;
@@ -341,7 +451,7 @@ public:
         if (it != clumps.end()) {
             return it->second;
         }
-        return clumps.emplace(key, resolve(key, bestSite, fields, presence))
+        return clumps.emplace(key, resolve(key, bestSite, climate))
             .first->second;
     }
 
@@ -359,101 +469,88 @@ private:
                           kClumpSize };
     }
 
-    // Species scores at the winning site. Aridity mirrors the macro
-    // tint's climate read (temperature/biomeWetness), so dry straw
-    // grows where the ground reads parched.
     Clump resolve(u64 key, const Vec2& center,
-                  const terrain::RegionFields& fields, f32 presence) const {
-        const f32 inv = 1.0f / 9.0f; // ~9 m species patches
-        const f32 dryBias =
-            glm::clamp(0.5f + 0.35f * fields.temperature -
-                           0.4f * fields.biomeWetness,
-                       0.0f, 1.0f);
-        const f32 n0 = terrain::noise01(params.seed ^ 0x0a17u,
-                                        center.x * inv, center.y * inv);
-        const f32 n1 = terrain::noise01(params.seed ^ 0x1b28u,
-                                        center.x * inv, center.y * inv);
-        const f32 n2 = terrain::noise01(params.seed ^ 0x2c39u,
-                                        center.x * inv, center.y * inv);
-        const f32 n3 = terrain::noise01(params.seed ^ 0x3d4au,
-                                        center.x * inv, center.y * inv);
-        const f32 n4 = terrain::noise01(params.seed ^ 0x4e5bu,
-                                        center.x * inv, center.y * inv);
-        // Moss claims the shaded wet forest floor: the wetter and deeper
-        // in the woods, the more clumps flip to it — exactly where blade
-        // grass thins out.
-        const f32 wetBias =
-            glm::clamp(0.5f - 0.35f * fields.temperature +
-                           0.5f * fields.biomeWetness,
-                       0.0f, 1.0f);
-        const f32 forest = forestAt(params, center.x, center.y);
-        f32 scores[kGrassSpeciesCount] = {
-            0.25f + 0.9f * n0,
-            (0.25f + 0.95f * dryBias) * n1,
-            0.6f * n2 * (0.4f + 0.6f * presence),
-            (n3 > 0.78f ? 0.85f : 0.04f) * (1.0f - 0.6f * dryBias),
-            (0.10f + 1.30f * wetBias * forest) * (0.4f + 0.6f * n4),
-            0.0f, // lichen grows through the rock-crevice path only
-        };
-        const u32 zoneVariant = glm::min<u32>(
-            terrain::grassZoneAt(center.x, center.y).variantA,
-            kGrassVariantCount - 1);
-        for (u32 s = 0; s < kGrassSpeciesCount; ++s) {
-            scores[s] *= kZoneSpeciesBias[zoneVariant][s];
-        }
+                  GrassClimate climate) const {
+        climate.forest = forestAt(params, center.x, center.y);
         Clump info;
-        for (u32 s = 1; s < kGrassSpeciesCount; ++s) {
-            if (scores[s] > scores[info.species]) {
-                info.species = static_cast<u8>(s);
+        info.center = center;
+        info.shade = static_cast<f32>(hashU32(
+                         static_cast<u32>(key) ^
+                         static_cast<u32>(key >> 32))) *
+                     (1.0f / 4294967295.0f);
+        f32 total = 0.0f;
+        f32 best = 0.0f;
+        for (size_t s = 0; s < flora.species.size(); ++s) {
+            const GrassSpeciesParams& species = flora.species[s];
+            f32 share = 0.0f;
+            if (species.tier == tier) {
+                share = grassHabitat(species, climate);
+            }
+            if (share > 0.0f) {
+                const f32 inv = 1.0f / glm::max(species.patch, 1.0f);
+                const f32 colony = glm::smoothstep(
+                    0.35f, 0.72f,
+                    terrain::noise01(
+                        params.seed ^ (0x0a17u + 0x1111u *
+                                                     static_cast<u32>(s)),
+                        center.x * inv, center.y * inv));
+                share *= 0.12f + colony;
+            }
+            total += share;
+            info.upTo[s] = total;
+            if (share > best) {
+                best = share;
+                info.dominant = static_cast<i32>(s);
             }
         }
-        info.shade = 0.86f + 0.28f * static_cast<f32>(hashU32(
-                                         static_cast<u32>(key) ^
-                                         static_cast<u32>(key >> 32))) *
-                                         (1.0f / 4294967295.0f);
-        info.center = center;
+        for (f32& sum : info.upTo) {
+            sum = total > 0.0f ? sum / total : 0.0f;
+        }
         return info;
     }
 
     const TerrainParams& params;
+    const GrassFlora& flora;
+    GrassTier tier;
     std::unordered_map<u64, Clump> clumps;
 };
 
 // What one cell's candidates share, resolved once per cell.
 struct CellGround {
-    f32 presence { 0.0f };  // patch presence: rim 0 -> solid volume 1
     f32 acceptP { 0.0f };   // per-candidate acceptance probability
-    f32 dwarf { 1.0f };     // blade shrink on the grass/rock fringe
-    bool crevice { false }; // rock crevices: dry tufts + lichen, no clump
+    f32 height { 1.0f };    // of the species' own: rims and stony fringes
+                            // grow lower
+    bool nearPath { false };
     Vec3 normal { 0.0f, 1.0f, 0.0f };
-    terrain::RegionFields fields;
+    GrassClimate climate; // the forest is the clump's to ask
     CornerLattice::Corners corners {};
 };
 
-// Resolves one cell's shared ground, or nothing when the cell grows no
-// blade (outside a patch, under local water, solid rock without
-// crevices).
+// Resolves one cell's shared ground, or nothing when the cell grows nothing
+// of that tier (outside a patch for the tall one, under local water, solid
+// rock without crevices, under the snow).
 std::optional<CellGround> sampleCell(const TerrainParams& params,
                                      const GrassScatterTuning& tuning,
                                      const ChunkFrame& frame,
-                                     const CornerLattice& lattice, u32 cgx,
-                                     u32 cgz, GrassTiming* timing) {
+                                     const CornerLattice& lattice,
+                                     GrassTier tier, u32 cgx, u32 cgz,
+                                     GrassTiming* timing) {
     const f32 cellX = frame.cellCenterX(cgx);
     const f32 cellZ = frame.cellCenterZ(cgz);
     // Near-BINARY presence: even moderately inside the mask the clump is
-    // at FULL density (the solid volume); only the rim thins, fast, so
-    // patches keep their silhouette.
+    // at FULL density; only the rim thins, and grows lower, so a patch
+    // rises out of the turf instead of standing on it like a hedge.
     const f32 patch = patchMask(params.seed, tuning, cellX, cellZ);
     const f32 presence =
         glm::smoothstep(tuning.presenceLo, tuning.presenceHi, patch);
-    if (presence < 0.02f) {
+    const bool tall = tier == GrassTier::Tall;
+    if (tall && presence < 0.02f) {
         return std::nullopt;
     }
     if (timing) {
         ++timing->cellsInPatch;
     }
     CellGround cell;
-    cell.presence = presence;
     cell.corners = lattice.corners(cgx, cgz);
     const CornerLattice::Corners& c = cell.corners;
     // Cell normal from its corners — grass shading barely perturbs it,
@@ -463,58 +560,72 @@ std::optional<CellGround> sampleCell(const TerrainParams& params,
                1.0f,
                -(c.h01 - c.h00 + c.h11 - c.h10) / (2.0f * frame.cellSize) });
     const f32 hMid = 0.25f * (c.h00 + c.h10 + c.h01 + c.h11);
-    // Density RAMP instead of the historical boolean cutoff: the splat's
-    // grass/rock blend zone is ALSO the blade rarefaction zone
-    // (docs/PAYSAGE.md §1.7 — AAA transitions are never binary).
-    // materialCutoff keeps its meaning as the full-density threshold;
-    // blades thin AND shrink below it. Where the ramp dies on solid
-    // rock, sparse dwarf DRY tufts grow in the crevices instead (the
-    // cross-scatter pattern).
-    // One region-fields sample serves the weights AND the species scores
-    // (5 biomeBlended per eval — the expensive half of a cell).
-    cell.fields = terrain::regionFieldsAt(params, cellX, cellZ);
+    // Density RAMP, not a cutoff: the splat's grass/rock blend zone is ALSO
+    // the blade rarefaction zone (docs/PAYSAGE.md §1.7). materialCutoff keeps
+    // its meaning as the full-density threshold; tufts thin AND shrink below
+    // it. Where the ramp dies on solid rock, sparse low tufts grow in the
+    // crevices instead.
+    const terrain::RegionFields fields =
+        terrain::regionFieldsAt(params, cellX, cellZ);
     // The rule's slope, not the shading normal: a path's bench reads
     // the hillside it was cut in.
     Vec3 ruleNormal = cell.normal;
     ruleNormal.y = glm::min(
         ruleNormal.y, 1.0f - terrain::pathBenchSlope(params, cellX, cellZ));
     const terrain::MaterialWeights weights = terrain::materialWeightsAt(
-        params, cellX, cellZ, hMid, ruleNormal, cell.fields);
+        params, cellX, cellZ, hMid, ruleNormal, fields);
     if (terrain::underLocalWater(params, frame.water, cellX, cellZ, hMid,
                                  0.1f)) {
         return std::nullopt;
     }
     const f32 matRamp = glm::smoothstep(tuning.materialCutoff - 0.37f,
                                         tuning.materialCutoff, weights.grass);
-    cell.acceptP = presence * matRamp;
-    cell.dwarf = 0.55f + 0.45f * matRamp;
-    if (matRamp < 0.02f) {
-        const f32 rocky = weights.rock + weights.cliff;
-        if (rocky < 0.45f) {
-            return std::nullopt;
+    cell.climate = { .temperature = fields.temperature,
+                     .wetness = fields.biomeWetness,
+                     .altitude = hMid - c.snowLine };
+    const f32 zone = kZoneGrowth[glm::min<u32>(
+        terrain::grassZoneAt(cellX, cellZ).variantA, kGrassVariantCount - 1)];
+    if (tall) {
+        cell.acceptP = presence * matRamp * zone;
+        cell.height = (0.55f + 0.45f * matRamp) *
+                      glm::mix(0.5f, 1.0f,
+                               glm::smoothstep(0.0f, 0.55f, patch));
+        if (matRamp < 0.02f) {
+            const f32 rocky = weights.rock + weights.cliff;
+            if (rocky < 0.45f) {
+                return std::nullopt;
+            }
+            cell.acceptP = 0.05f * rocky;
+            cell.height = 0.4f;
         }
-        cell.crevice = true;
-        cell.acceptP = 0.05f * rocky;
-        cell.dwarf = 0.45f;
+    } else {
+        // Under the tall grass a little less of it is enough.
+        cell.acceptP = matRamp * (1.0f - 0.15f * presence);
+        cell.height = 0.6f + 0.4f * matRamp;
     }
+    cell.acceptP *= 1.0f - c.snow;
     if (cell.acceptP < 0.01f) {
         return std::nullopt;
     }
+    cell.nearPath =
+        params.paths &&
+        params.paths->sample(cellX, cellZ).distance < 8.0f;
     return cell;
 }
 
-// One cell's candidate loop: jittered position, acceptance, species,
-// shape and the instance fill. Each candidate owns a HashRng seeded from
-// the chunk and its index on the fine blade grid, so its draws never
-// depend on what grew around it; the draw ORDER (position, acceptance,
-// species, scale, overshoot, lean, yaw, flutter, tint jitter) is part of
-// the scatter's determinism contract.
+// One cell's candidate loop: jittered position, acceptance, species, then
+// what makes this tuft not the next one. Each candidate owns a HashRng seeded
+// from the chunk, the tier and its index on the fine grid, so its draws never
+// depend on what grew around it; the draw ORDER is part of the scatter's
+// determinism contract.
 void scatterCell(const TerrainParams& params, const ChunkFrame& frame,
+                 const GrassFlora& flora, GrassTier tier,
                  const CellGround& cell, ClumpPicker& clumps, u32 cgx,
                  u32 cgz, vector<GrassSystem::Instance>& out) {
     const CornerLattice::Corners& c = cell.corners;
     const f32 cellMinX = frame.cellMinX(cgx);
     const f32 cellMinZ = frame.cellMinZ(cgz);
+    const u32 salt = tier == GrassTier::Tall ? 0x6b79a3f1u : 0x2d51c4e9u;
     for (u32 sz = 0; sz < ChunkFrame::kCell; ++sz) {
         for (u32 sx = 0; sx < ChunkFrame::kCell; ++sx) {
             const u32 gx = cgx * ChunkFrame::kCell + sx;
@@ -522,7 +633,7 @@ void scatterCell(const TerrainParams& params, const ChunkFrame& frame,
             if (gx >= frame.perSide || gz >= frame.perSide) {
                 continue;
             }
-            HashRng rng { hashU32(params.seed ^ 0x6b79a3f1u) ^
+            HashRng rng { hashU32(params.seed ^ salt) ^
                           hashU32(static_cast<u32>(frame.cx * 73856093 ^
                                                    frame.cz * 19349663) ^
                                   (gz * frame.perSide + gx)) };
@@ -539,50 +650,59 @@ void scatterCell(const TerrainParams& params, const ChunkFrame& frame,
                                    glm::mix(c.h01, c.h11, fx), fz);
             const Vec3 rootAlbedo = glm::mix(glm::mix(c.a00, c.a10, fx),
                                              glm::mix(c.a01, c.a11, fx), fz);
-            const ClumpPicker::Clump& clump =
-                clumps.pick(x, z, cell.fields, cell.presence);
-            // Crevice growth on rock: dry tufts and lichen plates share
-            // the cracks.
-            const u32 species =
-                cell.crevice ? (rng.next() < 0.45f ? GrassSpecies_Lichen
-                                                   : GrassSpecies_Dry)
-                             : clump.species;
-            // Height: near-uniform inside the volume so the top reads as
-            // one surface; the rim droops shorter, and ~12% of blades
-            // overshoot — the tips poking above the mass (the BotW
-            // tell). Species height applies here (the shader table's x
-            // lane is scatter-side); `dwarf` shrinks the grass/rock
-            // fringe blades so the texture blend zone and the blade
-            // shrink coincide.
-            f32 scale = (0.70f + rng.next() * 0.30f) *
-                        (0.55f + 0.45f * cell.presence) * cell.dwarf *
-                        kGrassSpeciesShape[species][0];
-            if (rng.next() < 0.12f) {
-                scale *= 1.35f;
+            const ClumpPicker::Clump& clump = clumps.pick(x, z, cell.climate);
+            if (clump.dominant < 0) {
+                continue;
             }
-            // Rim blades lean/curve harder — the clump spills over its
-            // sides instead of ending in a wall.
-            const f32 lean = glm::min(
-                1.0f, rng.next() + (1.0f - cell.presence) * 0.6f);
-            // Blades fan AWAY from their clump center (GoT): the yaw
-            // mixes outward with jitter — a clump reads as one tuft, not
-            // parallel needles.
-            const f32 yaw =
-                dmath::atan2(x - clump.center.x, z - clump.center.y) +
-                (rng.next() - 0.5f) * 2.6f;
+            // Mostly the clump's own plant, the rest whatever else is at
+            // home there: a meadow is a mix.
+            constexpr f32 kDominance = 0.6f;
+            u32 kind = static_cast<u32>(clump.dominant);
+            const f32 own = rng.next();
+            const f32 draw = rng.next();
+            if (own >= kDominance) {
+                kind = 0;
+                while (kind + 1 < flora.species.size() &&
+                       draw >= clump.upTo[kind]) {
+                    ++kind;
+                }
+            }
+            const GrassSpeciesParams& species = flora.species[kind];
+            const f32 height =
+                species.height * cell.height *
+                (1.0f - species.heightVariety * rng.next());
+            const bool bears = species.head != GrassHead::None &&
+                               rng.next() < species.headShare;
+            const u32 key = quantized(rng.next(), 4096);
+            const u32 jitter = quantized(rng.next(), 4096);
+            const u32 lean = quantized(rng.next(), 256);
+            const u32 normalX = quantized(cell.normal.x * 0.5f + 0.5f, 4096);
+            const u32 normalZ = quantized(cell.normal.z * 0.5f + 0.5f, 4096);
+            const u32 traits =
+                kind | (bears ? 1u << 4 : 0u) |
+                (cell.nearPath ? 1u << 5 : 0u) |
+                (tier == GrassTier::Turf ? 1u << 6 : 0u) |
+                (quantized(clump.shade, 256) << 7) | (lean << 15);
             out.push_back({
-                .positionScale = { x, h, z, scale },
-                .params = { yaw,
-                            rng.next() * core::kTau, // flutter
-                            rng.next(),              // tint jitter
-                            lean },                  // lean amount
-                // BotW shading + the root's ground color.
-                .groundNormal = { cell.normal, packAlbedo(rootAlbedo) },
-                .species = { static_cast<f32>(species), clump.shade, 0.0f,
-                             0.0f },
+                .root = { x, h, z, height },
+                .packed = { packAlbedo(rootAlbedo),
+                            static_cast<f32>(normalX | (normalZ << 12)),
+                            static_cast<f32>(key | (jitter << 12)),
+                            static_cast<f32>(traits) },
             });
         }
     }
+}
+
+// The low 12 bits of a tuft's third lane (grass.vert reads the same).
+u32 keepKey(const GrassSystem::Instance& instance) {
+    return static_cast<u32>(instance.packed.z) & 4095u;
+}
+u32 traitsOf(const GrassSystem::Instance& instance) {
+    return static_cast<u32>(instance.packed.w);
+}
+bool isTurf(const GrassSystem::Instance& instance) {
+    return (traitsOf(instance) >> 6) & 1u;
 }
 
 } // namespace
@@ -595,52 +715,64 @@ vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
     const auto ms = [](Clock::time_point a, Clock::time_point b) {
         return std::chrono::duration<f64, std::milli>(b - a).count();
     };
-    const auto t0 = timing ? Clock::now() : Clock::time_point {};
-    const ChunkFrame frame = ChunkFrame::build(params, tuning, cx, cz);
-    const CornerLattice lattice = CornerLattice::build(params, tuning, frame);
-    ClumpPicker clumps { params };
-    if (timing) {
-        timing->latticeMs += ms(t0, Clock::now());
-        timing->cells += static_cast<u64>(frame.cells) * frame.cells;
-    }
-
     vector<GrassSystem::Instance> result;
-    result.reserve(frame.perSide * frame.perSide / 4);
-    for (u32 cgz = 0; cgz < frame.cells; ++cgz) {
-        for (u32 cgx = 0; cgx < frame.cells; ++cgx) {
-            const auto tc = timing ? Clock::now() : Clock::time_point {};
-            const std::optional<CellGround> cell =
-                sampleCell(params, tuning, frame, lattice, cgx, cgz, timing);
-            const auto tb = timing ? Clock::now() : Clock::time_point {};
-            if (timing) {
-                timing->cellsMs += ms(tc, tb);
+    if (!tuning.flora || tuning.flora->species.empty()) {
+        return result;
+    }
+    const GrassFlora& flora = *tuning.flora;
+    for (const GrassTier tier : { GrassTier::Tall, GrassTier::Turf }) {
+        const auto t0 = timing ? Clock::now() : Clock::time_point {};
+        const ChunkFrame frame = ChunkFrame::build(
+            params,
+            tier == GrassTier::Tall ? tuning.spacing : tuning.turfSpacing, cx,
+            cz);
+        const CornerLattice lattice =
+            CornerLattice::build(params, tuning, frame);
+        ClumpPicker clumps { params, flora, tier };
+        if (timing) {
+            timing->latticeMs += ms(t0, Clock::now());
+            timing->cells += static_cast<u64>(frame.cells) * frame.cells;
+        }
+        result.reserve(result.size() + frame.perSide * frame.perSide / 2);
+        for (u32 cgz = 0; cgz < frame.cells; ++cgz) {
+            for (u32 cgx = 0; cgx < frame.cells; ++cgx) {
+                const auto tc = timing ? Clock::now() : Clock::time_point {};
+                const std::optional<CellGround> cell =
+                    sampleCell(params, tuning, frame, lattice, tier, cgx, cgz,
+                               timing);
+                const auto tb = timing ? Clock::now() : Clock::time_point {};
+                if (timing) {
+                    timing->cellsMs += ms(tc, tb);
+                }
+                if (!cell) {
+                    continue;
+                }
+                const size_t before = result.size();
+                scatterCell(params, frame, flora, tier, *cell, clumps, cgx,
+                            cgz, result);
+                if (timing) {
+                    ++timing->cellsGrown;
+                    timing->candidates +=
+                        ChunkFrame::kCell * ChunkFrame::kCell;
+                    timing->blades += result.size() - before;
+                    timing->bladesMs += ms(tb, Clock::now());
+                }
             }
-            if (!cell) {
-                continue;
-            }
-            const size_t before = result.size();
-            scatterCell(params, frame, *cell, clumps, cgx, cgz, result);
-            if (timing) {
-                ++timing->cellsGrown;
-                timing->candidates += ChunkFrame::kCell * ChunkFrame::kCell;
-                timing->blades += result.size() - before;
-                timing->bladesMs += ms(tb, Clock::now());
-            }
+        }
+        if (timing) {
+            timing->corners += lattice.evaluated;
         }
     }
     const auto ts = timing ? Clock::now() : Clock::time_point {};
-    if (timing) {
-        timing->corners += lattice.evaluated;
-    }
-    // Sort by the density-LOD keep key (flutter phase — uniform random
-    // per blade): grass.vert clips blades whose key exceeds the metric
+    // Sort by the density-LOD keep key (uniform random per tuft):
+    // grass.vert clips the tufts whose key exceeds the metric
     // density curve, so a PREFIX of this buffer is EXACTLY the set the
     // shader keeps. draw() cuts the prefix with the same curve — the
     // vertex shader never even sees the tail it would have clipped.
     std::stable_sort(result.begin(), result.end(),
               [](const GrassSystem::Instance& a,
                  const GrassSystem::Instance& b) {
-                  return a.params.y < b.params.y;
+                  return keepKey(a) < keepKey(b);
               });
     if (timing) {
         timing->sortMs += ms(ts, Clock::now());
@@ -652,13 +784,15 @@ void GrassSystem::create(rhi::Device& device, ShaderLibrary& shaders,
                          core::JobSystem& jobSystem) {
     streamer.create(jobSystem, "grassScatter");
 
-    bladeVertexBuffer = { device, device.createBuffer(
-        { .usage = rhi::BufferUsage::Vertex, .size = sizeof(kBladeVertices) },
-        kBladeVertices) };
-    bladeIndexBuffer = { device, device.createBuffer(
-        { .usage = rhi::BufferUsage::Index, .size = sizeof(kBladeIndices) },
-        kBladeIndices) };
-    bladeIndexCount = static_cast<u32>(std::size(kBladeIndices));
+    const TuftMeshes& meshes = tuftMeshes();
+    tuftVertexBuffer = { device, device.createBuffer(
+        { .usage = rhi::BufferUsage::Vertex,
+          .size = meshes.vertices.size() * sizeof(Vec4) },
+        meshes.vertices.data()) };
+    tuftIndexBuffer = { device, device.createBuffer(
+        { .usage = rhi::BufferUsage::Index,
+          .size = meshes.indices.size() * sizeof(u16) },
+        meshes.indices.data()) };
 
     shaders.load(kGrassShader, { render::kFrameUbo },
                  { { "uShadowMap", 1 }, { "uFireScorch", 10 } });
@@ -670,8 +804,8 @@ void GrassSystem::destroy(rhi::Device& device) {
     streamer.invalidateAll([](Chunk&) {});
     instances = 0;
     pipeline.reset();
-    bladeIndexBuffer.reset();
-    bladeVertexBuffer.reset();
+    tuftIndexBuffer.reset();
+    tuftVertexBuffer.reset();
 }
 
 void GrassSystem::regenerate(rhi::Device& device) {
@@ -701,23 +835,22 @@ void GrassSystem::invalidateChunks(rhi::Device& /*device*/,
 }
 
 u32 GrassSystem::cellOf(const Instance& instance, i32 cx, i32 cz) {
-    const f32 perCell = TerrainSystem::kChunkSize / static_cast<f32>(kCells);
-    const i32 last = static_cast<i32>(kCells) - 1;
-    const f32 x0 = static_cast<f32>(cx) * TerrainSystem::kChunkSize;
-    const f32 z0 = static_cast<f32>(cz) * TerrainSystem::kChunkSize;
-    const i32 cellX = glm::clamp(
-        static_cast<i32>(
-            std::floor((instance.positionScale.x - x0) / perCell)),
-        0, last);
-    const i32 cellZ = glm::clamp(
-        static_cast<i32>(
-            std::floor((instance.positionScale.z - z0) / perCell)),
-        0, last);
-    return static_cast<u32>(cellZ) * kCells + static_cast<u32>(cellX);
+    const bool turf = isTurf(instance);
+    const u32 side = turf ? kTurfCells : kCells;
+    const f32 perCell = TerrainSystem::kChunkSize / static_cast<f32>(side);
+    const auto along = [&](f32 at, i32 chunk) {
+        const f32 from = static_cast<f32>(chunk) * TerrainSystem::kChunkSize;
+        return static_cast<u32>(
+            glm::clamp(static_cast<i32>(std::floor((at - from) / perCell)), 0,
+                       static_cast<i32>(side) - 1));
+    };
+    const u32 cell =
+        along(instance.root.z, cz) * side + along(instance.root.x, cx);
+    return turf ? cell + kCells * kCells : cell;
 }
 
 void GrassSystem::sortByCell(vector<Instance>& blades, i32 cx, i32 cz) {
-    // det-ok: stable, and the blades arrive in a total order (the key)
+    // det-ok: stable, and the tufts arrive in a total order (the key)
     std::stable_sort(blades.begin(), blades.end(),
                      [cx, cz](const Instance& a, const Instance& b) {
                          return cellOf(a, cx, cz) < cellOf(b, cx, cz);
@@ -754,35 +887,35 @@ void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
             const i32 cx = core::chunkKeyCx(key);
             const i32 cz = core::chunkKeyCz(key);
             chunk.cells.clear();
-            u32 inCell = kCells * kCells; // none yet
+            u32 inCell = ~0u; // none yet
             for (u32 k = 0; k < chunk.instanceCount; ++k) {
                 const Instance& instance = built.payload[k];
-                const Vec3 root { instance.positionScale };
+                const Vec3 root { instance.root };
                 const u32 cell = cellOf(instance, cx, cz);
                 if (cell != inCell) {
                     inCell = cell;
-                    chunk.cells.push_back({ k, 0, root, root, 0.0f, {} });
+                    chunk.cells.push_back({ .first = k,
+                                            .turf = isTurf(instance),
+                                            .lo = root,
+                                            .hi = root });
                 }
                 Cell& into = chunk.cells.back();
                 ++into.count;
                 into.lo = glm::min(into.lo, root);
                 into.hi = glm::max(into.hi, root);
-                into.maxScale =
-                    glm::max(into.maxScale, instance.positionScale.w);
-                // grass.vert keeps a blade while key * (1 / 2 pi) <=
+                into.tallest = glm::max(into.tallest, instance.root.w);
+                // grass.vert keeps a tuft while its key passes under the
                 // density: the first step whose density passes it.
-                const f32 need = instance.params.y * 0.15915494f *
+                const f32 need = static_cast<f32>(keepKey(instance)) *
+                                 (1.0f / 4096.0f) *
                                  static_cast<f32>(kDensitySteps);
-                const u32 step = static_cast<u32>(glm::clamp(
-                    std::ceil(need), 0.0f,
-                    static_cast<f32>(kDensitySteps)));
+                const u32 step = static_cast<u32>(std::ceil(need));
                 ++into.kept[step];
             }
             for (Cell& cell : chunk.cells) {
                 for (u32 j = 1; j <= kDensitySteps; ++j) {
                     cell.kept[j] += cell.kept[j - 1];
                 }
-                // A key past 2 pi never passes: the last step holds all.
                 cell.kept[kDensitySteps] = cell.count;
             }
         }
@@ -829,25 +962,19 @@ void GrassSystem::refreshPipeline(rhi::Device& device,
         return device.createPipeline(
             { .shader = shaders.get(kGrassShader),
               .vertexBuffers =
-                  { { .stride = 2 * sizeof(f32),
+                  { { .stride = sizeof(Vec4),
                       .attributes = { { .location = 0,
-                                        .format = rhi::VertexFormat::F32x2,
+                                        .format = rhi::VertexFormat::F32x4,
                                         .offset = 0 } } },
                     { .stride = sizeof(Instance),
                       .stepMode = rhi::VertexStepMode::Instance,
                       .attributes =
-                          { { .location = 2,
+                          { { .location = 1,
                               .format = rhi::VertexFormat::F32x4,
-                              .offset = offsetof(Instance, positionScale) },
-                            { .location = 3,
+                              .offset = offsetof(Instance, root) },
+                            { .location = 2,
                               .format = rhi::VertexFormat::F32x4,
-                              .offset = offsetof(Instance, params) },
-                            { .location = 4,
-                              .format = rhi::VertexFormat::F32x4,
-                              .offset = offsetof(Instance, groundNormal) },
-                            { .location = 1,
-                              .format = rhi::VertexFormat::F32x4,
-                              .offset = offsetof(Instance, species) } } } },
+                              .offset = offsetof(Instance, packed) } } } },
               // Pure geometry, opaque: depth-write on so blades sort
               // against the terrain and each other; visible from both
               // sides.
@@ -865,8 +992,8 @@ void GrassSystem::draw(rhi::CommandBuffer& cmd,
     if (shadowBindGroup.id != 0) {
         cmd.setBindGroup(2, shadowBindGroup);
     }
-    cmd.setVertexBuffer(0, bladeVertexBuffer);
-    cmd.setIndexBuffer(bladeIndexBuffer, rhi::IndexFormat::U16);
+    cmd.setVertexBuffer(0, tuftVertexBuffer);
+    cmd.setIndexBuffer(tuftIndexBuffer, rhi::IndexFormat::U16);
     vector<Draw>& draws = drawScratch;
     draws.clear();
     for (const auto& [key, chunk] : streamer.chunks) {
@@ -879,14 +1006,15 @@ void GrassSystem::draw(rhi::CommandBuffer& cmd,
                 glm::max(cell.lo - cameraPos, cameraPos - cell.hi),
                 Vec3 { 0.0f });
             const f32 nearest = glm::length(off);
-            if (nearest > renderTuning.fadeEnd) {
+            if (nearest > (cell.turf ? renderTuning.turfReach
+                                     : renderTuning.fadeEnd)) {
                 continue; // every blade fully sunk into the ground
             }
             // A blade rotates about its root, so its tip stays within its
             // length; the player's push adds at most 0.9 of it
-            // (grass.vert), the rest covers the blade's width.
+            // (grass.vert), the rest covers the tuft's spread and heads.
             const f32 reach =
-                renderTuning.bladeHeight * cell.maxScale * 1.9f + 0.3f;
+                renderTuning.heightScale * cell.tallest * 1.9f + 0.5f;
             if (frustum && !frustum->intersectsAabb(cell.lo - Vec3 { reach },
                                                     cell.hi + Vec3 { reach })) {
                 continue;
@@ -899,16 +1027,26 @@ void GrassSystem::draw(rhi::CommandBuffer& cmd,
             // through uGrassLodInfo), read one step up in `kept`.
             const f32 thin = glm::smoothstep(renderTuning.thinStart,
                                              renderTuning.thinEnd, nearest);
+            const f32 sparse =
+                glm::mix(1.0f, kDistantShare,
+                         glm::smoothstep(renderTuning.thinEnd,
+                                         glm::max(renderTuning.fadeStart,
+                                                  renderTuning.thinEnd + 1.0f),
+                                         nearest));
             // The margin covers the shader's own rounding of the curve.
             const f32 density =
-                glm::mix(1.0f, renderTuning.farDensity, thin) + 1e-3f;
+                cell.turf
+                    ? 1.0f
+                    : glm::mix(1.0f, renderTuning.farDensity, thin) * sparse +
+                          1e-3f;
             const u32 step = glm::min(
                 kDensitySteps,
                 1u + static_cast<u32>(glm::max(density, 0.0f) *
                                       static_cast<f32>(kDensitySteps)));
             const u32 count = cell.kept[step];
             if (count > 0) {
-                draws.push_back({ nearest, &chunk, cell.first, count });
+                draws.push_back({ nearest, &chunk, cell.first, count,
+                                  cell.turf });
             }
         }
     }
@@ -925,9 +1063,13 @@ void GrassSystem::draw(rhi::CommandBuffer& cmd,
             bound = d.chunk;
             cmd.setVertexBuffer(1, d.chunk->instanceBuffer);
         }
-        cmd.drawIndexed(bladeIndexCount, d.count, 0, d.first);
-        frameIndices += bladeIndexCount * d.count;
-        frameBlades += d.count;
+        const TuftMesh* mesh = d.turf ? tuftMeshes().turf : tuftMeshes().tall;
+        while (d.nearest >= mesh->until) {
+            ++mesh;
+        }
+        cmd.drawIndexed(mesh->indexCount, d.count, mesh->firstIndex, d.first);
+        frameIndices += mesh->indexCount * d.count;
+        frameBlades += d.count * mesh->blades;
     }
 }
 

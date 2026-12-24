@@ -632,7 +632,7 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
         {
             const reflect::FieldRange& bright =
                 fieldRange<&Tuning::grassBrightMin>();
-            ImGui::DragFloatRange2("Blade brightness", &gt.brightMin,
+            ImGui::DragFloatRange2("Clump brightness", &gt.brightMin,
                                    &gt.brightMax, bright.step, bright.lo,
                                    bright.hi, "min %.2f", "max %.2f");
         }

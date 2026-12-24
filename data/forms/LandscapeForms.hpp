@@ -254,6 +254,8 @@ struct LandscapeTuningForm : Form {
     // Grass meadow — mirrors render::GrassRenderTuning field for field
     // (defaults MUST match; splatUvScale above feeds the scatter bake).
     // Tints multiply the ground albedo inherited at each blade's root.
+    f32 grassHeightScale { 1.0f }; // over the species' own (GrassForms.hpp)
+    f32 grassWidthScale { 1.0f };
     f32 grassBladeHeight { 0.95f };
     f32 grassBladeHalfWidth { 0.03f };
     f32 grassDetailNear { 12.5f };
@@ -266,15 +268,19 @@ struct LandscapeTuningForm : Form {
     f32 grassFadeEnd { 190.0f };
     Vec3 grassBaseTint { 1.0f, 1.0f, 1.0f };
     Vec3 grassTipTint { 1.0f, 1.0f, 1.0f };
+    f32 grassRootShade { 0.5f }; // brightness at the foot of a blade
+    f32 grassRoundness { 0.45f }; // light turned by the blade's own shape
+    f32 grassTurfReach { 34.0f }; // m
     f32 grassRootAo { 1.0f };
     f32 grassSheen { 0.5f };
     f32 grassBladeNormals { 0.0f };
-    f32 grassBrightMin { 1.0f };
-    f32 grassBrightMax { 1.0f };
+    f32 grassBrightMin { 0.85f };
+    f32 grassBrightMax { 1.15f };
     f32 grassMiddleDarken { 0.0f };
     f32 grassBackscatter { 0.0f };
     // Scatter half (render::GrassScatterTuning — re-bakes on change).
     f32 grassSpacing { 0.15f };
+    f32 grassTurfSpacing { 0.17f };
     f32 grassPatchBroadScale { 21.0f };
     f32 grassPatchDetailScale { 6.0f };
     f32 grassPatchThresholdLo { 0.47f };
@@ -581,8 +587,10 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(vegViewRadius, 4.0f, 24.0f)
         REFLECT_FIELD_RANGE(vegHighDetailRadius, 0.0f, 8.0f)
         REFLECT_FIELD_RANGE(vegLowDetailRadius, 2.0f, 12.0f)
-        REFLECT_FIELD_RANGE(grassBladeHeight, 0.2f, 2.0f, 2)
-        REFLECT_FIELD_RANGE(grassBladeHalfWidth, 0.01f, 0.12f, 3)
+        REFLECT_FIELD_RANGE(grassHeightScale, 0.2f, 3.0f, 2)
+        REFLECT_FIELD_RANGE(grassWidthScale, 0.2f, 4.0f, 2)
+        REFLECT_FIELD_FLAGS(grassBladeHeight, reflect::Deprecated)
+        REFLECT_FIELD_FLAGS(grassBladeHalfWidth, reflect::Deprecated)
         REFLECT_FIELD_RANGE(grassDetailNear, 2.0f, 60.0f, 0)
         REFLECT_FIELD_RANGE(grassDetailFar, 5.0f, 120.0f, 0)
         REFLECT_FIELD_RANGE(grassThinStart, 2.0f, 100.0f, 0)
@@ -593,14 +601,18 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(grassFadeEnd, 60.0f, 350.0f, 0)
         REFLECT_FIELD(grassBaseTint)
         REFLECT_FIELD(grassTipTint)
-        REFLECT_FIELD_RANGE(grassRootAo, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(grassRootShade, 0.1f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(grassRoundness, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(grassTurfReach, 0.0f, 90.0f, 0)
+        REFLECT_FIELD_FLAGS(grassRootAo, reflect::Deprecated)
         REFLECT_FIELD_RANGE(grassSheen, 0.0f, 1.0f, 2)
-        REFLECT_FIELD_RANGE(grassBladeNormals, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_FLAGS(grassBladeNormals, reflect::Deprecated)
         REFLECT_FIELD_RANGE(grassBrightMin, 0.5f, 2.0f, 2, false, 0.01f)
         REFLECT_FIELD_RANGE(grassBrightMax, 0.5f, 2.0f, 2, false, 0.01f)
-        REFLECT_FIELD_RANGE(grassMiddleDarken, 0.0f, 0.5f, 2)
-        REFLECT_FIELD_RANGE(grassBackscatter, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_FLAGS(grassMiddleDarken, reflect::Deprecated)
+        REFLECT_FIELD_FLAGS(grassBackscatter, reflect::Deprecated)
         REFLECT_FIELD_RANGE(grassSpacing, 0.08f, 0.5f, 2)
+        REFLECT_FIELD_RANGE(grassTurfSpacing, 0.15f, 1.0f, 2)
         REFLECT_FIELD_RANGE(grassPatchBroadScale, 4.0f, 60.0f, 0)
         REFLECT_FIELD_RANGE(grassPatchDetailScale, 1.0f, 20.0f, 0)
         REFLECT_FIELD_RANGE(grassPatchThresholdLo, 0.0f, 1.0f, 2, false, 0.005f)

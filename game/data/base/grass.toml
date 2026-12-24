@@ -1,0 +1,412 @@
+# The plants of the meadows (GrassSpeciesForm, docs/PAYSAGE.md §1.7): each a
+# tuft of blades, its colour shifted from the ground's, and the climate it
+# lives in. The biomes choose: BiomeForm's temperature and wetness, the forest
+# over the spot, the height against the snow line. Lengths in metres.
+
+[plugin]
+id = "9a550000-0000-4000-8000-00000000d000"
+name = "true-adventurer-grass"
+
+# Fine bunches, the matrix of a temperate meadow.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d001"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassFescue"
+order = 0
+height = 0.85
+heightVariety = 0.25
+halfWidth = 0.0042
+spread = 0.13
+lean = 0.9
+stiffness = 0.25
+base = [0.9, 1.0, 0.85]
+tip = [1.05, 1.08, 0.85]
+dead = 0.06
+head = "Ear"
+headShare = 0.12
+headSize = 0.06
+headColour = [0.24, 0.23, 0.10]
+headHeart = [0.30, 0.28, 0.13]
+temperature = [-0.25, 0.3]
+wetness = [0.0, 0.6]
+forest = [-1.0, 0.45]
+altitude = [-9000.0, -50.0]
+
+# The tall hay grass, a loose panicle over it.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d002"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassCocksfoot"
+patch = 24.0
+order = 1
+height = 1.3
+heightVariety = 0.22
+halfWidth = 0.006
+spread = 0.14
+lean = 0.7
+stiffness = 0.2
+base = [0.85, 1.0, 0.85]
+tip = [1.0, 1.08, 0.8]
+dead = 0.07
+head = "Plume"
+headShare = 0.3
+headSize = 0.1
+headColour = [0.27, 0.27, 0.14]
+headHeart = [0.22, 0.24, 0.11]
+abundance = 1.2
+temperature = [-0.35, 0.28]
+wetness = [0.1, 0.6]
+forest = [-1.0, 0.3]
+altitude = [-9000.0, -90.0]
+
+# Dark arching tufts of the undergrowth.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d003"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassWoodSedge"
+order = 2
+height = 0.65
+heightVariety = 0.3
+halfWidth = 0.005
+spread = 0.12
+lean = 1.45
+stiffness = 0.4
+base = [0.6, 0.8, 0.55]
+tip = [0.8, 0.95, 0.6]
+dead = 0.1
+abundance = 1.2
+temperature = [-0.45, 0.3]
+wetness = [0.0, 0.9]
+forest = [0.35, 9.0]
+altitude = [-9000.0, -100.0]
+
+# The steppe's silver plumes.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d004"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassFeatherGrass"
+order = 3
+height = 1.0
+heightVariety = 0.25
+halfWidth = 0.0032
+spread = 0.11
+lean = 1.25
+stiffness = 0.05
+base = [0.95, 0.95, 0.75]
+tip = [1.2, 1.1, 0.8]
+colour = [0.42, 0.34, 0.15]
+own = 0.5
+dead = 0.2
+head = "Plume"
+headShare = 0.5
+headSize = 0.16
+headColour = [0.66, 0.6, 0.42]
+headHeart = [0.55, 0.48, 0.3]
+temperature = [0.2, 0.85]
+wetness = [-1.0, 0.25]
+forest = [-1.0, 0.3]
+patch = 18.0
+
+# Straw left standing by the drought.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d005"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassDryBunch"
+order = 4
+height = 0.7
+heightVariety = 0.35
+halfWidth = 0.0045
+spread = 0.14
+lean = 0.8
+stiffness = 0.3
+colour = [0.4, 0.3, 0.13]
+own = 0.6
+dead = 0.45
+head = "Ear"
+headShare = 0.2
+headSize = 0.05
+headColour = [0.36, 0.26, 0.11]
+headHeart = [0.4, 0.3, 0.13]
+abundance = 0.9
+temperature = [0.25, 1.5]
+wetness = [-1.0, 0.25]
+
+# Stiff stems of the marsh, cattails among them.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d006"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassRush"
+order = 5
+height = 1.4
+heightVariety = 0.3
+halfWidth = 0.0055
+spread = 0.1
+lean = 0.22
+stiffness = 0.75
+base = [0.65, 0.85, 0.6]
+tip = [0.9, 1.0, 0.65]
+dead = 0.12
+head = "Cattail"
+headShare = 0.22
+headSize = 0.13
+headColour = [0.13, 0.065, 0.03]
+headHeart = [0.16, 0.08, 0.035]
+wetness = [0.7, 2.0]
+patch = 12.0
+
+# Broad bright blades of wet ground.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d007"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassWetSedge"
+order = 6
+height = 1.0
+heightVariety = 0.3
+halfWidth = 0.0075
+spread = 0.13
+lean = 1.1
+stiffness = 0.25
+base = [0.8, 1.02, 0.7]
+tip = [1.0, 1.12, 0.7]
+dead = 0.06
+abundance = 0.9
+temperature = [-0.5, 0.6]
+wetness = [0.5, 2.0]
+forest = [-1.0, 0.8]
+
+# The tundra's rusty sedge and its white tufts.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d008"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassCottonGrass"
+order = 7
+height = 0.5
+heightVariety = 0.35
+halfWidth = 0.0032
+spread = 0.12
+lean = 0.8
+stiffness = 0.35
+colour = [0.3, 0.17, 0.06]
+own = 0.4
+dead = 0.3
+head = "Flower"
+headShare = 0.14
+headSize = 0.016
+headColour = [0.85, 0.85, 0.8]
+headHeart = [0.8, 0.8, 0.74]
+temperature = [-2.0, -0.5]
+altitude = [-9000.0, 80.0]
+
+# Short, stiff, starred with gentians.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d009"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassAlpineGrass"
+order = 8
+height = 0.45
+heightVariety = 0.35
+halfWidth = 0.0036
+spread = 0.13
+lean = 0.6
+stiffness = 0.5
+base = [0.95, 1.0, 0.8]
+tip = [1.12, 1.08, 0.78]
+dead = 0.14
+head = "Flower"
+headShare = 0.08
+headSize = 0.012
+headColour = [0.07, 0.1, 0.55]
+headHeart = [0.6, 0.6, 0.45]
+temperature = [-0.7, -0.12]
+forest = [-1.0, 0.4]
+altitude = [-90.0, 60.0]
+
+# White colonies of the open meadow.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d00a"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassDaisies"
+order = 9
+height = 0.75
+heightVariety = 0.3
+halfWidth = 0.0032
+spread = 0.13
+lean = 0.6
+stiffness = 0.3
+head = "Flower"
+headShare = 0.7
+headSize = 0.017
+headColour = [0.86, 0.85, 0.78]
+headHeart = [0.75, 0.46, 0.03]
+abundance = 0.34
+patch = 7.0
+temperature = [-0.2, 0.3]
+wetness = [0.0, 0.6]
+forest = [-1.0, 0.3]
+altitude = [-9000.0, -160.0]
+
+# Yellow, where the ground keeps its water.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d00b"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassButtercups"
+order = 10
+height = 0.7
+heightVariety = 0.3
+halfWidth = 0.0034
+spread = 0.13
+lean = 0.6
+stiffness = 0.3
+head = "Flower"
+headShare = 0.7
+headSize = 0.011
+headColour = [0.8, 0.58, 0.02]
+headHeart = [0.65, 0.5, 0.03]
+abundance = 0.3
+patch = 6.0
+temperature = [-0.3, 0.3]
+wetness = [0.3, 1.0]
+forest = [-1.0, 0.4]
+altitude = [-9000.0, -120.0]
+
+# The green sward.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d00c"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassLawn"
+order = 11
+turf = true
+height = 0.22
+heightVariety = 0.3
+halfWidth = 0.0052
+spread = 0.16
+lean = 1.0
+stiffness = 0.6
+base = [0.9, 1.0, 0.88]
+tip = [1.05, 1.08, 0.86]
+dead = 0.06
+temperature = [-0.35, 0.35]
+wetness = [-1.0, 1.2]
+forest = [-1.0, 0.75]
+altitude = [-9000.0, -120.0]
+
+# Round leaves close to the ground.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d00d"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassClover"
+order = 12
+turf = true
+height = 0.14
+heightVariety = 0.3
+halfWidth = 0.0085
+spread = 0.16
+lean = 1.2
+stiffness = 0.8
+roundness = 1.0
+base = [0.7, 0.95, 0.75]
+tip = [0.88, 1.08, 0.82]
+dead = 0.02
+head = "Flower"
+headShare = 0.12
+headSize = 0.01
+headColour = [0.72, 0.62, 0.62]
+headHeart = [0.6, 0.5, 0.45]
+abundance = 0.5
+patch = 5.0
+temperature = [-0.25, 0.3]
+wetness = [0.1, 0.8]
+forest = [-1.0, 0.4]
+altitude = [-9000.0, -200.0]
+
+# The steppe's short straw.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d00e"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassDryTurf"
+order = 13
+turf = true
+height = 0.21
+heightVariety = 0.35
+halfWidth = 0.0046
+spread = 0.16
+lean = 0.9
+stiffness = 0.5
+colour = [0.4, 0.31, 0.14]
+own = 0.45
+dead = 0.4
+temperature = [0.2, 1.5]
+wetness = [-1.0, 0.3]
+
+# Cushions of the forest floor.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d00f"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassMoss"
+order = 14
+turf = true
+height = 0.08
+heightVariety = 0.3
+halfWidth = 0.006
+spread = 0.15
+lean = 0.9
+stiffness = 1.0
+roundness = 0.7
+base = [0.6, 0.85, 0.5]
+tip = [0.8, 1.05, 0.55]
+dead = 0.0
+abundance = 0.9
+temperature = [-0.6, 0.4]
+wetness = [0.0, 2.0]
+forest = [0.4, 9.0]
+
+# Russet and low, under the snow line.
+[[records]]
+form = "9a550000-0000-4000-8000-00000000d010"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassColdTurf"
+order = 15
+turf = true
+height = 0.17
+heightVariety = 0.3
+halfWidth = 0.005
+spread = 0.16
+lean = 0.8
+stiffness = 0.7
+colour = [0.27, 0.2, 0.08]
+own = 0.35
+dead = 0.25
+temperature = [-2.0, -0.15]
+altitude = [-9000.0, 120.0]

@@ -23,9 +23,7 @@ namespace {
 // needs one token); these pin them to the constants they stand for.
 static_assert(sizeof(FrameUniforms::grassSpeciesShape) ==
               kGrassSpeciesCount * sizeof(Vec4));
-static_assert(sizeof(FrameUniforms::grassSpeciesBase) ==
-              kGrassSpeciesCount * sizeof(Vec4));
-static_assert(sizeof(FrameUniforms::grassSpeciesTip) ==
+static_assert(sizeof(FrameUniforms::grassSpeciesHeart) ==
               kGrassSpeciesCount * sizeof(Vec4));
 
 #define MEADOWS_FRAME_LANE_INFO(cppType, cppName, init, glslType, glslName, \

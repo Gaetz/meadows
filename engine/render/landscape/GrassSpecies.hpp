@@ -2,56 +2,88 @@
 
 #include "engine/core/Defines.hpp"
 
+#include <glm/glm.hpp>
+
 namespace render {
 
-// The grass species table — ONE source for the scatter (height, applied
-// CPU-side to positionScale.w) and the FrameUbo arrays grass.vert reads
-// (width/lean/profile/tints by aSpecies.x). Species are DATA on the same
-// blade (the Ghost of Tsushima model): a clump-level pick at scatter, no
-// new render system. Journal + selection rules: docs/PAYSAGE.md §1.7.
-constexpr u32 kGrassSpeciesCount = 6;
-
-enum GrassSpeciesId : u32 {
-    GrassSpecies_Meadow = 0, // tall lush prairie (the historical blade)
-    GrassSpecies_Dry = 1,    // short strawy tufts (arid drift, rock fringe)
-    GrassSpecies_Oat = 2,    // tall pale wild oats, strongly leaning
-    GrassSpecies_Flower = 3, // broad blade, colored tip (flower patches)
-    // Micro tier (docs/PAYSAGE.md §1.7 P4): the same blade squashed into
-    // ground cover — the 0-10 cm layer between the POM texture and the
-    // plants. Moss carpets shaded wet forest floor and the worn/dirt
-    // ground variants; lichen shares the rock-crevice path with Dry.
-    GrassSpecies_Moss = 4,   // low broad rounded shells, deep green
-    GrassSpecies_Lichen = 5, // flatter still, pale grey-green
+// What grows in a meadow. A species is DATA on one tuft geometry
+// (GrassSystem): how its blades stand, what colour they take, what they bear
+// at the tip, and the climate it lives in. Its record is GrassSpeciesForm
+// (base/grass.toml); a mod adds one or moves its habitat.
+enum class GrassHead : u8 {
+    None = 0,
+    Ear = 1,     // a tight spike
+    Plume = 2,   // a loose, drooping panicle
+    Flower = 3,  // petals around a heart
+    Cattail = 4, // a dense brown cylinder
 };
 
-// x = height scale (scatter), y = width scale, z = lean scale,
-// w = tip profile (1 = rounded near taper, 0 = pointed).
-inline const f32 kGrassSpeciesShape[kGrassSpeciesCount][4] = {
-    { 1.00f, 1.00f, 1.00f, 1.00f },
-    { 0.55f, 0.85f, 0.70f, 0.25f },
-    { 1.35f, 0.70f, 1.50f, 0.15f },
-    { 0.80f, 1.60f, 0.60f, 1.00f },
-    { 0.10f, 4.50f, 0.15f, 1.00f },
-    { 0.07f, 3.50f, 0.10f, 1.00f },
+// Tall grass gathers in patches; turf is the short sward between them, the
+// ground's own skin seen near.
+enum class GrassTier : u8 { Tall = 0, Turf = 1 };
+
+// Where a value is at home: 1 between lo and hi, falling to 0 over a margin.
+struct GrassRange {
+    f32 lo { -1.0e6f };
+    f32 hi { 1.0e6f };
+    f32 fit(f32 value, f32 margin) const {
+        return glm::smoothstep(lo - margin, lo, value) *
+               (1.0f - glm::smoothstep(hi, hi + margin, value));
+    }
 };
 
-// Base / tip tints, multiplied over the inherited ground albedo (the one
-// color source with the terrain stays intact — species shift it).
-inline const f32 kGrassSpeciesBase[kGrassSpeciesCount][3] = {
-    { 1.00f, 1.00f, 1.00f },
-    { 1.12f, 1.02f, 0.72f },
-    { 1.05f, 1.00f, 0.82f },
-    { 0.95f, 1.00f, 0.95f },
-    { 0.68f, 0.92f, 0.52f },
-    { 0.92f, 0.96f, 0.88f },
+struct GrassSpeciesParams {
+    GrassTier tier { GrassTier::Tall };
+    // The tuft, in metres.
+    f32 height { 0.45f };
+    f32 heightVariety { 0.3f };   // share of it that varies from tuft to tuft
+    f32 halfWidth { 0.0025f };    // of a blade
+    f32 spread { 0.13f };         // radius the blades stand in
+    f32 lean { 0.9f };            // how far a tip bends over (rad)
+    f32 stiffness { 0.2f };       // 0 = the wind has it, 1 = it stands
+    f32 roundness { 0.0f };       // 0 = a pointed blade, 1 = a leaf
+    // Colour: the ground's own under it, shifted; `own` of it its own.
+    Vec3 base { 1.0f };
+    Vec3 tip { 1.0f };
+    Vec3 colour { 0.3f, 0.35f, 0.12f }; // linear
+    f32 own { 0.0f };
+    f32 dead { 0.05f }; // share of straw blades
+    GrassHead head { GrassHead::None };
+    f32 headShare { 0.0f }; // of the tufts
+    f32 headSize { 0.05f };
+    Vec3 headColour { 0.5f };
+    Vec3 headHeart { 0.5f };
+    // Habitat: the biome's climate, the forest over it, the height against
+    // the snow line (m).
+    f32 abundance { 1.0f };
+    f32 patch { 9.0f }; // size of its colonies (m)
+    GrassRange temperature;
+    GrassRange wetness;
+    GrassRange forest;
+    GrassRange altitude;
 };
-inline const f32 kGrassSpeciesTip[kGrassSpeciesCount][3] = {
-    { 1.05f, 1.05f, 0.95f },
-    { 1.25f, 1.12f, 0.75f },
-    { 1.32f, 1.26f, 0.98f },
-    { 1.55f, 1.15f, 1.45f },
-    { 0.85f, 1.05f, 0.62f },
-    { 1.10f, 1.15f, 1.05f },
+
+// Rows of the shader's species tables, and the 4 bits of an instance.
+constexpr u32 kGrassSpeciesCount = 16;
+
+struct GrassFlora {
+    vector<GrassSpeciesParams> species; // at most kGrassSpeciesCount
 };
+
+// How much a species belongs somewhere: 0 = it does not grow there.
+struct GrassClimate {
+    f32 temperature { 0.0f };
+    f32 wetness { 0.0f };
+    f32 forest { 0.0f };
+    f32 altitude { -1000.0f }; // against the snow line (m)
+};
+inline f32 grassHabitat(const GrassSpeciesParams& species,
+                        const GrassClimate& climate) {
+    return species.abundance *
+           species.temperature.fit(climate.temperature, 0.15f) *
+           species.wetness.fit(climate.wetness, 0.15f) *
+           species.forest.fit(climate.forest, 0.2f) *
+           species.altitude.fit(climate.altitude, 60.0f);
+}
 
 } // namespace render

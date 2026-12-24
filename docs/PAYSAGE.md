@@ -365,10 +365,32 @@ cartes, écorce triplanaire, espèces en `ColonizedTreeTuningForm`. Taille :
 vrais arbres (`TreeImpostorAtlas`), posés par le **même** semis (`replayTreeScatter`) ;
 le passage de l'un à l'autre est un tramage d'écran.
 
-**L'herbe** (`GrassSystem`, six espèces dans `GrassSpecies.hpp`) : brins par touffes,
-espèce tirée par touffe ; la densité suit une **rampe** du poids d'herbe, jamais un
-seuil ; un étage ras (mousse, brins nains) dans les fissures ; racine à la couleur du
-sol. Visible jusqu'à 190 m.
+**L'herbe** (`GrassSystem`) : une instance est une **touffe** de brins fins qui
+s'ouvrent autour d'une racine, parfois un épi, une plume, une fleur ou une massette.
+Deux étages semés à part : les herbes hautes, en plaques, et le **gazon ras** entre
+elles (`turf`), qui s'arrête à 34 m. La densité suit une **rampe** du poids d'herbe,
+jamais un seuil.
+- **Les espèces sont des Forms** (`GrassSpeciesForm`, `grass.toml`, seize au plus,
+  rassemblées par `buildGrassFlora`) : forme, couleurs, tête, et un **habitat** en
+  température, humidité, couvert et hauteur sous la neige (`grassHabitat`). Les biomes
+  ne nomment aucune espèce : leur climat choisit. Un test vérifie que chaque biome a
+  de quoi pousser aux deux étages.
+- **Couleur** : celle du sol peint à cet endroit, étapes du climat comprises (steppe,
+  lande, givre, neige : `groundColour`, miroir de `terrain_grass.glsl`), que l'espèce
+  décale. Changer l'un sans l'autre sépare l'herbe du sol.
+- **Hauteurs** : les champs de foin vont de la cuisse à la taille (la moitié des touffes
+  au-dessus de 95 à 115 cm), les fétuques au genou, le gazon de 8 à 20 cm. Elles se
+  **mesurent** : `cooker scatter-bench … --grass` donne la médiane par espèce.
+- **Le gazon doit se distinguer du sol** : à sa couleur exacte et clairsemé, il se
+  confond avec la photo peinte dessous, quelle que soit sa hauteur. D'où un pied
+  sombre, une pointe claire et vingt brins par touffe. Le relief d'écran (`ssdm`,
+  ±6 cm) n'y est presque pour rien.
+- **Au loin**, une touffe perd ses brins par groupes et les autres s'élargissent
+  (`TuftMeshes`, `bladeKept`), puis la densité baisse encore jusqu'à 140 m
+  (`kDistantShare`). Tout s'enfonce dans le sol entre 140 et 190 m.
+- Console : `flora` dit le climat sous la caméra et ce qui y pousse ; `flora
+  <température> <humidité> [forêt]` va au pré le plus proche de ce climat ; `grasslod`
+  règle les distances pour les mesurer.
 
 **Le feu** : l'herbe brûle et repousse ; un arbre brûle par son feuillage et revient, il
 ne disparaît jamais par un masque. Rien n'est sauvegardé.
@@ -426,7 +448,7 @@ instruments, lancés à la main.
 | `TerrainGenTuningForm` : le pupitre (monde, rythme, points d'intérêt, macro, zones, érosion, eau), défauts égaux aux défauts C++ | `FinalizeParams` : **villages, hameaux, chemins**, lits, gués, berges |
 | `ZoneArchetypeForm` : les 14 archétypes et leurs points d'intérêt | formes et règles des points d'intérêt (`PoiPlan.cpp`) ; table C++ miroir pour les tests |
 | `LandscapeTuningForm` : graine, mer, neige, ligne des arbres, falaises, simulation d'eau, matières | portes de ligne, constantes du marcheur |
-| `BiomeForm`, `RockTypeForm`, types d'arbres, matières | règles du semis, espèces d'herbe, habitats des plantes |
+| `BiomeForm`, `RockTypeForm`, `GrassSpeciesForm`, types d'arbres, matières | règles du semis, habitats des plantes autres que l'herbe |
 | Records d'une carte exportée | |
 
 `WorldspaceForm` déclare `mapSeed`, `seaLevel`, `snowLine` et `dominantBiome`, que rien
@@ -771,8 +793,8 @@ Une seule liste. Les validations en jeu sont au §5.7.
 ### 6.2 Végétation et sol
 
 - **Du semis à l'objet** (§5.5).
-- **Espèces en Forms** : herbe, plantes, habitats, constantes du semis ; un ensemble par
-  biome et par type de zone.
+- **Espèces en Forms** : plantes, habitats, constantes du semis, comme l'herbe
+  aujourd'hui (§1.7) ; un ensemble par type de zone.
 - Éboulis posés d'après le dépôt cuit ; plages de lac.
 - Semer des détails sur les chemins (touffes, cailloux).
 - Chemins absents du reflet et au-delà de 2 km ; réglages « Paths » non sauvegardés dans

@@ -796,7 +796,11 @@ private:
     core::JobSystem* jobSystem { nullptr };
     // Knob-drag debouncers: expensive rebakes fire once per drag.
     core::SettleTimer<f32> giTintSettle;
-    core::SettleTimer<array<f32, 14>> grassKnobSettle;
+    // What the grass bakes in, from the ground: splat scale and tint, the four
+    // green variants, the climate's five deposits, the heath's four heights.
+    static constexpr size_t kGrassKnobs = 2 + 4 * 3 + 5 * 3 + 4;
+    core::SettleTimer<array<f32, kGrassKnobs>> grassKnobSettle;
+    array<f32, kGrassKnobs> appliedGrassKnobs {};
     // The shared height pyramid the coarse maps sample (E3 axis).
     render::HeightField heightField;
     // Worker-baked terrain sun-shadow + sky-openness map.

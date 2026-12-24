@@ -31,6 +31,7 @@ add_library(meadows-world STATIC
     streaming/CellLoader.cpp
     streaming/CellStreamer.cpp
     terrain/BiomeMapBuilder.cpp
+    terrain/GrassFloraBuilder.cpp
     spirit/SpiritRules.cpp
     spirit/SpiritJets.cpp
     spirit/SpiritFire.cpp

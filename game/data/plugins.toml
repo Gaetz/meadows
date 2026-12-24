@@ -15,6 +15,10 @@ file = "base/buildings.toml"
 [[plugins]]
 file = "base/rocks.toml"
 
+# The meadows' plants (docs/PAYSAGE.md): what grows, and in which climate.
+[[plugins]]
+file = "base/grass.toml"
+
 # Characters (docs/PERSONNAGES.md): the retargeting tables, then the
 # sliders and appearances of the character creator.
 [[plugins]]

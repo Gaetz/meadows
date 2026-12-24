@@ -3,55 +3,40 @@
 #include "firescorch.glsl"
 #include "pathmap.glsl"
 
-// The SimonDev Quick_Grass
-// model (github.com/simondevyoutube/Quick_Grass), ported from three.js to
-// our instanced scatter. Every
-// shaping constant lives in the FrameUbo (uGrassShapeInfo/uGrassLod-
-// Info/uGrass*Color), driven live from the render panel's "Grass"
-// category. Per blade:
-//  - SHAPE: 6-segment strip, width tapered 1-t^2 (rounded tip) near,
-//    linear far; the blade ARCS forward by rotating each vertex around
-//    the blade's side axis by an angle growing with eased height.
-//  - WIND: two independent noises — a slow DIRECTION field (gusts change
-//    heading) and a busier STRENGTH field eased so gusts bite, lulls rest.
-//  - VIEW-SPACE THICKENING: blades seen edge-on widen (easeOut^4) so the
-//    meadow never dissolves into hairlines.
-//  - NORMALS: two per blade, the curve normal rotated ±54° around the
-//    blade axis, blended across the width in the fragment; both pulled
-//    toward the GROUND normal (fully far; the near blade share is the
-//    uGrassShadeInfo.z knob, 0 = blades light exactly like the ground)
-//    — the BotW "meadow lights as one surface" grounding.
-//  - COLOR: the ground albedo baked at the root (one color source with
-//    the terrain splat), gentle base -> tip ramp (easeIn^4), whole-blade
-//    brightness hash (some blades simply lighter — the BotW read); far
-//    LOD flattens to a cheap linear ramp.
+// One tuft of the meadow (GrassSystem): fine blades fanning out of a root,
+// and on some an ear, a plume, a flower or a cattail. The instance says where,
+// how tall, of which species and over which ground; the species tables
+// (uGrassSpecies*) say the rest; what makes one blade not the next comes from
+// a hash of the root and the blade's number.
 //
 // KEPT CONTRACTS (do not break):
-//  - density-LOD clip: instances are SORTED by aParams.y; the curve here
-//    must stay identical to GrassSystem::draw()'s prefix cut (both read
-//    the same tuning: uGrassLodInfo here, renderTuning there).
-//  - the distance fade (uGrass*Color.w) matches draw()'s fadeEnd cull.
-//  - uGrassBendInfo player push.
+//  - density-LOD clip: instances are SORTED by their key; the curve here must
+//    stay identical to GrassSystem::draw()'s prefix cut (both read the same
+//    tuning: uGrassLodInfo here, renderTuning there).
+//  - the distance fade (uGrass*Tint.w, uGrassBladeInfo.z for the turf)
+//    matches draw()'s cull.
+//  - bladeKept(): the blades the next mesh lacks are gone by the distance it
+//    takes over at (TuftMeshes).
+//  - no discard, here or in grass.frag: it would keep a tiled GPU from
+//    skipping the hidden blades of every meadow.
 
-layout(location = 0) in vec2 aBlade;    // x = side [-1,1], y = t [0,1]
-layout(location = 2) in vec4 aPosScale; // xyz = terrain point, w = height scale
-layout(location = 3) in vec4 aParams;   // x = yaw, y = keep key (sorted),
-                                        // z = tint jitter, w = lean
-layout(location = 4) in vec4 aGroundNormal; // xyz = terrain normal at root
-// x = species index (uGrassSpecies* tables), y = clump shade, zw free.
-layout(location = 1) in vec4 aSpecies;
+layout(location = 0) in vec4 aBlade; // x, y = side [-1,1] and height [0,1]
+                                     // (rosette: a unit circle's point),
+                                     // z = blade number (rim: parity),
+                                     // w = 0 blade, 1 rim, 2 heart
+layout(location = 1) in vec4 aRoot;   // xyz = ground, w = tuft height (m)
+layout(location = 2) in vec4 aPacked; // GrassSystem::Instance::packed
 
 layout(location = 0) out vec3 vColor;
 layout(location = 1) out float vT;
-layout(location = 2) out float vXSide;  // 0..1 across the blade width
-layout(location = 3) out float vLodOut; // high-detail fade-out [0,1]
-layout(location = 4) out vec3 vNormal1;
-layout(location = 5) out vec3 vNormal2;
-layout(location = 6) out vec3 vWorldPos;
-// The fire at the blade's root (firescorch.glsl): x = charred, y = glow.
-layout(location = 7) out vec2 vFire;
+layout(location = 2) out float vLodOut; // high-detail fade-out [0,1]
+layout(location = 3) out vec3 vNormal;
+layout(location = 4) out vec3 vWorldPos;
+// The fire at the root (firescorch.glsl): x = charred, y = glow.
+layout(location = 5) out vec2 vFire;
 
 #include "noise2d.glsl"
+
 mat3 rotAxis(vec3 axis, float angle) {
     float s = sin(angle), c = cos(angle);
     float oc = 1.0 - c;
@@ -65,179 +50,278 @@ mat3 rotAxis(vec3 axis, float angle) {
                 oc * axis.y * axis.z - axis.x * s,
                 oc * axis.z * axis.z + c);
 }
-mat3 rotX(float angle) {
-    float s = sin(angle), c = cos(angle);
-    return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c);
-}
-// Exact sRGB decode — the root albedo is packed as display-space bytes
-// (GrassSystem's bake) and must land in linear exactly like the terrain's
-// sRGB-sampled splat, or the raccord breaks.
+
+// Exact sRGB decode: the root's colour must land in linear exactly like the
+// terrain's sRGB-sampled splat, or grass and ground part ways.
 vec3 srgbToLinear(vec3 c) {
     return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)),
                step(0.04045, c));
 }
 
+// Four numbers in [0,1) out of an integer seed.
+vec4 hash4(uint seed) {
+    uint a = seed * 0x7feb352du;
+    a ^= a >> 15u;
+    a *= 0x846ca68bu;
+    a ^= a >> 16u;
+    uint b = a * 0x9e3779b9u;
+    b ^= b >> 13u;
+    return vec4(a & 0xffffu, a >> 16u, b & 0xffffu, b >> 16u) / 65536.0;
+}
+
+// GrassSystem.cpp's kDistantShare.
+const float kDistantShare = 0.4;
+
+const vec4 kNowhere = vec4(2.0, 0.0, 2.0, 1.0); // off-clip, zero raster
+
+// How much of a blade stands at a distance: tufts lose their blades one group
+// after the other, those left growing wider for them.
+float bladeKept(float number, float dist, bool turf) {
+    if (turf) {
+        return number < 5.5 ? 1.0 : 1.0 - smoothstep(5.0, 10.0, dist);
+    }
+    return number < 0.5   ? 1.0
+           : number < 1.5 ? 1.0 - smoothstep(55.0, 75.0, dist)
+           : number < 3.5 ? 1.0 - smoothstep(24.0, 40.0, dist)
+                          : 1.0 - smoothstep(9.0, 16.0, dist);
+}
+
 void main() {
+    // --- the instance
+    uint albedoBits = uint(aPacked.x);
+    uint normalBits = uint(aPacked.y);
+    uint keyBits = uint(aPacked.z);
+    uint traits = uint(aPacked.w);
+    float key = float(keyBits & 4095u) / 4096.0;
+    float jitter = float(keyBits >> 12u) / 4096.0;
+    int species = int(traits & 15u);
+    bool bears = (traits & 16u) != 0u;
+    bool nearPath = (traits & 32u) != 0u;
+    bool turf = (traits & 64u) != 0u;
+    float shade = float((traits >> 7u) & 255u) / 255.0;
+    float leanShare = float((traits >> 15u) & 255u) / 255.0;
+
+    bool rosette = aBlade.w > 0.5;
+    float dist = distance(aRoot.xyz, uCameraPos.xyz);
+    float thin = turf ? 0.0
+                      : smoothstep(uGrassLodInfo.x, uGrassLodInfo.y, dist);
+    float sparse =
+        turf ? 0.0 : smoothstep(uGrassLodInfo.y,
+                          max(uGrassBaseTint.w, uGrassLodInfo.y + 1.0), dist);
+    float kept = rosette ? 1.0 : bladeKept(aBlade.z, dist, turf);
     // Density-LOD clip — SAME curve as GrassSystem::draw()'s prefix cut.
-    float dist = distance(aPosScale.xyz, uCameraPos.xyz);
-    float thin = smoothstep(uGrassLodInfo.x, uGrassLodInfo.y, dist);
-    float density = mix(1.0, uGrassLodInfo.z, thin);
-    if (aParams.y * 0.15915494 > density) {
-        gl_Position = vec4(2.0, 0.0, 2.0, 1.0); // off-clip, zero raster
+    if (key > mix(1.0, uGrassLodInfo.z, thin) *
+                  mix(1.0, kDistantShare, sparse) || kept <= 0.0 ||
+        (rosette && !bears)) {
+        gl_Position = kNowhere;
         return;
     }
-
-    float t = aBlade.y;
-    vT = t;
-    vXSide = aBlade.x * 0.5 + 0.5;
+    vec4 shape = uGrassSpeciesShape[species];
     float lodOut = smoothstep(uGrassShapeInfo.z, uGrassShapeInfo.w, dist);
-    vLodOut = lodOut;
 
-    // Species (per clump, GrassSpecies.hpp): shape scales + tints from
-    // the FrameUbo tables. Height was applied at scatter (table x lane).
-    int species = clamp(int(aSpecies.x + 0.5), 0, kGrassSpeciesCount - 1);
-    vec4 spShape = uGrassSpeciesShape[species];
-
-    // ONE per-blade brightness (stable: seeded by the root position) —
-    // whole blades read lighter or darker, never a vertical jitter
-    // (the BotW meadow: uniform blades, some simply brighter). The clump
-    // shade multiplies on top: whole tufts read lighter or darker.
-    float bladeBright = mix(uGrassBladeInfo.x, uGrassBladeInfo.y,
-                            hash21(aPosScale.xz * 3.17)) *
-                        aSpecies.y;
-
-    // Distance fade: blades sink into the ground (matches draw()'s cull),
-    // STAGGERED per blade by its uniform keep key — the ring edge
-    // dissolves stochastically instead of moving as one wall. Every blade
-    // is fully sunk by uGrassTipTint.w, so draw()'s cull still matches.
-    float fadeKey = fract(aParams.y * 0.15915494);
-    float fadeSpan = uGrassTipTint.w - uGrassBaseTint.w;
-    float fadeStart = uGrassBaseTint.w + fadeKey * 0.7 * fadeSpan;
-    float fade = 1.0 - smoothstep(fadeStart, uGrassTipTint.w, dist);
-    float height = uGrassShapeInfo.x * aPosScale.w * fade;
-    // The burn front: blades shrivel as their cell chars, and are gone
-    // past the threshold. Decided HERE, whole blade by whole blade: a
-    // discard in the fragment stage would keep a tiled GPU from skipping
-    // the hidden blades of every meadow, burnt or not.
+    // --- how tall
+    // Tufts sink into the ground at the end of their reach, each at its own
+    // distance: the ring's edge dissolves instead of moving as one wall.
+    float reach = turf ? uGrassBladeInfo.z : uGrassTipTint.w;
+    float fadeFrom = turf ? reach * 0.55 : uGrassBaseTint.w;
+    fadeFrom += jitter * 0.7 * (reach - fadeFrom);
+    float height = uGrassShapeInfo.x * aRoot.w *
+                   (1.0 - smoothstep(fadeFrom, reach, dist));
+    // The burn front: tufts shrivel as their cell chars, then are gone.
     float fireCharred, fireGlow;
-    fireFront(aPosScale.xz, fireCharred, fireGlow);
+    fireFront(aRoot.xz, fireCharred, fireGlow);
     float fireBurnt = fireBurn(fireCharred, fireGlow);
-    if (fireBurnt > uFireCharInfo.w) {
-        gl_Position = vec4(2.0, 0.0, 2.0, 1.0);
-        return;
-    }
     vFire = vec2(fireCharred, fireGlow);
     height *= 1.0 - 0.8 * fireBurnt;
-    // A trodden path (pathmap.glsl): no blade on the bare strip, short
-    // ones on its verge and on the ribbon between the wheel tracks. Each
-    // blade reads the border a little off its place, so the meadow's
-    // edge is ragged, never a mown line.
-    vec2 pathS = pathAt(aPosScale.xz);
-    if (pathS.y > 0.001) {
-        float hw = pathHalfWidth(aPosScale.xz, pathS.y);
-        float d = pathBorderDistance(aPosScale.xz, pathS.x) +
-                  (hash21(aPosScale.xz * 5.71) - 0.5) * 0.6;
-        float bare = 1.0 - smoothstep(hw - 0.2, hw + 0.4, d);
-        float ribbon = pathCentreRibbon(aPosScale.xz, pathS.x);
-        float verge = 1.0 - smoothstep(hw, hw + uPathLook.y, d);
-        float keep = max(max(1.0 - bare, 0.35 * ribbon),
-                         0.5 * pathRegrowth(aPosScale.xz)) *
-                     mix(1.0, 0.5, verge);
-        height *= mix(1.0, keep,
-                      pathEndGate(aPosScale.xz, pathS.y) * uPathLook2.z);
+    // A trodden path (pathmap.glsl): nothing on the bare strip, short blades
+    // on its verge and on the ribbon between the wheel tracks. Each tuft
+    // reads the border a little off its place: ragged, never a mown line.
+    if (nearPath) {
+        vec2 pathS = pathAt(aRoot.xz);
+        if (pathS.y > 0.001) {
+            float hw = pathHalfWidth(aRoot.xz, pathS.y);
+            float d = pathBorderDistance(aRoot.xz, pathS.x) +
+                      (hash21(aRoot.xz * 5.71) - 0.5) * 0.6;
+            float bare = 1.0 - smoothstep(hw - 0.2, hw + 0.4, d);
+            float ribbon = pathCentreRibbon(aRoot.xz, pathS.x);
+            float verge = 1.0 - smoothstep(hw, hw + uPathLook.y, d);
+            float keep = max(max(1.0 - bare, 0.35 * ribbon),
+                             0.5 * pathRegrowth(aRoot.xz)) *
+                         mix(1.0, 0.5, verge);
+            height *= mix(1.0, keep,
+                          pathEndGate(aRoot.xz, pathS.y) * uPathLook2.z);
+        }
     }
-
-    // Player push: compute from the root before shaping.
     float push = 0.0;
     vec2 pushDir = vec2(0.0);
     if (uGrassBendInfo.w > 0.0) {
-        vec2 away = aPosScale.xz - uGrassBendInfo.xy;
+        vec2 away = aRoot.xz - uGrassBendInfo.xy;
         float d = length(away);
-        if (d < uGrassBendInfo.w &&
-            abs(aPosScale.y - uGrassBendInfo.z) < 2.0) {
+        if (d < uGrassBendInfo.w && abs(aRoot.y - uGrassBendInfo.z) < 2.0) {
             push = 1.0 - d / uGrassBendInfo.w;
             push *= push;
             pushDir = away / max(d, 0.05);
             height *= 1.0 - push * 0.45; // squash under the step
         }
     }
+    if (height < 0.004 || fireBurnt > uFireCharInfo.w) {
+        gl_Position = kNowhere;
+        return;
+    }
 
-    // Width: near taper blends rounded (1 - t^2) vs pointed (1 - t) by
-    // the species profile; linear far. Per-blade width jitter; wider
-    // blades compensate the far density floor.
-    float nearTaper = mix(1.0 - t, 1.0 - t * t, spShape.w);
-    float taper = mix(nearTaper, 1.0 - t, lodOut);
-    float halfWidth = uGrassShapeInfo.y * spShape.y *
-                      mix(0.7, 1.3, aParams.z) *
-                      (1.0 + thin * uGrassLodInfo.w);
+    // --- this blade
+    // The rosette sits on blade 0: the same numbers must place both.
+    float number = rosette ? 0.0 : aBlade.z;
+    uint seed = floatBitsToUint(aRoot.x) ^ (floatBitsToUint(aRoot.z) * 0x68e31da4u);
+    vec4 h = hash4(seed + uint(number) * 0x9e3779b9u);
+    vec4 g = hash4(seed * 31u + uint(number) * 0x85ebca6bu + 7u);
+    float around = h.x * 6.2831853;
+    vec2 out2 = vec2(cos(around), sin(around));
+    vec2 offset = out2 * (shape.y * sqrt(h.y));
+    vec3 ground = vec3(0.0);
+    ground.x = float(normalBits & 4095u) / 4095.0 * 2.0 - 1.0;
+    ground.z = float(normalBits >> 12u) / 4095.0 * 2.0 - 1.0;
+    ground.y = sqrt(max(1.0 - dot(ground.xz, ground.xz), 0.04));
+    vec3 root = aRoot.xyz +
+                vec3(offset.x, -dot(ground.xz, offset) / ground.y, offset.y);
+    // The one that bears stands the tallest.
+    float tall = height * (number < 0.5 && bears ? 1.05
+                           : turf                ? mix(0.65, 1.0, h.z)
+                                                 : mix(0.65, 1.0, h.z)) *
+                 kept;
+    float t = rosette ? 1.0 : aBlade.y;
+    float side = rosette ? 0.0 : aBlade.x;
 
-    // WIND — the reference's two-noise model on our shared wind clock.
-    float dirNoise = vnoise(aPosScale.xz * 0.05 + uWindInfo.x * 0.05);
-    float windAngle = atan(uWindDirInfo.y, uWindDirInfo.x) +
-                      (dirNoise * 2.0 - 1.0) * 0.9; // around the weather's heading
-    // The lean rotates AROUND this axis, so it is the wind's perpendicular:
-    // up tilts toward (axis.z, -axis.x) = the heading itself.
-    vec3 windAxis = vec3(-sin(windAngle), 0.0, cos(windAngle));
-    float gustNoise = vnoise(aPosScale.xz * 0.25 + uWindInfo.x);
-    float windLean = mix(0.25, 1.0, gustNoise);
-    windLean = windLean * windLean * 1.25 * t * uWindInfo.y;
+    // Blades of a short tuft are finer: the width follows the height, or a
+    // small one reads as a spatula. The mass those gone at this distance had
+    // goes to those left.
+    float massLeft = turf ? 1.0 + 0.8 * smoothstep(5.0, 10.0, dist)
+                          : 1.0 + 0.45 * smoothstep(9.0, 16.0, dist) +
+                                0.85 * smoothstep(24.0, 40.0, dist) +
+                                0.7 * smoothstep(55.0, 75.0, dist);
+    float halfWidth = shape.x * uGrassShapeInfo.y * mix(0.7, 1.25, g.x) *
+                      massLeft * (1.0 + thin * uGrassLodInfo.w) *
+                      (1.0 + 0.4 * sparse);
+    // Never thinner than the screen can show (60 degrees of view).
+    halfWidth = max(halfWidth, dist * 0.55 * uScreenInfo.w);
+    float roundness = uGrassSpeciesBase[species].w;
+    float pointed = 1.0 - t * t * (0.6 + 0.4 * t);
+    float leaf = sqrt(max(sin(3.14159 * (0.08 + 0.92 * t)), 0.0));
+    halfWidth *= mix(pointed, leaf, roundness);
 
-    // Per-blade lean + the slow "breathing" wobble.
-    float leanAnim =
-        (vnoise(vec2(uWindInfo.x * 0.35) + aPosScale.xz * 137.423) * 2.0 -
-         1.0) * 0.1;
-    float lean = mix(0.15, 0.45, aParams.w) * spShape.z + leanAnim;
+    // --- the wind: a slow field turns it, a busier one makes its gusts
+    float heading = atan(uWindDirInfo.y, uWindDirInfo.x) +
+                    (vnoise(aRoot.xz * 0.05 + uWindInfo.x * 0.05) * 2.0 - 1.0) *
+                        0.9;
+    float gust = mix(0.25, 1.0, vnoise(aRoot.xz * 0.25 + uWindInfo.x));
+    float bend = gust * gust * 1.25 * t * uWindInfo.y * (1.0 - shape.w);
+    // Each blade breathes on its own.
+    float breath = sin(uWindInfo.x * (1.3 + g.y) + g.z * 6.28) * 0.05 *
+                   (1.0 - shape.w);
+    // Lean outward, more or less: a tuft opens.
+    float lean = shape.z * mix(0.25, 1.0, g.w) * mix(0.75, 1.25, leanShare);
+    if (number < 0.5 && bears) {
+        lean *= 0.35; // a stalk stands under its head
+    }
+    lean += breath;
+    float curl = lean * mix(t * t, t, 0.35);
+    // The blade's own frame: `across` its width, bending toward `forward`.
+    float facing = around + (g.y - 0.5) * 1.8;
+    vec3 forward = vec3(cos(facing), 0.0, sin(facing));
+    vec3 across = vec3(-forward.z, 0.0, forward.x);
+    // Seen edge-on it widens, so a meadow never dissolves into hairlines.
+    vec2 toEye = normalize(uCameraPos.xz - aRoot.xz + 1.0e-4);
+    float edge = abs(dot(forward.xz, toEye));
+    halfWidth *= 1.0 + 0.5 * (1.0 - edge * edge);
 
-    // Blade frame: local x = width, y = up, faces +Z before yaw.
-    mat3 grassMat = rotAxis(windAxis, -windLean) *
-                    rotAxis(vec3(0.0, 1.0, 0.0), aParams.x);
+    mat3 windTurn =
+        rotAxis(vec3(-sin(heading), 0.0, cos(heading)), -bend);
+    vec3 spine = (forward * sin(curl) + vec3(0.0, cos(curl), 0.0)) * (t * tall);
+    vec3 along = normalize(forward * sin(curl + lean * t * 0.8) +
+                           vec3(0.0, cos(curl + lean * t * 0.8), 0.0));
+    vec3 world = root + windTurn * (spine + across * (side * halfWidth));
+    world.xz += pushDir * (push * 0.9 * t * tall);
 
-    // View-space thickening: widen edge-on blades (reference curve).
-    vec3 faceNormal = grassMat * vec3(0.0, 0.0, 1.0);
-    vec3 viewDirXZ =
-        normalize(vec3(uCameraPos.x - aPosScale.x, 0.0,
-                       uCameraPos.z - aPosScale.z));
-    float viewDot =
-        abs(dot(normalize(vec3(faceNormal.x, 0.0, faceNormal.z)), viewDirXZ));
-    float thicken = (1.0 - pow(viewDot, 4.0)); // easeOut(1-viewDot, 4)
-    thicken *= smoothstep(0.0, 0.2, viewDot);
-    halfWidth *= 1.0 + thicken * 0.6;
+    // --- colour: the ground's, shifted by the species, dark at the foot
+    vec3 groundColour = srgbToLinear(
+        vec3(albedoBits & 255u, (albedoBits >> 8u) & 255u,
+             (albedoBits >> 16u) & 255u) / 255.0);
+    vec4 own = uGrassSpeciesColour[species];
+    vec3 plant = mix(groundColour, own.rgb, own.a);
+    vec4 tipShift = uGrassSpeciesTip[species];
+    vec3 foot = plant * uGrassSpeciesBase[species].rgb * uGrassBaseTint.rgb *
+                mix(uGrassShadeInfo.x, 0.75, lodOut);
+    vec3 tip = plant * tipShift.rgb * uGrassTipTint.rgb *
+               mix(vec3(0.88, 0.95, 0.85), vec3(1.2, 1.1, 0.9), h.w);
+    if (g.z < tipShift.a) { // straw
+        tip = mix(tip, plant.g * vec3(1.75, 1.35, 0.72), 0.75);
+    }
+    if (turf) {
+        // In the very colour of the ground the short sward cannot be told
+        // from its picture: a darker foot and a lighter tip part them.
+        foot *= 0.6;
+        tip *= 1.3;
+    }
+    float bright = mix(uGrassBladeInfo.x, uGrassBladeInfo.y, shade) *
+                   mix(0.9, 1.1, g.x);
+    vec3 colour = mix(foot, tip, sqrt(t)) * bright;
 
-    // The forward ARC: each vertex rotates around the blade side axis by
-    // an angle growing with eased height (easeIn^2 near, linear far).
-    float easedT = mix(t * t, t, lodOut);
-    float curve = -lean * easedT;
-    vec3 local = vec3(aBlade.x * halfWidth * taper, t * height, 0.0);
-    local = rotX(curve) * local;
-    vec3 world = aPosScale.xyz + grassMat * local;
-    world.xz += pushDir * (push * 0.9 * t * height); // player push
+    vec3 normal = ground;
+    float shaped = uGrassShadeInfo.z * (1.0 - 0.6 * lodOut);
+    vec3 bladeNormal =
+        normalize(cross(across, along) * (dot(cross(across, along),
+                                              vec3(toEye.x, 0.4, toEye.y)) < 0.0
+                                              ? -1.0
+                                              : 1.0) +
+                  across * (side * 0.7));
 
-    // Rounded normals: the curved face normal rotated ±54° around the
-    // blade axis, blended across the width in the fragment; both pulled
-    // toward the GROUND normal (dominant far — the BotW grounding).
-    vec3 nLocal = rotX(curve) * vec3(0.0, 0.0, 1.0);
-    vec3 n1 = grassMat * (rotAxis(vec3(0.0, 1.0, 0.0), 0.94) * nLocal);
-    vec3 n2 = grassMat * (rotAxis(vec3(0.0, 1.0, 0.0), -0.94) * nLocal);
-    float bladeRatio = (1.0 - lodOut) * uGrassShadeInfo.z;
-    vNormal1 = normalize(mix(aGroundNormal.xyz, n1, bladeRatio));
-    vNormal2 = normalize(mix(aGroundNormal.xyz, n2, bladeRatio));
-
-    // COLOR — the blade INHERITS the ground albedo baked at its root
-    // (aGroundNormal.w: packed sRGB bytes, one color source with the
-    // terrain splat — ground blotches tint the blades above them, and
-    // the distance fade dissolves into the terrain seamlessly). The
-    // panel tints multiply it in a GENTLE base->tip ramp (easeIn^4);
-    // the blade stays near-uniform — variation is PER BLADE
-    // (bladeBright), never along the height.
-    vec3 ground =
-        srgbToLinear(unpackUnorm4x8(floatBitsToUint(aGroundNormal.w)).rgb);
-    vec3 base = ground * uGrassBaseTint.rgb * uGrassSpeciesBase[species].rgb;
-    vec3 tip = ground * uGrassTipTint.rgb * uGrassSpeciesTip[species].rgb;
-    float ramp = t * t * t * t;
-    vec3 highColor = mix(base, tip, ramp) * bladeBright;
-    vec3 lowColor = mix(base, tip, t);
-    vColor = mix(highColor, lowColor, lodOut);
-
+    // --- what it bears
+    vec4 head = uGrassSpeciesHead[species];
+    if (rosette) {
+        vec4 heart = uGrassSpeciesHeart[species];
+        // Heads thin out with the far blades, and grow a little first: the
+        // colour of a flowered meadow must reach further than its petals.
+        float size = heart.w * mix(0.75, 1.2, g.x) *
+                     (1.0 + 0.8 * smoothstep(8.0, 30.0, dist)) *
+                     (1.0 - smoothstep(26.0, 38.0, dist));
+        size *= clamp(height / max(uGrassShapeInfo.x * aRoot.w, 0.01), 0.0,
+                      1.0);
+        if (size < 0.0005) {
+            gl_Position = kNowhere;
+            return;
+        }
+        vec3 up = windTurn * along;
+        vec3 right = normalize(cross(up, vec3(toEye.x, 0.3, toEye.y)));
+        float parity = aBlade.w > 1.5 ? 0.0 : aBlade.z;
+        vec2 p = aBlade.xy;
+        vec3 at;
+        if (head.a > 2.5 && head.a < 3.5) { // a flower: petals round a heart
+            vec3 face = normalize(up + vec3(toEye.x, 0.8, toEye.y) * 0.8);
+            vec3 u = normalize(cross(face, right));
+            vec3 v = cross(face, u);
+            float petal = mix(1.0, 0.45, parity);
+            at = (u * p.x + v * p.y) * (size * petal);
+            bladeNormal = face;
+        } else if (head.a > 3.5) { // a cattail: a dense cylinder
+            at = right * (p.x * size * 0.085) + up * ((p.y * 0.5 - 0.55) * size);
+        } else if (head.a > 1.5) { // a plume, loose and drooping
+            float high = p.y * 0.5 + 0.35;
+            at = right * (p.x * size * 0.075 * mix(1.0, 0.5, parity)) +
+                 up * (high * size) +
+                 (forward * 0.35 - vec3(0.0, 0.2, 0.0)) * (high * high * size);
+        } else { // an ear, tight
+            at = right * (p.x * size * 0.055 * mix(1.0, 0.7, parity)) +
+                 up * ((p.y * 0.5 + 0.3) * size);
+        }
+        world += at;
+        colour = mix(head.rgb, heart.rgb, aBlade.w > 1.5 ? 1.0 : 0.0) *
+                 mix(0.85, 1.15, h.w);
+        shaped = 0.5;
+    }
+    vNormal = normalize(mix(normal, bladeNormal, shaped));
+    vColor = colour;
+    vT = rosette ? 0.35 : t; // a head has none of a blade tip's gloss
+    vLodOut = lodOut;
     vWorldPos = world;
     gl_Position = uViewProj * vec4(world, 1.0);
 }

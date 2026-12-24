@@ -53,7 +53,7 @@ namespace render {
 using FrameMat4x3 = array<Mat4, 3>;
 using FrameMat4x4 = array<Mat4, 4>;
 using FrameVec4x4 = Vec4[4];
-using FrameVec4x6 = Vec4[6];
+using FrameVec4x16 = Vec4[16];
 using FrameVec4x8 = Vec4[8];
 using FrameVec4x12 = Vec4[12];
 using FrameVec4x36 = Vec4[36];
@@ -141,10 +141,10 @@ using FrameVec4x36 = Vec4[36];
     X(Vec4, grassBendInfo, (), vec4, uGrassBendInfo, 0, \
       "Interactive grass bending: xy = the player's feet XZ, z = feet Y,\n" \
       "w = bend radius (0 = off, e.g. Fly mode).") \
-    X(Vec4, grassShapeInfo, (0.95f, 0.045f, 12.5f, 25.0f), vec4, \
+    X(Vec4, grassShapeInfo, (1.0f, 1.0f, 12.5f, 25.0f), vec4, \
       uGrassShapeInfo, 0, \
       "Meadow tuning, live from the render panel's \"Grass\" category\n" \
-      "(GrassRenderTuning): x = blade height (m), y = half width (m),\n" \
+      "(GrassRenderTuning): x = height scale, y = blade width scale,\n" \
       "zw = high-detail near/far (m).") \
     X(Vec4, grassLodInfo, (10.0f, 70.0f, 0.20f, 1.7f), vec4, uGrassLodInfo, \
       0, \
@@ -200,15 +200,15 @@ using FrameVec4x36 = Vec4[36];
       "slot - up to 4 shadowed lights, one 1024^2 tile each in the 2048^2\n" \
       "key-shadow target. A light finds its slot through LightsUbo\n" \
       "windowInfo.z (slot+1, 0 = unshadowed). Resolved only.") \
-    X(Vec4, grassShadeInfo, (1.0f, 0.5f, 0.0f, 0.0f), vec4, uGrassShadeInfo, \
+    X(Vec4, grassShadeInfo, (0.5f, 0.5f, 0.45f, 0.0f), vec4, uGrassShadeInfo, \
       0, \
-      "Grass shading knobs (grass.vert/.frag): x = root-AO floor\n" \
-      "(1 = none), y = tip sheen strength, z = near blade-normal share\n" \
+      "Grass shading knobs (grass.vert/.frag): x = brightness at the foot\n" \
+      "of a blade, y = tip sheen strength, z = near blade-normal share\n" \
       "(0 = blades light like the ground), w unused.") \
     X(Vec4, grassBladeInfo, (1.0f, 1.0f, 0.0f, 0.0f), vec4, uGrassBladeInfo, \
       0, \
-      "xy = whole-blade brightness hash range (min/max), z = blade middle\n" \
-      "darkening, w = backscatter strength.") \
+      "xy = brightness range from clump to clump, z = where the turf ends\n" \
+      "(m), w unused.") \
     X(Vec4, stylizedSpecInfo, (0.35f, 0.35f, 24.0f, 0.0f), vec4, \
       uStylizedSpecInfo, 0, \
       "Stylized specular band on characters/props (mesh/skinned.frag):\n" \
@@ -302,15 +302,22 @@ using FrameVec4x36 = Vec4[36];
       "(0 = off - the second, non-harmonic tap that keeps the 4 m tile grid\n" \
       "from ever repeating exactly), y = POM self-shadow strength, z = POM\n" \
       "relief depth (uv units), w = free.") \
-    X(FrameVec4x6, grassSpeciesShape, (), vec4, uGrassSpeciesShape, 6, \
-      "Grass species table (GrassSpecies.hpp is the source, the composer\n" \
-      "copies it; kGrassSpeciesCount rows) - grass.vert indexes by the\n" \
-      "instance's species lane. Shape: x = height (applied at scatter,\n" \
-      "unused in shader), y = width, z = lean, w = tip profile.") \
-    X(FrameVec4x6, grassSpeciesBase, (), vec4, uGrassSpeciesBase, 6, \
-      "rgb = base tint x inherited ground albedo, w unused.") \
-    X(FrameVec4x6, grassSpeciesTip, (), vec4, uGrassSpeciesTip, 6, \
-      "rgb = tip tint x inherited ground albedo, w unused.") \
+    X(FrameVec4x16, grassSpeciesShape, (), vec4, uGrassSpeciesShape, 16, \
+      "The meadows' species (GrassSpecies.hpp; the composer copies the\n" \
+      "flora), indexed by an instance's species. Shape: x = blade half\n" \
+      "width (m), y = radius of the tuft (m), z = lean of a tip (rad),\n" \
+      "w = stiffness in the wind.") \
+    X(FrameVec4x16, grassSpeciesBase, (), vec4, uGrassSpeciesBase, 16, \
+      "rgb = shift of the ground's colour at the foot, w = roundness of\n" \
+      "the blade (0 pointed, 1 a leaf).") \
+    X(FrameVec4x16, grassSpeciesTip, (), vec4, uGrassSpeciesTip, 16, \
+      "rgb = the same at the tip, w = share of straw blades.") \
+    X(FrameVec4x16, grassSpeciesColour, (), vec4, uGrassSpeciesColour, 16, \
+      "rgb = the species' own colour (linear), w = how much of it shows.") \
+    X(FrameVec4x16, grassSpeciesHead, (), vec4, uGrassSpeciesHead, 16, \
+      "What a tuft bears: rgb = its colour, w = its kind (GrassHead).") \
+    X(FrameVec4x16, grassSpeciesHeart, (), vec4, uGrassSpeciesHeart, 16, \
+      "rgb = the heart of a flower, w = the head's size (m).") \
     X(Vec4, ssaoInfo, (0.85f, 0.7f, 0.0f, 0.0f), vec4, uSsaoInfo, 0, \
       "SSAO (ssao.frag): x = strength, y = world radius (m); z = screen-\n" \
       "space displacement amplitude (m, 0 = off - ssdm_common.glsl);\n" \

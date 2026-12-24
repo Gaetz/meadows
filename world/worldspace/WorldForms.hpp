@@ -521,9 +521,9 @@ struct BiomeForm : data::Form {
         REFLECT_FIELD(gameplayTag)
     REFLECT_END()
 };
-// Species per biome are not data yet: the scatter's species/habitat
-// rules live in VegetationScatter.cpp and GrassSpecies.hpp. A per-biome
-// vegetation child record comes back the day species become Forms
+// Grass needs no list per biome: each GrassSpeciesForm states the climate it
+// lives in, and temperature and wetness above choose. The other plants'
+// species and habitats are still code, in VegetationScatter.cpp
 // (docs/PAYSAGE.md §6.2).
 
 // The painted biome index map (scenario mode; sandbox tiles derive their

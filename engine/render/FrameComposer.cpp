@@ -130,17 +130,21 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
                       in.shadowFarUvScale };
     base.surfSheenInfo = { in.surfAoStrength, in.wetDarken, in.wetSheen,
                            in.snowSheen };
-    for (u32 i = 0; i < render::kGrassSpeciesCount; ++i) {
-        base.grassSpeciesShape[i] = { kGrassSpeciesShape[i][0],
-                                      kGrassSpeciesShape[i][1],
-                                      kGrassSpeciesShape[i][2],
-                                      kGrassSpeciesShape[i][3] };
-        base.grassSpeciesBase[i] = { kGrassSpeciesBase[i][0],
-                                     kGrassSpeciesBase[i][1],
-                                     kGrassSpeciesBase[i][2], 0.0f };
-        base.grassSpeciesTip[i] = { kGrassSpeciesTip[i][0],
-                                    kGrassSpeciesTip[i][1],
-                                    kGrassSpeciesTip[i][2], 0.0f };
+    if (in.grassFlora) {
+        const vector<GrassSpeciesParams>& species = in.grassFlora->species;
+        const size_t count =
+            glm::min<size_t>(species.size(), render::kGrassSpeciesCount);
+        for (size_t i = 0; i < count; ++i) {
+            const GrassSpeciesParams& s = species[i];
+            base.grassSpeciesShape[i] = { s.halfWidth, s.spread, s.lean,
+                                          s.stiffness };
+            base.grassSpeciesBase[i] = { s.base, s.roundness };
+            base.grassSpeciesTip[i] = { s.tip, s.dead };
+            base.grassSpeciesColour[i] = { s.colour, s.own };
+            base.grassSpeciesHead[i] = { s.headColour,
+                                         static_cast<f32>(s.head) };
+            base.grassSpeciesHeart[i] = { s.headHeart, s.headSize };
+        }
     }
 
     // Appended lanes (declared after the designated block above): the

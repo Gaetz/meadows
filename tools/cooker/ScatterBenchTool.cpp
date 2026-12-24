@@ -23,6 +23,7 @@
 #include "game/MapView.hpp"
 #include "game/TerrainGenTuning.hpp"
 #include "world/terrain/BiomeMapBuilder.hpp"
+#include "world/terrain/GrassFloraBuilder.hpp"
 
 namespace cooker {
 
@@ -211,6 +212,8 @@ int scatterBench(char** argv, int argc) {
         // knobs keep their defaults).
         render::GrassScatterTuning gt;
         gt.spacing = tuning.grassSpacing;
+        gt.turfSpacing = tuning.grassTurfSpacing;
+        gt.flora = world::buildGrassFlora(forms);
         gt.patchBroadScale = tuning.grassPatchBroadScale;
         gt.patchDetailScale = tuning.grassPatchDetailScale;
         gt.patchThresholdLo = tuning.grassPatchThresholdLo;
@@ -222,12 +225,21 @@ int scatterBench(char** argv, int argc) {
         render::GrassTiming gtiming {};
         vector<f64> ms;
         u64 blades = 0;
+        // What each species' tufts measure: the height of the longest blade,
+        // standing straight (grass.vert's own lean lowers it a little).
+        array<vector<f32>, render::kGrassSpeciesCount> heights;
         const auto tAll = Clock::now();
         for (i32 cz = ccz - radius; cz <= ccz + radius; ++cz) {
             for (i32 cx = ccx - radius; cx <= ccx + radius; ++cx) {
                 const auto t0 = Clock::now();
-                blades += render::scatterGrass(tp, gt, cx, cz, &gtiming).size();
+                const auto tufts =
+                    render::scatterGrass(tp, gt, cx, cz, &gtiming);
                 ms.push_back(msSince(t0));
+                blades += tufts.size();
+                for (const auto& tuft : tufts) {
+                    const u32 kind = static_cast<u32>(tuft.packed.w) & 15u;
+                    heights[kind].push_back(tuft.root.w);
+                }
             }
         }
         const f64 total = msSince(tAll);
@@ -251,6 +263,24 @@ int scatterBench(char** argv, int argc) {
                      static_cast<f64>(gtiming.cells),
                  gtiming.bladesMs / n, static_cast<f64>(gtiming.candidates) / n,
                  static_cast<f64>(gtiming.blades) / n, gtiming.sortMs / n);
+        for (size_t i = 0; i < gt.flora->species.size(); ++i) {
+            vector<f32>& of = heights[i];
+            if (of.empty()) {
+                continue;
+            }
+            std::sort(of.begin(), of.end());
+            LOG_INFO("scatter-bench: grass heights — species {} ({}): {:.0f} % "
+                     "of the tufts; half above {:.0f} cm, a tenth above {:.0f} "
+                     "cm, tallest {:.0f} cm",
+                     i,
+                     gt.flora->species[i].tier == render::GrassTier::Turf
+                         ? "turf"
+                         : "tall",
+                     100.0 * static_cast<f64>(of.size()) /
+                         static_cast<f64>(blades),
+                     of[of.size() / 2] * 100.0f, of[of.size() * 9 / 10] * 100.0f,
+                     of.back() * 100.0f);
+        }
         return 0;
     }
 

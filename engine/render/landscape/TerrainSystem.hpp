@@ -127,6 +127,12 @@ public:
     Vec3 layerAlbedoBase(u32 layer) const {
         return layerBases[glm::min<u32>(layer, SplatLayer_Count - 1)];
     }
+    // The same for any layer of the cooked array (the climate's deposits);
+    // the semantic layer it belongs to without the cooked library.
+    Vec3 arrayLayerAlbedo(u32 layer) const {
+        return layer < arrayBases.size() ? arrayBases[layer]
+                                         : layerAlbedoBase(splatFamilyOf(layer));
+    }
     // Cooked material arrays resident (Vulkan path): the ORM-driven
     // surface response (AO, wet/snow sheen) only exists then — the
     // renderer zeroes those knobs on the procedural fallback.
@@ -393,6 +399,7 @@ private:
                                 Vec3 { 0.62f, 0.55f, 0.32f },
                                 Vec3 { 0.42f, 0.29f, 0.15f },
                                 Vec3 { 0.43f, 0.36f, 0.27f } };
+    vector<Vec3> arrayBases; // arrayLayerAlbedo above
     // Semantic layer means (layerAlbedoBase above) — the far-mesh
     // paint; defaults echo the old hand palette until the arrays load.
     array<Vec3, SplatLayer_Count> layerBases {

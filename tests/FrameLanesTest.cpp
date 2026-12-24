@@ -68,7 +68,7 @@ TEST_CASE("frame lanes: shaders/frame_ubo.glsl is the generator's output") {
 
 TEST_CASE("frame lanes: std140 layout — contiguous vec4/mat4 lanes") {
     const auto lanes = render::frameLanes();
-    CHECK(lanes.size() == 107);
+    CHECK(lanes.size() == 110);
     u32 running = 0;
     for (const render::FrameLaneInfo& lane : lanes) {
         INFO("lane ", lane.cppName);
@@ -77,7 +77,7 @@ TEST_CASE("frame lanes: std140 layout — contiguous vec4/mat4 lanes") {
         running += lane.size;
     }
     CHECK(running == sizeof(render::FrameUniforms));
-    CHECK(sizeof(render::FrameUniforms) == 3504);
+    CHECK(sizeof(render::FrameUniforms) == 4752);
 
     // Spot checks of the pinned offsets, through the descriptors.
     const auto offsetOf = [&](const char* name) -> u32 {
@@ -93,8 +93,8 @@ TEST_CASE("frame lanes: std140 layout — contiguous vec4/mat4 lanes") {
     CHECK(offsetOf("keyShadowAtlasViewProj") == 960);
     CHECK(offsetOf("leafSeason") == 1472);
     CHECK(offsetOf("grassSpeciesShape") == 1648);
-    CHECK(offsetOf("fogTailInfo") == 2192);
-    CHECK(offsetOf("vegInfo") == 2208);
+    CHECK(offsetOf("fogTailInfo") == 3440);
+    CHECK(offsetOf("vegInfo") == 3456);
 }
 
 TEST_CASE("frame lanes: GLSL names are the C++ names with a `u` prefix") {

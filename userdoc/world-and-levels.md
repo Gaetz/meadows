@@ -183,6 +183,40 @@ editor (F3 → Sculpt terrain), or generate a leveled pad offline with
 their `StaticForm` (absolute heights on a leveled pad); loose props keep
 the default (their `y` is an offset above the ground).
 
+## Grass and meadow plants
+
+Every grass, sedge, clover or meadow flower is a `GrassSpeciesForm`
+(`base/grass.toml`). You never list species per biome: a species states the
+climate it lives in, and it grows wherever the land has that climate.
+
+```toml
+[[records]]
+form = "YOUR-GUID"
+type = "GrassSpeciesForm"
+new = true
+[records.fields]
+editorId = "GrassRedPoppy"
+order = 20
+height = 0.45                 # metres
+halfWidth = 0.0035            # of one blade
+head = "Flower"               # "", "Ear", "Plume", "Flower", "Cattail"
+headShare = 0.4               # part of the tufts that bear one
+headSize = 0.03
+headColour = [0.6, 0.03, 0.02]
+abundance = 0.4               # against its neighbours
+temperature = [0.0, 0.5]      # as BiomeForm: -1 frozen .. 1 hot
+wetness = [0.0, 0.4]          # 0 dry .. 1 soaked
+forest = [-1.0, 0.3]          # 0 open ground .. 1 deep wood
+altitude = [-9000.0, -150.0]  # metres above the snow line
+```
+
+- `turf = true` puts it in the short sward that fills in between tall patches.
+- `base` and `tip` multiply the colour of the ground it grows on; `own` (0 to 1)
+  replaces that colour by `colour`.
+- **Sixteen species at most**, and the game ships that many. Patch one, or set the
+  `abundance` of one to 0: that frees its place for yours.
+- In the console, `flora` tells the climate under the camera and what grows there.
+
 ## A generated world you can edit
 
 The world of the game is generated from a seed: terrain, villages, houses,

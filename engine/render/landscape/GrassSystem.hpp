@@ -3,6 +3,7 @@
 #include "engine/core/Defines.hpp"
 #include "engine/render/Frustum.hpp"
 #include "engine/core/ChunkStreamer.hpp"
+#include "engine/render/landscape/GrassSpecies.hpp"
 #include "engine/render/landscape/TerrainNoise.hpp"
 #include "engine/rhi/Rhi.hpp"
 #include "engine/rhi/UniqueHandle.hpp"
@@ -27,41 +28,48 @@ class ShaderLibrary;
 // read by GrassSystem::draw()'s density prefix, which MUST stay on the
 // same curve as grass.vert's clip.
 struct GrassRenderTuning {
-    f32 bladeHeight { 0.95f };    // meters at scale 1
-    f32 bladeHalfWidth { 0.03f }; // hand-tuned
-    f32 detailNear { 12.5f };     // full quick-grass shading inside...
-    f32 detailFar { 25.0f };      // ...flattened LOD beyond
+    // Over every species' own height and blade width.
+    f32 heightScale { 1.0f };
+    f32 widthScale { 1.0f };
+    f32 detailNear { 12.5f };     // full shading inside (m)...
+    f32 detailFar { 25.0f };      // ...the ground's own beyond
     f32 thinStart { 10.0f };      // density LOD: thinning begins (m)
     f32 thinEnd { 70.0f };        // ...bottoms out at farDensity (m)
-    f32 farDensity { 0.20f };     // fraction of blades kept at thinEnd
+    f32 farDensity { 0.20f };     // fraction of tufts kept at thinEnd
     f32 widthCompensation { 1.7f }; // far blades widen (same visual mass)
-    f32 fadeStart { 140.0f };     // blades start sinking (m)
+    f32 fadeStart { 140.0f };     // tufts start sinking (m)
     f32 fadeEnd { 190.0f };       // gone — must match draw()'s cull (m)
-    // Tints MULTIPLY the ground albedo baked at each blade's root
-    // (one color source with the terrain splat — the BotW raccord);
-    // (1,1,1) = the blade takes exactly the ground color. The defaults
-    // are the FLAT-MASS look: the meadow is one solid ground-colored
-    // block, blades read only through silhouettes, wind and the tip
-    // sheen.
+    f32 turfReach { 34.0f };      // the short sward's own end (m)
+    // Tints MULTIPLY the ground's colour baked at each root (one color
+    // source with the terrain splat) and the species' own shift of it.
     Vec3 baseTint { 1.0f, 1.0f, 1.0f };
     Vec3 tipTint { 1.0f, 1.0f, 1.0f };
     // Shading knobs (uGrassShadeInfo/uGrassBladeInfo lanes).
-    f32 rootAo { 1.0f };        // root-AO floor (1 = no root occlusion)
+    f32 rootShade { 0.5f };     // brightness at the foot of a blade: the
+                                //   dark of the sward
     f32 sheen { 0.5f };         // tip sheen strength (sun-facing spec)
-    f32 bladeNormals { 0.0f };  // near blade-normal share (0 = blades
-                                //   light exactly like the ground —
-                                //   the flat-mass interior; 0.35 = the
-                                //   historical rounded-blade shading)
-    f32 brightMin { 1.0f };     // whole-blade brightness hash range
-    f32 brightMax { 1.0f };
-    f32 middleDarken { 0.0f };  // blade width-center darkening
-    f32 backscatter { 0.0f };   // sun bleeding through the blade
+    f32 roundness { 0.45f };    // how far a near blade turns the light by
+                                //   its own shape (0 = as the ground does)
+    f32 brightMin { 0.85f };    // brightness from clump to clump
+    f32 brightMax { 1.15f };
+};
+
+// The colours of what the climate lays on the green ground
+// (terrain_grass.glsl's stages), display space.
+enum GrassGroundStage : u32 {
+    GrassGroundStage_Dry,
+    GrassGroundStage_Turf,
+    GrassGroundStage_Meadow,
+    GrassGroundStage_Frost,
+    GrassGroundStage_Snow,
+    GrassGroundStage_Count,
 };
 
 // The SCATTER half is baked per chunk on the workers — the panel triggers
 // a re-scatter (GrassSystem::regenerate) when one of these moves.
 struct GrassScatterTuning {
-    f32 spacing { 0.15f };          // meters between candidates (in-patch)
+    f32 spacing { 0.15f };          // meters between tall tufts (in-patch)
+    f32 turfSpacing { 0.17f };      // ...between tufts of the short sward
     f32 patchBroadScale { 21.0f };  // broad patch-mask noise period (m)
     f32 patchDetailScale { 6.0f };  // clump detail noise period (m)
     f32 patchThresholdLo { 0.47f }; // mask smoothstep window: below = bare
@@ -84,23 +92,33 @@ struct GrassScatterTuning {
                                     Vec3 { 0.62f, 0.55f, 0.32f },
                                     Vec3 { 0.42f, 0.29f, 0.15f },
                                     Vec3 { 0.43f, 0.36f, 0.27f } };
-    // Macro tint sampled on a coarse ~8 m sub-lattice and bilerped to
-    // the corners instead of one regionShadingAt (whose fbm its own
-    // header bans from hot paths) per 0.6 m corner — the tint drifts
-    // over ~700 m, the lattice cannot show. OFF = exact per-corner
-    // reference path (A/B).
+    array<Vec3, GrassGroundStage_Count> stageAlbedo {
+        Vec3 { 0.62f, 0.55f, 0.34f }, Vec3 { 0.50f, 0.48f, 0.26f },
+        Vec3 { 0.56f, 0.52f, 0.26f }, Vec3 { 0.70f, 0.72f, 0.66f },
+        Vec3 { 0.93f, 0.95f, 0.97f }
+    };
+    // Where the subalpine stages start and settle, metres under the snow
+    // line (FrameUniforms::heathInfo). Synced like splatUvScale.
+    Vec4 heath { 260.0f, 140.0f, 170.0f, 50.0f };
+    // What grows (world::buildGrassFlora); null = nothing.
+    sptr<const GrassFlora> flora;
+    // The region's fields sampled on a coarse ~8 m sub-lattice and bilerped
+    // to the corners instead of one regionShadingAt (whose fbm its own
+    // header bans from hot paths) per 0.6 m corner — they drift over tens
+    // of metres, the lattice cannot show. OFF = exact per-corner reference
+    // path (A/B).
     bool coarseTint { true };
 };
 
-// Animated grass (blade model = the
-// SimonDev Quick_Grass port, see grass.vert). A chunk ring around the
-// camera scatters grass blades on worker threads — deterministic (seeded
-// hash per chunk), so revisited meadows are identical — and draws each
-// blade as REAL GEOMETRY: an instanced 6-segment strip, curved, tapered
-// and wind-blown in the vertex shader, no alpha test at all (crisp
-// silhouettes, no fizzle). Density follows the terrain material: blades
-// grow only where the splat weights say grass. Same streaming skeleton
-// as TerrainSystem (queue, budget, eviction, generation).
+// Animated grass. A chunk ring around the camera scatters TUFTS on worker
+// threads — deterministic (seeded hash per chunk), so revisited meadows are
+// identical — and draws each as REAL GEOMETRY: a handful of fine blades,
+// curved, tapered and wind-blown in the vertex shader, with an ear, a plume or
+// a flower on those that bear one; no alpha test at all. Two tiers: the tall
+// grass gathers in patches, the turf is the ground's short sward, near the
+// camera only. What grows is the flora's (GrassSpecies.hpp), chosen by the
+// climate; how much, the terrain material's. Same streaming skeleton as
+// TerrainSystem (queue, budget, eviction, generation).
 class GrassSystem {
 public:
     static constexpr i32 kViewRadius = 3;  // chunks — fade hides the edge
@@ -161,30 +179,28 @@ public:
     GrassRenderTuning renderTuning;
     GrassScatterTuning scatterTuning;
 
-    // One scattered blade. Layout mirrors the grass.vert instance attributes.
+    // One scattered tuft: 32 bytes, for a meadow holds millions. Layout
+    // mirrors the grass.vert instance attributes.
     struct Instance {
-        Vec4 positionScale; // xyz = terrain point, w = height scale
-        Vec4 params;        // x = yaw, y = flutter phase, z = tint jitter,
-                            // w = lean amount
-        // THE BotW look mechanism: blades shade with the GROUND normal
-        // (the meadow lights as one continuous surface; blade geometry
-        // only shows in silhouettes and wind) and inherit the GROUND
-        // albedo at their root (one color source with the terrain splat).
-        Vec4 groundNormal;  // xyz = terrain normal at the root,
-                            // w = root ground albedo (packed sRGB bytes)
-        // Species pick + clump attributes (GrassSpecies.hpp; the clump is
-        // a jittered-grid Voronoi site shared by neighboring blades).
-        Vec4 species;       // x = species index, y = clump shade,
-                            // zw = free
+        Vec4 root; // xyz = terrain point, w = height of the tuft (m)
+        // Whole numbers under 2^24, exact in a float:
+        //   x = the ground's colour there, sRGB, 8 bits a channel;
+        //   y = the ground's normal, x then z, 12 bits each;
+        //   z = the density keep key, then a jitter, 12 bits each;
+        //   w = species (4), bears a head (1), a path is near (1), turf (1),
+        //       clump shade (8), lean (8).
+        Vec4 packed;
     };
 
 private:
-    // A chunk's blades go cell by cell (kCells per chunk side), each
+    // A chunk's tufts go tier by tier, cell by cell (kCells per chunk side), each
     // cell sorted by the density-LOD keep key: draw() culls and cuts the
     // prefix per cell, with the cell's own nearest distance. A 64 m
     // chunk is a third of the grass's reach — judged whole, the camera's
     // chunk draws every blade behind the camera at full density.
-    static constexpr u32 kCells = 4;
+    static constexpr u32 kCells = 8;
+    // The turf's: its richest mesh is only worth drawing a few metres away.
+    static constexpr u32 kTurfCells = 8;
     // kept[j] = the cell's blades whose key passes a density of
     // j / kDensitySteps: the prefix for a density is read one step up,
     // a superset of what grass.vert keeps, never a blade short.
@@ -192,9 +208,10 @@ private:
     struct Cell {
         u32 first { 0 };
         u32 count { 0 };
-        Vec3 lo {}; // the blade roots
+        bool turf { false };
+        Vec3 lo {}; // the roots
         Vec3 hi {};
-        f32 maxScale { 0.0f }; // tallest blade (Instance height scale)
+        f32 tallest { 0.0f }; // tuft height (m)
         array<u32, kDensitySteps + 1> kept {};
     };
     static u32 cellOf(const Instance& instance, i32 cx, i32 cz);
@@ -216,6 +233,7 @@ private:
         const Chunk* chunk { nullptr };
         u32 first { 0 };
         u32 count { 0 };
+        bool turf { false };
     };
     vector<Draw> drawScratch; // draw()'s list, reused per frame
 
@@ -226,9 +244,8 @@ private:
     u32 frameIndices { 0 }; // reset in update(), summed by draw()
     u32 frameBlades { 0 };
 
-    rhi::UniqueBuffer bladeVertexBuffer;
-    rhi::UniqueBuffer bladeIndexBuffer;
-    u32 bladeIndexCount { 0 };
+    rhi::UniqueBuffer tuftVertexBuffer; // every mesh of TuftMeshes
+    rhi::UniqueBuffer tuftIndexBuffer;
     WatchedPipeline pipeline;
 };
 

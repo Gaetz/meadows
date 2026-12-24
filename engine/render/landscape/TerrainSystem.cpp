@@ -266,6 +266,10 @@ void TerrainSystem::buildMaterialArrays(rhi::Device& device, bool useCooked) {
                     grassBases[v] = unpack(
                         tex->layerAverages[grassVariantLayer(v)]);
                 }
+                arrayBases.clear();
+                for (const u32 average : tex->layerAverages) {
+                    arrayBases.push_back(unpack(average));
+                }
                 // Semantic means: the far-mesh paint (layerAlbedoBase).
                 for (u32 layer = 0; layer < SplatLayer_Count; ++layer) {
                     layerBases[layer] =

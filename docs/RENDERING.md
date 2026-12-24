@@ -158,7 +158,7 @@ The systems, in `engine/render/landscape/`:
 | `TerrainSystem` | streamed 64 m chunks, 5 levels, pooled vertices, the cooked material arrays (§4.4) |
 | `FarTerrain` ×2, `TreeImpostorAtlas` | the 18 km and 57.6 km rings, their relief light, the distant trees |
 | `VegetationSystem` | trees, rocks, bushes, debris, plants, pebbles, outcrops (32 variants), masoned cliffs and their far shells |
-| `GrassSystem` | blades as geometry, 190 m |
+| `GrassSystem` | tufts of blades as geometry, 190 m; short turf, 34 m |
 | `WaterSystem`, `WaterRenderer` | sea, lakes, rivers, live simulation |
 | `SkySystem`, `Atmosphere`, `NoiseVolume`, `SkyAmbient` | palette, weather map, cloud map; the air's scattering; the 128³ noise; the directional ambient |
 | `ShadowMapper`, `RadianceCascades`, `LightClusters` | sun cascades; global illumination; light lists per cell |
@@ -823,7 +823,7 @@ Settled levers:
 | Ground material cache, visibility buffer | closed on the RTX (ceiling 0.2 to 0.3 ms); open on a pixel-bound GPU |
 | Cached sun cascades | closed: without the ground the pass costs the same; its cost is trees, which sway and fade |
 | Depth pre-pass of the vegetation | refused on the M1: 1.4 to 2.4 ms **more**. Its vertices are drawn twice, and they are half its cost |
-| Far blades of grass on two segments instead of six | refused on the M1: 1.6 ms **more** in a meadow. Long thin triangles cost it more than the vertices saved |
+| Fewer segments alone on the far blades of grass | refused on the M1: long thin triangles cost it more than the vertices saved. What pays is fewer blades: past 75 m one triangle per tuft and a falling density took 9.2 ms of grass to 5.5 in the village meadow, at equal height and turf |
 | Early fragment tests, simpler bark or shadow filter far away | under 0.6 ms each on the M1 |
 | Grass born on the GPU | not built: at most 0.5 ms to gain, for a second copy of every scatter rule |
 | Vegetation ring of 24 chunks, ground ring of 36 by default | refused on the M1 |
@@ -869,9 +869,12 @@ follow the ring, for the day a cap hides somewhere:
   extent of the variant's meshes (`VariantExtent`), wind included.
   `kFineCullBudget` bounds the cells of a frame. The cascades use the same
   cells.
-- **Grass is culled and thinned by cells of 16 m** (`GrassSystem::kCells`): each
+- **Grass is culled and thinned by cells of 8 m** (`GrassSystem::kCells`): each
   cell cuts its density at its own nearest point, from a table of counts per
-  density (`Cell::kept`), always a superset of what `grass.vert` keeps.
+  density (`Cell::kept`), always a superset of what `grass.vert` keeps, and
+  picks its tuft mesh there (`TuftMeshes`). Wider cells drew the rich mesh far
+  beyond its use. On the M1 the grass costs 5 to 7 ms; `leaveout grass`
+  gives the difference.
 - **Draw order** (§2.2). Indirect draws run front to back: the candidates are
   sorted by distance and the cull keeps that order; the near levels of every
   plant go before the far levels of any (1 ms in a wood on the M1).

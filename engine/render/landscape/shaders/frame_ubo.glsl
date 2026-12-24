@@ -24,7 +24,7 @@ const int kRcMaxLights = 24;
 // WaterMaterialsUbo table size (water_surface.glsl).
 const int kMaxWaterMaterials = 16;
 // Rows of the grass species tables (GrassSpecies.hpp).
-const int kGrassSpeciesCount = 6;
+const int kGrassSpeciesCount = 16;
 // MistMap R quantization: mist top = seaLevel + offset + r * range.
 const float kMistTopOffset = -64.0;
 // MistMap R quantization range (m).
@@ -122,7 +122,7 @@ layout(std140, binding = 0) uniform FrameUbo {
     // w = bend radius (0 = off, e.g. Fly mode).
     vec4 uGrassBendInfo;
     // Meadow tuning, live from the render panel's "Grass" category
-    // (GrassRenderTuning): x = blade height (m), y = half width (m),
+    // (GrassRenderTuning): x = height scale, y = blade width scale,
     // zw = high-detail near/far (m).
     vec4 uGrassShapeInfo;
     // xy = density thinning start/end (m), z = far density floor,
@@ -173,12 +173,12 @@ layout(std140, binding = 0) uniform FrameUbo {
     // key-shadow target. A light finds its slot through LightsUbo
     // windowInfo.z (slot+1, 0 = unshadowed). Resolved only.
     mat4 uKeyShadowAtlasViewProj[4];
-    // Grass shading knobs (grass.vert/.frag): x = root-AO floor
-    // (1 = none), y = tip sheen strength, z = near blade-normal share
+    // Grass shading knobs (grass.vert/.frag): x = brightness at the foot
+    // of a blade, y = tip sheen strength, z = near blade-normal share
     // (0 = blades light like the ground), w unused.
     vec4 uGrassShadeInfo;
-    // xy = whole-blade brightness hash range (min/max), z = blade middle
-    // darkening, w = backscatter strength.
+    // xy = brightness range from clump to clump, z = where the turf ends
+    // (m), w unused.
     vec4 uGrassBladeInfo;
     // Stylized specular band on characters/props (mesh/skinned.frag):
     // x = strength, y = band threshold (lower = wider highlight),
@@ -260,15 +260,22 @@ layout(std140, binding = 0) uniform FrameUbo {
     // from ever repeating exactly), y = POM self-shadow strength, z = POM
     // relief depth (uv units), w = free.
     vec4 uSplatVarietyInfo;
-    // Grass species table (GrassSpecies.hpp is the source, the composer
-    // copies it; kGrassSpeciesCount rows) - grass.vert indexes by the
-    // instance's species lane. Shape: x = height (applied at scatter,
-    // unused in shader), y = width, z = lean, w = tip profile.
-    vec4 uGrassSpeciesShape[6];
-    // rgb = base tint x inherited ground albedo, w unused.
-    vec4 uGrassSpeciesBase[6];
-    // rgb = tip tint x inherited ground albedo, w unused.
-    vec4 uGrassSpeciesTip[6];
+    // The meadows' species (GrassSpecies.hpp; the composer copies the
+    // flora), indexed by an instance's species. Shape: x = blade half
+    // width (m), y = radius of the tuft (m), z = lean of a tip (rad),
+    // w = stiffness in the wind.
+    vec4 uGrassSpeciesShape[16];
+    // rgb = shift of the ground's colour at the foot, w = roundness of
+    // the blade (0 pointed, 1 a leaf).
+    vec4 uGrassSpeciesBase[16];
+    // rgb = the same at the tip, w = share of straw blades.
+    vec4 uGrassSpeciesTip[16];
+    // rgb = the species' own colour (linear), w = how much of it shows.
+    vec4 uGrassSpeciesColour[16];
+    // What a tuft bears: rgb = its colour, w = its kind (GrassHead).
+    vec4 uGrassSpeciesHead[16];
+    // rgb = the heart of a flower, w = the head's size (m).
+    vec4 uGrassSpeciesHeart[16];
     // SSAO (ssao.frag): x = strength, y = world radius (m); z = screen-
     // space displacement amplitude (m, 0 = off - ssdm_common.glsl);
     // w = far-cascade viewport scale (shadow.glsl samples the lower-left

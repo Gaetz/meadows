@@ -2246,34 +2246,49 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
             // means (one ground-color source, cooked A/B included). The
             // knobs settle first: a slider drag re-scattered the whole
             // 49-chunk grass ring on every tick — now once, at its end.
-            std::array<f32, 14> liveKnobs {};
-            liveKnobs[0] = view.splatUvScale;
-            liveKnobs[1] = view.terrainTintStrength;
-            for (u32 v = 0; v < 4; ++v) {
-                const Vec3 base = terrain.grassAlbedoBase(v);
-                liveKnobs[2 + v * 3 + 0] = base.x;
-                liveKnobs[2 + v * 3 + 1] = base.y;
-                liveKnobs[2 + v * 3 + 2] = base.z;
+            std::array<f32, kGrassKnobs> live {};
+            live[0] = view.splatUvScale;
+            live[1] = view.terrainTintStrength;
+            size_t at = 2;
+            const auto put = [&](const Vec3& colour) {
+                live[at++] = colour.x;
+                live[at++] = colour.y;
+                live[at++] = colour.z;
+            };
+            render::GrassScatterTuning& scatter = grass.scatterTuning;
+            for (u32 v = 0; v < scatter.rootAlbedoBase.size(); ++v) {
+                put(terrain.grassAlbedoBase(v));
             }
-            const std::array<f32, 14>& s =
-                grassKnobSettle.settled(liveKnobs, frame.dt);
-            bool changed =
-                grass.scatterTuning.splatUvScale != s[0] ||
-                grass.scatterTuning.tintStrength != s[1];
-            for (u32 v = 0; v < 4; ++v) {
-                changed = changed ||
-                          grass.scatterTuning.rootAlbedoBase[v] !=
-                              Vec3 { s[2 + v * 3 + 0], s[2 + v * 3 + 1],
-                                     s[2 + v * 3 + 2] };
+            for (const u32 layer :
+                 { render::kSteppeGrassLayer, render::kHeathTurfLayer,
+                   render::kHeathMeadowLayer, render::kFrostGrassLayer,
+                   static_cast<u32>(render::SplatLayer_Snow) }) {
+                put(terrain.arrayLayerAlbedo(layer));
             }
-            if (changed) {
-                grass.scatterTuning.splatUvScale = s[0];
-                grass.scatterTuning.tintStrength = s[1];
-                for (u32 v = 0; v < 4; ++v) {
-                    grass.scatterTuning.rootAlbedoBase[v] =
-                        Vec3 { s[2 + v * 3 + 0], s[2 + v * 3 + 1],
-                               s[2 + v * 3 + 2] };
+            for (const f32 metres :
+                 { tuning.heathTurfStart, tuning.heathTurfFull,
+                   tuning.heathMeadowStart, tuning.heathMeadowFull }) {
+                live[at++] = metres;
+            }
+            const std::array<f32, kGrassKnobs>& s =
+                grassKnobSettle.settled(live, frame.dt);
+            if (s != appliedGrassKnobs) {
+                appliedGrassKnobs = s;
+                scatter.splatUvScale = s[0];
+                scatter.tintStrength = s[1];
+                size_t from = 2;
+                const auto take = [&] {
+                    from += 3;
+                    return Vec3 { s[from - 3], s[from - 2], s[from - 1] };
+                };
+                for (Vec3& base : scatter.rootAlbedoBase) {
+                    base = take();
                 }
+                for (Vec3& stage : scatter.stageAlbedo) {
+                    stage = take();
+                }
+                scatter.heath = { s[from], s[from + 1], s[from + 2],
+                                  s[from + 3] };
                 grass.regenerate(frame.device);
             }
             grass.update(frame.device, terrain.params,
@@ -2886,8 +2901,8 @@ FrameComposerInputs WorldRenderer::composerInputs(
         .windDrift = view.windDrift,
         .grassBend = view.grassBend,
         .playerFeet = view.playerFeet,
-        .grassShapeInfo = { grass.renderTuning.bladeHeight,
-                            grass.renderTuning.bladeHalfWidth,
+        .grassShapeInfo = { grass.renderTuning.heightScale,
+                            grass.renderTuning.widthScale,
                             grass.renderTuning.detailNear,
                             grass.renderTuning.detailFar },
         .grassLodInfo = { grass.renderTuning.thinStart,
@@ -2898,13 +2913,13 @@ FrameComposerInputs WorldRenderer::composerInputs(
                            grass.renderTuning.fadeStart },
         .grassTipTint = { grass.renderTuning.tipTint,
                           grass.renderTuning.fadeEnd },
-        .grassShadeInfo = { grass.renderTuning.rootAo,
+        .grassShadeInfo = { grass.renderTuning.rootShade,
                             grass.renderTuning.sheen,
-                            grass.renderTuning.bladeNormals, 0.0f },
+                            grass.renderTuning.roundness, 0.0f },
         .grassBladeInfo = { grass.renderTuning.brightMin,
                             grass.renderTuning.brightMax,
-                            grass.renderTuning.middleDarken,
-                            grass.renderTuning.backscatter },
+                            grass.renderTuning.turfReach, 0.0f },
+        .grassFlora = grass.scatterTuning.flora.get(),
         .leafLodInfo = { vegetation.colonizedTreeParams.leafSolidStart,
                          vegetation.colonizedTreeParams.leafSolidEnd, 0.0f,
                          0.0f },

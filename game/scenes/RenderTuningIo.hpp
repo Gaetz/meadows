@@ -249,8 +249,8 @@ inline constexpr WorldLane<render::ChunkOcclusion, f32> kOcclusion[] = {
 
 // --- Render panel: "Grass" ---
 inline constexpr WorldLane<render::GrassRenderTuning, f32> kGrassBlade[] = {
-    { &render::GrassRenderTuning::bladeHeight, &Tuning::grassBladeHeight, "Height (m)" },
-    { &render::GrassRenderTuning::bladeHalfWidth, &Tuning::grassBladeHalfWidth, "Half width (m)" },
+    { &render::GrassRenderTuning::heightScale, &Tuning::grassHeightScale, "Height (x species)" },
+    { &render::GrassRenderTuning::widthScale, &Tuning::grassWidthScale, "Blade width (x species)" },
 };
 // Colour edits (not drawn through the tables).
 inline constexpr WorldLane<render::GrassRenderTuning, Vec3> kGrassTints[] = {
@@ -258,8 +258,8 @@ inline constexpr WorldLane<render::GrassRenderTuning, Vec3> kGrassTints[] = {
     { &render::GrassRenderTuning::tipTint, &Tuning::grassTipTint, "Tip tint (x ground)" },
 };
 inline constexpr WorldLane<render::GrassRenderTuning, f32> kGrassShading[] = {
-    { &render::GrassRenderTuning::rootAo, &Tuning::grassRootAo, "Root AO" },
-    { &render::GrassRenderTuning::bladeNormals, &Tuning::grassBladeNormals, "Blade normals" },
+    { &render::GrassRenderTuning::rootShade, &Tuning::grassRootShade, "Brightness at the foot" },
+    { &render::GrassRenderTuning::roundness, &Tuning::grassRoundness, "Blade roundness" },
 };
 // Range pair (not drawn through the tables).
 inline constexpr WorldLane<render::GrassRenderTuning, f32> kGrassBrightness[] = {
@@ -267,8 +267,6 @@ inline constexpr WorldLane<render::GrassRenderTuning, f32> kGrassBrightness[] = 
     { &render::GrassRenderTuning::brightMax, &Tuning::grassBrightMax, "Blade brightness max" },
 };
 inline constexpr WorldLane<render::GrassRenderTuning, f32> kGrassShadingTail[] = {
-    { &render::GrassRenderTuning::middleDarken, &Tuning::grassMiddleDarken, "Middle darken" },
-    { &render::GrassRenderTuning::backscatter, &Tuning::grassBackscatter, "Backscatter" },
     { &render::GrassRenderTuning::sheen, &Tuning::grassSheen, "Tip sheen" },
 };
 inline constexpr WorldLane<render::GrassRenderTuning, f32> kGrassDistance[] = {
@@ -280,10 +278,12 @@ inline constexpr WorldLane<render::GrassRenderTuning, f32> kGrassDistance[] = {
     { &render::GrassRenderTuning::widthCompensation, &Tuning::grassWidthCompensation, "Far width comp" },
     { &render::GrassRenderTuning::fadeStart, &Tuning::grassFadeStart, "Fade start (m)" },
     { &render::GrassRenderTuning::fadeEnd, &Tuning::grassFadeEnd, "Fade end (m)" },
+    { &render::GrassRenderTuning::turfReach, &Tuning::grassTurfReach, "Short turf ends (m)" },
 };
 // Scatter (re-bakes on release)
 inline constexpr WorldLane<render::GrassScatterTuning, f32> kGrassScatter[] = {
-    { &render::GrassScatterTuning::spacing, &Tuning::grassSpacing, "Blade spacing (m)" },
+    { &render::GrassScatterTuning::spacing, &Tuning::grassSpacing, "Tall tuft spacing (m)" },
+    { &render::GrassScatterTuning::turfSpacing, &Tuning::grassTurfSpacing, "Turf tuft spacing (m)" },
     { &render::GrassScatterTuning::patchBroadScale, &Tuning::grassPatchBroadScale, "Patch scale (m)" },
     { &render::GrassScatterTuning::patchDetailScale, &Tuning::grassPatchDetailScale, "Clump detail (m)" },
 };
