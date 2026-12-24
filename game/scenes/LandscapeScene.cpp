@@ -1121,9 +1121,8 @@ void LandscapeScene::setupWorldAndStreaming() {
     cellStreamer = std::make_unique<world::CellStreamer>(*cellLoader,
                                                          worldModel, forms);
     // The pending save layer remembers unloaded cells
-    // (capture before unload, spawn veto for disabled references). Fresh
-    // per scene enter — a loaded save carries its state in `forms`.
-    saveController.pending().clear();
+    // (capture before unload, spawn veto for disabled references). It
+    // starts over at every enter, from the loaded save (beginLoad).
     cellLoader->beforeUnload = [this](data::FormHandle,
                                       ecs::Entity cellEntity) {
         saveController.pending().captureCell(world, forms, cellEntity,

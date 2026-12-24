@@ -392,3 +392,118 @@ TEST_CASE("cell delta: skills, bounty slices and script vars survive an "
     CHECK(std::get<f32>(restored.at("visits")) == doctest::Approx(3.0f));
     CHECK(std::get<bool>(restored.at("greeted")) == true);
 }
+
+namespace {
+
+data::Record referencePatch(const Guid& id, const char* field,
+                            const reflect::Value& value) {
+    data::Record record;
+    record.formId = id;
+    record.typeId = world::ReferenceForm::staticTypeInfo().id;
+    record.fields.emplace(core::fnv1a(field), value);
+    return record;
+}
+
+data::Record bagRow(const Guid& actor, i32 count) {
+    gameplay::SavedItemForm row;
+    row.parent = actor;
+    row.item = kSword;
+    row.count = count;
+    return gameplay::createRecord(row, Guid::combine(actor, kSword));
+}
+
+const data::Record* recordOf(const vector<data::Record>& records,
+                             const Guid& id) {
+    for (const data::Record& record : records) {
+        if (record.formId == id) {
+            return &record;
+        }
+    }
+    return nullptr;
+}
+
+template <typename T>
+T fieldOf(const data::Record& record, const char* name) {
+    return std::get<T>(record.fields.at(core::fnv1a(name)));
+}
+
+} // namespace
+
+TEST_CASE("a save made after a load keeps what the loaded one said of the "
+          "places not seen since") {
+    const Guid chest = Guid::combine(kItemRef, kSword); // nobody goes there
+    data::Plugin first;
+    first.records.push_back(referencePatch(kItemRef, "enabled", false));
+    first.records.push_back(referencePatch(chest, "scale", 2.0f));
+    first.records.push_back(bagRow(chest, 3));
+    first.records.push_back(
+        referencePatch(kActorRef, "position", Vec3 { 1.0f, 2.0f, 3.0f }));
+    first.records.push_back(bagRow(kActorRef, 5));
+    gameplay::WorldStateForm clock; // the scene's: written afresh each time
+    clock.gameSeconds = 7.0;
+    first.records.push_back(gameplay::createRecord(
+        clock, Guid::combine(kItemRef, kActorRef)));
+
+    game::PendingSaveLayer pending;
+    pending.restartFrom(first);
+    // The resolve has played them: the layer itself vetoes nothing.
+    CHECK(pending.isEnabled(kItemRef));
+    CHECK_FALSE(pending.hasActorState(kActorRef));
+    CHECK(pending.trackedCount() == 0);
+
+    // Nothing visited: the same records, the clock aside, twice over.
+    const vector<data::Record> untouched = pending.flush();
+    CHECK(untouched.size() == 5);
+    CHECK_FALSE(fieldOf<bool>(*recordOf(untouched, kItemRef), "enabled"));
+    CHECK(fieldOf<i32>(*recordOf(untouched, Guid::combine(chest, kSword)),
+                       "count") == 3);
+    data::Plugin second;
+    second.records = untouched;
+    pending.restartFrom(second);
+    CHECK(pending.flush().size() == 5);
+
+    // A session patch goes over the loaded one, field by field.
+    data::FormTypeRegistry types;
+    data::registerCoreFormTypes(types);
+    world::registerWorldFormTypes(types);
+    gameplay::registerSaveFormTypes(types);
+    const auto base = data::parsePluginToml(kBase, types, "base");
+    REQUIRE(base.has_value());
+    data::FormDatabase db;
+    data::resolve({ &*base, &second }, types, db);
+    pending.disableReference(kActorRef, db);
+    const vector<data::Record> after = pending.flush();
+    const data::Record* actor = recordOf(after, kActorRef);
+    REQUIRE(actor != nullptr);
+    CHECK_FALSE(fieldOf<bool>(*actor, "enabled"));
+    CHECK(fieldOf<Vec3>(*actor, "position") == Vec3 { 1.0f, 2.0f, 3.0f });
+    CHECK(after.size() == 5);
+
+    // Another game forgets it all.
+    pending.clear();
+    CHECK(pending.flush().empty());
+}
+
+TEST_CASE("a child a save created stays created in the next one") {
+    // A prefab's child, a grave: no plugin makes them, the save does.
+    world::ReferenceForm grave;
+    grave.id = Guid::combine(kItemRef, kActorRef);
+    grave.baseForm = kSword;
+    grave.position = { 4.0f, 0.0f, 4.0f };
+    data::Plugin first;
+    first.records.push_back(gameplay::createRecord(grave, grave.id));
+    game::PendingSaveLayer pending;
+    pending.restartFrom(first);
+
+    data::FormTypeRegistry types;
+    data::registerCoreFormTypes(types);
+    world::registerWorldFormTypes(types);
+    data::FormDatabase db;
+    data::resolve({ &first }, types, db);
+    pending.disableReference(grave.id, db);
+    const vector<data::Record> records = pending.flush();
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].creates);
+    CHECK(fieldOf<Guid>(records[0], "baseForm") == kSword);
+    CHECK_FALSE(fieldOf<bool>(records[0], "enabled"));
+}

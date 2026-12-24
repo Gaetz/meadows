@@ -44,6 +44,20 @@ public:
 
     u32 count() const { return static_cast<u32>(entries.size()); }
 
+    // --- Patches that wait for their form -----------------------------------
+    // What a mod or a save says of something the world makes later: the
+    // chest of a dungeon is baked long after the resolve (§5, generated
+    // records sit under the mods and the save). The resolver leaves such a
+    // patch here; add() writes it over the form the moment it comes, and
+    // RecordStager::live again when a generator rewrites it. Several patches
+    // merge field by field, the last call wins.
+    void awaitForm(const core::Guid& id, u32 typeId,
+                   const std::unordered_map<u32, reflect::Value>& fields);
+    // Writes what waits for `form` over it. A patch of another type is
+    // skipped, as the resolver does.
+    void applyAwaiting(Form& form, const reflect::TypeInfo& type) const;
+    u32 awaitingCount() const { return static_cast<u32>(awaiting.size()); }
+
     // --- Secondary indexes (the
     // resolved FormDatabase IS the base — scalability comes from in-memory
     // indexes, not SQL). Both return handles in HANDLE ORDER (= creation
@@ -77,6 +91,11 @@ private:
     std::unordered_map<core::Guid, u32> indexByGuid;
     std::unordered_map<u32, vector<FormHandle>> byType;
     std::unordered_map<core::Guid, vector<FormHandle>> byParent;
+    struct Awaiting {
+        u32 typeId { 0 };
+        std::unordered_map<u32, reflect::Value> fields;
+    };
+    std::unordered_map<core::Guid, vector<Awaiting>> awaiting;
 };
 
 } // namespace data

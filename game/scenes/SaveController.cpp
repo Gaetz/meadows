@@ -181,6 +181,9 @@ std::optional<data::Plugin> SaveController::beginLoad(
     const data::FormTypeRegistry& types) {
     // A loading game resolves its save file as the LAST
     // layer — one more plugin, the §5 invariant in action.
+    // The memory of the session left behind goes with it; the save's own takes
+    // its place below.
+    pendingSave_.clear();
     loadedFromSave_ = false;
     if (pendingLoadSlot_.empty()) {
         return std::nullopt;
@@ -190,6 +193,7 @@ std::optional<data::Plugin> SaveController::beginLoad(
         LOG_INFO("Loading save '{}' ({} records)", pendingLoadSlot_,
                  savePlugin->records.size());
         loadedFromSave_ = true;
+        pendingSave_.restartFrom(*savePlugin);
     } else {
         LOG_WARN("save '{}' not found", pendingLoadSlot_);
     }

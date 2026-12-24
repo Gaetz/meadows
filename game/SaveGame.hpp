@@ -105,8 +105,15 @@ public:
     bool hasActorState(const core::Guid& referenceId) const;
     gameplay::SavedActorRecords actorState(const core::Guid& referenceId);
 
-    // Every record of the layer (reference patches + actor children),
-    // deterministically ordered (§8) — the flush the disk save appends.
+    // Starts over from a loaded save: its word on every reference is kept,
+    // to be written again by the next save. The resolve has played it
+    // already, so it answers none of the queries above; what is captured in
+    // this session goes over it, field by field.
+    void restartFrom(const data::Plugin& loadedSave);
+
+    // Every record of the layer (reference patches + actor children), over
+    // those of the save it started from, deterministically ordered (§8) —
+    // the flush the disk save appends.
     vector<data::Record> flush() const;
 
     void clear();
@@ -131,6 +138,12 @@ private:
     Entry& entryFor(const core::Guid& referenceId);
 
     std::unordered_map<core::Guid, Entry> entries;
+    // The loaded save's own records, by reference (restartFrom).
+    struct Loaded {
+        std::optional<data::Record> reference;
+        vector<data::Record> actorRecords;
+    };
+    std::unordered_map<core::Guid, Loaded> loaded;
 };
 
 // --- Save files. A slot = saves/<name>.toml next to the exe — a

@@ -96,6 +96,7 @@ public:
         }
         const T before = *static_cast<const T*>(target);
         reflect::copyFields(T::staticTypeInfo(), &form, target);
+        live.applyAwaiting(*target, T::staticTypeInfo());
         onLive(handle, &before);
     }
     template <typename T>

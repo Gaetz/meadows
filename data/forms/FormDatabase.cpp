@@ -14,12 +14,49 @@ FormHandle FormDatabase::add(uptr<Form> form, const reflect::TypeInfo& type) {
         return {};
     }
 
+    applyAwaiting(*form, type); // before the indexes read it
     const u32 index = static_cast<u32>(entries.size());
     indexByGuid.emplace(form->id, index);
     entries.push_back({ std::move(form), &type });
     const FormHandle handle { index + 1 };
     indexForm(handle, *entries.back().form, type);
     return handle;
+}
+
+void FormDatabase::awaitForm(
+    const core::Guid& id, u32 typeId,
+    const std::unordered_map<u32, reflect::Value>& fields) {
+    vector<Awaiting>& patches = awaiting[id];
+    if (patches.empty() || patches.back().typeId != typeId) {
+        patches.push_back({ typeId, {} });
+    }
+    for (const auto& [fieldId, value] : fields) {
+        patches.back().fields.insert_or_assign(fieldId, value);
+    }
+}
+
+void FormDatabase::applyAwaiting(Form& form,
+                                 const reflect::TypeInfo& type) const {
+    const auto it = awaiting.find(form.id);
+    if (it == awaiting.end()) {
+        return;
+    }
+    for (const Awaiting& patch : it->second) {
+        if (!type.isA(patch.typeId)) {
+            LOG_WARN("FormDatabase: the patch waiting for {} is of another "
+                     "type than '{}', skipped",
+                     form.id.toString(), type.name);
+            continue;
+        }
+        for (const auto& [fieldId, value] : patch.fields) {
+            const reflect::FieldInfo* field = type.findField(fieldId);
+            if (!field || !field->set(&form, value)) {
+                LOG_WARN("FormDatabase: a field of the patch waiting for {} "
+                         "does not fit '{}', skipped",
+                         form.id.toString(), type.name);
+            }
+        }
+    }
 }
 
 void FormDatabase::indexForm(FormHandle handle, const Form& form,

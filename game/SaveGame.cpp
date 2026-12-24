@@ -4,6 +4,7 @@
 #include <chrono>
 #include <ctime>
 #include <fstream>
+#include <set>
 #include <sstream>
 
 #include "data/forms/FormDatabase.hpp"
@@ -390,28 +391,92 @@ gameplay::SavedActorRecords PendingSaveLayer::actorState(
     return saved;
 }
 
+namespace {
+
+// The actor a child record belongs to; nullopt = not an actor's record (the
+// quest log, the clock: the scene writes those afresh at every save).
+std::optional<core::Guid> actorOf(const data::Record& record) {
+    static const u32 kChildTypes[] = {
+        gameplay::SavedStatsForm::staticTypeInfo().id,
+        gameplay::SavedEffectForm::staticTypeInfo().id,
+        gameplay::SavedItemForm::staticTypeInfo().id,
+        gameplay::SavedInjuryForm::staticTypeInfo().id,
+        gameplay::SavedAbilityForm::staticTypeInfo().id,
+        gameplay::SavedSkillForm::staticTypeInfo().id,
+        gameplay::SavedBountyForm::staticTypeInfo().id,
+        gameplay::SavedScriptVarForm::staticTypeInfo().id,
+    };
+    static const u32 kParent = core::fnv1a("parent");
+    if (std::find(std::begin(kChildTypes), std::end(kChildTypes),
+                  record.typeId) == std::end(kChildTypes)) {
+        return std::nullopt;
+    }
+    const auto field = record.fields.find(kParent);
+    if (field == record.fields.end()) {
+        return std::nullopt;
+    }
+    const auto* parent = std::get_if<core::Guid>(&field->second);
+    return parent ? std::optional { *parent } : std::nullopt;
+}
+
+} // namespace
+
+void PendingSaveLayer::restartFrom(const data::Plugin& loadedSave) {
+    clear();
+    for (const data::Record& record : loadedSave.records) {
+        if (record.typeId == world::ReferenceForm::staticTypeInfo().id) {
+            loaded[record.formId].reference = record;
+        } else if (const auto actor = actorOf(record)) {
+            loaded[*actor].actorRecords.push_back(record);
+        }
+    }
+}
+
 vector<data::Record> PendingSaveLayer::flush() const {
     // Deterministic order (§8): by reference guid, patches first.
-    vector<core::Guid> keys;
-    keys.reserve(entries.size());
+    std::set<core::Guid> keys;
     for (const auto& [key, entry] : entries) {
-        keys.push_back(key);
+        keys.insert(key);
     }
-    std::sort(keys.begin(), keys.end());
+    for (const auto& [key, before] : loaded) {
+        keys.insert(key);
+    }
+    static const Loaded kNothing;
+    static const Entry kUntouched;
     vector<data::Record> records;
     for (const core::Guid& key : keys) {
-        const Entry& entry = entries.at(key);
-        if (entry.referencePatch) {
+        const auto then = loaded.find(key);
+        const auto now = entries.find(key);
+        const Loaded& before = then != loaded.end() ? then->second : kNothing;
+        const Entry& entry = now != entries.end() ? now->second : kUntouched;
+        // The session's patch says what differs from the RESOLVED reference,
+        // the loaded save included: what it leaves out still stands.
+        if (entry.referencePatch && entry.referencePatch->creates) {
+            records.push_back(*entry.referencePatch);
+        } else if (before.reference) {
+            data::Record merged = *before.reference;
+            if (entry.referencePatch) {
+                for (const auto& [fieldId, value] :
+                     entry.referencePatch->fields) {
+                    merged.fields.insert_or_assign(fieldId, value);
+                }
+            }
+            records.push_back(std::move(merged));
+        } else if (entry.referencePatch) {
             records.push_back(*entry.referencePatch);
         }
-        records.insert(records.end(), entry.actorRecords.begin(),
-                       entry.actorRecords.end());
+        // An actor is captured whole: his new rows replace the old ones.
+        const vector<data::Record>& rows = entry.actorRecords.empty()
+                                               ? before.actorRecords
+                                               : entry.actorRecords;
+        records.insert(records.end(), rows.begin(), rows.end());
     }
     return records;
 }
 
 void PendingSaveLayer::clear() {
     entries.clear();
+    loaded.clear();
 }
 
 // --- Save files ---------------------------------------------------------------------

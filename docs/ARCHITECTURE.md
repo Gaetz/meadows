@@ -65,8 +65,11 @@ written `[x, y, z, w]`.
 
 ### 2.3 Resolution
 `data/plugins/Resolver`: plugins in load order, last writer wins per field.
-A second `create` counts as a patch; a patch with no creator is dropped and
-counted; a wrong type is skipped; the result does not depend on file order.
+A second `create` counts as a patch; a wrong type is skipped; the result does
+not depend on file order. **A patch with no creator waits**
+(`FormDatabase::awaitForm`): the world makes most of its forms after the
+resolve, and what a mod or a save says of a chest in a dungeon is laid over it
+the moment `add()` receives it, and again when a generator rewrites it.
 Conflicts are reported with who wrote what. `data::validatePlugins`
 (`cooker validate`) turns dangling GUIDs, orphan patches and missing
 dependencies into errors.
@@ -209,6 +212,10 @@ baked `NavGrid`.
   created record**, and the spawner steps aside for it.
 - `SavedStatsForm` present = "this actor was captured": its loadout is not
   rolled again, even if its bag is empty.
+- **A save starts from the one that was loaded** (`PendingSaveLayer::
+  restartFrom`): a place not visited since keeps what the older save said of it.
+  A session patch goes over the loaded one field by field, because it only says
+  what differs from the *resolved* reference, that save included.
 - **To build: the save holds neither the world's seed nor the generators'
   versions** (`docs/MEADOWS-PLAN.md` §3).
 - **To build: items have no identity of their own.** `ItemStack` is a Form GUID

@@ -31,7 +31,8 @@ struct ResolveReport {
     u32 formsCreated { 0 };
     u32 recordsApplied { 0 };
     u32 recordsSkipped { 0 };  // type mismatch, unknown type...
-    u32 orphanPatches { 0 };   // patches to a guid no plugin creates
+    u32 orphanPatches { 0 };   // patches to a guid no plugin creates:
+                               // kept (FormDatabase::awaitForm)
     u32 dependencyViolations { 0 }; // declared dep missing or loaded after
                                     // its dependent
     vector<FieldConflict> conflicts;

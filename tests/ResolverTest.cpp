@@ -2,6 +2,7 @@
 
 #include "data/forms/CoreForms.hpp"
 #include "data/plugins/PluginLoader.hpp"
+#include "data/plugins/RecordStager.hpp"
 #include "data/plugins/Resolver.hpp"
 
 using core::Guid;
@@ -213,7 +214,7 @@ damage = 99.0
     CHECK(sword->editorId == "IronSword");  // base fields kept
 }
 
-TEST_CASE("resolver: orphan patches are counted and dropped") {
+TEST_CASE("resolver: orphan patches are counted and wait for their form") {
     const auto types = makeTypes();
     const auto orphan = parse(types, R"toml(
 [plugin]
@@ -234,6 +235,65 @@ damage = 1.0
     CHECK(report.formsCreated == 0);
     CHECK(report.orphanPatches == 1);
     CHECK(db.count() == 0);
+
+    // A generator makes the form later: the patch lies over what it made.
+    CHECK(db.awaitingCount() == 1);
+    auto made = std::make_unique<data::WeaponForm>();
+    made->id = *core::Guid::fromString("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
+    made->damage = 50.0f;
+    made->weight = 9.0f;
+    const core::Guid id = made->id;
+    db.add(std::move(made), data::WeaponForm::staticTypeInfo());
+    CHECK(db.find<data::WeaponForm>(id)->damage == 1.0f);
+    CHECK(db.find<data::WeaponForm>(id)->weight == 9.0f);
+}
+
+TEST_CASE("resolver: a mod and a save both patch what is generated, and a "
+          "generator's second pass keeps their word") {
+    const auto types = makeTypes();
+    const core::Guid id =
+        *core::Guid::fromString("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
+    const auto layer = [&](const char* guid, u32 typeId,
+                           std::initializer_list<
+                               std::pair<const char*, reflect::Value>>
+                               fields) {
+        data::Plugin plugin;
+        plugin.id = *core::Guid::fromString(guid);
+        data::Record record;
+        record.formId = id;
+        record.typeId = typeId;
+        for (const auto& [name, value] : fields) {
+            record.fields.emplace(core::fnv1a(name), value);
+        }
+        plugin.records.push_back(std::move(record));
+        return plugin;
+    };
+    const u32 weapon = data::WeaponForm::staticTypeInfo().id;
+    const auto mod = layer("dddddddd-dddd-4ddd-8ddd-ddddddddddd1", weapon,
+                           { { "damage", 20.0f }, { "weight", 4.0f } });
+    // Through its base type, as a record may: the same form.
+    const auto save = layer("dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
+                            data::ItemForm::staticTypeInfo().id,
+                            { { "weight", 1.0f } });
+    const auto wrong = layer("dddddddd-dddd-4ddd-8ddd-ddddddddddd3",
+                             data::ArmorForm::staticTypeInfo().id,
+                             { { "weight", 77.0f } });
+    data::FormDatabase db;
+    data::resolve({ &mod, &save, &wrong }, types, db);
+
+    data::WeaponForm generated;
+    generated.id = id;
+    generated.damage = 50.0f;
+    generated.bladeLength = 0.8f;
+    for (int pass = 0; pass < 2; ++pass) {
+        data::RecordStager::live(db, generated);
+        const auto* form = db.find<data::WeaponForm>(id);
+        REQUIRE(form != nullptr);
+        CHECK(form->damage == 20.0f);
+        CHECK(form->weight == 1.0f);
+        CHECK(form->bladeLength == 0.8f);
+        generated.damage = 60.0f; // the second pass differs
+    }
 }
 
 TEST_CASE("resolver: patch before its creator still applies by load order") {

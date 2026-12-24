@@ -105,8 +105,10 @@ ResolveReport resolve(const vector<const Plugin*>& loadOrder,
     for (const Write& write : floating) {
         const auto it = indexOf.find(write.record->formId);
         if (it == indexOf.end()) {
-            LOG_WARN("Resolve: '{}' patches {}, which nothing creates",
-                     write.plugin->name, write.record->formId.toString());
+            // No plugin creates it. A generator may, later: the patch waits
+            // for it (`cooker validate` lists these, a typo among them).
+            outDatabase.awaitForm(write.record->formId, write.record->typeId,
+                                  write.record->fields);
             report.orphanPatches++;
             continue;
         }
@@ -123,6 +125,12 @@ ResolveReport resolve(const vector<const Plugin*>& loadOrder,
                 return rank(other.plugin) > rank(write.plugin);
             });
         writes.insert(pos, write);
+    }
+
+    if (report.orphanPatches > 0) {
+        LOG_INFO("Resolve: {} patch(es) on forms no plugin creates, kept for "
+                 "the world to generate",
+                 report.orphanPatches);
     }
 
     // --- Materialization: deterministic, in creation order -------------------

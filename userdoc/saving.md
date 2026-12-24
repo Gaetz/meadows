@@ -39,6 +39,11 @@ identities, so two saves **diff cleanly** under version control.
 
 ## Consequences worth knowing
 
+- **A save remembers places you have not been back to.** Loading a game and
+  saving it again keeps every change of the first save.
+- **Mods and saves can patch generated things** (a chest in a generated
+  dungeon) by their guid: the patch waits until the world makes them.
+
 - **Mods layer under saves.** Retuning a weapon in a mod affects a
   saved game immediately (the save only stores what CHANGED at runtime).
   Removing a mod mid-playthrough leaves the save's references to it
