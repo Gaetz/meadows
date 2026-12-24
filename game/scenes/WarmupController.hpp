@@ -114,6 +114,7 @@ private:
     u32 peakPending_ { 0 };  // BuildScene high-water mark
     f32 progress_ { 0.0f };  // monotone within one warmup
     f32 elapsed_ { 0.0f };   // wall time under the veil
+    f32 stalled_ { 0.0f };   // since the last sign of a map being baked
     f32 spawnRadius_ { 6000.0f }; // wet-relocation bound (arm)
     f32 minSeconds_ { 0.0f };
     // Spectator soft veil re-arm cooldown: a hover near the map rim

@@ -295,11 +295,7 @@ void SandboxWorldController::queueCrossing(const SandboxContext& ctx,
     }
 }
 
-void SandboxWorldController::updatePrefetch(const SandboxContext& ctx, f32 dt,
-                                            const Vec3& cameraPosition) {
-    // Nearing a rim warms the neighbour map in the background — the
-    // crossing then costs a fade, not a bake. Cheap check every 2 s.
-    //
+void SandboxWorldController::queueLandedMap(const SandboxContext& ctx) {
     // The veil lifts on a whole map only: a map that was not on disk
     // at the swap was read for nothing but its fallback shape, so the
     // frame its bake lands it is entered again, at the same point --
@@ -312,6 +308,12 @@ void SandboxWorldController::updatePrefetch(const SandboxContext& ctx, f32 dt,
             PendingTravel { mapX_, mapZ_, arrival_.has_value(),
                             arrival_ ? *arrival_ : Vec2 { 0.0f, 0.0f } };
     }
+}
+
+void SandboxWorldController::updatePrefetch(const SandboxContext& ctx, f32 dt,
+                                            const Vec3& cameraPosition) {
+    // Nearing a rim warms the neighbour map in the background — the
+    // crossing then costs a fade, not a bake. Cheap check every 2 s.
     prefetchCooldown_ -= dt;
     if (!(ctx.sandboxActive && streamer_ && prefetchCooldown_ <= 0.0f)) {
         return;

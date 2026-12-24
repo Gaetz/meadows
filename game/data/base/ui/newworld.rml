@@ -1,0 +1,21 @@
+<rml>
+<head>
+	<link type="text/rcss" href="theme.rcss"/>
+	<link type="text/rcss" href="menus.rcss"/>
+</head>
+<body>
+	<div id="menu" class="panel" data-model="newworld">
+		<div class="title" data-loc="ui.newworld.title">New world</div>
+		<div class="muted" data-loc="ui.newworld.hint">The same seed always gives the same world: a number, or a name.</div>
+		<div id="seedrow">
+			<input type="text" class="text" id="seed" maxlength="40" data-value="seed"/>
+		</div>
+		<div class="menu-buttons">
+			<button data-event-click="randomSeed()" data-loc="ui.newworld.random">Another seed</button>
+			<button data-event-click="startWorld()" data-loc="ui.newworld.start">Start</button>
+			<button data-if="underWay" data-event-click="resumeWorld()" data-loc="ui.newworld.resume">Back to the game under way</button>
+			<button id="btn-back" data-event-click="newWorldBack()" data-loc="ui.saves.back">Back</button>
+		</div>
+	</div>
+</body>
+</rml>

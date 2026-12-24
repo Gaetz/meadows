@@ -192,3 +192,14 @@ editorId = "ScreenDeath"
 screen = "death"
 document = "death.rml"
 modal = true
+
+# The seed of a new game in the generated world.
+[[records]]
+form = "5e8bac40-0000-4000-8000-000000000012"
+type = "UiScreenForm"
+new = true
+[records.fields]
+editorId = "ScreenNewWorld"
+screen = "newworld"
+document = "newworld.rml"
+modal = true

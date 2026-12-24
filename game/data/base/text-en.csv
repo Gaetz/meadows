@@ -294,3 +294,9 @@ ui.chargen.hair,Hair
 ui.chargen.eyebrows,Eyebrows
 ui.chargen.eyelashes,Eyelashes
 ui.chargen.auto,Automatic
+ui.newworld.title,New world
+ui.newworld.hint,"The same seed always gives the same world: a number, or a name."
+ui.newworld.random,Another seed
+ui.newworld.start,Start
+ui.newworld.resume,Back to the game under way
+world.changed,"The world has changed since this save: the land, the villages or the dungeons may not be where you left them."

@@ -128,3 +128,13 @@ p {
 	margin-left: -170dp;
 	margin-top: 64dp;
 }
+
+/* The new-world screen: the seed, wide enough for a name. */
+#seedrow {
+	margin: 12dp 0dp 16dp 0dp;
+}
+
+#seedrow input.text {
+	width: 220dp;
+	text-align: center;
+}

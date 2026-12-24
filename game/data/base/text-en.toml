@@ -2674,3 +2674,57 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'ui.chargen.auto'
     text = 'Automatic'
+
+[[records]]
+form = '26119302-fe01-4a52-a427-3ab5881a3648'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.newworld.title'
+    text = 'New world'
+
+[[records]]
+form = '7ef3f0f6-404c-4ff9-98b5-1365bc8ff500'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.newworld.hint'
+    text = 'The same seed always gives the same world: a number, or a name.'
+
+[[records]]
+form = '6fcfbcad-22aa-4aee-9cd9-658cad48a55e'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.newworld.random'
+    text = 'Another seed'
+
+[[records]]
+form = '97fb4bd5-3c26-49e1-b964-a9dd647443e2'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.newworld.start'
+    text = 'Start'
+
+[[records]]
+form = 'd8eff3da-3b08-46fa-8fb2-9c603878a122'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.newworld.resume'
+    text = 'Back to the game under way'
+
+[[records]]
+form = '1388fbcd-3bff-4d57-851f-6690db33a3d5'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'world.changed'
+    text = 'The world has changed since this save: the land, the villages or the dungeons may not be where you left them.'

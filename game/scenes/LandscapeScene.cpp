@@ -187,6 +187,35 @@ data::PluginConfig LandscapeScene::loadGatedPluginConfig(
     return pluginConfig;
 }
 
+bool LandscapeScene::chooseWorld() {
+    bool generated = tuning.sandboxTerrain;
+    if (const char* seed = std::getenv("MEADOWS_SEED"); seed && *seed) {
+        tuning.terrainSeed =
+            worldSeedFromText(seed).value_or(tuning.terrainSeed);
+    }
+    if (saveController.loadedFromSave()) {
+        newGame.reset();
+        data::forEach<gameplay::WorldStateForm>(
+            forms, [&](const gameplay::WorldStateForm& saved) {
+                generated = saved.sandboxMap;
+                if (const auto world = recordedWorld(saved)) {
+                    tuning.terrainSeed = world->seed;
+                }
+            });
+    } else if (newGame) {
+        tuning.terrainSeed = newGame->seed;
+        generated = true;
+        newGamePending = true;
+        if (newGame->skipCreator) {
+            newGamePending = false;
+            bootPlayPending = true;
+            bootMode = BootMode::Sandbox;
+        }
+        newGame.reset();
+    }
+    return generated;
+}
+
 void LandscapeScene::bootstrapData() {
     // Machine preferences FIRST (settings.toml beside saves/) —
     // bindings land in the ActionMap, the deadzone feeds the input layer,
@@ -240,6 +269,8 @@ void LandscapeScene::bootstrapData() {
              pluginStack.plugins.size(), forms.count());
     tuning = resolveLandscapeTuning(forms);
     genTuning = data::resolveTerrainGenTuning(forms);
+    const bool generatedWorld = chooseWorld();
+    worldPlayed = false;
     weather.init(forms);
     texts.build(forms); // LocStringForm index (key -> text)
     LOG_INFO("Loc: {} strings, language '{}' (packs gated in plugins.toml)",
@@ -283,11 +314,13 @@ void LandscapeScene::bootstrapData() {
                      .count());
         bootStep = now;
     };
-    if (tuning.sandboxTerrain) {
-        // Data-forced sandbox (headless/mod override); the normal entry
-        // is the main menu's mode pick.
-        setSandboxMode(true);
+    // Applied from scratch at every enter: the streamer of the world left
+    // behind published into layers that no longer exist, and it may be
+    // another seed's.
+    if (sandboxActive) {
+        setSandboxMode(false);
     }
+    setSandboxMode(generatedWorld);
     bootLap("sandbox mode");
 
     // Terrain shape + startup values for every live-adjustable knob: the
@@ -1214,21 +1247,8 @@ void LandscapeScene::setupWorldAndStreaming() {
                 }
             }
         }
-        // A save made on another bounded map reloads THAT map --
-        // restoring the position alone put the player in the previous
-        // map's ocean.
-        if (sandboxActive && loadedWorldState->sandboxMap &&
-            (loadedWorldState->activeMapX != sandboxWorld.mapX() ||
-             loadedWorldState->activeMapZ != sandboxWorld.mapZ())) {
-            sandboxWorld.applyMap(makeSandboxContext(),
-                                  loadedWorldState->activeMapX,
-                                  loadedWorldState->activeMapZ);
-            const Vec3 around =
-                glm::length(loadedWorldState->cameraPosition) > 0.001f
-                    ? loadedWorldState->cameraPosition
-                    : sandboxWorld.probeSpawn(makeSandboxContext());
-            sandboxWorld.setArrival({ around.x, around.z });
-            warmup.arm(makeWarmupContext(), around, false, true);
+        if (sandboxActive && loadedWorldState->sandboxMap) {
+            enterSavedMap(*loadedWorldState);
         }
     }
     decideWorldKind(); // the enter/load path's verdict
@@ -1251,7 +1271,9 @@ void LandscapeScene::setupWorldAndStreaming() {
     sceneEditor.deselect();
     // The dev boot override (the header): the mode pick the menu would
     // make, before the warmup arms.
-    if (const char* boot = std::getenv("MEADOWS_BOOT"); boot && *boot) {
+    if (const char* boot = std::getenv("MEADOWS_BOOT");
+        boot && *boot && !bootOverrideUsed) {
+        bootOverrideUsed = true;
         const str pick { boot };
         // "dungeon": the sandbox, then straight onto the dungeon bench —
         // MEADOWS_DUNGEON="<theme> <seed>" picks the dungeon.
@@ -1279,6 +1301,56 @@ void LandscapeScene::setupWorldAndStreaming() {
                    false);
     }
     createConsole(); // F8 in-game dev console
+}
+
+void LandscapeScene::enterSavedMap(const gameplay::WorldStateForm& saved) {
+    // A save made on another bounded map reloads THAT map: restoring the
+    // position alone put the player in the previous map's ocean.
+    if (saved.activeMapX != sandboxWorld.mapX() ||
+        saved.activeMapZ != sandboxWorld.mapZ()) {
+        sandboxWorld.applyMap(makeSandboxContext(), saved.activeMapX,
+                              saved.activeMapZ);
+        sandboxWorld.setSpawn(sandboxWorld.probeSpawn(makeSandboxContext()));
+    }
+    const WorldMatch match = matchWorld(saved, currentWorld());
+    worldChanged = match == WorldMatch::Changed;
+    // An interior that is gone with its dungeon: its coordinates mean
+    // nothing outside.
+    const bool placeLost =
+        saved.activeWorldspace.isValid() &&
+        !forms.handleOf(saved.activeWorldspace).isValid();
+    Vec3 around = sandboxWorld.spawn();
+    if (!placeLost && glm::length(saved.cameraPosition) > 0.001f) {
+        around = saved.cameraPosition;
+    }
+    if (const auto then = recordedWorld(saved)) {
+        LOG_INFO("Saved world: seed {}, terrain v{}, continent v{}, dungeon "
+                 "v{}, plan v{}, key {} -> {}",
+                 then->seed, then->terrainVersion, then->continentVersion,
+                 then->dungeonVersion, then->planVersion, then->key,
+                 worldChanged ? "made again by other generators" : "the same");
+    } else {
+        LOG_INFO("Saved world: not recorded (an older save), seed {} assumed",
+                 tuning.terrainSeed);
+    }
+    if (interiorMode) {
+        warmup.arm(makeWarmupContext(), around, false, false);
+        return;
+    }
+    sandboxWorld.setArrival({ around.x, around.z });
+    // The generators changed: the ground may have moved under the player, or
+    // a lake come over the spot. The seating of a new game, but near: the
+    // journey goes on from where it stood.
+    const bool reseat = worldChanged || placeLost;
+    if (reseat) {
+        sandboxWorld.setSpawn(
+            { around.x,
+              render::terrain::height(terrainParams, around.x, around.z),
+              around.z });
+    }
+    constexpr f32 kReseatRadius = 600.0f; // m
+    warmup.arm(makeWarmupContext(), around, reseat, false, 0.0f,
+               kReseatRadius);
 }
 
 void LandscapeScene::spawnInitialWorld(rhi::Device& device) {
@@ -1765,7 +1837,11 @@ void LandscapeScene::updateWorld(bool uiPaused) {
     // queues later in this frame waits for this point next frame — the
     // swap tears the world down (the flecs locked-storage rule), so it
     // never runs mid-section.
-    if (sandboxWorld.travelPending() && !uiPaused) {
+    // Behind the veil an open menu holds nothing up: a map that lands under
+    // the main menu is entered whole before the veil lifts, not after.
+    sandboxWorld.queueLandedMap(makeSandboxContext());
+    if (sandboxWorld.travelPending() &&
+        (!uiPaused || warmup.phase() != WarmupPhase::Idle)) {
         sandboxWorld.runPendingTravel(makeSandboxContext());
     }
 }
@@ -2247,6 +2323,7 @@ void LandscapeScene::restoreMode(SceneMode target, const Vec3* feet) {
             // "cannot get back into the game" trap) — ` reopens it.
             sceneConsole.toggle(true);
         }
+        worldPlayed = true;
         enterPlayMode(feet); // spawns the capsule, grabs the mouse, shows HUD
         break;
     case SceneMode::Spectator:
@@ -2461,6 +2538,16 @@ WarmupContext LandscapeScene::makeWarmupContext() {
         // The veil is gone: the scripted "Enter the world" click — the
         // same body as the main menu's play-story / play-sandbox.
         [this] {
+            if (worldChanged) {
+                worldChanged = false;
+                interaction.say(texts.get("world.changed"), 9.0f);
+            }
+            if (newGamePending) {
+                newGamePending = false;
+                if (!openCharacterCreator(BootMode::Sandbox)) {
+                    beginPlay(BootMode::Sandbox);
+                }
+            }
             if (bootPlayPending) {
                 bootPlayPending = false;
                 beginPlay(bootMode);
@@ -2472,7 +2559,9 @@ WarmupContext LandscapeScene::makeWarmupContext() {
                     bootConsoleLines.push_back(bootDungeonLine);
                     bootDungeonLine.clear();
                 }
-                if (const char* lines = std::getenv("MEADOWS_BOOT_CONSOLE")) {
+                if (const char* lines = std::getenv("MEADOWS_BOOT_CONSOLE");
+                    lines && !bootConsoleRead) {
+                    bootConsoleRead = true;
                     std::istringstream in { lines };
                     for (str line; std::getline(in, line, ';');) {
                         bootConsoleLines.push_back(line);
@@ -2757,6 +2846,31 @@ ChargenScreenContext LandscapeScene::makeChargenScreenContext() {
             characterBench.close(makeCharacterBenchContext());
             beginPlay(chargenBoot);
         },
+    };
+}
+
+void LandscapeScene::startNewGame(const NewGame& game) {
+    screenStack.closeAll();
+    // The world behind the menu is the one asked for, and nobody has played
+    // in it: the game starts there, nothing to build again.
+    if (sandboxActive && !worldPlayed && !saveController.loadedFromSave() &&
+        game.seed == tuning.terrainSeed) {
+        if (game.skipCreator || !openCharacterCreator(BootMode::Sandbox)) {
+            beginPlay(BootMode::Sandbox);
+        }
+        return;
+    }
+    newGame = game;
+    saveController.requestRestart();
+}
+
+NewWorldScreenContext LandscapeScene::makeNewWorldScreenContext() {
+    return NewWorldScreenContext {
+        uiSystem,
+        screenStack,
+        sandboxActive && worldPlayed,
+        [this](u32 seed) { startNewGame({ .seed = seed }); },
+        [this] { beginPlay(BootMode::Sandbox); },
     };
 }
 
@@ -3406,6 +3520,11 @@ void LandscapeScene::createGameUi(rhi::Device& device) {
                                        "wear", "hairColour",
                                        "random", "reset", "undo", "view",
                                        "turn", "light", "done", "skip" } });
+    uiSystem.createModel({ .name = "newworld",
+                           .strings = { "seed" },
+                           .bools = { "underWay" },
+                           .events = { "randomSeed", "startWorld",
+                                       "resumeWorld", "newWorldBack" } });
     uiSystem.createModel({ .name = "chargenTabs",
                            .rows = true,
                            .events = { "tab" } });
@@ -3414,6 +3533,10 @@ void LandscapeScene::createGameUi(rhi::Device& device) {
             if (model == "chargen" || model == "chargenTabs") {
                 chargenScreen.handleEvent(makeChargenScreenContext(), model,
                                           event, args);
+                return;
+            }
+            if (model == "newworld") {
+                newWorldScreen.handleEvent(makeNewWorldScreenContext(), event);
                 return;
             }
             if (model == "options") { // settings territory
@@ -3816,6 +3939,7 @@ SaveContext LandscapeScene::makeSaveContext() {
         sandboxActive, // the active bounded map
         sandboxWorld.mapX(),
         sandboxWorld.mapZ(),
+        currentWorld(),
         // Inline capture is safe: captureEntity reads components and writes
         // into the pending layer's own map — it mutates no ECS structure
         // (SaveGame.cpp), so no iterator invalidation during each.
@@ -4054,6 +4178,11 @@ UiRouterContext LandscapeScene::makeUiRouterContext() {
         // The main menu's world pick IS the game entry: one body with
         // the boot override (beginPlay).
         [this](bool sandbox) {
+            if (sandbox && screenStack.find("newworld")) {
+                newWorldScreen.open(makeNewWorldScreenContext());
+                syncScreens();
+                return;
+            }
             const BootMode boot =
                 sandbox ? BootMode::Sandbox : BootMode::Story;
             // A new game makes its character first; a loaded one has it.
@@ -5146,6 +5275,29 @@ void LandscapeScene::createConsole() {
         // completion (pumpCompletions).
         return "saving '" + (args.empty() ? str { "quick" } : args) +
                "'...";
+    });
+    panel.addCommand("newworld", [this](const str& args) -> str {
+        // newworld <number|name>: a new game in that world, straight into
+        // Play (no creator).
+        const auto seed = worldSeedFromText(args);
+        if (!seed) {
+            return "usage: newworld <seed: a number or a name>";
+        }
+        startNewGame({ .seed = *seed, .skipCreator = true });
+        return "new world, seed " + std::to_string(*seed);
+    });
+    panel.addCommand("where", [this](const str&) -> str {
+        // The world, the map and the spot: what a report must quote.
+        const Vec3 at = playerController.body() && playerEntity.is_alive()
+                            ? playerEntity.get<world::Transform>().position
+                            : flyCamera.camera.position;
+        const WorldIdentity world = currentWorld();
+        return std::format(
+            "{} seed {} key {} map ({}, {}) at {:.1f} {:.1f} {:.1f}, "
+            "ground {:.1f}",
+            sandboxActive ? "generated" : "authored", world.seed, world.key,
+            sandboxWorld.mapX(), sandboxWorld.mapZ(), at.x, at.y, at.z,
+            render::terrain::height(terrainParams, at.x, at.z));
     });
     panel.addCommand("load", [this](const str& args) -> str {
         const str slot = args.empty() ? "quick" : args;

@@ -28,6 +28,8 @@
 #include "game/scenes/CharacterBench.hpp"
 #include "game/scenes/PlayerBody.hpp"
 #include "game/scenes/ChargenScreen.hpp"
+#include "game/scenes/NewWorldScreen.hpp"
+#include "game/WorldIdentity.hpp"
 #include "game/scenes/DungeonBench.hpp"
 #include "game/scenes/GameHud.hpp"
 #include "game/scenes/InteractionController.hpp"
@@ -702,6 +704,10 @@ private:
     // MEADOWS_BOOT_CONSOLE = "tp 3000 4000;settime 12" runs those console
     // lines right as Play starts.
     bool bootPlayPending { false };
+    // Once per process: a load or a new game re-enters the scene, and must
+    // not be sent back to the first pick.
+    bool bootOverrideUsed { false };
+    bool bootConsoleRead { false };
     // The main menu's two "Enter the world" picks.
     enum class BootMode : u8 { Story, Sandbox };
     BootMode bootMode { BootMode::Story };
@@ -715,6 +721,33 @@ private:
     // closed, Play entered through restoreMode. The UiRouter play-story /
     // play-sandbox closure and the MEADOWS_BOOT override share this body.
     void beginPlay(BootMode boot);
+    // Which generated world the session is in (game/WorldIdentity.hpp).
+    // The seed the data names is only the default: chooseWorld() sets
+    // tuning.terrainSeed at every enter, from the loaded save, else from
+    // the new game asked for, else from the data.
+    bool chooseWorld();
+    WorldIdentity currentWorld() const {
+        return worldIdentityOf(makeMapBakeParams());
+    }
+    NewWorldScreenContext makeNewWorldScreenContext();
+    NewWorldScreen newWorldScreen;
+    // A new game in another world re-enters the scene: everything is built
+    // from the seed. Consumed by chooseWorld(); the creator then opens (or
+    // the game starts, `skipCreator`) once the veil lifts.
+    struct NewGame {
+        u32 seed { 0 };
+        bool skipCreator { false };
+    };
+    std::optional<NewGame> newGame;
+    void startNewGame(const NewGame& game);
+    bool newGamePending { false };
+    bool worldPlayed { false }; // Play was entered since the scene did
+    // The loaded save was made by other generators: said once the world
+    // shows.
+    bool worldChanged { false };
+    // Where a loaded game stands in its generated world, the warmup armed
+    // there; re-seats the player when the ground may have moved.
+    void enterSavedMap(const gameplay::WorldStateForm& saved);
     f32 bootQuitSeconds { 0.0f };
     f32 bootQuitClock { 0.0f };
     // MEADOWS_BOOT_CONSOLE lines still to run: `wait <seconds>` holds the

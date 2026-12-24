@@ -15,6 +15,7 @@ add_library(meadows-runtime STATIC
     Settings.cpp
     SoundResolver.cpp
     MapBaker.cpp
+    WorldIdentity.cpp
     MapView.cpp
     TerrainGenTuning.cpp
     TerrainBakeStreamer.cpp
@@ -76,6 +77,7 @@ add_executable(true-adventurer
     scenes/FootGround.cpp
     scenes/PlayerBody.cpp
     scenes/ChargenScreen.cpp
+    scenes/NewWorldScreen.cpp
     scenes/NpcSpawner.cpp
     scenes/OptionsController.cpp
     scenes/PlayerController.cpp

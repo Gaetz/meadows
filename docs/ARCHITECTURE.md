@@ -216,10 +216,29 @@ baked `NavGrid`.
   restartFrom`): a place not visited since keeps what the older save said of it.
   A session patch goes over the loaded one field by field, because it only says
   what differs from the *resolved* reference, that save included.
-- **To build: the save holds neither the world's seed nor the generators'
-  versions** (`docs/MEADOWS-PLAN.md` §3).
 - **To build: items have no identity of their own.** `ItemStack` is a Form GUID
   and a count.
+
+**The world of a save** (`game/WorldIdentity`). The world is made again, never
+saved; `WorldStateForm` says which one it was: the seed, the versions of the
+terrain, continent and dungeon generators, `kWorldPlanVersion` (what is laid on
+a baked map by code with no version of its own: village buildings, dungeon
+sites; bump it by hand), and the maps' bake key, which also covers every
+generation parameter, a mod's included.
+
+- The seed comes from the loaded save, else from the new-game screen, else from
+  the data (`LandscapeScene::chooseWorld`). `tuning.terrainSeed` is only the
+  default; code reads the scene's copy, never the record.
+- Another seed re-enters the scene: everything is built from it.
+- **When the generators changed** (`WorldMatch::Changed`), the game goes on in
+  the world they make today: the player keeps all they carry, is told, and is
+  set down on dry ground near where they stood (at the map's start, if that
+  was inside a dungeon that is gone). What the save says of a place that
+  no longer exists lies idle. An older save, with no record, is trusted.
+- Two other rules were possible, and stay so before a release: keep each game's
+  baked maps beside its save (its explored maps never move; 77 MB a map and
+  130 MB a continent), or keep the old generators in the code. Both cost more
+  than they give while the generators change every week.
 
 ## 7. Threads
 

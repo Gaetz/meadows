@@ -280,6 +280,15 @@ struct WorldStateForm : data::Form {
     bool sandboxMap { false };
     i32 activeMapX { 0 };
     i32 activeMapZ { 0 };
+    // The generated world the game is played in (game/WorldIdentity.hpp):
+    // its seed, and what the generators were when the save was made. An
+    // empty key = a save from before the record.
+    u32 worldSeed { 0 };
+    u32 terrainVersion { 0 };
+    u32 continentVersion { 0 };
+    u32 dungeonVersion { 0 };
+    u32 planVersion { 0 };
+    str worldKey;
 
     REFLECT_BEGIN(WorldStateForm, data::Form)
         REFLECT_FIELD(gameSeconds)
@@ -294,6 +303,12 @@ struct WorldStateForm : data::Form {
         REFLECT_FIELD(sandboxMap)
         REFLECT_FIELD(activeMapX)
         REFLECT_FIELD(activeMapZ)
+        REFLECT_FIELD(worldSeed)
+        REFLECT_FIELD(terrainVersion)
+        REFLECT_FIELD(continentVersion)
+        REFLECT_FIELD(dungeonVersion)
+        REFLECT_FIELD(planVersion)
+        REFLECT_FIELD(worldKey)
     REFLECT_END()
 };
 

@@ -101,6 +101,7 @@ void SaveController::performSave(const SaveContext& ctx, const str& slot) {
     reflect::captureLanes(ctx, state, kWorldStateLanesVec3);
     reflect::captureLanes(ctx, state, kWorldStateLanesBool);
     reflect::captureLanes(ctx, state, kWorldStateLanesI32);
+    recordWorld(ctx.world, state);
     plugin.records.push_back(gameplay::createRecord(
         state, *core::Guid::fromString(
                    "5a5e0000-0000-4000-8000-0000000000ff")));

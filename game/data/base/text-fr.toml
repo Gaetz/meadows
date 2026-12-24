@@ -2683,3 +2683,45 @@ type = 'LocStringForm'
     [records.fields]
     editorId = 'ui.chargen.auto'
     text = 'Automatique'
+
+[[records]]
+form = '26119302-fe01-4a52-a427-3ab5881a3648'
+type = 'LocStringForm'
+
+    [records.fields]
+    text = 'Nouveau monde'
+
+[[records]]
+form = '7ef3f0f6-404c-4ff9-98b5-1365bc8ff500'
+type = 'LocStringForm'
+
+    [records.fields]
+    text = 'La même graine donne toujours le même monde : un nombre, ou un nom.'
+
+[[records]]
+form = '6fcfbcad-22aa-4aee-9cd9-658cad48a55e'
+type = 'LocStringForm'
+
+    [records.fields]
+    text = 'Une autre graine'
+
+[[records]]
+form = '97fb4bd5-3c26-49e1-b964-a9dd647443e2'
+type = 'LocStringForm'
+
+    [records.fields]
+    text = 'Commencer'
+
+[[records]]
+form = 'd8eff3da-3b08-46fa-8fb2-9c603878a122'
+type = 'LocStringForm'
+
+    [records.fields]
+    text = 'Reprendre la partie en cours'
+
+[[records]]
+form = '1388fbcd-3bff-4d57-851f-6690db33a3d5'
+type = 'LocStringForm'
+
+    [records.fields]
+    text = 'Le monde a changé depuis cette sauvegarde : le relief, les villages ou les donjons ne sont peut-être plus où tu les as laissés.'

@@ -8,6 +8,7 @@
 #include "engine/ecs/World.hpp" // ecs::Entity
 #include "data/forms/Form.hpp"  // data::FormHandle (by value)
 #include "game/SaveGame.hpp"    // PendingSaveLayer, SaveFlightGate, data::Plugin
+#include "game/WorldIdentity.hpp"
 
 namespace core {
 class JobSystem;
@@ -50,6 +51,7 @@ struct SaveContext {
     bool sandboxMap { false };
     i32 activeMapX { 0 };
     i32 activeMapZ { 0 };
+    WorldIdentity world; // which generated world this is
     // Sweep every live reference entity (the loaded cells' contents + the
     // persistent player) so performSave can capture each into the layer.
     std::function<void(const std::function<void(ecs::Entity)>&)> forEachLiveRef;

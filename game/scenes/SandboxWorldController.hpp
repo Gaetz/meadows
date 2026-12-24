@@ -138,6 +138,9 @@ public:
     // The focus left the active rect (8 m hysteresis past the line):
     // queue the crossing into the neighbour map.
     void queueCrossing(const SandboxContext& ctx, const Vec3& at);
+    // The active map was baked behind the veil: queues its second entry, on
+    // the whole of what the bake wrote. Every frame, a menu open or not.
+    void queueLandedMap(const SandboxContext& ctx);
     // Approach prefetch: nearing a rim warms the neighbour map in the
     // background; landed neighbour overviews join the fallback. Polled
     // every 2 s.

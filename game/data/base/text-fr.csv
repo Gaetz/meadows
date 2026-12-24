@@ -295,3 +295,9 @@ ui.chargen.hair,Cheveux
 ui.chargen.eyebrows,Sourcils
 ui.chargen.eyelashes,Cils
 ui.chargen.auto,Automatique
+ui.newworld.title,Nouveau monde
+ui.newworld.hint,"La même graine donne toujours le même monde : un nombre, ou un nom."
+ui.newworld.random,Une autre graine
+ui.newworld.start,Commencer
+ui.newworld.resume,Reprendre la partie en cours
+world.changed,"Le monde a changé depuis cette sauvegarde : le relief, les villages ou les donjons ne sont peut-être plus où tu les as laissés."

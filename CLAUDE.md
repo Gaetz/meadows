@@ -107,7 +107,7 @@ inside them does not.
     `dmath::`, total orders, no walk over an unordered container, a
     `core::Rng` of its own for each generator: a draw added to one must not
     move another. **A save pins its world**: the seed, and the generator
-    version it was made with. *(To build: today a save holds neither.)*
+    versions it was made with (`docs/ARCHITECTURE.md` §6).
 
 14. **A generator is judged on many seeds.** Each ships with a validator (the
     hard rules: reachable, on the ground, not in water), metrics with targets,

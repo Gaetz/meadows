@@ -25,6 +25,7 @@ void WarmupController::arm(const WarmupContext& ctx, const Vec3& target,
     peakPending_ = 0;
     progress_ = 0.0f;
     elapsed_ = 0.0f;
+    stalled_ = 0.0f;
     minSeconds_ = minSeconds;
     spawnRadius_ = spawnSearchRadius;
     shownProgress_ = 0.0f;
@@ -161,8 +162,19 @@ void WarmupController::update(const WarmupContext& ctx, f32 rawDt) {
         break;
     }
     // Failsafe: nothing (missing asset, dead worker) may lock the
-    // player out — after two minutes the veil opens on what is there.
-    if (frames_ > 7200) {
+    // player out — after two minutes of no work the veil opens on what is
+    // there. A map being baked IS work: a world nobody has entered yet, its
+    // continent first, takes a small machine several minutes, and opening
+    // early shows its raw fallback with nothing to stand on.
+    const bool baking = phase_ == WarmupPhase::BakeRing && ctx.bakeStreamer &&
+                        ctx.bakeStreamer->activeMapBaking();
+    stalled_ = baking ? 0.0f : stalled_ + dt;
+    constexpr f32 kStalledSeconds = 120.0f;
+    constexpr f32 kLongestBake = 1800.0f; // s: past it the bake is dead
+    if (phase_ != WarmupPhase::Reveal && phase_ != WarmupPhase::Idle &&
+        (stalled_ > kStalledSeconds || elapsed_ > kLongestBake)) {
+        LOG_WARN("World warmup: opened after {:.0f} s without an end in sight",
+                 elapsed_);
         phase_ = WarmupPhase::Reveal;
         progress = 1.0f;
     }

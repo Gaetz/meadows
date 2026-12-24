@@ -30,12 +30,28 @@ Open one in a text editor — it reads like any plugin:
   inventory stack, `SavedEffectForm` per ACTIVE durational effect,
   `SavedInjuryForm` per injury. Current values are never stored — they
   recompute from the bases on load (instant effects are already baked in).
-- One **`WorldStateForm`** — game clock, active worldspace, camera.
+- One **`WorldStateForm`** — game clock, active worldspace, camera, and
+  **which generated world** the game is played in (below).
 - Prefab-derived children (a crate inside a placed prefab) materialize
   as full records under their deterministic derived guid.
 
 Record guids are deterministic: saving twice produces the same
 identities, so two saves **diff cleanly** under version control.
+
+## The world of a save
+
+The generated world is never written to the save: it is made again from its
+**seed**. The main menu's *Sandbox mode* asks for one before a new game: a
+number, or any text (`Broceliande`), or a random one. The same seed gives the
+same world on every machine; the console's `where` prints it, and
+`newworld <seed>` starts a game in it.
+
+The save records the seed (`worldSeed`), the versions of the generators and a
+key (`worldKey`) that also covers every generation parameter. If a new version
+of the game, or a mod that changes the terrain settings, makes another world
+from the same seed, the save still loads: you keep everything you carry, a
+message says that the land may have moved, and you are set down on dry ground
+near where you stood.
 
 ## Consequences worth knowing
 

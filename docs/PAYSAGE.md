@@ -120,8 +120,11 @@ Une carte raffine son intérieur, elle ne déplace pas une traversée.
   défaut l'endroit sec le plus doux.
 - Lua et console : `travelToMap(mx, mz, x, z)`, `map`. `base/passes.toml` ne contient
   plus de col posé.
-- La sauvegarde retient la carte active (`WorldStateForm`), mais **ni la graine ni la
-  version du générateur** (`docs/MEADOWS-PLAN.md` §3).
+- La sauvegarde retient la carte active, la graine, les versions des générateurs et la
+  clé de cuisson (`docs/ARCHITECTURE.md` §6). La graine se choisit à la nouvelle partie ;
+  `MEADOWS_SEED` et la console (`newworld`, `where`) la donnent aux essais.
+- Le voile ne s'ouvre pas tant qu'une carte se cuit : la sécurité de deux minutes ne
+  compte que le temps sans travail (`WarmupController`).
 - Export : `cooker bake-map --export-plugin` ou « Accept map -> records ». La carte
   devient un `WorldspaceForm` et des records ordinaires, retouchables par leur GUID.
 
@@ -694,8 +697,10 @@ simulation 257² à 2 m.
 | — dont tracé des chemins | 11 s |
 | — dont anneau des voisines | 7 s |
 
-Sur le MacBook Air (8 fils, Release, continent en cache) : 14 à 28 s par carte,
-2 Go au plus fort. Le détail et les pistes fermées par la
+Sur le MacBook Air (8 fils, Release) : 14 à 28 s par carte par l'outil, 30 à 45 s
+derrière le voile du jeu, 2 Go au plus fort. Le continent, lui, prend **2 min 30 à
+3 min 20** (érosion fluviale 92 s, synthèse 27 s) : la première entrée dans un monde
+neuf dure donc quatre à cinq minutes, une seule fois. Le détail et les pistes fermées par la
 mesure (SIMD, chemins en parallèle, cache des lignes ou des étages) :
 `docs/archive/chantiers/CPU-PERF.md`.
 
@@ -753,7 +758,9 @@ Une seule liste. Les validations en jeu sont au §5.7.
   dépôt, dureté si un lecteur existe.
 - Champs de `WorldspaceForm` jamais lus : les brancher ou les retirer.
 - Preuve du déterminisme sur un second compilateur (`docs/DETERMINISM.md`).
-- Mesurer la cuisson d'un continent sur le MacBook Air (temps, mémoire).
+- **La première entrée dans un monde neuf** : quatre à cinq minutes sur le MacBook Air
+  (§5.6). Pistes : cuire le continent pendant la création du personnage ; mesurer les
+  92 s de l'érosion fluviale et les 27 s de synthèse ; livrer quelques mondes déjà cuits.
 - **Ménage du cache** : rien n'efface les tranches des anciennes versions ni les
   réseaux périmés (18 Go accumulés sur une machine de dev, dont 9 de vieilles
   tranches).
@@ -829,8 +836,10 @@ La génération et l'essentiel du peuplement sont livrés ; le semis qui devient
    montée de version. Sinon c'est un changement de contenu.
 6. Recuire et livrer les cartes de travail dans les dossiers de lancement Release **et**
    Debug : (0,0), (1,0), (0,−1), (−1,0), (−1,−1).
-7. Une amélioration de générateur **déplace le monde** sous une partie en cours : la
-   sauvegarde ne retient pas encore la version.
+7. Une amélioration de générateur **déplace le monde** sous une partie en cours : elle le
+   voit, le dit au joueur et le repose au sec (`docs/ARCHITECTURE.md` §6). Ce qui est
+   posé sur la carte sans version propre (bâtisses, sites de donjon) a la sienne :
+   `kWorldPlanVersion`, à monter à la main.
 
 ### 7.3 Les tests de la carte
 
