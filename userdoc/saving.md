@@ -32,6 +32,8 @@ Open one in a text editor — it reads like any plugin:
   recompute from the bases on load (instant effects are already baked in).
 - One **`WorldStateForm`** — game clock, active worldspace, camera, and
   **which generated world** the game is played in (below).
+- **Made items**: a weapon or an armour that exists only once is a whole
+  record of its own (`madeFrom` names the authored item it comes from).
 - Prefab-derived children (a crate inside a placed prefab) materialize
   as full records under their deterministic derived guid.
 

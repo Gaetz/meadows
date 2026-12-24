@@ -12,6 +12,7 @@
 #include "engine/core/Jobs.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/reflect/FieldLane.hpp"
+#include "gameplay/inventory/MadeItem.hpp"
 #include "gameplay/save/SaveForms.hpp"  // WorldStateForm
 #include "gameplay/save/SaveState.hpp"  // createRecord
 #include "gameplay/stats/GameClock.hpp"
@@ -88,6 +89,7 @@ void SaveController::performSave(const SaveContext& ctx, const str& slot) {
     if (ctx.stageAssets) {
         ctx.stageAssets(slot, plugin.records, plugin.assets);
     }
+    gameplay::appendMadeItems(ctx.forms, plugin.records);
 
     gameplay::WorldStateForm state;
     state.gameSeconds = ctx.gameClock.gameSeconds;

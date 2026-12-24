@@ -98,6 +98,7 @@
 #include "gameplay/actors/FollowerProgression.hpp" // applyFollowerClass, syncClassPerks
 #include "gameplay/interaction/FurnitureForms.hpp"
 #include "gameplay/inventory/Inventory.hpp"
+#include "gameplay/inventory/MadeItem.hpp"
 #include "gameplay/stats/CharacterStats.hpp"
 #include "gameplay/stats/Damage.hpp"
 #include "gameplay/stats/EquipmentStats.hpp"
@@ -5285,6 +5286,43 @@ void LandscapeScene::createConsole() {
         }
         startNewGame({ .seed = *seed, .skipCreator = true });
         return "new world, seed " + std::to_string(*seed);
+    });
+    panel.addCommand("makeitem", [this](const str& args) -> str {
+        // makeitem <editorId> [damage|weight|goldValue=<number>]...: an item
+        // of its own, made from that one, in the player's bag.
+        std::istringstream in { args };
+        str base;
+        in >> base;
+        const auto* source = data::findByEditorId<data::ItemForm>(forms, base);
+        if (!source || !playerEntity.is_alive()) {
+            return "usage: makeitem <item editorId> [field=number]...";
+        }
+        const reflect::TypeInfo& type =
+            *forms.typeOf(forms.handleOf(source->id));
+        gameplay::ItemFields own;
+        for (str pair; in >> pair;) {
+            const size_t cut = pair.find('=');
+            const reflect::FieldInfo* field =
+                cut == str::npos ? nullptr
+                                 : type.findField(pair.substr(0, cut));
+            if (!field) {
+                return "no such field: " + pair;
+            }
+            const f32 number =
+                static_cast<f32>(std::atof(pair.c_str() + cut + 1));
+            own.emplace_back(field->id,
+                             field->kind == reflect::FieldKind::I32
+                                 ? reflect::Value { static_cast<i32>(number) }
+                                 : reflect::Value { number });
+        }
+        const auto* made = gameplay::makeItem(
+            forms, formTypes, source->id, core::Guid::generate(), own);
+        if (!made) {
+            return "not made (see the log)";
+        }
+        gameplay::addItem(playerEntity.get_mut<gameplay::Inventory>(),
+                          made->id);
+        return "made " + made->editorId;
     });
     panel.addCommand("where", [this](const str&) -> str {
         // The world, the map and the spot: what a report must quote.

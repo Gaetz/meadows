@@ -44,6 +44,7 @@ add_library(meadows-gameplay STATIC
     stats/Drugs.cpp
     stats/GameTime.cpp
     inventory/Inventory.cpp
+    inventory/MadeItem.cpp
     inventory/Pickpocket.cpp
     faction/Factions.cpp
     event/EventBus.cpp

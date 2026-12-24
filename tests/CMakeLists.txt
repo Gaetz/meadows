@@ -100,6 +100,7 @@
     PathRoutingTest.cpp
     MapRecordsTest.cpp
     MapBakerTest.cpp
+    MadeItemTest.cpp
     WorldIdentityTest.cpp
     MapLineTest.cpp
     TerrainGenTuningTest.cpp

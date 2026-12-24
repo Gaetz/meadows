@@ -61,20 +61,18 @@ Ce que le joueur trouve dans un monde tiré d'une graine.
 
 **Le décor est très en avance sur ce qu'on y fait.** C'est l'écart à combler.
 
-Deux manques du socle bloquent la suite :
-1. **La sauvegarde ne retient ni la graine ni la version du générateur.** La
-   graine est un réglage (`terrainSeed`), pas un choix de nouvelle partie :
-   tous les joueurs ont le même monde, et améliorer un générateur déplace le
-   monde sous une partie en cours.
-2. **Un objet n'a pas d'existence propre.** `ItemStack` est un modèle et une
-   quantité : une épée générée n'a nulle part où garder ses propriétés.
+**Le socle est posé** : la graine se choisit à la nouvelle partie, la sauvegarde
+retient le monde où elle a été faite et prévient quand les générateurs l'ont
+changé, un objet peut avoir une existence propre (`docs/ARCHITECTURE.md` §2.2 et
+§6). Reste à juger en jeu : l'écran de nouvelle partie, et la règle appliquée à
+une partie dont le monde a changé.
 
 ## 4. Ordre proposé — à valider par le dev
 
 | # | Chantier | Pourquoi là |
 |---|---|---|
 | 0 | **Finir PERSONNAGES** : jouer le créateur, revue des extrêmes, clore | il est ouvert, et les habitants en dépendent |
-| 1 | **SOCLE DU MONDE GÉNÉRÉ** : graine choisie à la nouvelle partie ; graine et versions des générateurs dans la sauvegarde ; règle de ce qui arrive à une partie quand un générateur change ; objets avec une existence propre | plus on attend, plus il y a de sauvegardes et d'objets à convertir |
+| 1 | **SOCLE DU MONDE GÉNÉRÉ** : livré, à valider en jeu (§3) | tout ce qui suit s'appuie dessus |
 | 2 | **TRÉSORS** : tables de butin par lieu et par danger, armes et armures générées (matière, facture, usure, enchantement par `EffectForm`), coffres et corps des donjons et des villages | donne une raison d'explorer ce qui existe déjà |
 | 3 | **HABITANTS** : peupler les villages (métier selon le bâtiment, emploi du temps, marchand, nom, liens) | tout le moteur existe : apparences, `ScheduleForm`, commerce (`VendorState`), factions, mobilier |
 | 4 | **BESTIAIRE** : créatures par thème et par biome | donne aux donjons et aux terres sauvages leur identité |
@@ -112,6 +110,8 @@ donjons, la TODO de `docs/STATS.md`.
 Livré et testé sans le jeu, mais jamais joué ou jamais confirmé par le dev :
 - **Donjons** : une partie entière (porte, échelle, nage, combat sur un pont,
   sortie), une sauvegarde faite dedans (`docs/DUNGEON-GEN.md` §8.6 quinquies) ;
+- **Nouvelle partie** : l'écran de la graine, à la souris et à la manette ; le
+  message d'une partie dont le monde a changé ;
 - **Créateur de personnage** : l'écran, la manette, les curseurs extrêmes ;
 - **Paysage** : lacs au niveau de leur col, coutures entre cartes, falaises
   maçonnées — la table de `docs/PAYSAGE.md` §5.7 ;
@@ -177,7 +177,8 @@ prime par faction, commerce, repos, compagnons, compétences par l'usage.
 ### G. Interface
 Fait : tous les écrans de base, manette, français et anglais, carte.
 - Feuille de personnage, montée de niveau, boussole, chargements.
-- **Écran de nouvelle partie du monde généré** : graine, options.
+- Écran de nouvelle partie du monde généré : la graine est faite ; restent des
+  options (taille des terres, climat, difficulté).
 
 ### H. Effets visuels
 Fait : particules, éditeur, repères (`CueForm`), traînée de lame, feu.

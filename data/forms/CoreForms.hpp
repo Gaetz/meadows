@@ -24,12 +24,16 @@ struct ItemForm : Form {
     // What a robber takes off a defeated body before anything else
     // (docs/STATS.md §4): coin, gems, jewels.
     bool precious { false };
+    // The authored item this one was made from at runtime
+    // (gameplay/inventory/MadeItem.hpp). Invalid = authored itself.
+    core::Guid madeFrom;
 
     REFLECT_BEGIN(ItemForm, Form)
         REFLECT_FIELD(weight)
         REFLECT_FIELD(goldValue)
         REFLECT_FIELD(unremovable)
         REFLECT_FIELD(precious)
+        REFLECT_FIELD(madeFrom)
     REFLECT_END()
 };
 

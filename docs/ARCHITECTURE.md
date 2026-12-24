@@ -63,6 +63,15 @@ is why they do not exist.
 `Form::id` is identity, not payload, and is not reflected. A quaternion is
 written `[x, y, z, w]`.
 
+**An item of its own** (`gameplay/inventory/MadeItem`): a sword with its own
+edge or its own name is a Form made at runtime from a base, `madeFrom` naming
+the authored one. Items stay GUIDs everywhere, so nothing that reads one
+changes, and two made items never stack. Its GUID comes from the place it was
+made at (`madeItemId`): the same world makes the same items, and making one
+twice gives back the first. Why not an instance beside the Form, with a list of
+overrides: some fifty places read an item as a GUID that leads to a Form, and
+each would have had to learn the second way.
+
 ### 2.3 Resolution
 `data/plugins/Resolver`: plugins in load order, last writer wins per field.
 A second `create` counts as a patch; a wrong type is skipped; the result does
@@ -216,8 +225,9 @@ baked `NavGrid`.
   restartFrom`): a place not visited since keeps what the older save said of it.
   A session patch goes over the loaded one field by field, because it only says
   what differs from the *resolved* reference, that save included.
-- **To build: items have no identity of their own.** `ItemStack` is a Form GUID
-  and a count.
+- **Made items** (§2.2) are written whole, defaults included, when a record of
+  the save names them (`appendMadeItems`): kept as long as somebody or something
+  holds them.
 
 **The world of a save** (`game/WorldIdentity`). The world is made again, never
 saved; `WorldStateForm` says which one it was: the seed, the versions of the
