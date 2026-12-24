@@ -28,7 +28,93 @@ Vec3 linearize(const Vec3& srgb) {
 // range and the filmic curve rolls them off instead of clipping.
 constexpr f32 kSunIntensity = 2.6f;
 
+const Vec3 kLuma { 0.299f, 0.587f, 0.114f };
+
+// The dome in the palette's own levels: the air's scattering by day, the
+// painted hours where they are lovelier than the truth — the gold of a low
+// sun, the indigo of dusk — and the night, which has no sun to scatter.
+void paintScattered(SkySystem::SkyState& state, f32 elevation,
+                    const ScatteredSky& now) {
+    static const f32 kNoonLight =
+        glm::dot(atmosphere::sunTransmittance(1.0f), kLuma);
+    static const f32 kNoonSky =
+        glm::dot(Vec3 { atmosphere::scatter(1.0f).table[33] }, kLuma);
+    // The eye makes up for part of what a sinking sun takes away, in the sun
+    // and in the sky alike.
+    const f32 overhead = glm::dot(Vec3 { now.table[33] }, kLuma);
+    const f32 lift = glm::clamp(
+        std::pow(kNoonSky / glm::max(overhead, 1.0e-6f), 0.3f), 1.0f, 3.0f);
+    const f32 level = kSunIntensity / kNoonLight * lift;
+    // Under the truth: the screen has a tenth of the range between a sky and
+    // the shade under a tree. hand-tuned
+    constexpr f32 kSkyLevel = 0.6f;
+    const f32 irradiance = level * glm::pi<f32>() * kSkyLevel;
+    const f32 daySky = glm::smoothstep(0.0f, 0.34f, elevation);
+    const f32 daySun = glm::smoothstep(0.05f, 0.50f, elevation);
+
+    // The painted gradient is a polynomial of the azimuth too: it fits the
+    // same table exactly, its glow around the sun taking the haze's place.
+    const SkySystem::SkyState painted = state;
+    const Vec3 turned = painted.horizonColor - painted.horizonFarColor;
+    for (u32 row = 0; row < ScatteredSky::kRows; ++row) {
+        const f32 x = static_cast<f32>(row) / (ScatteredSky::kRows - 1);
+        const f32 low = std::pow(1.0f - x * x, 2.5f);
+        const Vec3 terms[3] {
+            glm::mix(painted.zenithColor,
+                     painted.horizonFarColor + turned * 0.25f, low),
+            turned * (0.5f * low), turned * (0.25f * low)
+        };
+        for (u32 term = 0; term < 3; ++term) {
+            const u32 at = row * 3 + term;
+            state.dome.table[at] =
+                glm::mix(Vec4 { terms[term], 0.0f },
+                         now.table[at] * irradiance, daySky);
+        }
+        state.dome.haze[row] =
+            glm::mix(Vec4 { painted.glowColor * 0.14f, 0.0f },
+                     now.haze[row] * irradiance, daySky);
+    }
+    state.sunColor =
+        glm::mix(painted.sunColor,
+                 atmosphere::sunTransmittance(elevation) * level, daySun);
+
+    const Vec3 toward = glm::normalize(Vec3 {
+        state.sunDirection.x, 0.0f, state.sunDirection.z });
+    const auto low = [&](f32 side) {
+        // Across the sun's way, so that its glow does not count as horizon.
+        const Vec3 across { -toward.z, 0.0f, toward.x };
+        return state.radiance(glm::normalize(
+            toward * side + across * 0.6f + Vec3 { 0.0f, 0.06f, 0.0f }));
+    };
+    state.zenithColor = state.radiance({ 0.0f, 1.0f, 0.0f });
+    state.horizonColor = low(1.0f);
+    state.horizonFarColor = low(-1.0f);
+}
+
 } // namespace
+
+Vec3 SkySystem::SkyState::radiance(const Vec3& dir) const {
+    if (scattered) {
+        return dome.radiance(dir, sunDirection);
+    }
+    const Vec2 sunH { sunDirection.x, sunDirection.z };
+    const Vec2 dirH { dir.x, dir.z };
+    const f32 sunward =
+        glm::dot(dirH / glm::max(glm::length(dirH), 1e-4f),
+                 sunH / glm::max(glm::length(sunH), 1e-4f)) *
+            0.5f +
+        0.5f;
+    const Vec3 horizon =
+        glm::mix(horizonFarColor, horizonColor, sunward * sunward);
+    const f32 horizonT =
+        std::pow(1.0f - glm::clamp(dir.y, 0.0f, 1.0f), 2.5f);
+    Vec3 color = glm::mix(zenithColor, horizon, horizonT);
+    const f32 sunAmount = glm::max(glm::dot(dir, sunDirection), 0.0f);
+    const f32 lowSun = 1.0f - glm::smoothstep(0.05f, 0.35f, sunDirection.y);
+    color += glowColor * (std::pow(sunAmount, 24.0f) * 0.30f);
+    color += glowColor * (std::pow(sunAmount, 5.0f) * 0.24f * lowSun);
+    return color;
+}
 
 SkySystem::SkyState SkySystem::evaluate() const { return evaluate(Weather {}); }
 
@@ -107,6 +193,17 @@ SkySystem::SkyState SkySystem::evaluate(const Weather& weather) const {
     ambient = glm::mix(ambient, duskAmbient, twilight * 0.45f);
     state.ambientColor = linearize(ambient);
 
+    if (scatteredSky) {
+        state.scattered = true;
+        // The sun moves little between two frames: the last sky serves until
+        // it has turned by a twentieth of a degree.
+        if (std::abs(elevation - scatteredFor) > 0.0009f) {
+            scatteredNow = atmosphere::scatter(elevation);
+            scatteredFor = elevation;
+        }
+        paintScattered(state, elevation, scatteredNow);
+    }
+
     // Overcast: heavy cover eats the direct sun first (real overcast light is
     // all-diffuse), grays the sky toward its own luminance, and dims the
     // ambient a little — the world turns gloomy, not just spotted.
@@ -123,6 +220,22 @@ SkySystem::SkyState SkySystem::evaluate(const Weather& weather) const {
         state.zenithColor = grayed(state.zenithColor);
         state.horizonColor = grayed(state.horizonColor);
         state.horizonFarColor = grayed(state.horizonFarColor);
+        if (state.scattered) {
+            // The same greying, written for a polynomial's terms: linear,
+            // but for its constant, which the first one alone takes.
+            const f32 much = overcast * 0.65f;
+            for (u32 i = 0; i < std::size(state.dome.table); ++i) {
+                const Vec3 c { state.dome.table[i] };
+                const f32 luma = glm::dot(c, Vec3 { 0.299f, 0.587f, 0.114f });
+                state.dome.table[i] = {
+                    glm::mix(c, Vec3 { luma * 0.85f +
+                                       (i % 3 == 0 ? 0.015f : 0.0f) }, much),
+                    0.0f };
+            }
+            for (Vec4& haze : state.dome.haze) {
+                haze *= 1.0f - 0.55f * overcast;
+            }
+        }
         state.sunDiscIntensity *= 1.0f - 0.8f * overcast;
     }
 
@@ -138,9 +251,23 @@ SkySystem::SkyState SkySystem::evaluate(const Weather& weather) const {
         state.sunColor *= warmGain;
         state.glowColor *= warmGain;
         state.horizonColor *= warmGain;
+        // The dust that reddens an evening hangs low.
+        for (u32 row = 0; row < ScatteredSky::kRows; ++row) {
+            const f32 low = 1.0f - static_cast<f32>(row) /
+                                       (ScatteredSky::kRows - 1);
+            const Vec4 gain { glm::mix(Vec3 { 1.0f }, warmGain, low * low),
+                              0.0f };
+            for (u32 term = 0; term < 3; ++term) {
+                state.dome.table[row * 3 + term] *= gain;
+            }
+            state.dome.haze[row] *= Vec4 { warmGain, 0.0f };
+        }
     }
     state.sunColor *= weather.sunIntensity;
     state.glowColor *= weather.sunIntensity;
+    for (Vec4& haze : state.dome.haze) {
+        haze *= weather.sunIntensity;
+    }
     state.sunDiscIntensity *= weather.sunIntensity;
     state.ambientColor *= weather.ambientIntensity;
     if (weather.saturation != 1.0f) {
@@ -154,6 +281,16 @@ SkySystem::SkyState SkySystem::evaluate(const Weather& weather) const {
         resaturate(state.zenithColor);
         resaturate(state.horizonColor);
         resaturate(state.horizonFarColor);
+        for (Vec4& lane : state.dome.table) {
+            Vec3 c { lane };
+            resaturate(c);
+            lane = { c, 0.0f };
+        }
+        for (Vec4& lane : state.dome.haze) {
+            Vec3 c { lane };
+            resaturate(c);
+            lane = { c, 0.0f };
+        }
     }
     return state;
 }

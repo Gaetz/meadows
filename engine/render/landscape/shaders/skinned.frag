@@ -34,7 +34,7 @@ layout(location = 3) in vec3 vColor;
 layout(location = 0) out vec4 fragColor;
 
 void main() {
-    vec4 texel = texture(uAlbedo, vUv);
+    vec4 texel = texture(uAlbedo, vUv, uAaInfo.z);
     if (uMeshInfo.z > 0.0 && texel.a < uMeshInfo.z) {
         discard;
     }

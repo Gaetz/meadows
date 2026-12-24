@@ -134,7 +134,14 @@ static_assert(offsetof(FrameUniforms, farHorizonInfo) == 2544);
 static_assert(offsetof(FrameUniforms, cloudSheetInfo) == 2560);
 static_assert(offsetof(FrameUniforms, heathInfo) == 2576);
 static_assert(offsetof(FrameUniforms, steepInfo) == 2592);
-static_assert(sizeof(FrameUniforms) == 2608,
+static_assert(offsetof(FrameUniforms, stableViewProj) == 2608);
+static_assert(offsetof(FrameUniforms, aaInfo) == 2672);
+static_assert(offsetof(FrameUniforms, skyTable) == 2688);
+static_assert(offsetof(FrameUniforms, skyMie) == 3264);
+static_assert(offsetof(FrameUniforms, airInfo) == 3456);
+static_assert(offsetof(FrameUniforms, reflectInfo) == 3472);
+static_assert(offsetof(FrameUniforms, localExposureInfo) == 3488);
+static_assert(sizeof(FrameUniforms) == 3504,
               "FrameUniforms changed: regenerate frame_ubo.glsl and rewrite "
               "the offset list above (tests/FrameLanesTest.cpp prints both)");
 

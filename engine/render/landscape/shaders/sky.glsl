@@ -2,8 +2,32 @@
 // distant terrain with skyGradient() — the SAME function that paints the
 // dome — so far geometry dissolves into the sky at any time of day.
 
+// The scattered sky (render::ScatteredSky, Atmosphere.hpp): 12 heights, three
+// lanes each. KEEP IN SYNC with ScatteredSky::radiance.
+vec3 skyRow(int row, float a) {
+    return uSkyTable[row * 3].rgb +
+           (uSkyTable[row * 3 + 1].rgb + uSkyTable[row * 3 + 2].rgb * a) * a;
+}
+
+vec3 scatteredSky(vec3 dir) {
+    float at = sqrt(clamp(dir.y, 0.0, 1.0)) * 11.0;
+    int low = min(int(at), 10);
+    float f = at - float(low);
+    float a = dot(dir.xz, uSunDirection.xz) /
+              max(length(dir.xz) * length(uSunDirection.xz), 1.0e-6);
+    vec3 sky = max(mix(skyRow(low, a), skyRow(low + 1, a), f), vec3(0.0));
+    // The haze's lobe around the sun (Cornette-Shanks, g = 0.76).
+    float mu = dot(dir, uSunDirection.xyz);
+    float side = 1.5776 - 1.52 * mu;
+    float phase = 0.019561 * (1.0 + mu * mu) / (side * sqrt(side));
+    return sky + mix(uSkyMie[low].rgb, uSkyMie[low + 1].rgb, f) * phase;
+}
+
 // Sky color along a view direction, without the sun disc.
 vec3 skyGradient(vec3 dir) {
+    if (uAirInfo.w > 0.5) {
+        return scatteredSky(dir);
+    }
     // The warm horizon belongs to the sun's side of the sky; opposite it the
     // horizon has already gone to night. Blend by azimuthal alignment.
     vec2 sunH = uSunDirection.xz;
@@ -85,7 +109,14 @@ vec3 applyFog(vec3 color, vec3 worldPos, float cloudVis) {
     float mu = dot(viewDir, uSunDirection.xyz);
     // The sun lobe carries the full cloud pattern; the gradient only a
     // touch (shadowed distant air still sees most of the sky sideways).
-    vec3 fogColor = skyGradient(viewDir) * mix(0.9, 1.0, cloudVis) +
+    vec3 skyBehind = skyGradient(viewDir) * mix(0.9, 1.0, cloudVis);
+    // The clear air itself, before any fog: it takes the blue out of what is
+    // far and gives its own back, so the relief goes blue with distance.
+    vec3 airDepth = uAirInfo.rgb *
+                    (dist * exp(-max(midHeight - uTerrainInfo.x, 0.0) / 8000.0));
+    vec3 through = exp(-airDepth);
+    color = color * through + skyBehind * (1.0 - through);
+    vec3 fogColor = skyBehind +
                     uSunColor.rgb *
                         (pow(clamp(mu * 0.5 + 0.5, 0.0, 1.0),
                              uFogSunInfo.y) *

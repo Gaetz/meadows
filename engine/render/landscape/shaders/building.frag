@@ -23,6 +23,7 @@ layout(binding = 9) uniform sampler2DArray uMaterialOrm;
 #include "screengi.glsl"
 #include "surface_light.glsl"
 #include "building_layers.glsl"
+#include "sky_reflection.glsl"
 
 layout(std140, binding = 1) uniform ModelUbo {
     mat4 uModel;
@@ -140,14 +141,15 @@ void main() {
         w3 /= max(w3.x + w3.y + w3.z, 1.0e-5);
         vec3 sgn = vec3(nLocal.x < 0.0 ? -1.0 : 1.0, nLocal.y < 0.0 ? -1.0 : 1.0,
                         nLocal.z < 0.0 ? -1.0 : 1.0);
+        float mip = exp2(uAaInfo.z);
         Plane planes[3];
         // Looking along x: the texture's up is the wall's up.
-        planes[0] = Plane(p.zy, dFdx(p.zy), dFdy(p.zy), w3.x, vec3(0, 0, 1),
+        planes[0] = Plane(p.zy, mip * dFdx(p.zy), mip * dFdy(p.zy), w3.x, vec3(0, 0, 1),
                           vec3(0, 1, 0), vec3(sgn.x, 0, 0));
         // Along y (the flats of roofs, the tops): laid on x, z.
-        planes[1] = Plane(p.xz, dFdx(p.xz), dFdy(p.xz), w3.y, vec3(1, 0, 0),
+        planes[1] = Plane(p.xz, mip * dFdx(p.xz), mip * dFdy(p.xz), w3.y, vec3(1, 0, 0),
                           vec3(0, 0, 1), vec3(0, sgn.y, 0));
-        planes[2] = Plane(p.xy, dFdx(p.xy), dFdy(p.xy), w3.z, vec3(1, 0, 0),
+        planes[2] = Plane(p.xy, mip * dFdx(p.xy), mip * dFdy(p.xy), w3.z, vec3(1, 0, 0),
                           vec3(0, 1, 0), vec3(0, 0, sgn.z));
 
         // Parallax relief on the face the surface mostly looks along,
@@ -268,14 +270,20 @@ void main() {
     float spec = stylizedSpecBand(n, vWorldPos, diffuse) * (1.0 - roughness);
     // The mapped normal drives the direct terms; the GI keeps the
     // surface's own (the terrain's rule).
-    vec3 ambient =
-        interiorAmbient(surfaceSkyAmbient(nGeom, tl, cloudVis), nGeom);
+    vec3 sky = surfaceSkyAmbient(nGeom, tl, cloudVis);
+    vec3 ambient = interiorAmbient(sky, nGeom);
+    vec3 indirect =
+        screenGiAmbient(vWorldPos, giAmbient(vWorldPos, nGeom, ambient)) * ao;
     vec3 lit = albedo *
-               (screenGiAmbient(vWorldPos,
-                                giAmbient(vWorldPos, nGeom, ambient)) *
-                    ao +
+               (indirect +
                 uSunColor.rgb * ((diffuse + spec) * sun) +
                 localLights(vWorldPos, n));
+    if (uReflectInfo.x + uReflectInfo.y > 0.0) {
+        float wetness = clamp(uStormInfo.y, 0.0, 1.0) * (1.0 - uVegInfo.y);
+        lit += skyReflection(vWorldPos, n, mix(max(roughness, 0.3), 0.2,
+                                               wetness * 0.7),
+                             tl, cloudVis, indirect, sky, sun);
+    }
     // Alpha packs the relief for the screen-space displacement when
     // asked (0.5 flat .. ~0.99 crest), else the neutral 1.
     float alpha = uBuildingLook2.z > 0.5

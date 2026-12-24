@@ -160,9 +160,10 @@ The systems, in `engine/render/landscape/`:
 | `VegetationSystem` | trees, rocks, bushes, debris, plants, pebbles, outcrops (32 variants), masoned cliffs and their far shells |
 | `GrassSystem` | blades as geometry, 190 m |
 | `WaterSystem`, `WaterRenderer` | sea, lakes, rivers, live simulation |
-| `SkySystem`, `NoiseVolume`, `SkyAmbient` | palette, weather map, cloud map; the 128³ noise; the directional ambient |
+| `SkySystem`, `Atmosphere`, `NoiseVolume`, `SkyAmbient` | palette, weather map, cloud map; the air's scattering; the 128³ noise; the directional ambient |
 | `ShadowMapper`, `RadianceCascades`, `LightClusters` | sun cascades; global illumination; light lists per cell |
 | `PostFx`, `SsdmChain` | bloom, god rays, fog, mist, clouds, contact, SSAO, screen GI, exposure; screen relief |
+| `TemporalAa`, `LocalExposure` | the picture gathered over the frames at the window's size; the brightness grid (§3.7) |
 | `TerrainLightMap`, `TerrainShadeMap`, `TerrainPathMap`, `MistMap`, `HeightField` | worker-baked maps around the camera |
 | `BuildingMaterials` | material arrays of buildings and of dungeon rock |
 | `FireScorchMap`, `FxRenderer` | burnt ground; particles, flames, haze, trails |
@@ -199,7 +200,10 @@ field, and one row loads, saves and draws it (`game/ui/RenderTuningPanels`).
 11. Post: `skyclouds`, `bloom`, `godrays`, `volumetric`, `ssdm`, `contact`,
     `ssao`, `screenGi`, `mist`, `autoExpo`.
 12. GI chain recorded: `rcInject`, `rcBuild`, `rcExtend`, `rcMerge`.
-13. `composite`: tonemap, game UI in the same pass; ImGui after.
+13. `velocity` (before the post passes): what moves by itself writes its motion.
+14. `temporalAa`: the finished picture composed at the scene's size, then
+    gathered at the window's; `localExpo`: the brightness grid.
+15. `composite`: the screen's curve, game UI in the same pass; ImGui after.
 
 These names are the rows of `gpuperf` and of the F6 panel.
 
@@ -207,7 +211,8 @@ These names are the rows of `gpuperf` and of the F6 panel.
 costliest and it neither discards nor writes depth, so what stands in front
 rejects it first. The far rings draw last for the same reason.
 
-**The tonemap composes in this order**: SSAO and contact shadow on the surface,
+**The picture is composed in this order** (`scene_compose.glsl`, then
+`display.glsl` from the curve on): SSAO and contact shadow on the surface,
 sky clouds, mist, fog, bloom, god rays, exposure, underwater tint, filmic curve,
 grade, gamma. Far media first: the fog veils the mist, never the reverse.
 
@@ -296,7 +301,9 @@ thickness it crosses, or an ear would always shade itself.
   be neutral wherever the direct term is already zero: in cascade shadow, past
   the terminator, at a grazing sun. Grass neither casts nor receives them. Depth
   taps are nearest: a linear one at a thin edge invents an occluder.
-- **SSAO** (half-res, 0.7 m, faded out by 140 m) is for crevices only; larger
+- **SSAO** (half-res, 0.7 m, faded out by 140 m) is **off by default**: the
+  screen-space bounce darkens the same creases, and the ambient alone, where
+  this one darkens the sun too. On, it is for crevices only; larger
   occlusion belongs to the GI and the screen GI.
 - **Deferred rendering is rejected**: a style per surface type would need a fat
   G-buffer, cutout and transparency become special cases, the M1 would pay its
@@ -399,16 +406,38 @@ the light map's 1 536 m.
 
 #### Screen-space occlusion and bounce (`screengi.frag`)
 What stands on screen (walls, eaves, crowns) hides the ambient and sends back
-one bounce of its lit colour. Half-res, 2 directions × 6 steps by default, 3 m
-radius, faded out at 120 m.
+one bounce of its lit colour. Half-res, 3 m radius, faded out at 120 m; one
+direction × 8 steps a frame, the temporal anti-aliasing averaging them (two
+directions without it).
+- **A visibility bitmask, not a horizon**: the half-circle of each direction is
+  32 sectors of equal cosine weight, a sample fills those between its face and
+  its back, `screenGiThickness` (0.4 m) behind. A post hides what is behind it,
+  not all the sky above. **Mind the side**: a sample whose back dives under the
+  surface leaves by the side its depth leads to; taken by the other one, it
+  covers the whole sky and flat walls go black.
 - **Applied in the surface shaders, one frame late.** Forward rendering has no
   albedo buffer: composed over the finished image it could only darken
   everything, sun included. `screenGiAmbient()` finds the surface point through
   last frame's view.
 - Grass does not receive it, so the meadow stays one mass, but it hides and
   lights what stands in it (most wall feet of a village).
-- Limits: no test for what was just uncovered, no depth-aware upsample, uniform
-  thickness (a thin post hides like a wall).
+- Limits: no test for what was just uncovered, no depth-aware upsample.
+
+#### Reflections on ordinary matter (`sky_reflection.glsl`)
+Ground, stone, wood, leaves, walls and placed meshes mirror 4 % of what falls
+square on them and most of what grazes them (`skyReflection`). No cube map and
+no pass: the rough read the directional ambient along the mirrored ray, the wet
+read the dome itself, and the share of the sky a surface does not receive
+(GI, screen occlusion) is taken off its reflection too. One capped GGX
+highlight for the sun, under the surface's own shadow.
+- **Dry turf mirrors nothing**: it is a depth of blades, not a skin. At full
+  strength a meadow against the sun is a white sheet, and it is most of the
+  ground there is: not asking is also the saving.
+- **Leaves and blades let the sun through** when they stand between it and the
+  eye (`leafTranslucency`).
+- Contract: adds to the direct sun and the ambient, never to local lights nor
+  to the GI field; metal, skin, hair and eyes keep their own answers. Far rings
+  and impostors have none.
 
 ### 3.5 Volumetrics: fog as light
 The colour of the fog is its ambient in-scatter **plus** the sun's, times the
@@ -481,8 +510,23 @@ too coarse to hold. Half-res, 16 steps, temporal.
 ### 3.6 Sky, weather, clouds, far terrain, water, post
 
 #### Sky and weather
-Analytic day and night palette. The dome and the fog call the same
-`skyGradient`, which is why distance dissolves into the sky. `WeatherForm`
+**By day the sky is what the air scatters** (`Atmosphere`, after Hillaire 2020:
+Rayleigh, haze, ozone, many bounces), **by a low sun and by night the painted
+palette** (`SkySystem::evaluate`): the truth is paler than the gold of an
+evening and duller than its indigo. The two are crossfaded by the sun's height.
+- **A table, not a texture**: 12 heights × a polynomial of the angle to the
+  sun's azimuth (`uSkyTable`), computed on the CPU when the sun has moved
+  (0.1 ms). The painted gradient fits it exactly, so there is one sky for the
+  dome, the fog, the froxels, the ambient, the metal and the reflections, in C++
+  (`SkyState::radiance`) and in GLSL (`skyGradient`): change both.
+- **Its level is held under the truth** (0.6): the screen has a tenth of the
+  range between a sky and the shade under a tree.
+- **The clear air is a medium** (`airDensity`, 3 times the real one, for the
+  world is small): in `applyFog`, before the fog, it takes the blue out of what
+  is far and gives its own back. It is what makes far relief blue.
+
+The dome and the fog call the same `skyGradient`, which is why distance
+dissolves into the sky. `WeatherForm`
 records crossfade over about 30 s. **Wind and cloud phase are accumulated**, as
 a vector for the drift, never `time × speed`: a change of wind would make the
 pattern jump.
@@ -579,11 +623,64 @@ was 98 % of the pass; `ssdmwalk` forces it, to compare. Modes: off, half, full
 
 #### Post
 ACES curve; auto-exposure on a 64² log-luminance target with asymmetric
-adaptation, the exposure slider being its bias; bloom on 5 levels. The analytic
-grade is **off by default**, and so is the **cel look** (`stylized.glsl`,
-"Stylized lighting"): `stylizedDiffuse` and its kin then return the plain
-response. That look applies to the sun only: a torch pool cut by a hard step
-looks broken.
+adaptation, the exposure slider being its bias (its targets outlive a resize, or
+the eye starts again from the dark); bloom on 5 levels; half a step of noise
+before the 8 bits of the screen. The analytic grade is **off by default**, and
+so is the **cel look** (`stylized.glsl`, "Stylized lighting"):
+`stylizedDiffuse` and its kin then return the plain response. That look applies
+to the sun only: a torch pool cut by a hard step looks broken.
+
+### 3.7 Temporal anti-aliasing, upscaling, local exposure
+
+#### The history (`TemporalAa`)
+The scene is drawn through a view shifted by a fraction of a pixel, a new one
+each frame; the finished picture is gathered over the frames at the window's
+size, then shown. There is no other anti-aliasing. **The scene is drawn at the
+window's own size** (`renderScale` 1, the dev's choice): under it the same pass
+upscales, 3 ms saved at 0.8 and 6 at 0.67 on the M1, for a softer picture.
+- **Judge it in motion, on the window.** A still picture gathers dozens of frames
+  and is always sharp; a moving one reads its history between the pixels at every
+  frame, and that is where it goes to mud. What holds it: a bicubic read with its
+  corners (nine taps), a Lanczos gathering of the new frame, twice the weight for
+  a new frame when the picture moves, and a sharpening that follows the room its
+  neighbours leave (`present.frag`). Measured as the mean step between pixels in a
+  slow turn: 19 without it (jagged edges included), 19.7 at scale 1, 15.8 at 0.8,
+  13.7 at 0.67, against 6 to 7 for a five-tap read and a Gaussian.
+- **The history is kept squeezed under one** (`tame.glsl`): in plain light the
+  negative lobes of a sharp filter dig a black line along every roof against a
+  bright sky.
+- **What stands still is found through its depth** and the two cameras, both
+  taken from the eye in doubles (`reprojection`): kilometres from the origin the
+  world matrices are not good to a pixel's hundredth.
+- **What moves by itself writes its motion** (`recordVelocity`): characters,
+  moving meshes, and all that the eye holds, whose depth says nothing of its
+  motion on the screen. Drawn over the finished depth, with last frame's place
+  and pose.
+- **What sways or changes** (leaves, grass, water, fire) is caught by the colour
+  test: the history is pulled into the range of the new frame's nine samples,
+  wider when nothing moves, or thin blades flicker.
+- **Two views in the uniforms**: `uViewProj` is shifted, and is the one a depth
+  or a buffer of THIS frame goes with; a history kept over several frames is
+  stored and found under `uStableViewProj`.
+- **Every screen dither rolls** (`ignJitter`, `uAaInfo.w`): the noise becomes an
+  average. A new jittered pass gets it free.
+- **Surface textures take a mip bias** (`uAaInfo.z`): the render scale's, plus
+  `temporalMipBias` (0: at scale 1 a sharper mip costs and shows nothing). MoltenVK has no sampler bias, hence the argument in each
+  fetch, and the scaled gradients of `textureGrad`.
+- **Targets are resized before the uniforms are written**: the first frame of a
+  new size must know that it has no history. A broken value there would never
+  leave.
+- In `present.frag`, read by the texture coordinate: `gl_FragCoord` runs the
+  other way in the window than in a target, and the picture shows upside down.
+  `capture` reads the picture before that pass and cannot see it.
+
+#### Local exposure (`LocalExposure`)
+The broad brightness of a place is drawn toward the middle grey, the detail over
+it is kept: the sky does not burn, the wood does not go black. A bilateral grid
+(32×18 tiles × 16 levels of brightness), filled and smoothed by two small
+compute passes. Never more than a stop and a half: night stays night, a cave a
+cave. More than 0.2 on the dark side flattens a wood. It needs the temporal path
+(it reads its composed picture).
 
 ## 4. Performance
 
@@ -606,7 +703,13 @@ looks broken.
 - **Same view twice**: `look x z up tx tz [tup]`, `village n`, `settime h`,
   `weather n s` (give the seconds: the default crossfade outlasts a measure),
   `freeze` (holds the hour, the wind and the clouds), `where` (seed, map, spot),
-  `capture file.png` (960×540, read back from the GPU: no bloom, mist, fog volume, exposure or ImGui).
+  `capture file.png` (1440×810, read back from the GPU: the finished picture
+  without sharpening nor UI; with `taa off`, no bloom, mist or exposure either).
+- **Look at the window too** (`screencapture`): a capture stops before the last
+  pass.
+- **Switches**: `taa`, `renderscale`, `air`, `reflect`, `localexpo`, `screengi`,
+  `ssao`; `drift <deg/s> <m/s>` moves the camera by itself, for what only shows
+  in motion.
 - **What a part costs**: `leaveout veg|grass|ground|meshes|characters|far|sky`
   drops it from the main pass, `groundcast|vegcast|meshcast` from the cascades;
   alone it brings all back. The difference is the cost, on a tiled GPU too.
@@ -675,6 +778,23 @@ shadows.
 | High | 21.7 → 19.5 | 9.8 → 8.5 | 2.7 → 2.1 | 2.5 M → 1.5 M |
 | Village | 40.0 → 32.3 | 26.5 → 20.8 | 3.9 → 1.9 | 2.5 M → 1.1 M |
 
+**The six image techniques** (temporal anti-aliasing, bitmask occlusion, scattered
+sky, reflections, local exposure, uneven rock strata), 2026-12-24, scene at the
+window's size, all off → all on by the switches of §4.1: hills 34.8 → 37.8 ms,
+village 33.8 → 36.1. Where it goes:
+
+| Part | M1 |
+|---|---|
+| `compose` + `composite`, against the single `composite` of before | 1.0 against 0.7 |
+| `temporalAa` | 1.1 |
+| `localExpo` | 0.3 |
+| Reflections (main pass) | 0.5 to 1.0 |
+| Scattered sky (main pass) | 0.3 |
+| Bitmask, against the horizon pass and the SSAO | 0.3 saved |
+
+Not measured on the PC. An effect that is off costs nothing: its target holds the
+neutral value, cleared once (`PostFx::RenderTarget::neutral`).
+
 What else the frame holds at the spawn, by switching each off: Hi-Z culling
 saves 4.4 ms; the screen relief costs 2.1, the screen GI 1.5, the SSAO 1.4, the
 mist 0.9, contact shadows 0.3, sky clouds 0.1. **The radiance cascades cost the
@@ -699,7 +819,8 @@ Settled levers:
 
 | Idea | Verdict |
 |---|---|
-| Temporal upscaling, ground material cache, visibility buffer | closed on the RTX (ceiling 0.2 to 0.3 ms); open on a pixel-bound GPU, where `renderScale` comes first |
+| Temporal upscaling | built (§3.7), not used: 6 ms on the M1 at 0.67, 3 at 0.8, for a softer picture. No speed to gain on the RTX, where it runs at the window's own size as anti-aliasing |
+| Ground material cache, visibility buffer | closed on the RTX (ceiling 0.2 to 0.3 ms); open on a pixel-bound GPU |
 | Cached sun cascades | closed: without the ground the pass costs the same; its cost is trees, which sway and fade |
 | Depth pre-pass of the vegetation | refused on the M1: 1.4 to 2.4 ms **more**. Its vertices are drawn twice, and they are half its cost |
 | Far blades of grass on two segments instead of six | refused on the M1: 1.6 ms **more** in a meadow. Long thin triangles cost it more than the vertices saved |
@@ -769,7 +890,8 @@ follow the ring, for the day a cap hides somewhere:
 - **Screen relief by scatter** (§3.6). `ssdm_scatter.glsl` packs depth and
   source order in one key, so equal depths resolve as the former walk did.
 - **Render scale** (`renderScale`): the scene and its passes follow it, the
-  interface stays at the window's size.
+  interface stays at the window's size, the temporal pass makes up the pixels
+  (§3.7).
 
 ## 5. Light clusters, and the durable lessons
 Clustered lights, by the tags the code cites. Overview: §3.2.
@@ -958,18 +1080,20 @@ By effect on the image or the frame.
    pass, not the cascades (§3).
 6. **Depth-aware upsample of the screen GI**, and a test for what was just
    uncovered.
-7. **Dither before 8 bits** in the tonemap, against bands in skies and fog.
-8. **Colour grading as data**: a LUT per weather, hour and place, layered like
+7. **Colour grading as data**: a LUT per weather, hour and place, layered like
    any Form, in place of the analytic grade that is off.
-9. **Decals** (blood, burns), sorted transparency, animated material effects.
-10. **Temporal anti-aliasing.** It would also calm the crests at 20 km.
+8. **Decals** (blood, burns), sorted transparency, animated material effects.
+9. **The window at the screen's full density on macOS**: today each of its pixels
+   covers four of the Mac's. The temporal pass could fill them from the same
+   scene; its cost, that of a pass at the window's size, is to measure.
+10. **Nights**: under an open sky they are black without a torch.
 11. Smaller: glints of torches on stone, the moon as a shadowed light at night,
     mist lit through a mountain's shadow, caustics.
 
 **Frame**
-1. **The main pass on the M1** (§4.2): 18 to 21 ms of a 31 ms frame. What is
-   left is spread out: plants 8 (half vertices), ground 5, grass 5. The next big
-   lever is `renderScale`, or fewer blades and bushes, which is a matter of taste.
+1. **The main pass on the M1** (§4.2): 22 to 23 ms of a 37 ms frame. What is left
+   is spread out, half of it vertices, which the render scale does not touch:
+   plants first. Fewer blades and bushes is a matter of taste.
 2. **GI injection with lit torches**: 6 to 7 ms on the M1 in a crypt, against 1
    in the dark. Then the whole chain; the knobs are in the GI panel.
 3. **A dungeon's own mesh**: 6 to 7.6 ms of main pass on the M1, 120k to 190k
@@ -977,10 +1101,8 @@ By effect on the image or the frame.
 4. **`copyHizWater` indoors** (1.5 to 1.9 ms on the M1). With the screen relief
    on, the scene colour is copied twice a frame; check who still reads the first
    copy indoors. The depth copy is needed there (SSAO).
-5. **SSAO on top of the screen GI**: both darken creases, for 2.9 ms together on
-   the M1; nearly redundant on buildings. To judge by eye (`ssao 0`).
-6. **Cost of a 160 m interior reach**, never measured on its own.
-7. Light levels of detail: past some metres a torch could be only halo and
+5. **Cost of a 160 m interior reach**, never measured on its own.
+6. Light levels of detail: past some metres a torch could be only halo and
    bloom.
 
 **Backend**

@@ -82,6 +82,19 @@ void hexBark(vec2 uv, out vec2 offA, out vec2 offB, out vec2 w) {
     w /= (w.x + w.y);
 }
 
+// The normal-height map over the lattice, for a plane of weight `share`: a
+// plane the surface does not face is worth no fetch.
+vec4 formTap(vec2 uv, vec2 dx, vec2 dy, float share) {
+    if (share < 0.02) {
+        return vec4(0.5, 0.5, 1.0, 0.5);
+    }
+    vec2 offA, offB, w;
+    hexBark(uv, offA, offB, w);
+    vec4 tap = textureGrad(uBarkNrm, uv + offA, dx, dy) * w.x;
+    return w.y < 0.03 ? tap / w.x
+                      : tap + textureGrad(uBarkNrm, uv + offB, dx, dy) * w.y;
+}
+
 // Shades one fragment of flagged matter: replaces the base colour and the
 // shading normal, returns the material's height (0..1, 0.5 = the surface
 // level) for the screen-space relief and the deposits.
@@ -134,9 +147,10 @@ float triplanarMatter(inout vec3 baseColor, inout vec3 shadeN) {
     hexBark(uvx, xoA, xoB, xw);
     hexBark(uvy, yoA, yoB, yw);
     hexBark(uvz, zoA, zoB, zw);
-    vec2 gxx = dFdx(uvx), gxy = dFdy(uvx);
-    vec2 gyx = dFdx(uvy), gyy = dFdy(uvy);
-    vec2 gzx = dFdx(uvz), gzy = dFdy(uvz);
+    float mipScale = exp2(uAaInfo.z);
+    vec2 gxx = dFdx(uvx) * mipScale, gxy = dFdy(uvx) * mipScale;
+    vec2 gyx = dFdx(uvy) * mipScale, gyy = dFdy(uvy) * mipScale;
+    vec2 gzx = dFdx(uvz) * mipScale, gzy = dFdy(uvz) * mipScale;
     // Normal-height taps (unshifted): the height drives the offset,
     // the normals perturb through per-plane axis frames.
     vec4 nhx = textureGrad(uBarkNrm, uvx + xoA, gxx, gxy) * xw.x +
@@ -169,21 +183,19 @@ float triplanarMatter(inout vec3 baseColor, inout vec3 shadeN) {
         uMatter.x > 0.5 ? vLuma : min(vLuma * 2.6, 1.4);
     baseColor = bark * uBarkTintTile.rgb * vertexShade;
     // The form: breaks and hollows of several metres over a face the
-    // mesh leaves flat. One tap per plane, no lattice — a tile of form
-    // spans more than a block.
+    // mesh leaves flat, over the same lattice as the grain: a wall holds
+    // dozens of its tiles, and showed them.
     vec3 formN = vec3(0.0);
     if (uMatter3.x > 0.0) {
         float ratio = uMatter3.x;
         float formTile = barkTile * ratio;
         const vec2 kFormShift = vec2(0.37, 0.61);
-        vec4 fhx = textureGrad(uBarkNrm,
-                               band * (ppos.zy * formTile) + kFormShift,
-                               gxx * ratio, gxy * ratio);
-        vec4 fhy = textureGrad(uBarkNrm, ppos.xz * formTile + kFormShift,
-                               gyx * ratio, gyy * ratio);
-        vec4 fhz = textureGrad(uBarkNrm,
-                               band * (ppos.xy * formTile) + kFormShift,
-                               gzx * ratio, gzy * ratio);
+        vec4 fhx = formTap(band * (ppos.zy * formTile) + kFormShift,
+                           gxx * ratio, gxy * ratio, bw.x);
+        vec4 fhy = formTap(ppos.xz * formTile + kFormShift, gyx * ratio,
+                           gyy * ratio, bw.y);
+        vec4 fhz = formTap(band * (ppos.xy * formTile) + kFormShift,
+                           gzx * ratio, gzy * ratio, bw.z);
         vec2 fx = bandBack * (fhx.xy * 2.0 - 1.0);
         vec2 fy = fhy.xy * 2.0 - 1.0;
         vec2 fz = bandBack * (fhz.xy * 2.0 - 1.0);

@@ -39,10 +39,13 @@ vec3 depthSurfaceNormal(sampler2D depthTex, vec2 uv, vec2 texel,
 }
 
 // Interleaved Gradient Noise (Jimenez): structured screen-space dither
-// that filters out smoothly — white noise reads as ink blotches.
+// that filters out smoothly — white noise reads as ink blotches. It rolls
+// from frame to frame when a temporal pass is there to average it
+// (uAaInfo.w), and stands still otherwise.
 float ignJitter(vec2 pixel) {
     return fract(52.9829189 *
-                 fract(0.06711056 * pixel.x + 0.00583715 * pixel.y));
+                     fract(0.06711056 * pixel.x + 0.00583715 * pixel.y) +
+                 uAaInfo.w);
 }
 
 // Golden-ratio-rolled IGN for the temporal EMA passes: the pattern

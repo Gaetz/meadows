@@ -24,20 +24,27 @@ vec3 rockFace(vec3 albedo, vec3 geoN, vec3 worldPos, float height) {
                    mix(vec3(0.95, 1.0, 1.06), vec3(1.07, 1.0, 0.90), warm);
     albedo *= mix(vec3(1.0), patches, uMatter4.y);
 
-    // Strata: beds of uneven thickness that roll a little, each of its
-    // own tone, a dark seam where two meet.
+    // Strata: beds that roll a little, each of its own tone, a dark seam
+    // where two meet. Evenly thick, they read as lined paper from afar: a
+    // bed swells and thins several times over up the wall, some seams are
+    // deep and others hardly there, and none runs unbroken along the face.
     float bedY = worldPos.y + dot(worldPos.xz, vec2(0.05, 0.03)) +
                  (wanderValue01(worldPos.xz * (1.0 / 23.0)) - 0.5) * 3.0;
-    float bed = bedY * (1.0 / 2.6);
-    bed += wanderValue01(vec2(bed * 0.37, 5.0)) * 1.5;
+    float bed = bedY * (1.0 / 4.4);
+    bed += wanderValue01(vec2(bed * 0.21, 5.0)) * 3.2 +
+           wanderValue01(vec2(bed * 0.83, 9.0)) * 0.9;
     float bedId = floor(bed);
     float inBed = bed - bedId;
     float tone = wanderLattice(int(bedId), 7);
     float seam = 1.0 - smoothstep(0.0, 0.07, min(inBed, 1.0 - inBed) +
                                                  (height - 0.5) * 0.06);
     float strata = uMatter4.z * wall;
-    albedo *= mix(1.0, 0.72 + 0.56 * tone, strata);
-    albedo *= 1.0 - seam * 0.5 * strata;
+    float deep = wanderLattice(int(bedId + (inBed > 0.5 ? 1.0 : 0.0)), 19);
+    float runs = wanderValue01(worldPos.xz * (1.0 / 13.0) +
+                               vec2(bedId * 7.3, bedId * 3.1));
+    seam *= deep * deep * smoothstep(0.25, 0.6, runs);
+    albedo *= mix(1.0, 0.74 + 0.52 * tone, strata);
+    albedo *= 1.0 - seam * 0.6 * strata;
 
     // Streaks: narrow across the face, long down it. Read along x on a
     // face turned to z and along z on one turned to x.

@@ -330,6 +330,34 @@ inline constexpr WorldLane<RenderTuning, f32> kScreenGiLook[] = {
     { &RenderTuning::screenGiBounce, &Tuning::screenGiBounce, "Screen bounce: light" },
     { &RenderTuning::screenGiRadius, &Tuning::screenGiRadius, "Screen bounce: radius (m)" },
     { &RenderTuning::screenGiDistance, &Tuning::screenGiDistance, "Screen bounce: max distance (m)" },
+    { &RenderTuning::screenGiThickness, &Tuning::screenGiThickness, "Screen bounce: thickness (m)" },
+};
+inline constexpr WorldLane<RenderTuning, bool> kScatteredSky[] = {
+    { &RenderTuning::scatteredSky, &Tuning::scatteredSky, "Sky scattered by the air (A/B)" },
+};
+inline constexpr WorldLane<RenderTuning, f32> kScatteredSkyLook[] = {
+    { &RenderTuning::airDensity, &Tuning::airDensity, "Air thickness (1 = real)" },
+};
+inline constexpr WorldLane<RenderTuning, f32> kReflections[] = {
+    { &RenderTuning::reflectSky, &Tuning::reflectSky, "Matter mirrors the sky" },
+    { &RenderTuning::reflectSun, &Tuning::reflectSun, "Matter mirrors the sun" },
+    { &RenderTuning::leafTranslucency, &Tuning::leafTranslucency, "Light through leaves" },
+};
+inline constexpr WorldLane<RenderTuning, bool> kTemporalAa[] = {
+    { &RenderTuning::temporalAa, &Tuning::temporalAa, "Temporal anti-aliasing (A/B)" },
+};
+inline constexpr WorldLane<RenderTuning, f32> kTemporalAaLook[] = {
+    { &RenderTuning::renderScale, &Tuning::renderScale, "Render scale" },
+    { &RenderTuning::temporalSharpening, &Tuning::temporalSharpening, "Temporal: sharpening" },
+    { &RenderTuning::temporalMipBias, &Tuning::temporalMipBias, "Temporal: texture sharpness" },
+};
+inline constexpr WorldLane<RenderTuning, bool> kLocalExposure[] = {
+    { &RenderTuning::localExposure, &Tuning::localExposure, "Local exposure (A/B)" },
+};
+inline constexpr WorldLane<RenderTuning, f32> kLocalExposureLook[] = {
+    { &RenderTuning::localShadows, &Tuning::localShadows, "Local exposure: dark places lifted" },
+    { &RenderTuning::localHighlights, &Tuning::localHighlights, "Local exposure: bright places held" },
+    { &RenderTuning::localDetail, &Tuning::localDetail, "Local exposure: detail" },
 };
 inline constexpr WorldLane<RenderTuning, i32> kScreenGiCost[] = {
     { &RenderTuning::screenGiSlices, &Tuning::screenGiSlices, "Screen bounce: directions" },

@@ -53,6 +53,7 @@ layout(binding = 18) uniform sampler2DArray uGroundSplatNormal;
 #include "terrainlight.glsl"
 layout(binding = 3) uniform sampler2D uScreenGi; // 14 = the bark's normals
 #include "screengi_apply.glsl"
+#include "sky_reflection.glsl"
 
 layout(location = 0) in vec3 vNormal;
 layout(location = 1) in vec3 vColor;
@@ -101,8 +102,8 @@ void main() {
         if (vBurn > 0.98) {
             discard; // a consumed canopy: nothing left of the card
         }
-        vec2 mask = texture(uLeafMask, vCardUv).ra;
-        float lod = textureQueryLod(uLeafMask, vCardUv).x;
+        vec2 mask = texture(uLeafMask, vCardUv, uAaInfo.z).ra;
+        float lod = textureQueryLod(uLeafMask, vCardUv).x + uAaInfo.z;
         float solid = smoothstep(uLeafLodInfo.x, uLeafLodInfo.y, lod);
         if (mix(mask.y, 1.0, solid) < 0.5) {
             discard;
@@ -137,12 +138,12 @@ void main() {
     vec3 shadeN = normalize(vNormal);
 #ifdef PROP_TEXTURED
     if (hasPropUv(vPropUv)) {
-        vec4 texel = texture(uLeafMask, vPropUv);
+        vec4 texel = texture(uLeafMask, vPropUv, uAaInfo.z);
         if (texel.a < 0.5) {
             discard;
         }
         baseColor = texel.rgb * vColor;
-        vec4 texN = texture(uPropNormal, vPropUv);
+        vec4 texN = texture(uPropNormal, vPropUv, uAaInfo.z);
         // Scanned props with a merged displacement carry their SSDM
         // height in the normal's alpha (255 = none — the guard).
         if (texN.a < 0.995) {
@@ -228,10 +229,28 @@ void main() {
     // trees get its narrower sky and the light its slopes send back.
     vec4 tl = terrainLight(vWorldPos);
     shadow *= tl.x;
-    vec3 lit =
-        albedo * (screenGiAmbient(vWorldPos,
-                                  surfaceSkyAmbient(n, tl, cloudVis)) +
-                  uSunColor.rgb * (diffuse * shadow));
+    vec3 sky = surfaceSkyAmbient(n, tl, cloudVis);
+    vec3 indirect = screenGiAmbient(vWorldPos, sky);
+    vec3 lit = albedo * (indirect + uSunColor.rgb * (diffuse * shadow));
+    if (uReflectInfo.x + uReflectInfo.y > 0.0) {
+        // Leaves are waxed; bark, stone and soil are not.
+        float roughness = 0.8;
+#ifdef PROP_CARDS
+        bool leaf = hasCardUv(vCardUv);
+        roughness = leaf ? 0.5 : roughness;
+        // A leaf between the eye and the sun lights up from inside.
+        if (leaf) {
+            float facing = clamp(
+                dot(normalize(vWorldPos - uCameraPos.xyz), uSunDirection.xyz),
+                0.0, 1.0);
+            lit += albedo * vec3(1.0, 1.0, 0.35) * uSunColor.rgb *
+                   (0.6 * facing * facing * facing * shadow * uReflectInfo.z);
+        }
+#endif
+        roughness = mix(roughness, 0.3, 0.7 * clamp(uStormInfo.y, 0.0, 1.0));
+        lit += skyReflection(vWorldPos, n, roughness, tl, cloudVis, indirect,
+                             sky, shadow);
+    }
     // Stepped rim against the sky — canopies pop off the
     // background (moved here from the removed leaf-card pass).
     lit += albedo * stylizedRim(n, vWorldPos) * uSunColor.rgb * shadow;

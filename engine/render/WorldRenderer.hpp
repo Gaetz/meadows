@@ -29,6 +29,8 @@
 #include "engine/render/landscape/MistMap.hpp"
 #include "engine/render/landscape/FrameCapture.hpp"
 #include "engine/render/landscape/NoiseVolume.hpp"
+#include "engine/render/landscape/LocalExposure.hpp"
+#include "engine/render/landscape/TemporalAa.hpp"
 #include "engine/render/landscape/TerrainLightMap.hpp"
 #include "engine/render/landscape/FireScorchMap.hpp"
 #include "engine/render/landscape/BuildingMaterials.hpp"
@@ -339,6 +341,7 @@ public:
     render::PostFx& postFxSystem() { return postFx; }
     const render::PostFx& postFxSystem() const { return postFx; }
     render::SsdmChain& ssdmChain() { return ssdm; }
+    render::TemporalAa& temporalAntiAliasing() { return temporalAa; }
     // CPU horizon culling: the rebake drift knob + the occluded count.
     render::ChunkOcclusion& chunkOcclusion() { return occlusion; }
     const render::ChunkOcclusion& chunkOcclusion() const {
@@ -395,6 +398,14 @@ public:
         // window, the UI stays at the window's. Recreate keyed on the
         // applied size.
         f32 renderScale { 1.0f };
+        // Temporal anti-aliasing (TemporalAa): the scene drawn through a
+        // view shifted by a new fraction of a pixel each frame, gathered
+        // at the window's size. What makes a renderScale under 1 sharp.
+        bool temporalAa { true };
+        // Mip bias of the surface textures under it, added to the one the
+        // render scale asks for.
+        f32 temporalMipBias { 0.0f };
+        f32 temporalSharpening { 0.8f };
         bool gpuOcclusion { true }; // Hi-Z compute culling (A/B)
         // GPU-driven terrain path (docs/RENDERING.md §6.0): the cull's
         // commands drive drawIndexedIndirect — no CPU verdict on this path.
@@ -420,6 +431,22 @@ public:
         // A/B: the ambient follows the surface normal, derived from the
         // sky (render::SkyAmbient), vs one colour for every direction.
         bool skyAmbient { true };
+        // How much thicker than the real one the clear air is: the world is
+        // smaller than ours, its far mountains nearer.
+        f32 airDensity { 3.0f };
+        // The clear sky as the air scatters it, against the painted gradient.
+        bool scatteredSky { true };
+        // Reflections on ordinary matter (sky_reflection.glsl): the sky's
+        // strength, the sun's, and the light that comes through leaves.
+        f32 reflectSky { 1.0f };
+        f32 reflectSun { 0.7f };
+        f32 leafTranslucency { 1.0f };
+        // Local exposure (LocalExposure): how far dark areas are lifted and
+        // bright ones held, and what is given back to the detail.
+        bool localExposure { true };
+        f32 localShadows { 0.15f };
+        f32 localHighlights { 0.3f };
+        f32 localDetail { 1.15f };
         f32 skyAmbientTint { 0.5f };  // 0 authored hue .. 1 the sky's colours
         f32 skyAmbientEnergy { 0.5f }; // 0 authored level .. 1 the sky's
         Vec3 skyAmbientGround { 0.13f, 0.12f, 0.08f }; // ground return
@@ -436,8 +463,11 @@ public:
         f32 screenGiBounce { 1.0f };
         f32 screenGiRadius { 3.0f };     // gather radius (m)
         f32 screenGiDistance { 120.0f }; // faded out past this (m)
-        i32 screenGiSlices { 2 };        // screen directions per pixel
-        i32 screenGiSteps { 6 };         // steps per half direction
+        // Screen directions per pixel (at least two without the temporal
+        // anti-aliasing, which averages one a frame).
+        i32 screenGiSlices { 1 };
+        i32 screenGiSteps { 8 };         // steps per half direction
+        f32 screenGiThickness { 0.4f };  // depth of what the screen shows (m)
         bool terrainLight { true }; // worker-baked terrain sun/sky map
         bool farTerrain { true };   // distant silhouettes (§3.6)
         // A/B: the far rings' baked horizons (far_horizon.glsl) — the
@@ -522,9 +552,10 @@ public:
         bool cascadeDebug { false };
         bool reflections { true };
         bool contactShadows { true };
-        // Half-res SSAO (ssao.frag): contact-scale crevice darkening —
-        // the realistic-branch companion of the material relief.
-        bool ssao { true };
+        // Half-res SSAO (ssao.frag): contact-scale crevice darkening. Off:
+        // the screen-space bounce darkens the same creases, and only the
+        // ambient, where this one darkens the sun too.
+        bool ssao { false };
         f32 ssaoStrength { 0.85f };
         f32 ssaoRadius { 0.7f };
         // SSDM (ssdm_*.frag — Lobel 2008): screen-space scatter of the
@@ -621,7 +652,8 @@ private:
     static const SystemEntry kSystems[];
 
     // Offscreen color+depth target at window size, recreated on resize.
-    void ensureOffscreenTarget(rhi::Device& device, u32 width, u32 height);
+    void ensureOffscreenTarget(rhi::Device& device, u32 width, u32 height,
+                               u32 windowWidth, u32 windowHeight);
     void destroyOffscreenTarget(rhi::Device& device);
     // Pipeline recipes too long to read inline at their draw site; each
     // is a WatchedPipeline::ensure (first build + shader hot reload).
@@ -857,6 +889,17 @@ private:
     void uploadInstances(engine::FrameContext& frame,
                          const render::RenderSnapshot& snapshot,
                          const render::Camera3D& camera);
+    // Where a drawn thing stood last frame, for the temporal anti-aliasing.
+    // `moves` = its own motion must be written this frame.
+    struct Motion {
+        core::Guid model {};
+        bool fromEye { false };
+        bool known { false };
+        bool moves { false };
+        Mat4 placed { 1.0f };
+        Mat4 before { 1.0f };
+        void follow(const core::Guid& what, bool heldByEye, const Mat4& now);
+    };
     struct MeshDraw {
         rhi::UniqueBuffer ubo;
         ModelUniforms written; // what `ubo` holds
@@ -865,6 +908,7 @@ private:
         core::Guid material {};
         rhi::UniqueBindGroup casterGroup; // ubo at binding 4
         rhi::UniqueBindGroup plainGroup;  // the ubo alone (buildings)
+        Motion motion;
     };
     vector<MeshDraw> meshDraws;
     WatchedPipeline meshPipeline;
@@ -883,6 +927,10 @@ private:
         rhi::UniqueBuffer modelUbo {};
         rhi::UniqueBindGroup group {};
         rhi::UniqueBindGroup casterGroup {}; // ubo b4 + palette b2
+        Motion motion;
+        vector<Mat4> palette; // what paletteSsbo holds
+        rhi::UniqueBuffer previousPaletteSsbo {};
+        rhi::UniqueBindGroup velocityGroup {}; // ubo b1, palettes b2 and b3
         // One per SkinnedPart: its tint and its albedo.
         struct Part {
             rhi::UniqueBuffer ubo {};
@@ -968,6 +1016,16 @@ private:
     rhi::UniqueTexture sceneColorCopy;
     rhi::UniqueTexture sceneDepthCopy;
     rhi::UniqueBindGroup waterSceneBindGroup;
+    render::TemporalAa temporalAa;
+    render::LocalExposure localExposure;
+    // Whether THIS frame goes through it (decided once, in render()).
+    bool temporalActive { false };
+    WatchedPipeline velocityMeshPipeline;
+    WatchedPipeline velocitySkinnedPipeline;
+    void recordVelocity(engine::FrameContext& frame,
+                        const render::RenderSnapshot& snapshot,
+                        const RenderView& view,
+                        const render::Frustum& viewFrustum);
     // SSDM scatter chain (landscape/SsdmChain.hpp) over the scene
     // copies; its targets follow the offscreen target, so a mode change
     // is one of the target's recreation keys (the reflectionScale
@@ -992,6 +1050,8 @@ private:
     u32 sceneHeight(const engine::FrameContext& frame) const;
     u32 offscreenWidth { 0 };
     u32 offscreenHeight { 0 };
+    u32 offscreenWindowWidth { 0 };
+    u32 offscreenWindowHeight { 0 };
 };
 
 } // namespace render

@@ -94,6 +94,14 @@ void main() {
                     uSunColor.rgb *
                         ((diffuse + scatter) * shadow * tl.x)) +
                uSunColor.rgb * sheen * ao * shadow * tl.x;
+    if (uReflectInfo.z > 0.0) {
+        // The light that comes through a blade. What it mirrors is the sheen
+        // above: the sky's share would be lost in the meadow.
+        float facing = clamp(dot(viewDir, uSunDirection.xyz), 0.0, 1.0);
+        lit += albedo * vec3(1.0, 1.0, 0.4) * uSunColor.rgb *
+               (0.5 * facing * facing * facing * vT * shadow * tl.x *
+                uReflectInfo.z);
+    }
     lit += fireEmber(fireCharred, fireGlow, vWorldPos.xz) * 0.4;
 
     // Scene-alpha contract (tonemap.frag): 0 = this pixel does NOT

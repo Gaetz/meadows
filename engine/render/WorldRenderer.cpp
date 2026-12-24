@@ -324,6 +324,23 @@ const WorldRenderer::SystemEntry WorldRenderer::kSystems[] = {
           r.postFx.refreshPipelines(d, *r.shaders);
       },
       nullptr },
+    { "temporalAa", &Mounted::postFx,
+      [](WorldRenderer& r, rhi::Device& d, core::JobSystem&) {
+          r.localExposure.create(d, *r.shaders);
+          r.temporalAa.create(d, *r.shaders);
+          for (const char* name : { "velocity_mesh", "velocity_skinned" }) {
+              r.shaders->load(name, { render::kFrameUbo, { "ModelUbo", 1 } });
+          }
+      },
+      [](WorldRenderer& r, rhi::Device& d) {
+          r.temporalAa.destroy(d);
+          r.localExposure.destroy(d);
+      },
+      [](WorldRenderer& r, rhi::Device& d) {
+          r.temporalAa.refreshPipelines(d, *r.shaders);
+          r.localExposure.refreshPipelines(d, *r.shaders);
+      },
+      nullptr },
     { "gpuOcclusion", &Mounted::gpuOcclusion,
       [](WorldRenderer& r, rhi::Device& d, core::JobSystem&) {
           r.gpuOcclusion.create(d, *r.shaders);
@@ -638,9 +655,11 @@ u32 WorldRenderer::sceneHeight(const engine::FrameContext& frame) const {
 }
 
 void WorldRenderer::ensureOffscreenTarget(rhi::Device& device, u32 width,
-                                           u32 height) {
+                                           u32 height, u32 windowWidth,
+                                           u32 windowHeight) {
     if (offscreenFb.id() != 0 && offscreenWidth == width &&
-        offscreenHeight == height &&
+        offscreenHeight == height && offscreenWindowWidth == windowWidth &&
+        offscreenWindowHeight == windowHeight &&
         appliedReflectionScale == tuning.reflectionScale &&
         appliedSsdmMode == tuning.ssdmMode) {
         return;
@@ -717,6 +736,10 @@ void WorldRenderer::ensureOffscreenTarget(rhi::Device& device, u32 width,
     }
 
     if (mounted.postFx) {
+        temporalAa.resize(device, width, height, windowWidth, windowHeight,
+                          offscreenDepth, sceneDepthCopy,
+                          localExposure.grid());
+        localExposure.bindScene(device, temporalAa.composedTexture());
         postFx.resize(device, width, height, offscreenColor, sceneColorCopy,
                       sceneDepthCopy);
         rebuildReceiverGroup(device);
@@ -794,9 +817,14 @@ void WorldRenderer::ensureOffscreenTarget(rhi::Device& device, u32 width,
                               .sampler = blitSampler } } }) };
     }
     frameCapture.bindTargets(device, offscreenColor,
-                             postFx.skyCloudsTexture(), blitSampler);
+                             postFx.skyCloudsTexture(),
+                             { temporalAa.result(0), temporalAa.result(1) },
+                             localExposure.grid(),
+                             blitSampler);
     offscreenWidth = width;
     offscreenHeight = height;
+    offscreenWindowWidth = windowWidth;
+    offscreenWindowHeight = windowHeight;
     LOG_INFO("Offscreen scene target: {}x{}", width, height);
 }
 
@@ -806,6 +834,7 @@ void WorldRenderer::destroyOffscreenTarget(rhi::Device& device) {
         return;
     }
     waterSceneBindGroup.reset();
+    temporalAa.releaseTargets();
     reflectionFb.reset();
     reflectionDepth.reset();
     reflectionColor.reset();
@@ -870,6 +899,9 @@ void WorldRenderer::uploadInstances(engine::FrameContext& frame,
             uniforms.info2.x = instance.metal ? 1.0f : 0.0f;
         }
         MeshDraw& draw = meshDraws[i];
+        draw.motion.follow(instance.model, instance.fromEye,
+                           instance.fromEye ? instance.eyeTransform
+                                            : instance.transform);
         if (draw.ubo.id() == 0) {
             draw.ubo = uniformBuffer(uniforms);
         } else if (draw.written != uniforms) {
@@ -901,7 +933,23 @@ void WorldRenderer::uploadInstances(engine::FrameContext& frame,
         ModelUniforms uniforms;
         place(uniforms, instance);
         uniforms.tint = instance.tint;
+        slot->motion.follow({}, instance.fromEye,
+                            instance.fromEye ? instance.eyeTransform
+                                             : instance.transform);
+        slot->motion.moves = true; // a body is never quite still
         const u64 paletteBytes = instance.palette.size() * sizeof(Mat4);
+        if (slot->previousPaletteSsbo.id() == 0) {
+            slot->previousPaletteSsbo = { frame.device,
+                                          frame.device.createBuffer(
+                { .usage = rhi::BufferUsage::Storage,
+                  .size = paletteBytes,
+                  .dynamic = true },
+                instance.palette.data()) };
+        } else {
+            frame.device.updateBuffer(slot->previousPaletteSsbo,
+                                      slot->palette.data(), paletteBytes, 0);
+        }
+        slot->palette = instance.palette;
         if (slot->paletteSsbo.id() == 0) {
             slot->paletteSsbo = { frame.device, frame.device.createBuffer(
                 { .usage = rhi::BufferUsage::Storage,
@@ -1159,33 +1207,26 @@ void WorldRenderer::drawSkinned(engine::FrameContext& frame,
     }
 }
 
+namespace {
+rhi::VertexBufferLayout skinnedVertexLayout() {
+    using Vertex = render::SkinnedVertex;
+    using rhi::VertexFormat;
+    return { .stride = sizeof(Vertex),
+             .attributes = {
+                 { 0, VertexFormat::F32x3, offsetof(Vertex, position) },
+                 { 1, VertexFormat::F32x3, offsetof(Vertex, normal) },
+                 { 2, VertexFormat::F32x2, offsetof(Vertex, uv) },
+                 { 3, VertexFormat::F32x3, offsetof(Vertex, color) },
+                 { 4, VertexFormat::F32x4, offsetof(Vertex, joints) },
+                 { 5, VertexFormat::F32x4, offsetof(Vertex, weights) } } };
+}
+} // namespace
+
 void WorldRenderer::ensureSkinnedPipeline(rhi::Device& device) {
     const auto make = [&](rhi::CullMode cull) {
         return device.createPipeline(
             { .shader = shaders->get("skinned"),
-              .vertexBuffers =
-                  { { .stride = sizeof(render::SkinnedVertex),
-                      .attributes =
-                          { { .location = 0,
-                              .format = rhi::VertexFormat::F32x3,
-                              .offset =
-                                  offsetof(render::SkinnedVertex, position) },
-                            { .location = 1,
-                              .format = rhi::VertexFormat::F32x3,
-                              .offset = offsetof(render::SkinnedVertex, normal) },
-                            { .location = 2,
-                              .format = rhi::VertexFormat::F32x2,
-                              .offset = offsetof(render::SkinnedVertex, uv) },
-                            { .location = 3,
-                              .format = rhi::VertexFormat::F32x3,
-                              .offset = offsetof(render::SkinnedVertex, color) },
-                            { .location = 4,
-                              .format = rhi::VertexFormat::F32x4,
-                              .offset = offsetof(render::SkinnedVertex, joints) },
-                            { .location = 5,
-                              .format = rhi::VertexFormat::F32x4,
-                              .offset =
-                                  offsetof(render::SkinnedVertex, weights) } } } },
+              .vertexBuffers = { skinnedVertexLayout() },
               .depth = render::kDepthOpaque,
               .cull = cull });
     };
@@ -2261,6 +2302,131 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
     }
 }
 
+void WorldRenderer::Motion::follow(const core::Guid& what, bool heldByEye,
+                                   const Mat4& now) {
+    // Slots are positions in the snapshot: another model, or a leap no thing
+    // makes in a frame, is another thing in the same slot.
+    constexpr f32 kLeap = 3.0f; // m
+    const bool same = known && what == model && heldByEye == fromEye &&
+                      glm::distance(Vec3 { placed[3] }, Vec3 { now[3] }) <
+                          kLeap;
+    before = same ? placed : now;
+    // What the eye holds follows the camera: its depth says nothing of its
+    // motion on the screen.
+    moves = heldByEye || (same && before != now);
+    placed = now;
+    model = what;
+    fromEye = heldByEye;
+    known = true;
+}
+
+// The screen motion of what moves by itself, over the finished depth. The
+// rest of the scene is found through its depth by the resolve.
+void WorldRenderer::recordVelocity(engine::FrameContext& frame,
+                                   const render::RenderSnapshot& snapshot,
+                                   const RenderView& view,
+                                   const render::Frustum& viewFrustum) {
+    core::FrameProbe::Scope probe { *view.probe, "velocity" };
+    render::GpuProbe::Scope gpu { gpuProbe, frame.device, "velocity" };
+    // On the surface itself: lifted by less than anything can stand before
+    // it, for the shader is not the one that wrote the depth.
+    const auto recipe = [&](const char* shader,
+                            const rhi::VertexBufferLayout& layout) {
+        return frame.device.createPipeline(
+            { .shader = shaders->get(shader),
+              .vertexBuffers = { layout },
+              .depth = render::kDepthBackdrop,
+              .depthBias = 2.0f,
+              .depthBiasSlope = 0.5f,
+              .pushConstantSize = sizeof(Mat4) });
+    };
+    velocityMeshPipeline.ensure(frame.device, *shaders, [&] {
+        return recipe("velocity_mesh", render::meshVertexLayout());
+    });
+    velocitySkinnedPipeline.ensure(frame.device, *shaders, [&] {
+        return recipe("velocity_skinned", skinnedVertexLayout());
+    });
+    temporalAa.beginVelocity(frame.cmd);
+    const auto push = [&](const Motion& motion) {
+        const Mat4 previous =
+            temporalAa.previousClip(motion.before, motion.fromEye);
+        frame.cmd.setPushConstants(&previous, sizeof(previous));
+    };
+    bool bound = false;
+    for (size_t i = 0; i < snapshot.meshes.size(); ++i) {
+        const render::RenderSnapshot::MeshInstance& instance =
+            snapshot.meshes[i];
+        MeshDraw& draw = meshDraws[i];
+        if (!draw.motion.moves ||
+            !instanceVisible(&viewFrustum, instance.transform,
+                             view.meshCache->cpuMesh(instance.model))) {
+            continue;
+        }
+        if (draw.plainGroup.id() == 0) {
+            draw.plainGroup = { frame.device, frame.device.createBindGroup(
+                { .entries = { { .binding = 1, .buffer = draw.ubo } } }) };
+        }
+        if (!bound) {
+            frame.cmd.setPipeline(velocityMeshPipeline);
+            frame.cmd.setBindGroup(0, frameBindGroup);
+            bound = true;
+        }
+        const render::MeshCache::Gpu& mesh =
+            view.meshCache->resolve(instance.model);
+        push(draw.motion);
+        frame.cmd.setBindGroup(1, draw.plainGroup);
+        frame.cmd.setVertexBuffer(0, mesh.vertices);
+        frame.cmd.setIndexBuffer(mesh.indices, rhi::IndexFormat::U32);
+        frame.cmd.drawIndexed(mesh.indexCount);
+    }
+    bound = false;
+    for (const render::RenderSnapshot::SkinnedInstance& instance :
+         snapshot.skinned) {
+        // Farther, a step is less than the colour test lets through.
+        constexpr f32 kReach = 60.0f; // m
+        if (!instance.fromEye &&
+            glm::distance(Vec3 { instance.transform[3] },
+                          view.camera.position) > kReach) {
+            continue;
+        }
+        const auto slot = std::find_if(
+            skinnedDraws.begin(), skinnedDraws.end(),
+            [&](const SkinnedDraw& draw) {
+                return draw.entityId == instance.entityId;
+            });
+        if (slot == skinnedDraws.end()) {
+            continue;
+        }
+        if (slot->velocityGroup.id() == 0) {
+            slot->velocityGroup = { frame.device, frame.device.createBindGroup(
+                { .entries = { { .binding = 1, .buffer = slot->modelUbo },
+                               { .binding = 2,
+                                 .buffer = slot->paletteSsbo,
+                                 .storage = true },
+                               { .binding = 3,
+                                 .buffer = slot->previousPaletteSsbo,
+                                 .storage = true } } }) };
+        }
+        if (!bound) {
+            frame.cmd.setPipeline(velocitySkinnedPipeline);
+            frame.cmd.setBindGroup(0, frameBindGroup);
+            bound = true;
+        }
+        push(slot->motion);
+        frame.cmd.setBindGroup(1, slot->velocityGroup);
+        frame.cmd.setVertexBuffer(0, instance.vertices);
+        frame.cmd.setIndexBuffer(instance.indices, rhi::IndexFormat::U32);
+        if (instance.parts.empty()) {
+            frame.cmd.drawIndexed(instance.indexCount);
+        }
+        for (const render::RenderSnapshot::SkinnedPart& part :
+             instance.parts) {
+            frame.cmd.drawIndexed(part.indexCount, 1, part.firstIndex);
+        }
+    }
+    frame.cmd.endRenderPass();
+}
+
 void WorldRenderer::pumpPipelinesAndRequests(engine::FrameContext& frame) {
     shaders->pollHotReload(frame.dt);
     for (const SystemEntry& system : kSystems) {
@@ -2368,9 +2534,43 @@ void WorldRenderer::render(engine::FrameContext& frame,
     pumpStreaming(frame, view);
 
     const render::Camera3D& camera = view.camera;
-    const Mat4 viewProj = camera.viewProj(frame.aspect);
+    // First of all: a new size drops the histories, and the frame's uniforms
+    // say whether there is one.
+    if (mounted.offscreen) {
+        ensureOffscreenTarget(frame.device, sceneWidth(frame),
+                              sceneHeight(frame), frame.width, frame.height);
+    }
+    const Mat4 stableViewProj = camera.viewProj(frame.aspect);
     // CPU chunk culling: one frustum per rendered viewpoint.
-    const render::Frustum viewFrustum = render::Frustum::fromViewProj(viewProj);
+    const render::Frustum viewFrustum =
+        render::Frustum::fromViewProj(stableViewProj);
+    // Temporal anti-aliasing: the scene is drawn through a view shifted by
+    // a fraction of a scene pixel. The debug buffers are shown raw.
+    temporalActive = tuning.temporalAa && mounted.postFx &&
+                     temporalAa.ready() && tuning.debugBuffer == 0;
+    Mat4 viewProj = stableViewProj;
+    Vec4 aaInfo { 0.0f };
+    if (temporalActive) {
+        const f32 scale = static_cast<f32>(sceneWidth(frame)) /
+                          static_cast<f32>(frame.width);
+        const Vec2 shift =
+            render::TemporalAa::jitter(frameCounter, scale) /
+            Vec2 { static_cast<f32>(sceneWidth(frame)),
+                   static_cast<f32>(sceneHeight(frame)) };
+        viewProj = glm::translate(Mat4 { 1.0f },
+                                  Vec3 { shift * 2.0f, 0.0f }) *
+                   stableViewProj;
+        constexpr f32 kGoldenRatio = 0.61803398875f;
+        aaInfo = { shift, std::log2(scale) + tuning.temporalMipBias,
+                   glm::fract(static_cast<f32>(frameCounter & 1023u) *
+                              kGoldenRatio) };
+        temporalAa.sharpening = tuning.temporalSharpening;
+        temporalAa.beginFrame(
+            frame.device, render::TemporalAa::viewOf(camera, frame.aspect));
+    } else {
+        temporalAa.forget();
+    }
+    sky.scatteredSky = tuning.scatteredSky;
     const render::SkySystem::SkyState skyState =
         sky.evaluate({ .cloudCoverage = view.atmos.cloudCoverage,
                        .sunIntensity = view.atmos.sunIntensity,
@@ -2419,6 +2619,8 @@ void WorldRenderer::render(engine::FrameContext& frame,
         composerInputs(frame, snapshot, view, viewProj, skyState, cascades,
                        shadowStrength, reflectionsActive);
     inputs.frameIndex = static_cast<f32>(frameCounter++ & 1023u);
+    inputs.stableViewProj = stableViewProj;
+    inputs.aaInfo = aaInfo;
     inputs.clusteredLights = clustered;
     for (size_t slot = 0; slot < keyShadowPicks.size(); ++slot) {
         inputs.keyShadowAtlasViewProj[slot] = keyShadowPicks[slot].viewProj;
@@ -2511,8 +2713,6 @@ void WorldRenderer::render(engine::FrameContext& frame,
 
     const bool useOffscreen = mounted.offscreen;
     if (useOffscreen) {
-        ensureOffscreenTarget(frame.device, sceneWidth(frame),
-                              sceneHeight(frame));
         blitPipeline.ensure(frame.device, *shaders, [&] {
             return frame.device.createPipeline(
                 { .shader = shaders->get(kTonemapShader) });
@@ -2545,6 +2745,10 @@ void WorldRenderer::render(engine::FrameContext& frame,
                    useOffscreen);
 
     recordCopyHizWater(frame, view, viewProj, useOffscreen);
+
+    if (temporalActive) {
+        recordVelocity(frame, snapshot, view, viewFrustum);
+    }
 
     recordPostFx(frame, view, frameData, useOffscreen);
 
@@ -2790,8 +2994,18 @@ FrameComposerInputs WorldRenderer::composerInputs(
         .screenGiBounce = tuning.screenGiBounce,
         .screenGiRadius = tuning.screenGiRadius,
         .screenGiDistance = tuning.screenGiDistance,
-        .screenGiSlices = glm::clamp(tuning.screenGiSlices, 1, 4),
+        .screenGiSlices = glm::clamp(tuning.screenGiSlices,
+                                     temporalActive ? 1 : 2, 4),
         .screenGiSteps = glm::clamp(tuning.screenGiSteps, 2, 12),
+        .screenGiThickness = tuning.screenGiThickness,
+        .airDensity = tuning.airDensity,
+        .reflectInfo = { tuning.reflectSky, tuning.reflectSun,
+                         tuning.leafTranslucency, 0.0f },
+        .localExposureInfo = { tuning.localShadows, tuning.localHighlights,
+                               tuning.localDetail,
+                               tuning.localExposure && localExposure.ready()
+                                   ? 1.0f
+                                   : 0.0f },
         .mistPuffInfo = { tuning.mistPuffiness, 0.0f, 0.0f, 0.0f },
         .waterDebugInfo = { static_cast<f32>(tuning.waterDebug),
                             water.simConfig().pinRiverHalfWidth,
@@ -2950,17 +3164,40 @@ void WorldRenderer::recordComposite(engine::FrameContext& frame,
                                     const RenderView& view,
                                     bool useOffscreen) {
     if (useOffscreen) {
-        frameCapture.record(frame.device, frame.cmd);
         core::FrameProbe::Scope probe { *view.probe, "composite" };
+        if (temporalActive) {
+            {
+                render::GpuProbe::Scope gpu { gpuProbe, frame.device,
+                                              "compose" };
+                temporalAa.compose(frame.cmd, frameBindGroup,
+                                   blitBindGroups[postFx.exposureSide()]);
+            }
+            render::GpuProbe::Scope gpu { gpuProbe, frame.device,
+                                          "temporalAa" };
+            temporalAa.resolve(frame.cmd, frameBindGroup);
+        }
+        if (temporalActive && tuning.localExposure) {
+            render::GpuProbe::Scope gpu { gpuProbe, frame.device,
+                                          "localExpo" };
+            localExposure.record(frame.cmd, frameBindGroup);
+        }
+        frameCapture.record(frame.device, frame.cmd, frameBindGroup,
+                            temporalActive
+                                ? std::optional { temporalAa.side() }
+                                : std::nullopt);
         render::GpuProbe::Scope gpu { gpuProbe, frame.device, "composite" };
         // Tonemap composite: HDR scene -> filmic curve -> gamma -> backbuffer.
         frame.cmd.beginRenderPass({ .loadOp = rhi::LoadOp::DontCare,
                                     .depthLoadOp = rhi::LoadOp::DontCare });
-        frame.cmd.setPipeline(blitPipeline);
-        frame.cmd.setBindGroup(0, frameBindGroup); // FrameUbo (uPostInfo)
-        // The side the adaptation pass just wrote.
-        frame.cmd.setBindGroup(1, blitBindGroups[postFx.exposureSide()]);
-        frame.cmd.draw(3);
+        if (temporalActive) {
+            temporalAa.present(frame.cmd, frameBindGroup);
+        } else {
+            frame.cmd.setPipeline(blitPipeline);
+            frame.cmd.setBindGroup(0, frameBindGroup); // FrameUbo (uPostInfo)
+            // The side the adaptation pass just wrote.
+            frame.cmd.setBindGroup(1, blitBindGroups[postFx.exposureSide()]);
+            frame.cmd.draw(3);
+        }
         // GI debug raymarch of a clip volume over the frame.
         if (mounted.gi) {
             radianceCascades.drawDebug(frame.cmd, frameBindGroup);

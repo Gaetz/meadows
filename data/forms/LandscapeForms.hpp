@@ -212,8 +212,30 @@ struct LandscapeTuningForm : Form {
     f32 screenGiBounce { 1.0f };
     f32 screenGiRadius { 3.0f };
     f32 screenGiDistance { 120.0f };
-    i32 screenGiSlices { 2 };
-    i32 screenGiSteps { 6 };
+    f32 screenGiThickness { 0.4f }; // m, taken for whatever is on screen
+    i32 screenGiSlices { 1 };
+    i32 screenGiSteps { 8 };
+    // The clear sky as the air scatters it, and how much thicker than the
+    // real one that air is (docs/RENDERING.md §3.6).
+    bool scatteredSky { true };
+    f32 airDensity { 3.0f };
+    // What ordinary matter mirrors of the sky and of the sun, and the light
+    // that comes through leaves (§3.4).
+    f32 reflectSky { 1.0f };
+    f32 reflectSun { 0.7f };
+    f32 leafTranslucency { 1.0f };
+    // The scene's size against the window's, and the temporal anti-aliasing
+    // (§3.7).
+    f32 renderScale { 1.0f };
+    bool temporalAa { true };
+    f32 temporalSharpening { 0.8f };
+    f32 temporalMipBias { 0.0f };
+    // Local exposure (§3.7): how far dark places are lifted and bright ones
+    // held, and what the detail over them is given.
+    bool localExposure { true };
+    f32 localShadows { 0.15f };
+    f32 localHighlights { 0.3f };
+    f32 localDetail { 1.15f };
     // V4/H4 froxel fog: the A/B against the 2D march, and the interiors'
     // uniform dust density (window projectors carve their slabs in it).
     bool froxelFog { true };
@@ -322,7 +344,7 @@ struct LandscapeTuningForm : Form {
     i32 skyCloudAmortize { 4 };
     // Screen-space grounding and relief (Post-processing panel).
     bool contactShadows { true };
-    bool ssao { true };
+    bool ssao { false }; // the screen-space bounce holds its place
     f32 ssaoIntensity { 0.85f };
     f32 ssaoRadius { 0.7f }; // meters
     i32 ssdmMode { 2 };      // 0 off, 1 half res, 2 full res
@@ -536,8 +558,22 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(screenGiBounce, 0.0f, 4.0f, 2)
         REFLECT_FIELD_RANGE(screenGiRadius, 0.5f, 12.0f, 1)
         REFLECT_FIELD_RANGE(screenGiDistance, 20.0f, 400.0f, 0)
+        REFLECT_FIELD_RANGE(screenGiThickness, 0.05f, 2.0f, 2)
         REFLECT_FIELD_RANGE(screenGiSlices, 1.0f, 4.0f)
         REFLECT_FIELD_RANGE(screenGiSteps, 2.0f, 12.0f)
+        REFLECT_FIELD(scatteredSky)
+        REFLECT_FIELD_RANGE(airDensity, 0.0f, 10.0f, 1)
+        REFLECT_FIELD_RANGE(reflectSky, 0.0f, 2.0f, 2)
+        REFLECT_FIELD_RANGE(reflectSun, 0.0f, 2.0f, 2)
+        REFLECT_FIELD_RANGE(leafTranslucency, 0.0f, 2.0f, 2)
+        REFLECT_FIELD_RANGE(renderScale, 0.5f, 1.0f, 2)
+        REFLECT_FIELD(temporalAa)
+        REFLECT_FIELD_RANGE(temporalSharpening, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(temporalMipBias, -1.5f, 0.5f, 2)
+        REFLECT_FIELD(localExposure)
+        REFLECT_FIELD_RANGE(localShadows, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(localHighlights, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(localDetail, 0.5f, 2.0f, 2)
         REFLECT_FIELD(froxelFog)
         REFLECT_FIELD_RANGE(froxelTemporalBlend, 0.02f, 1.0f, 2)
         REFLECT_FIELD_RANGE(froxelDustNoise, 0.0f, 1.0f, 2)

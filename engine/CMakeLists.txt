@@ -160,9 +160,12 @@ add_library(meadows-render STATIC
     render/landscape/FrameCapture.cpp
     render/landscape/PostFx.cpp
     render/landscape/SsdmChain.cpp
+    render/landscape/LocalExposure.cpp
+    render/landscape/TemporalAa.cpp
     render/landscape/FrameDecisions.cpp
     render/landscape/RadianceCascades.cpp
     render/landscape/ShadowMapper.cpp
+    render/landscape/Atmosphere.cpp
     render/landscape/SkyAmbient.cpp
     render/landscape/SkySystem.cpp
     render/landscape/SplatTextures.cpp

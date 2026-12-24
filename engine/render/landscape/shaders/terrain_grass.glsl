@@ -132,8 +132,8 @@ void grassLay(inout GrassGround g, vec2 baseUv, vec2 hexOff[3], vec3 hexW,
     for (int t = 0; t < 3; ++t) {
         if (hexW[t] > 0.003) {
             vec3 at = vec3((baseUv + hexOff[t]) * scale, layers[t]);
-            albedo += hexW[t] * texture(GRASS_SPLAT, at).rgb;
-            nxy += hexW[t] * (texture(GRASS_SPLAT_NORMAL, at).rg * 2.0 - 1.0);
+            albedo += hexW[t] * texture(GRASS_SPLAT, at, uAaInfo.z).rgb;
+            nxy += hexW[t] * (texture(GRASS_SPLAT_NORMAL, at, uAaInfo.z).rg * 2.0 - 1.0);
         }
     }
     g.albedo = mix(g.albedo, albedo, cover);

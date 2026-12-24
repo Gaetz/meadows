@@ -353,6 +353,9 @@ ligne des arbres), puis l'acceptation propre à la famille.
 - Blocs complets jusqu'à 160 m, simples jusqu'à 500 m, puis une coque par tuile de 512 m
   jusqu'à 2 km (`VegetationFarCliffs.cpp`, cache disque `data/cache/farcliff`) ; au-delà
   le sol lointain est relevé d'autant.
+- Les strates (`prop_rock.glsl`, `rockFace`) sont calculées : lits d'épaisseurs très
+  inégales, joints plus ou moins marqués et interrompus. Réguliers, ils se lisent de loin
+  comme du papier rayé. Le grand relief de la pierre suit le pavage hexagonal du grain.
 - C'est le même maillage qui est vu, solide et lu par l'eau.
 - Banc : la scène Rock creation.
 

@@ -38,6 +38,7 @@ layout(binding = 9) uniform sampler2DArray uSplatOrm;
 #include "pathmap.glsl"
 layout(binding = 15) uniform sampler2DArray uFarHorizon; // 8 = splat normals
 #include "far_horizon_apply.glsl"
+#include "sky_reflection.glsl"
 
 layout(location = 0) in vec3 vNormal;
 layout(location = 1) in vec3 vColor;
@@ -142,12 +143,12 @@ void main() {
                                           hexFamilyLayer(
                                               i, hexV[t],
                                               i == 3 ? screeMix
-                                                     : 0.0))).r;
+                                                     : 0.0)), uAaInfo.z).r;
                 }
             }
         } else {
             hs[i] = texture(uSplatHeight,
-                            vec3(uv, i == 4 ? cliffLayer : float(i))).r;
+                            vec3(uv, i == 4 ? cliffLayer : float(i)), uAaInfo.z).r;
         }
     }
     float b[kSplatLayers];
@@ -298,7 +299,7 @@ void main() {
                                     vec3(baseUv + hexOff[t],
                                          hexFamilyLayer(
                                              i, hexV[t],
-                                             i == 3 ? screeMix : 0.0))).rg;
+                                             i == 3 ? screeMix : 0.0)), uAaInfo.z).rg;
                     }
                 }
             }
@@ -318,30 +319,30 @@ void main() {
                         layerOrm = mix(
                             layerOrm,
                             texture(uSplatOrm,
-                                    vec3(baseUv, kSteppeGrassLayer)).rg,
+                                    vec3(baseUv, kSteppeGrassLayer), uAaInfo.z).rg,
                             grass.dry);
                     }
                     if (grass.turf > 0.0) {
                         layerOrm = mix(
                             layerOrm,
                             texture(uSplatOrm,
-                                    vec3(baseUv, kHeathTurfLayer)).rg,
+                                    vec3(baseUv, kHeathTurfLayer), uAaInfo.z).rg,
                             grass.turf);
                     }
                     if (grass.meadow > 0.0) {
                         layerOrm = mix(
                             layerOrm,
                             texture(uSplatOrm,
-                                    vec3(baseUv, kHeathMeadowLayer)).rg,
+                                    vec3(baseUv, kHeathMeadowLayer), uAaInfo.z).rg,
                             grass.meadow);
                     }
                     if (grass.frost + grass.snow > 0.0) {
                         layerOrm = mix(
                             mix(layerOrm,
                                 texture(uSplatOrm,
-                                        vec3(baseUv, kFrostGrassLayer)).rg,
+                                        vec3(baseUv, kFrostGrassLayer), uAaInfo.z).rg,
                                 grass.frost),
-                            texture(uSplatOrm, vec3(baseUv, 2.0)).rg,
+                            texture(uSplatOrm, vec3(baseUv, 2.0), uAaInfo.z).rg,
                             grass.snow);
                     }
                 }
@@ -354,21 +355,21 @@ void main() {
                         float lyr = hexFamilyLayer(
                             i, hexV[t], i == 3 ? screeMix : 0.0);
                         layer += hexW[t] *
-                                 texture(uSplat, vec3(tapUv, lyr)).rgb;
+                                 texture(uSplat, vec3(tapUv, lyr), uAaInfo.z).rgb;
                         layerN += hexW[t] *
                                   (texture(uSplatNormal,
-                                           vec3(tapUv, lyr)).rg * 2.0 -
+                                           vec3(tapUv, lyr), uAaInfo.z).rg * 2.0 -
                                    1.0);
                     }
                 }
             }
             ormAcc += layerOrm * b[i];
         } else {
-            layer = texture(uSplat, vec3(baseUv, fetchLayer)).rgb;
+            layer = texture(uSplat, vec3(baseUv, fetchLayer), uAaInfo.z).rgb;
             layerN = texture(uSplatNormal,
-                             vec3(baseUv, fetchLayer)).rg * 2.0 - 1.0;
+                             vec3(baseUv, fetchLayer), uAaInfo.z).rg * 2.0 - 1.0;
             if (wantOrm) {
-                ormAcc += texture(uSplatOrm, vec3(baseUv, fetchLayer))
+                ormAcc += texture(uSplatOrm, vec3(baseUv, fetchLayer), uAaInfo.z)
                               .rg *
                           b[i];
             }
@@ -386,10 +387,10 @@ void main() {
                     vec2 off = i == 4 ? vec2(0.0) : hexOff[t];
                     vec3 atX = vec3(sideUvX + off, lyr);
                     vec3 atZ = vec3(sideUvZ + off, lyr);
-                    sideA += tapW * (texture(uSplat, atX).rgb * sideW.x +
-                                     texture(uSplat, atZ).rgb * sideW.y);
-                    vec2 nX = texture(uSplatNormal, atX).rg * 2.0 - 1.0;
-                    vec2 nZ = texture(uSplatNormal, atZ).rg * 2.0 - 1.0;
+                    sideA += tapW * (texture(uSplat, atX, uAaInfo.z).rgb * sideW.x +
+                                     texture(uSplat, atZ, uAaInfo.z).rgb * sideW.y);
+                    vec2 nX = texture(uSplatNormal, atX, uAaInfo.z).rg * 2.0 - 1.0;
+                    vec2 nZ = texture(uSplatNormal, atZ, uAaInfo.z).rg * 2.0 - 1.0;
                     sideTurn += tapW * (vec3(0.0, nX.y, nX.x) * sideW.x +
                                         vec3(nZ.x, nZ.y, 0.0) * sideW.y);
                 }
@@ -407,7 +408,7 @@ void main() {
             vec3 c2 = texture(uSplat,
                               vec3(baseUv * 0.37 +
                                        vec2(0.17, 0.29) * float(i),
-                                   fetchLayer)).rgb;
+                                   fetchLayer), uAaInfo.z).rgb;
             float l1 = dot(layer, vec3(0.299, 0.587, 0.114));
             float l2 = dot(c2, vec3(0.299, 0.587, 0.114));
             float f = clamp(l2 / max(l1, 1e-3), 0.5, 1.8);
@@ -430,8 +431,9 @@ void main() {
     // a verge of worn grass that hands over to the meadow. Near an end
     // the strip narrows and breaks into patches. Gradients are taken
     // here: the fetches below sit in non-uniform control flow.
-    vec2 uvDx = dFdx(uv);
-    vec2 uvDy = dFdy(uv);
+    float mipScale = exp2(uAaInfo.z);
+    vec2 uvDx = dFdx(uv) * mipScale;
+    vec2 uvDy = dFdy(uv) * mipScale;
     vec2 pathS = pathAt(vWorldPos.xz);
     float pathTread = 0.0;
     vec2 pathOrm = vec2(1.0, 0.8);
@@ -551,7 +553,7 @@ void main() {
                                         uSplatDetailInfo.z, camDist);
     if (detailFade > 0.0) {
         vec2 dxy = texture(uSplatNormal,
-                           vec3(pomUv * 7.3, dominantLayer)).rg * 2.0 -
+                           vec3(pomUv * 7.3, dominantLayer), uAaInfo.z).rg * 2.0 -
                    1.0;
         nxy += dxy * (0.5 * detailFade); // whiteout-style xy add
     }
@@ -612,19 +614,26 @@ void main() {
     // The ONE GI technique branch (gi.glsl) — Classic stays intact.
     // Per-material AO shapes the AMBIENT only: crevices deepen in the
     // shade, the stylized sun term keeps its flat readability.
-    vec3 lit =
-        albedo * (screenGiAmbient(
-                      vWorldPos,
-                      giAmbient(vWorldPos, n,
-                                surfaceSkyAmbient(n, tl, cloudVis))) *
-                      aoRough.x +
-                  uSunColor.rgb * (diffuse * shadow * tl.x));
-    // The wet/snow sheen — the terrain's ONLY specular, gated to wet
-    // or snowy ground: incisions glisten, snow sparkles, dry land
-    // stays pure stylized diffuse.
+    vec3 sky = surfaceSkyAmbient(n, tl, cloudVis);
+    vec3 indirect =
+        screenGiAmbient(vWorldPos, giAmbient(vWorldPos, n, sky)) * aoRough.x;
+    vec3 lit = albedo * (indirect +
+                         uSunColor.rgb * (diffuse * shadow * tl.x));
     float sheenAmt =
         wet * uSurfSheenInfo.z + (ws[2] / total) * uSurfSheenInfo.w;
-    if (sheenAmt > 0.001) {
+    if (uReflectInfo.x + uReflectInfo.y > 0.0) {
+        // Water fills the ground's grain: the wetter, the smoother.
+        float roughness = mix(max(aoRough.y, 0.35), 0.16,
+                              clamp(wet * uSurfSheenInfo.z, 0.0, 1.0));
+        // Turf mirrors nothing: it is a depth of blades, not a skin. Dry
+        // meadow, most of the ground there is, asks for no reflection.
+        float skin = 1.0 - (1.0 - wet) * b[0] / total;
+        if (skin > 0.05) {
+            lit += skyReflection(vWorldPos, shadedN, roughness, tl, cloudVis,
+                                 indirect * skin, sky, shadow * tl.x * skin);
+        }
+    } else if (sheenAmt > 0.001) {
+        // The painted look: a sheen on wet or snowy ground alone.
         vec3 viewDir = normalize(uCameraPos.xyz - vWorldPos);
         vec3 hv = normalize(uSunDirection.xyz + viewDir);
         float spec = pow(max(dot(shadedN, hv), 0.0),

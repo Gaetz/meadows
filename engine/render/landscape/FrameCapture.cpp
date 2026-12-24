@@ -1,6 +1,7 @@
 #include "engine/render/landscape/FrameCapture.hpp"
 
 #include "engine/core/Log.hpp"
+#include "engine/render/PipelinePresets.hpp"
 #include "engine/render/ShaderLibrary.hpp"
 #include "engine/rhi/CommandBuffer.hpp"
 #include "engine/rhi/Device.hpp"
@@ -23,9 +24,10 @@ void FrameCapture::create(rhi::Device& device, ShaderLibrary& shaders) {
     if (!device.caps().computeShaders) {
         return;
     }
-    shaders.loadCompute(kCaptureShader);
+    shaders.loadCompute(kCaptureShader, { kFrameUbo });
     pipeline = { device, device.createComputePipeline(
-        { shaders.get(kCaptureShader) }) };
+        { .shader = shaders.get(kCaptureShader),
+          .pushConstantSize = sizeof(Vec4) }) };
     buffer = { device, device.createBuffer(
         { .usage = rhi::BufferUsage::Storage,
           .size = kBytes,
@@ -41,21 +43,36 @@ void FrameCapture::destroy(rhi::Device& device) {
 void FrameCapture::bindTargets(rhi::Device& device,
                                rhi::TextureHandle sceneColor,
                                rhi::TextureHandle skyClouds,
+                               const array<rhi::TextureHandle, 2>& finished,
+                               rhi::TextureHandle exposureGrid,
                                rhi::SamplerHandle sampler) {
-    group.reset();
-    if (buffer.get().id == 0 || sceneColor.id == 0 || skyClouds.id == 0) {
+    for (rhi::UniqueBindGroup& group : groups) {
+        group.reset();
+    }
+    if (buffer.get().id == 0 || sceneColor.id == 0 || skyClouds.id == 0 ||
+        exposureGrid.id == 0) {
         return;
     }
-    group = { device, device.createBindGroup(
-        { .entries = { { .binding = 0,
-                         .texture = sceneColor,
-                         .sampler = sampler },
-                       { .binding = 7,
-                         .texture = skyClouds,
-                         .sampler = sampler },
-                       { .binding = 3,
-                         .buffer = buffer.get(),
-                         .storage = true } } }) };
+    const rhi::TextureHandle sources[] = { finished[0], finished[1],
+                                           sceneColor };
+    for (u32 i = 0; i < std::size(sources); ++i) {
+        if (sources[i].id == 0) {
+            continue;
+        }
+        groups[i] = { device, device.createBindGroup(
+            { .entries = { { .binding = 0,
+                             .texture = sources[i],
+                             .sampler = sampler },
+                           { .binding = 1,
+                             .texture = exposureGrid,
+                             .sampler = sampler },
+                           { .binding = 7,
+                             .texture = skyClouds,
+                             .sampler = sampler },
+                           { .binding = 3,
+                             .buffer = buffer.get(),
+                             .storage = true } } }) };
+    }
 }
 
 bool FrameCapture::request(const str& filePath) {
@@ -67,7 +84,12 @@ bool FrameCapture::request(const str& filePath) {
     return true;
 }
 
-void FrameCapture::record(rhi::Device& device, rhi::CommandBuffer& cmd) {
+void FrameCapture::record(rhi::Device& device, rhi::CommandBuffer& cmd,
+                          rhi::BindGroupHandle frameBindGroup,
+                          std::optional<u32> finishedSide) {
+    const rhi::UniqueBindGroup& group = groups[finishedSide.value_or(2)];
+    const Vec4 push { static_cast<f32>(kWidth), static_cast<f32>(kHeight),
+                      finishedSide ? 1.0f : 0.0f, 0.0f };
     switch (state) {
     case State::Idle:
         return;
@@ -76,7 +98,9 @@ void FrameCapture::record(rhi::Device& device, rhi::CommandBuffer& cmd) {
             return; // targets not there yet: keep the request
         }
         cmd.setPipeline(pipeline.get());
+        cmd.setBindGroup(0, frameBindGroup);
         cmd.setBindGroup(1, group.get());
+        cmd.setPushConstants(&push, sizeof(push));
         cmd.dispatch((kWidth + 7) / 8, (kHeight + 7) / 8, 1);
         cmd.memoryBarrier();
         framesToRead = kReadDelayFrames;

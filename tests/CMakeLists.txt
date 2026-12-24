@@ -64,6 +64,8 @@
     FluvialErosionTest.cpp
     FrameComposerTest.cpp
     SkyAmbientTest.cpp
+    AtmosphereTest.cpp
+    TemporalAaTest.cpp
     FrustumTest.cpp
     GameClockTest.cpp
     GameplayAbilityTest.cpp

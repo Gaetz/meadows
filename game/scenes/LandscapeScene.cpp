@@ -2245,6 +2245,11 @@ void LandscapeScene::updateInput(f32 dt, bool uiPaused) {
         flyCamera.update(engine->getInput(), engine->getWindow(), dt,
                          allowCapture, trigger);
     }
+    if (cameraDrift != Vec2 { 0.0f }) { // console `drift`
+        flyCamera.camera.yaw += glm::radians(cameraDrift.x) * dt;
+        flyCamera.camera.position +=
+            flyCamera.camera.forward() * (cameraDrift.y * dt);
+    }
     // (Time-of-day now advances through the game clock, in updateSim.)
 }
 
@@ -4566,6 +4571,55 @@ void LandscapeScene::createConsole() {
         renderer.tuning.farReliefLight = args == "1";
         return args == "1" ? "far relief shadows on" : "far relief shadows off";
     });
+    panel.addCommand("air", [this](const str& args) -> str {
+        // air <0|1> [density]: the sky scattered by the air against the
+        // painted one, and how much thicker than the real one the air is.
+        std::istringstream in { args };
+        i32 on = -1;
+        if (!(in >> on) || (on != 0 && on != 1)) {
+            return "usage: air <0|1> [density 0-10]";
+        }
+        renderer.tuning.scatteredSky = on == 1;
+        if (f32 density = 0.0f; in >> density) {
+            renderer.tuning.airDensity = glm::clamp(density, 0.0f, 10.0f);
+        }
+        return on == 1 ? "sky: scattered by the air" : "sky: painted";
+    });
+    panel.addCommand("localexpo", [this](const str& args) -> str {
+        // localexpo <0|1> [shadows] [highlights] [detail]
+        auto& t = renderer.tuning;
+        std::istringstream in { args };
+        if (i32 on = 0; in >> on) {
+            t.localExposure = on != 0;
+        }
+        for (f32* knob :
+             { &t.localShadows, &t.localHighlights, &t.localDetail }) {
+            if (f32 value = 0.0f; in >> value) {
+                *knob = value;
+            }
+        }
+        return std::format("local exposure {}: shadows {:.2f}, highlights "
+                           "{:.2f}, detail {:.2f}",
+                           t.localExposure ? "on" : "off", t.localShadows,
+                           t.localHighlights, t.localDetail);
+    });
+    panel.addCommand("reflect", [this](const str& args) -> str {
+        // reflect <sky> [sun] [leaf]: what ordinary matter mirrors of the
+        // sky and of the sun, and the light through leaves (0 = off).
+        auto& t = renderer.tuning;
+        std::istringstream in { args };
+        if (f32 value = 0.0f; in >> value) {
+            t.reflectSky = t.reflectSun = t.leafTranslucency = value;
+        }
+        if (f32 value = 0.0f; in >> value) {
+            t.reflectSun = value;
+        }
+        if (f32 value = 0.0f; in >> value) {
+            t.leafTranslucency = value;
+        }
+        return std::format("reflections: sky {:.2f}, sun {:.2f}, leaves {:.2f}",
+                           t.reflectSky, t.reflectSun, t.leafTranslucency);
+    });
     panel.addCommand("ssao", [this](const str& args) -> str {
         // ssao <0|1>: the Post-processing panel's SSAO toggle.
         if (args != "0" && args != "1") {
@@ -4713,6 +4767,41 @@ void LandscapeScene::createConsole() {
                 glm::clamp(std::strtof(args.c_str(), nullptr), 0.5f, 1.0f);
         }
         return std::format("render scale {:.2f}", renderer.tuning.renderScale);
+    });
+    // `drift [deg/s] [m/s]`: turn and advance the free camera by itself, to
+    // judge or capture a picture in motion; alone, stops.
+    panel.addCommand("drift", [this](const str& args) -> str {
+        std::istringstream in { args };
+        cameraDrift = Vec2 { 0.0f };
+        in >> cameraDrift.x >> cameraDrift.y;
+        return std::format("camera drift {:.1f} deg/s, {:.1f} m/s",
+                           cameraDrift.x, cameraDrift.y);
+    });
+    // `taa [on|off|share <x>|range <x>|sharp <x>|mip <x>]`: temporal
+    // anti-aliasing and its knobs (TemporalAa).
+    panel.addCommand("taa", [this](const str& args) -> str {
+        render::TemporalAa& taa = renderer.temporalAntiAliasing();
+        std::istringstream in { args };
+        str what;
+        f32 value = 0.0f;
+        in >> what >> value;
+        if (what == "on" || what == "off") {
+            renderer.tuning.temporalAa = what == "on";
+        } else if (what == "share") {
+            taa.newShare = value;
+        } else if (what == "range") {
+            taa.colourRange = value;
+        } else if (what == "sharp") {
+            renderer.tuning.temporalSharpening = value;
+        } else if (what == "mip") {
+            renderer.tuning.temporalMipBias = value;
+        }
+        return std::format("temporal AA {}: share {:.2f}, range {:.2f}, "
+                           "sharpening {:.2f}, mip bias {:.2f}",
+                           renderer.tuning.temporalAa ? "on" : "off",
+                           taa.newShare, taa.colourRange,
+                           renderer.tuning.temporalSharpening,
+                           renderer.tuning.temporalMipBias);
     });
     // `leaveout [part ...]`: draw the frame without these parts, to know
     // what they cost where a pass cannot be timed inside; alone, draws

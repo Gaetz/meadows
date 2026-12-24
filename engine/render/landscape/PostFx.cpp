@@ -47,6 +47,7 @@ constexpr u32 kLuminanceSize = 64; // 7 mips -> the 1x1 log-average
 void PostFx::RenderTarget::create(rhi::Device& device, u32 width, u32 height,
                                   rhi::TextureFormat format,
                                   rhi::FilterMode filter, u32 mipLevels) {
+    neutral = false;
     tex = { device, device.createTexture(
                         { .width = width,
                           .height = height,
@@ -82,7 +83,8 @@ void PostFx::DerivedTarget::reset() {
 }
 
 void PostFx::DerivedTarget::record(rhi::CommandBuffer& cmd,
-                                   rhi::PipelineHandle pipeline) const {
+                                   rhi::PipelineHandle pipeline) {
+    target.neutral = false;
     cmd.beginRenderPass({ .framebuffer = target.fb,
                           .loadOp = rhi::LoadOp::DontCare,
                           .depthLoadOp = rhi::LoadOp::DontCare });
@@ -324,12 +326,9 @@ void PostFx::refreshPipelines(rhi::Device& device, ShaderLibrary& shaders) {
 
 void PostFx::destroyTargets(rhi::Device& device) {
     (void)device; // every target frees through its wrapper
-    for (u32 i = 0; i < 2; ++i) {
-        adaptGroup[i].reset();
-        adapt[i].reset();
-    }
+    // The exposure's own targets stay: no size of theirs follows the
+    // window's, and the eye must not start again from the dark.
     luminanceGroup.reset();
-    luminance.reset();
     contact.reset();
     ssao.reset();
     screenGi.reset();
@@ -473,15 +472,20 @@ void PostFx::resize(rhi::Device& device, u32 width, u32 height,
                          linearSampler);
 
     // Auto-exposure — fixed 64² log-luminance pyramid + the two
-    // 1×1 adaptation targets (ping-pong; adapt.frag snaps when the prev
-    // side reads 0, so fresh targets need no seeding).
-    luminance.create(device, kLuminanceSize, kLuminanceSize,
-                     rhi::TextureFormat::R16F, rhi::FilterMode::Linear,
-                     7); // 64 -> 1
+    // 1×1 adaptation targets (ping-pong, zeroed before their first use:
+    // adapt.frag snaps when the previous side reads 0).
+    if (!luminance.ready()) {
+        luminance.create(device, kLuminanceSize, kLuminanceSize,
+                         rhi::TextureFormat::R16F, rhi::FilterMode::Linear,
+                         7); // 64 -> 1
+    }
     luminanceGroup = { device, device.createBindGroup(
         { .entries = { { .binding = 0,
                          .texture = sceneColor,
                          .sampler = linearSampler } } }) };
+    if (adapt[0].ready()) {
+        return;
+    }
     for (u32 i = 0; i < 2; ++i) {
         adapt[i].create(device, 1, 1, rhi::TextureFormat::R16F,
                         rhi::FilterMode::Nearest);
@@ -496,6 +500,7 @@ void PostFx::resize(rhi::Device& device, u32 width, u32 height,
                              .sampler = linearSampler } } }) };
     }
     adaptSide = 0;
+    adaptSeeded = false;
 }
 
 // --- Passes ----------------------------------------------------------------------------
@@ -531,9 +536,9 @@ void recordFiltered(rhi::CommandBuffer& cmd, Pass& pass,
 // is the switch — its neutral value is cleared into the target the
 // consumers tap.
 template <typename Target>
-void clearNeutral(rhi::CommandBuffer& cmd, const Target& target,
+void clearNeutral(rhi::CommandBuffer& cmd, Target& target,
                   const rhi::Color& neutral) {
-    if (!target.ready()) {
+    if (!target.ready() || target.neutral) {
         return;
     }
     cmd.beginRenderPass({ .framebuffer = target.fb,
@@ -541,6 +546,7 @@ void clearNeutral(rhi::CommandBuffer& cmd, const Target& target,
                           .clearColor = neutral,
                           .depthLoadOp = rhi::LoadOp::DontCare });
     cmd.endRenderPass();
+    target.neutral = true;
 }
 
 constexpr rhi::Color kNeutralLit { 1.0f, 1.0f, 1.0f, 1.0f };   // white = lit/open
@@ -591,6 +597,7 @@ void PostFx::renderMedia(rhi::Device& device, rhi::CommandBuffer& cmd,
     const Vec3 camera { frameData.cameraPos };
     const f32 alpha = pass.temporal.alpha(blend, camera);
     pass.temporal.upload(device, alpha, 0.0f, 0.0f);
+    pass.out.neutral = false;
     cmd.beginRenderPass({ .framebuffer = pass.out.fb,
                           .loadOp = rhi::LoadOp::DontCare,
                           .depthLoadOp = rhi::LoadOp::DontCare });
@@ -608,7 +615,7 @@ void PostFx::renderMedia(rhi::Device& device, rhi::CommandBuffer& cmd,
     // copyTexture: vkCmdCopyImage costs ~1 ms in MoltenVK layout
     // transitions where this blit is ~0.1 ms.
     pass.history.record(cmd, copyPipeline);
-    pass.temporal.commit(frameData.viewProj, camera, 0.0f, true);
+    pass.temporal.commit(frameData.stableViewProj, camera, 0.0f, true);
 }
 
 void PostFx::renderMist(rhi::Device& device, rhi::CommandBuffer& cmd,
@@ -676,6 +683,12 @@ void PostFx::renderAutoExposure(rhi::Device& device, rhi::CommandBuffer& cmd,
                                 rhi::BindGroupHandle frameBindGroup) {
     if (!luminance.ready()) {
         return;
+    }
+    if (!adaptSeeded) {
+        for (RenderTarget& side : adapt) {
+            clearNeutral(cmd, side, { 0.0f, 0.0f, 0.0f, 0.0f });
+        }
+        adaptSeeded = true;
     }
     // 1. Log-luminance of the HDR scene into the 64² base level.
     cmd.beginRenderPass({ .framebuffer = luminance.fb,
@@ -803,7 +816,7 @@ void PostFx::render(rhi::Device& device, rhi::CommandBuffer& cmd,
         cmd.dispatch((kFroxelX + 7) / 8, (kFroxelY + 7) / 8, 1);
         // The apply pass samples the integrated column in fragment.
         cmd.memoryBarrier(rhi::BarrierStage_Fragment);
-        froxelTemporal.commit(frameData.viewProj, camera, reach,
+        froxelTemporal.commit(frameData.stableViewProj, camera, reach,
                               frameData.time.z > 0.003f && reach > 0.0f);
         froxelSide = 1 - froxelSide;
         cmd.beginRenderPass({ .framebuffer = volumetric.fb,

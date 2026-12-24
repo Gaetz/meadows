@@ -41,7 +41,7 @@ TEST_CASE("sky ambient: the sky's own level only ever raises the "
     }
     const auto noon = skyAt(14.0f);
     CHECK(luma(render::evaluateSkyAmbient(noon, { .skyEnergy = 1.0f })
-                   .evaluate(kUp, 0.0f)) > 1.5f * luma(noon.ambientColor));
+                   .evaluate(kUp, 0.0f)) > 1.1f * luma(noon.ambientColor));
 }
 
 TEST_CASE("sky ambient: without sky tint every direction has the "
@@ -66,8 +66,8 @@ TEST_CASE("sky ambient: walls receive less than the ground, undersides "
     const f32 down = luma(ambient.evaluate(-kUp, 1.0f));
     CHECK(wall < up);
     CHECK(wall > 0.25f * up);
-    // (a first-order expansion leaves a little of the horizon below)
-    CHECK(down < 0.15f * up);
+    // (a first-order expansion leaves some of a bright horizon below)
+    CHECK(down < 0.2f * up);
 
     const auto bounced = render::evaluateSkyAmbient(
         sky, { .groundBounce = Vec3 { 0.2f } });

@@ -781,10 +781,16 @@ void RenderTuningPanels::drawRenderPanel(render::WorldRenderer& r,
         drawLanes<kScreenGi>(r.tuning);
         drawLanes<kScreenGiLook>(r.tuning);
         drawLanes<kScreenGiCost>(r.tuning);
-        // The scene's resolution against the window's: the first lever
-        // of a small machine (F6: every pass of the frame follows it).
-        ImGui::SliderFloat("Render scale", &r.tuning.renderScale, 0.5f, 1.0f,
-                           "%.2f");
+        drawLanes<kScatteredSky>(r.tuning);
+        drawLanes<kScatteredSkyLook>(r.tuning);
+        drawLanes<kReflections>(r.tuning);
+        // The scene's resolution against the window's is the first lever of
+        // a small machine (F6: every pass of the frame follows it); the
+        // temporal anti-aliasing is what makes it look whole.
+        drawLanes<kTemporalAa>(r.tuning);
+        drawLanes<kTemporalAaLook>(r.tuning);
+        drawLanes<kLocalExposure>(r.tuning);
+        drawLanes<kLocalExposureLook>(r.tuning);
         ImGui::Checkbox("Shadows", &r.tuning.shadows);
         ImGui::SameLine();
         ImGui::Checkbox("Cascade debug tint", &r.tuning.cascadeDebug);

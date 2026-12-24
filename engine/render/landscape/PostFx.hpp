@@ -173,6 +173,9 @@ private:
     struct RenderTarget {
         rhi::UniqueTexture tex;
         rhi::UniqueFramebuffer fb;
+        // It holds the value of an effect that is off: cleared once, then
+        // left alone until something is drawn in it.
+        bool neutral { false };
 
         void create(rhi::Device& device, u32 width, u32 height,
                     rhi::TextureFormat format,
@@ -194,8 +197,7 @@ private:
                     rhi::SamplerHandle sampler);
         void reset();
         // The fullscreen draw into the target (no clear).
-        void record(rhi::CommandBuffer& cmd,
-                    rhi::PipelineHandle pipeline) const;
+        void record(rhi::CommandBuffer& cmd, rhi::PipelineHandle pipeline);
     };
 
     // Temporal EMA reprojection state shared by the media passes (mist,
@@ -330,6 +332,7 @@ private:
     array<RenderTarget, 2> adapt;
     array<rhi::UniqueBindGroup, 2> adaptGroup;
     u32 adaptSide { 0 };
+    bool adaptSeeded { false };
 
     WatchedPipeline prefilterPipeline;
     WatchedPipeline downPipeline;

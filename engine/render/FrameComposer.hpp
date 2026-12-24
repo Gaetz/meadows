@@ -201,6 +201,14 @@ struct FrameComposerInputs {
     // result exists and was rendered through `screenGiViewProj`.
     bool screenGiHistory { false };
     Mat4 screenGiViewProj { 1.0f };
+    // The view without the frame's sub-pixel offset, and that offset
+    // (FrameUniforms::aaInfo).
+    Mat4 stableViewProj { 1.0f };
+    Vec4 aaInfo { 0.0f };
+    // How much thicker than the real one the air is (the world is small).
+    f32 airDensity { 3.0f };
+    Vec4 reflectInfo { 0.0f };
+    Vec4 localExposureInfo { 0.0f };
     // The cloud map baked last frame (FrameUniforms::cloudMapHistory);
     // zero when there is none.
     Vec4 cloudMapHistory { 0.0f };
@@ -210,6 +218,7 @@ struct FrameComposerInputs {
     f32 screenGiDistance { 120.0f }; // faded out past this (m)
     i32 screenGiSlices { 2 };
     i32 screenGiSteps { 6 };
+    f32 screenGiThickness { 0.4f };
     Vec4 mistPuffInfo { 0.5f, 0.0f, 0.0f, 0.0f };
     // x = water debug view mode (0 off).
     Vec4 waterDebugInfo { 0.0f, 0.0f, 0.0f, 0.0f };

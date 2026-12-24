@@ -1,0 +1,31 @@
+#version 460 core
+
+// Local exposure, second step: the grid smoothed over its neighbours, or its
+// tiles would show in a clear sky.
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+layout(binding = 0) uniform sampler3D uRawGrid;
+layout(binding = 12, rgba16f) uniform writeonly image3D uGrid;
+
+void main() {
+    ivec3 size = imageSize(uGrid);
+    ivec3 at = ivec3(gl_GlobalInvocationID);
+    if (any(greaterThanEqual(at, size))) {
+        return;
+    }
+    vec2 sum = vec2(0.0);
+    for (int z = -1; z <= 1; ++z) {
+        for (int y = -2; y <= 2; ++y) {
+            for (int x = -2; x <= 2; ++x) {
+                ivec3 p = at + ivec3(x, y, z);
+                if (any(lessThan(p, ivec3(0))) ||
+                    any(greaterThanEqual(p, size))) {
+                    continue;
+                }
+                float w = exp(-0.35 * float(x * x + y * y) - 0.7 * float(z * z));
+                sum += texelFetch(uRawGrid, p, 0).xy * w;
+            }
+        }
+    }
+    imageStore(uGrid, at, vec4(sum, 0.0, 0.0));
+}

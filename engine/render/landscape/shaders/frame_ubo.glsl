@@ -385,7 +385,8 @@ layout(std140, binding = 0) uniform FrameUbo {
     // strength, z = bounce strength, w = gather radius (m).
     vec4 uScreenGiInfo;
     // x = screen directions walked per pixel, y = steps per half
-    // direction, z = the distance (m) where the effect has faded out.
+    // direction, z = the distance (m) where the effect has faded out,
+    // w = how deep what the screen shows is taken to be (m).
     vec4 uScreenGiInfo2;
     // The previous frame's cloud map, for the bake's temporal average:
     // xy = its centre, z = its scale, w = the share of it kept (0 = none).
@@ -407,6 +408,30 @@ layout(std140, binding = 0) uniform FrameUbo {
     // (0 = off), y = the slope (1 - normal.y) it starts at, z = the
     // slope it is whole at, w unused.
     vec4 uSteepInfo;
+    // World -> clip for this view WITHOUT the frame's sub-pixel offset: a
+    // history kept over several frames is stored and found under this one.
+    mat4 uStableViewProj;
+    // Temporal anti-aliasing (temporal_aa.frag): xy = where this frame's
+    // image sits against the stable view (UV), z = mip bias of the
+    // surface textures, w = roll of the screen dithers (view_util.glsl);
+    // all 0 when it is off.
+    vec4 uAaInfo;
+    // The scattered sky (render::Atmosphere, skyGradient() in sky.glsl):
+    // 12 heights above the horizon, 3 lanes each, rgb = the radiance as a
+    // polynomial of the cosine of the angle to the sun's azimuth.
+    vec4 uSkyTable[36];
+    // rgb = the haze's light at the same heights, before its phase.
+    vec4 uSkyMie[12];
+    // rgb = what a metre of clear air scatters away at sea level, w = 1
+    // when the scattered sky replaces the painted gradient.
+    vec4 uAirInfo;
+    // Reflections on ordinary matter (sky_reflection.glsl): x = the sky's
+    // strength, y = the sun's, z = leaf light coming through, w unused.
+    vec4 uReflectInfo;
+    // Local exposure (local_exposure.glsl): x = how far the dark areas are
+    // lifted, y = how far the bright ones are held, z = detail strength,
+    // w = 1 when on.
+    vec4 uLocalExposureInfo;
 };
 
 #endif

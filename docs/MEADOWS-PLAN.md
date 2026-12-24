@@ -113,6 +113,8 @@ Livré et testé sans le jeu, mais jamais joué ou jamais confirmé par le dev :
 - **Nouvelle partie** : l'écran de la graine, à la souris et à la manette ; le
   message d'une partie dont le monde a changé ;
 - **Créateur de personnage** : l'écran, la manette, les curseurs extrêmes ;
+- **Image** : l'anticrénelage temporel en jeu (traînées, foule, combat), la lumière du jour, sur les
+  deux machines (`docs/RENDERING.md` §3.7) ;
 - **Paysage** : lacs au niveau de leur col, coutures entre cartes, falaises
   maçonnées — la table de `docs/PAYSAGE.md` §5.7 ;
 - **Esprits** : la liste de `docs/CHANTIER-ESPRITS.md`, « Prochaines étapes ».
@@ -136,7 +138,8 @@ marqueurs, génération du terrain, des bâtiments, des donjons et de la roche.
 
 ### B. Rendu
 Fait : matières, lumières groupées, GI, ombres reçues partout, brume volumétrique, nuages, horizon à
-24 km, skinning, peau, cheveux et yeux.
+24 km, skinning, peau, cheveux et yeux, anticrénelage temporel et mise à l'échelle, ciel diffusé par
+l'air, reflets du ciel sur les matières, exposition locale.
 - Carte de normales pour les objets posés ; découpe alpha.
 - Décals (sang, brûlures), transparence triée, effets de matière animés.
 - Imposteurs des bâtiments au loin.

@@ -55,6 +55,8 @@ using FrameMat4x4 = array<Mat4, 4>;
 using FrameVec4x4 = Vec4[4];
 using FrameVec4x6 = Vec4[6];
 using FrameVec4x8 = Vec4[8];
+using FrameVec4x12 = Vec4[12];
+using FrameVec4x36 = Vec4[36];
 
 // clang-format off
 #define MEADOWS_FRAME_LANES(X) \
@@ -431,10 +433,11 @@ using FrameVec4x8 = Vec4[8];
       "Screen-space occlusion + bounce (screengi.frag / screengi.glsl):\n" \
       "x = 1 when surfaces read last frame's result, y = occlusion\n" \
       "strength, z = bounce strength, w = gather radius (m).") \
-    X(Vec4, screenGiInfo2, (2.0f, 6.0f, 120.0f, 0.0f), vec4, \
+    X(Vec4, screenGiInfo2, (2.0f, 6.0f, 120.0f, 0.4f), vec4, \
       uScreenGiInfo2, 0, \
       "x = screen directions walked per pixel, y = steps per half\n" \
-      "direction, z = the distance (m) where the effect has faded out.") \
+      "direction, z = the distance (m) where the effect has faded out,\n" \
+      "w = how deep what the screen shows is taken to be (m).") \
     X(Vec4, cloudMapHistory, (0.0f, 0.0f, 0.0f, 0.0f), vec4, \
       uCloudMapHistory, 0, \
       "The previous frame's cloud map, for the bake's temporal average:\n" \
@@ -455,7 +458,31 @@ using FrameVec4x8 = Vec4[8];
     X(Vec4, steepInfo, (1.0f, 0.28f, 0.45f, 0.0f), vec4, uSteepInfo, 0, \
       "Steep ground read from the side (terrain.frag): x = strength\n" \
       "(0 = off), y = the slope (1 - normal.y) it starts at, z = the\n" \
-      "slope it is whole at, w unused.")
+      "slope it is whole at, w unused.") \
+    X(Mat4, stableViewProj, (), mat4, uStableViewProj, 0, \
+      "World -> clip for this view WITHOUT the frame's sub-pixel offset: a\n" \
+      "history kept over several frames is stored and found under this one.") \
+    X(Vec4, aaInfo, (), vec4, uAaInfo, 0, \
+      "Temporal anti-aliasing (temporal_aa.frag): xy = where this frame's\n" \
+      "image sits against the stable view (UV), z = mip bias of the\n" \
+      "surface textures, w = roll of the screen dithers (view_util.glsl);\n" \
+      "all 0 when it is off.") \
+    X(FrameVec4x36, skyTable, (), vec4, uSkyTable, 36, \
+      "The scattered sky (render::Atmosphere, skyGradient() in sky.glsl):\n" \
+      "12 heights above the horizon, 3 lanes each, rgb = the radiance as a\n" \
+      "polynomial of the cosine of the angle to the sun's azimuth.") \
+    X(FrameVec4x12, skyMie, (), vec4, uSkyMie, 12, \
+      "rgb = the haze's light at the same heights, before its phase.") \
+    X(Vec4, airInfo, (), vec4, uAirInfo, 0, \
+      "rgb = what a metre of clear air scatters away at sea level, w = 1\n" \
+      "when the scattered sky replaces the painted gradient.") \
+    X(Vec4, reflectInfo, (), vec4, uReflectInfo, 0, \
+      "Reflections on ordinary matter (sky_reflection.glsl): x = the sky's\n" \
+      "strength, y = the sun's, z = leaf light coming through, w unused.") \
+    X(Vec4, localExposureInfo, (), vec4, uLocalExposureInfo, 0, \
+      "Local exposure (local_exposure.glsl): x = how far the dark areas are\n" \
+      "lifted, y = how far the bright ones are held, z = detail strength,\n" \
+      "w = 1 when on.")
 
 // Scalars both sides must agree on. The GLSL side reads them from the
 // generated preamble of frame_ubo.glsl; the C++ side keeps its declaration

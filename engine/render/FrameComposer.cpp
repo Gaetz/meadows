@@ -2,7 +2,9 @@
 
 #include "engine/terrain/WindField.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -152,6 +154,19 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
     base.cloudSheetInfo = in.cloudSheetInfo;
     base.heathInfo = in.heathInfo;
     base.steepInfo = in.steepInfo;
+    base.stableViewProj = in.stableViewProj;
+    base.aaInfo = in.aaInfo;
+    if (in.sky.scattered) {
+        std::copy(std::begin(in.sky.dome.table), std::end(in.sky.dome.table),
+                  base.skyTable);
+        std::copy(std::begin(in.sky.dome.haze), std::end(in.sky.dome.haze),
+                  base.skyMie);
+        base.airInfo = { atmosphere::kRayleigh[0] * in.airDensity,
+                         atmosphere::kRayleigh[1] * in.airDensity,
+                         atmosphere::kRayleigh[2] * in.airDensity, 1.0f };
+    }
+    base.reflectInfo = in.reflectInfo;
+    base.localExposureInfo = in.localExposureInfo;
     base.farHorizonInfo = in.farHorizonInfo;
     if (in.skyAmbientAmount > 0.0f) {
         const SkyAmbient ambient = evaluateSkyAmbient(
@@ -184,7 +199,7 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
                               in.screenGiRadius };
     resolved.screenGiInfo2 = { static_cast<f32>(in.screenGiSlices),
                                static_cast<f32>(in.screenGiSteps),
-                               in.screenGiDistance, 0.0f };
+                               in.screenGiDistance, in.screenGiThickness };
     if (in.interiorMode) {
         // Interior mode: no sun, no sky glow, dim constant ambient, no
         // fog, no god rays/volumetric — local lights carry the room.
@@ -207,6 +222,7 @@ ComposedFrame composeFrameUniforms(const FrameComposerInputs& in) {
         // The room ambient is authored, not the sky's.
         resolved.skyAmbient0.w = 0.0f;
         resolved.fogInfo = { 0.0f, 0.02f, 0.0f, 100000.0f };
+        resolved.airInfo = Vec4 { Vec3 { 0.0f }, resolved.airInfo.w };
         resolved.sunScreen = { 0.5f, 0.5f, 0.0f, 0.0f };
         if (!in.froxelFog) {
             // The 2D march has no business indoors; the froxel volume

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/Defines.hpp"
+#include "engine/render/landscape/Atmosphere.hpp"
 #include "engine/render/ShaderLibrary.hpp"
 #include "engine/render/WatchedPipeline.hpp"
 #include "engine/rhi/Rhi.hpp"
@@ -37,6 +38,13 @@ public:
         Vec3 horizonColor {};     // sun side of the horizon ring
         Vec3 horizonFarColor {};  // opposite side (night arrives there first)
         f32 sunDiscIntensity { 12.0f };
+        // The dome itself, when the air's scattering makes it: the three
+        // colours above are then read from it, for what needs only one.
+        bool scattered { false };
+        ScatteredSky dome {};
+        // The dome's colour along `dir`, without the sun disc — KEEP IN SYNC
+        // with skyGradient (sky.glsl).
+        Vec3 radiance(const Vec3& dir) const;
     };
 
     // Baked cloud field around the camera, rendered once per frame so
@@ -100,8 +108,14 @@ public:
     SkyState evaluate() const; // clear-weather defaults
 
     f32 timeOfDay { 10.5f }; // hours, [0, 24)
+    // The sky scattered by the air (Atmosphere.hpp) against the painted
+    // gradient (A/B).
+    bool scatteredSky { true };
 
 private:
+    // evaluate()'s last sky and the sun it was made for (sin(elevation)).
+    mutable f32 scatteredFor { -2.0f };
+    mutable ScatteredSky scatteredNow {};
     WatchedPipeline pipeline;
 
     // Two maps, swapped every bake: the bake reads the previous one as
