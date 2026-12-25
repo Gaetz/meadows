@@ -198,6 +198,8 @@ void RockGenTool::drawCliffKnobs() {
     ImGui::SeparatorText("Blocks");
     changed |= ImGui::SliderFloat("Tallest block (m)", &cliff.bedThickness,
                                   2.0f, 150.0f, "%.1f");
+    changed |= ImGui::SliderFloat("Worn crests (0 = as cut)", &cliff.crownWear,
+                           0.0f, 1.0f, "%.2f");
     changed |= ImGui::SliderFloat("Ribs: width (m, 0 = whole fronts)",
                            &cliff.ribWidth, 0.0f, 40.0f, "%.0f");
     changed |= ImGui::SliderFloat("Ribs: how far they part",

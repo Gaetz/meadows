@@ -223,6 +223,24 @@ vector<Solid> fractureBlock(const Solid& block, const CliffFracture& params,
         }
         breakCorners(stone, toward, side, up, 0.8f * depth,
                      hashU32(h ^ 0x9d2c5681u));
+        // A stone of the crest is chipped along it as well.
+        const bool crest =
+            std::any_of(tops.begin(), tops.end(), [&](const Plane& top) {
+                return spanOf(before, top.n).hi > top.d - 0.05f;
+            });
+        if (crest) {
+            const u32 chip = hashU32(h ^ 0x5be0cd19u);
+            const Vec3 n = glm::normalize(
+                up * (0.5f + 0.5f * roll01(chip, 0)) +
+                toward * (0.3f + 0.7f * roll01(chip, 1)) +
+                side * (1.6f * (roll01(chip, 2) - 0.5f)));
+            const Span span = spanOf(stone, n);
+            clip(stone,
+                 { n, span.hi - glm::min(0.7f * depth,
+                                         0.2f * (span.hi - span.lo)) *
+                                    roll01(chip, 3) },
+                 FaceKind::Cut, true);
+        }
         f32 least = 1.0e30f;
         for (const Vec3& axis : { side, up }) {
             const Span span = spanOf(stone, axis);
@@ -239,11 +257,7 @@ vector<Solid> fractureBlock(const Solid& block, const CliffFracture& params,
         }
         stone.tint = block.tint * (0.93f + 0.10f * roll01(h, 4));
         // Soil lies on the block's own top, not on the steps between stones.
-        stone.bare = std::none_of(tops.begin(), tops.end(),
-                                  [&](const Plane& top) {
-                                      return spanOf(stone, top.n).hi >
-                                             top.d - 0.05f;
-                                  });
+        stone.bare = !crest;
         stones.push_back(std::move(stone));
     };
     // First the SCALES: tall, narrow, parted by joints that run up the face

@@ -426,6 +426,7 @@ struct LandscapeTuningForm : Form {
     f32 cliffFacetBendDeg { 14.0f };
     f32 cliffBevel { 0.25f };       // m: rounded edges, 0 = sharp
     f32 cliffCrownBevel { 0.6f };   // m: the rounded shoulder of a top
+    f32 cliffCrownWear { 0.6f };    // 0 crests as cut .. 1 well worn
     // Ledges on ground short of a wall (rock::CliffParams).
     f32 cliffWallSlope { 0.42f };
     f32 cliffWallUpright { 0.15f }; // fronts on walls: 0 lean, 1 vertical
@@ -717,6 +718,7 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(cliffFacetBendDeg, 0.0f, 30.0f, 0)
         REFLECT_FIELD_RANGE(cliffBevel, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(cliffCrownBevel, 0.0f, 2.0f, 2)
+        REFLECT_FIELD_RANGE(cliffCrownWear, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(cliffWallSlope, 0.2f, 0.9f, 2)
         REFLECT_FIELD_RANGE(cliffWallUpright, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(cliffBedStep, 0.0f, 0.9f, 2)

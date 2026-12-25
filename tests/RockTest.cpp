@@ -511,6 +511,51 @@ f32 shareCovered(const render::MeshData& mesh, f32 halfAlong, f32 halfAcross) {
 
 } // namespace
 
+TEST_CASE("rock: a worn crest is rounded, and wear only takes rock away") {
+    rock::CliffParams params;
+    params.halfAlong = 80.0f;
+    params.halfAcross = 24.0f;
+    const rock::CliffGround ground { .height = escarpment };
+    struct Crest {
+        // m2 leaning 18 to 44 degrees back: past any front, and short of the
+        // crown's bevel, which the wear takes the place of.
+        f32 shoulder { 0.0f };
+        f32 highest { -1.0e30f };
+    };
+    const auto crestOf = [&](f32 wear) {
+        params.crownWear = wear;
+        const rock::CliffMesh wall = rock::bakeCliff(params, ground);
+        const render::MeshData& mesh = wall.mesh;
+        REQUIRE(!mesh.indices.empty());
+        Crest crest;
+        for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+            const Vec3 a = mesh.vertices[mesh.indices[i]].position;
+            const Vec3 b = mesh.vertices[mesh.indices[i + 1]].position;
+            const Vec3 c = mesh.vertices[mesh.indices[i + 2]].position;
+            const Vec3 twice = glm::cross(b - a, c - a);
+            const f32 size = glm::length(twice);
+            crest.highest =
+                glm::max(crest.highest, glm::max(a.y, glm::max(b.y, c.y)));
+            if (size < 1.0e-6f) {
+                continue;
+            }
+            const f32 rise = twice.y / size;
+            if (rise > 0.3f && rise < 0.7f) {
+                crest.shoulder += 0.5f * size;
+            }
+        }
+        return crest;
+    };
+    const Crest cut = crestOf(0.0f);
+    const Crest worn = crestOf(0.6f);
+    MESSAGE("shoulders: " << cut.shoulder << " m2 as cut, " << worn.shoulder
+                          << " m2 worn");
+    CHECK(worn.shoulder > 1.5f * cut.shoulder);
+    CHECK(crestOf(1.0f).shoulder > worn.shoulder);
+    // The bevel it replaces took a little off too.
+    CHECK(worn.highest <= cut.highest + 0.05f);
+}
+
 TEST_CASE("rock: a hillside carries crags with bare slope between them") {
     rock::CliffParams params;
     params.halfAlong = 90.0f;

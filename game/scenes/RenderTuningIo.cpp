@@ -84,6 +84,7 @@ void RenderTuningIo::applyTuning(
         cliffs.blocks.facetBendDeg = tuning.cliffFacetBendDeg;
         cliffs.blocks.bevel = tuning.cliffBevel;
         cliffs.blocks.crownBevel = tuning.cliffCrownBevel;
+        cliffs.blocks.crownWear = tuning.cliffCrownWear;
         cliffs.blocks.wallSlope = tuning.cliffWallSlope;
         cliffs.blocks.wallUpright = tuning.cliffWallUpright;
         cliffs.blocks.bedStep = tuning.cliffBedStep;
@@ -246,6 +247,7 @@ void RenderTuningIo::captureTuning(const render::WorldRenderer& r,
         out.cliffFacetBendDeg = cliffs.blocks.facetBendDeg;
         out.cliffBevel = cliffs.blocks.bevel;
         out.cliffCrownBevel = cliffs.blocks.crownBevel;
+        out.cliffCrownWear = cliffs.blocks.crownWear;
         out.cliffWallSlope = cliffs.blocks.wallSlope;
         out.cliffWallUpright = cliffs.blocks.wallUpright;
         out.cliffBedStep = cliffs.blocks.bedStep;

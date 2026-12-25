@@ -103,6 +103,8 @@ struct Mass {
     bool crown { false }; // this cell holds the top of the buttress
 };
 
+f32 radians(f32 degrees) { return degrees * (core::kTau / 360.0f); }
+
 struct Builder {
     const CliffParams& params;
     f32 cosDip;
@@ -363,6 +365,68 @@ struct Builder {
         f32 front { 0.0f };  // along `toward`
         f32 relief { 0.0f }; // how far that stands off the ground
     };
+
+    // Wears a rib's shoulder (CliffParams::crownWear): the edge between its
+    // front and its top is rounded as if about a level axis, by facets that
+    // each turn a little their own way.
+    void wearCrown(Carved& rib) const {
+        constexpr u32 kFacets = 3;
+        constexpr f32 kShare = 0.6f; // of the rib's least size, the radius
+        constexpr f32 kMost = 12.0f; // m
+        const Vec3 up { 0.0f, 1.0f, 0.0f };
+        const Vec3 across = glm::cross(up, rib.toward);
+        const f32 wear = glm::clamp(params.crownWear, 0.0f, 1.0f);
+        const std::optional<Solid> whole =
+            wear > 0.0f && glm::length(across) > 0.2f
+                ? recarve(rib, {})
+                : std::nullopt;
+        if (!whole) {
+            return;
+        }
+        const Vec3 side = glm::normalize(across);
+        const Vec3 face = glm::normalize(glm::cross(side, up));
+        const auto spanOf = [&](const Vec3& axis) {
+            Vec2 span { 1.0e30f, -1.0e30f };
+            for (const Face& f : whole->faces) {
+                for (const Vec3& p : f.ring) {
+                    const f32 at = glm::dot(axis, p);
+                    span = { glm::min(span.x, at), glm::max(span.y, at) };
+                }
+            }
+            return span;
+        };
+        const auto sizeOf = [&](const Vec3& axis) {
+            const Vec2 span = spanOf(axis);
+            return span.y - span.x;
+        };
+        const u32 h = hashU32(rib.hash ^ 0x3c6ef35fu);
+        const f32 radius =
+            wear * (0.45f + 0.55f * roll01(h, 0)) *
+            glm::min(kMost, kShare * glm::min(sizeOf(side),
+                                              glm::min(sizeOf(face),
+                                                       sizeOf(up))));
+        const f32 heading = 0.9f * (roll01(h, 1) - 0.5f);
+        for (u32 k = 0; k < kFacets; ++k) {
+            const f32 rise = radians(18.0f + 24.0f * static_cast<f32>(k) +
+                                     12.0f * (roll01(h, 2 + 3 * k) - 0.5f));
+            const f32 turn = heading + 0.5f * (roll01(h, 3 + 3 * k) - 0.5f);
+            const f32 c = dmath::cos(rise);
+            const f32 s = dmath::sin(rise);
+            const Vec3 n = glm::normalize(
+                (face + side * turn) *
+                    (c / std::sqrt(1.0f + turn * turn)) +
+                up * s);
+            // Tangent to the rounding: what it takes off a square corner.
+            const f32 depth = radius * (c + s - 1.0f) *
+                              (0.7f + 0.6f * roll01(h, 4 + 3 * k));
+            rib.cuts.push_back(
+                { { n, spanOf(n).y - depth }, FaceKind::Cut, false });
+        }
+        rib.bevelAt = rib.cuts.size();
+        if (std::optional<Solid> worn = recarve(rib, { .bevels = true })) {
+            rib.solid = std::move(*worn);
+        }
+    }
 
     // The ribs of a block (CliffParams::ribWidth): the same cuts, and each
     // rib's own.
@@ -1025,6 +1089,7 @@ struct Builder {
                 continue;
             }
             for (Carved& rib : ribsOf(std::move(*block))) {
+                wearCrown(rib);
                 ribs.push_back(std::move(rib));
             }
         }

@@ -366,6 +366,9 @@ ligne des arbres), puis l'acceptation propre à la famille.
 - `cooker scatter-bench --cliffs` mesure la taille et la variété des blocs, la part de
   sol couverte par pente, les surplombs et les défauts.
 - Aucun bloc sur un chemin, un cours, un lac ni un sol façonné à la main ; un bloc né à
+- **Les crêtes sont usées** (`crownWear`) : l'épaule de chaque contrefort est arrondie en
+  trois facettes, avec sa force et sa direction, et les pierres du bord sont ébréchées.
+  L'usure fait partie de la taille : elle tient à toute distance.
   côté est ouvert en tranchée. `cliffcheck` et l'audit le vérifient.
 - **Un seul volume à toute distance.** Un bloc est taillé une fois ; ses formes légères
   (`rock::CliffForm`) rejouent les mêmes coupes, moins celles trop peu profondes pour se

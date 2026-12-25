@@ -116,6 +116,11 @@ struct CliffParams {
     // inside, m, so what lies on the top runs over the shoulder instead
     // of stopping on a line (0 = sharp).
     f32 crownBevel { 0.6f };
+    // How far the weather has worn the shoulder of each rib, where its front
+    // meets its top: rounded in a few facets, each rib by its own amount and
+    // its own way round, so no crest runs straight along a cliff (0 = as the
+    // blocks were cut, 1 = the most).
+    f32 crownWear { 0.6f };
     // The pillar's section: the chance each front edge is cut off from
     // top to bottom, leaving a five- or six-sided column, and the most
     // of the width one cut takes.

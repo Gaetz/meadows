@@ -393,6 +393,8 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
                            "%.0f");
         ImGui::SliderFloat("Tallest block (m)", &edit.blocks.bedThickness,
                            2.0f, 150.0f, "%.1f");
+        ImGui::SliderFloat("Worn crests (0 = as cut)", &edit.blocks.crownWear,
+                           0.0f, 1.0f, "%.2f");
         ImGui::SliderFloat("Ribs: width (m, 0 = whole fronts)",
                            &edit.blocks.ribWidth, 0.0f, 40.0f, "%.0f");
         ImGui::SliderFloat("Ribs: how far they part",
