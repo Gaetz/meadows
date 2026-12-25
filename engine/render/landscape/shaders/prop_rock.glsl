@@ -200,11 +200,13 @@ vec3 rockDeposits(vec3 albedo, inout vec3 shadeN, vec3 geoN, vec3 worldPos,
     // on over the blocks, in the ground's own grass and region tint.
     // Worn, in patches over the soil: a ledge is no lawn.
     // Its edge wanders down the rounded shoulder of a block (a finer
-    // field, read in the three axes so it also varies down a face).
+    // field, read in the three axes so it also varies down a face). Only
+    // what lies nearly flat holds it: on leaning fronts it drew every block
+    // out in green.
     const vec3 kTurf = vec3(0.052, 0.078, 0.021); // hand-tuned
     float fray = snowPatch01(worldPos.xz * 2.3 + worldPos.y * 1.9 + 41.0);
     float turf = uMatter3.w * holds *
-                 smoothstep(0.42, 0.90, lie + (fray - 0.5) * 0.55) *
+                 smoothstep(0.66, 0.94, lie + (fray - 0.5) * 0.35) *
                  (0.45 + 0.55 * smoothstep(0.30, 0.62, patchy)) *
                  (1.0 - frost);
     vec3 regionTint = mix(vec3(1.0), shade.rgb, uSplatDetailInfo.y);

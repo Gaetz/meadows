@@ -141,7 +141,7 @@ void breakCorners(Solid& stone, const Vec3& toward, const Vec3& side,
 
 vector<Solid> fractureBlock(const Solid& block, const CliffFracture& params,
                             u32 seed, u32 hash, const Vec3& toward,
-                            f32 bedOrigin) {
+                            f32 bedOrigin, bool scalesOnly) {
     const Vec3 up { 0.0f, 1.0f, 0.0f };
     const Vec3 across = glm::cross(up, toward);
     const f32 depth = glm::clamp(params.depth, 0.0f, 3.0f);
@@ -157,12 +157,17 @@ vector<Solid> fractureBlock(const Solid& block, const CliffFracture& params,
     // was cut off inside the hill.
     vector<Plane> shown;
     vector<Plane> tops;
+    vector<Plane> joints; // these stay where they are
     for (const Face& f : block.faces) {
         if (f.kind == FaceKind::Bottom || f.kind == FaceKind::Bevel ||
             f.ring.size() < 3) {
             continue;
         }
         const Plane plane { f.normal, glm::dot(f.normal, f.ring.front()) };
+        if (f.kind == FaceKind::Joint) {
+            joints.push_back(plane);
+            continue;
+        }
         // Any face a foot can rest on is a top: what stands on the block
         // stands on its unbroken form.
         (f.kind == FaceKind::Top || f.normal.y > 0.7f ? tops : shown)
@@ -241,33 +246,42 @@ vector<Solid> fractureBlock(const Solid& block, const CliffFracture& params,
                                   });
         stones.push_back(std::move(stone));
     };
-    // First the SHARDS, large and at odds with the beds. Each has its own
-    // way to break: whole but for a crack or two, bedded, or shattered.
-    const f32 shard = 2.6f * width;
+    // First the SCALES: tall, narrow, parted by joints that run up the face
+    // and lean a little one way or the other; now and then a break crosses
+    // one. Each has its own way to be: whole, split up its length, bedded,
+    // or shattered.
     slice(block,
-          { .axis = side, .along = up, .tilt = 0.45f, .spacing = shard,
-            .origin = shard * roll01(hash, 40), .hash = hashU32(hash ^ 0x1f3du),
-            .absent = 0.2f, .healed = hash },
+          { .axis = side, .along = up, .tilt = 0.16f, .spacing = width,
+            .origin = width * roll01(hash, 40), .hash = hashU32(hash ^ 0x1f3du),
+            .absent = 0.3f, .healed = hash },
           [&](Solid&& column, i32 columnIndex) {
         const u32 columnHash =
             hashU32(hash ^ (static_cast<u32>(columnIndex) * 0x2c1b3c6du));
+        // A scale stands off its neighbours over all its height.
+        const f32 stand = 0.45f * depth * roll01(columnHash, 1);
+        const f32 length = width * (2.6f + 2.4f * roll01(columnHash, 2));
         slice(column,
-              { .axis = up, .along = side, .tilt = 0.35f,
-                .spacing = 1.15f * shard,
-                .origin = bedOrigin + shard * roll01(columnHash, 41),
-                .hash = columnHash, .absent = 0.2f, .healed = columnHash },
+              { .axis = up, .along = side, .tilt = 0.5f, .spacing = length,
+                .origin = bedOrigin + length * roll01(columnHash, 41),
+                .hash = columnHash, .absent = 0.25f, .healed = columnHash },
               [&](Solid&& piece, i32 pieceIndex) {
             const u32 own = hashU32(
                 columnHash ^ (static_cast<u32>(pieceIndex) * 0x297a2d39u));
+            const f32 rest = 1.0f - params.massive;
             const f32 kind = roll01(own, 0);
             const bool massive = kind < params.massive;
-            const bool shattered =
-                kind > 1.0f - 0.4f * (1.0f - params.massive);
-            const f32 stand = 0.35f * depth * roll01(own, 1);
+            const bool shattered = kind > 1.0f - 0.15f * rest;
+            const bool bedded = !shattered && kind > 1.0f - 0.4f * rest;
+            const f32 step = stand + 0.2f * depth * roll01(own, 1);
+            if (scalesOnly) {
+                carveStone(std::move(piece), own,
+                           glm::min(step + 0.1f * depth, depth));
+                return;
+            }
             slice(piece,
-                  { .axis = up, .along = side, .tilt = 0.05f, .spacing = bed,
+                  { .axis = up, .along = side, .tilt = 0.06f, .spacing = bed,
                     .origin = bedOrigin, .hash = bedSeed,
-                    .absent = massive ? 0.85f : shattered ? 0.05f : 0.4f,
+                    .absent = shattered ? 0.25f : bedded ? 0.45f : 0.97f,
                     .healed = own },
                   [&](Solid&& slab, i32 bedIndex) {
                 const u32 bedHash = hashU32(
@@ -275,20 +289,21 @@ vector<Solid> fractureBlock(const Solid& block, const CliffFracture& params,
                 // One bed in a few is soft, and lies in a hollow.
                 const f32 soft = roll01(bedHash, 1);
                 const f32 bedBack =
-                    stand + depth * (soft > 0.75f ? 0.45f : 0.2f * soft);
-                const f32 length = width * (shattered ? 0.55f : 1.0f) *
-                                   (0.6f + 0.9f * roll01(bedHash, 2));
+                    step + (bedded || shattered
+                                ? depth * (soft > 0.75f ? 0.3f : 0.12f * soft)
+                                : 0.0f);
                 const u32 rowHash = hashU32(own ^ bedHash);
+                const f32 joint = width * (shattered ? 0.3f : 0.45f);
                 slice(slab,
-                      { .axis = side, .along = up, .tilt = 0.4f,
-                        .spacing = length,
-                        .origin = length * roll01(rowHash, 3), .hash = rowHash,
-                        .absent = massive ? 0.7f : shattered ? 0.1f : 0.45f,
+                      { .axis = side, .along = up,
+                        .tilt = shattered ? 0.4f : 0.1f, .spacing = joint,
+                        .origin = joint * roll01(rowHash, 3), .hash = rowHash,
+                        .absent = massive ? 0.9f : shattered ? 0.2f : 0.5f,
                         .healed = rowHash },
-                      [&](Solid&& row, i32 joint) {
+                      [&](Solid&& row, i32 rowIndex) {
                     const u32 jointHash = hashU32(
-                        rowHash ^ (static_cast<u32>(joint) * 0xc2b2ae35u));
-                    const f32 thick = glm::max(1.6f * width, 2.0f * depth);
+                        rowHash ^ (static_cast<u32>(rowIndex) * 0xc2b2ae35u));
+                    const f32 thick = glm::max(1.3f * width, 2.0f * depth);
                     slice(row,
                           { .axis = face, .along = side, .tilt = 0.1f,
                             .spacing = thick, .origin = -spanOf(row, face).hi,
@@ -296,14 +311,14 @@ vector<Solid> fractureBlock(const Solid& block, const CliffFracture& params,
                           [&](Solid&& stone, i32 layer) {
                         const u32 h = hashU32(
                             jointHash ^ (static_cast<u32>(layer) * 0x27d4eb2fu));
-                        // Most stones lie close to their bed's face; a few
+                        // Most stones lie close to their scale's face; a few
                         // have fallen out.
                         const f32 fall = roll01(h, 1);
                         carveStone(std::move(stone), h,
                                    glm::min(bedBack +
-                                                depth * (fall > 0.94f
-                                                             ? 0.5f
-                                                             : 0.28f * fall),
+                                                depth * (fall > 0.95f
+                                                             ? 0.4f
+                                                             : 0.2f * fall),
                                             depth));
                     });
                 });
@@ -317,6 +332,9 @@ vector<Solid> fractureBlock(const Solid& block, const CliffFracture& params,
         for (const Plane& plane : shown) {
             clip(core, { plane.n, plane.d - depth - kCoreGap }, FaceKind::Side,
                  true);
+        }
+        for (const Plane& plane : joints) {
+            clip(core, { plane.n, plane.d - kCoreGap }, FaceKind::Side, true);
         }
         for (const Plane& plane : tops) {
             clip(core, { plane.n, plane.d - kCoreGap }, FaceKind::Top, true);

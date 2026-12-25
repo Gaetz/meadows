@@ -7,13 +7,14 @@
 #include "engine/render/landscape/TerrainNoise.hpp"
 #include "engine/rhi/Rhi.hpp"
 #include "engine/rhi/UniqueHandle.hpp"
-#include "engine/rock/Cliff.hpp"
 
 namespace rhi {
 class Device;
 }
 
 namespace render {
+
+struct CliffTops; // CliffDressing.hpp
 
 // The look of a trodden path on the ground (shaders/pathmap.glsl reads
 // it through uPathLook / uPathLook2). Live knobs: the render panel's
@@ -36,17 +37,18 @@ struct PathLook {
 // PathField::kReach), g = the path's presence there (0 at an end .. 1),
 // b = the slope of the ground the path was cut in (0..1 over
 // PathField::kCountrySlopeMax), a = the TALUS at the foot of the masoned
-// cliffs (CliffTops::talusAt), over kTalusSpan round the centre. The ground
+// cliffs (CliffTops::talusAt), round the blocks that are there. The ground
 // shader deposits the path's materials from it and the grass shrinks its
 // blades on it — one field, bilinear-filtered, so
 // the border is finer than its 2 m texels. The paths land first, the talus
-// with a second bake: it builds the blocks of every chunk it covers.
+// with a second bake, once the blocks have settled; it reads them, it never
+// builds any.
 class TerrainPathMap {
 public:
     static constexpr u32 kSize = 2048;
     static constexpr f32 kSpan = 4096.0f;
     static constexpr f32 kStray = kSpan * 0.2f; // m walked before a new bake
-    static constexpr f32 kTalusSpan = 2.0f * (kStray + 300.0f);
+    static constexpr f32 kTalusStray = 200.0f;  // ...before a new talus
 
     PathLook look;
 
@@ -55,9 +57,12 @@ public:
 
     // Pump a finished bake (upload) + kick a new one when the focus
     // strayed or the published path set changed.
-    // `cliffs`: the blocks whose talus is painted, null = none.
+    // `cliffs`: the blocks whose talus is painted, once they have settled,
+    // of the set `generation` (VegetationSystem::settledCliffTops).
+    using Cliffs = vector<sptr<const CliffTops>>;
     void update(rhi::Device& device, const TerrainParams& params,
-                const Vec3& focus, const rock::CliffParams* cliffs);
+                const Vec3& focus, const std::optional<Cliffs>& cliffs,
+                u32 generation);
 
     // {centerX, centerZ, 1/span, what}: 0 nothing baked, 1 the talus alone
     // (no path, or their look is off), 2 the paths as well.
@@ -76,8 +81,6 @@ private:
         Vec2 center {};
         sptr<const PathField> field;
         bool talus { false }; // the second bake
-        std::optional<rock::CliffParams> cliffs;
-        u64 content { 0 };
         u64 gen { 0 };
     };
     void bind(rhi::Device& device, const u8* pixels, u32 size);
@@ -92,11 +95,11 @@ private:
     Vec2 center {};
     sptr<const PathField> bakedField; // the set the texture shows
     bool hasPaths { false };
-    // What the second bake paints over; dropped once it has.
+    // What the second bake paints over.
     sptr<const vector<u8>> pathTexels;
-    std::optional<rock::CliffParams> bakedCliffs;
-    u64 bakedContent { ~0ull };
-    core::QuietStamp quiet;
+    // Where the talus was last painted, and round which blocks.
+    Vec2 talusAt { 1.0e9f };
+    u32 talusGeneration { ~0u };
 };
 
 } // namespace render

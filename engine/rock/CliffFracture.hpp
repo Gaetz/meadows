@@ -18,6 +18,6 @@ namespace rock {
 vector<solid::Solid> fractureBlock(const solid::Solid& block,
                                    const CliffFracture& params, u32 seed,
                                    u32 hash, const Vec3& toward,
-                                   f32 bedOrigin);
+                                   f32 bedOrigin, bool scalesOnly = false);
 
 } // namespace rock

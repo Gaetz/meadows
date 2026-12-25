@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -148,8 +149,7 @@ TEST_CASE("scatter: boulders enter the relief the water reads") {
             }
         }
         const auto relief =
-            VegetationSystem::withBoulders(params, bounds, cliffs, c, -c + 1,
-                                           nullptr);
+            VegetationSystem::withBoulders(bounds, buckets, c, -c + 1, nullptr);
         if (first == nullptr) {
             continue;
         }
@@ -238,10 +238,8 @@ TEST_CASE("cliffs: a talus at the foot of the blocks, nothing inside them") {
     const rock::CliffParams blocks;
     u32 rocky = 0;
     u32 onLedges = 0;
-    f64 nearSize = 0.0;
-    f64 farSize = 0.0;
-    u32 nearStones = 0;
-    u32 farStones = 0;
+    u32 stones = 0;
+    u32 large = 0;
     for (i32 cz = 0; cz < 24 && rocky < 6; ++cz) {
         for (i32 cx = 0; cx < 24 && rocky < 6; ++cx) {
             const auto tops = CliffTops::build(params, blocks, cx, cz);
@@ -253,6 +251,7 @@ TEST_CASE("cliffs: a talus at the foot of the blocks, nothing inside them") {
             }
             ++rocky;
             const auto props = render::standingProps(params, &blocks, cx, cz);
+            const auto scattered = render::scatterProps(params, cx, cz);
             CHECK(hashBuckets(props) ==
                   hashBuckets(render::standingProps(params, &blocks, cx, cz)));
             for (u32 v = 0; v < VegetationSystem::kVariantCount; ++v) {
@@ -274,10 +273,26 @@ TEST_CASE("cliffs: a talus at the foot of the blocks, nothing inside them") {
                         render::terrain::height(params, at.x, at.z));
                     CHECK(talus >= 0.0f);
                     CHECK(talus <= 1.0f);
-                    if (family == Family::Rock && talus > 0.0f) {
-                        const bool near = talus > 0.7f;
-                        (near ? nearSize : farSize) += prop.positionScale.w;
-                        ++(near ? nearStones : farStones);
+                    // The boulders of the open ground are of any size.
+                    const bool shed = std::none_of(
+                        scattered[v].begin(), scattered[v].end(),
+                        [&](const auto& other) {
+                            return Vec3 { other.positionScale } == at;
+                        });
+                    if (family == Family::Rock && talus > 0.0f && shed) {
+                        // The large ones lie against the rock.
+                        const i32 i = static_cast<i32>(at.x - tops->x0);
+                        const i32 j = static_cast<i32>(at.z - tops->z0);
+                        const i32 near = tops->nearest[static_cast<size_t>(
+                            j * tops->cells + i)];
+                        const f32 away = glm::length(
+                            Vec2 { static_cast<f32>(near % tops->cells - i),
+                                   static_cast<f32>(near / tops->cells - j) });
+                        ++stones;
+                        if (prop.positionScale.w > 0.8f) {
+                            ++large;
+                            CHECK(away < 5.0f);
+                        }
                     }
                 }
             }
@@ -285,12 +300,10 @@ TEST_CASE("cliffs: a talus at the foot of the blocks, nothing inside them") {
     }
     REQUIRE(rocky > 0);
     CHECK(onLedges > 0);
-    REQUIRE(nearStones > 10);
-    REQUIRE(farStones > 10);
-    CHECK(nearSize / nearStones > farSize / farStones);
-    MESSAGE(rocky << " rocky chunks: " << nearStones
-                  << " stones against the rock, " << farStones
-                  << " further out, " << onLedges << " plants on ledges");
+    CHECK(large > 10);
+    CHECK(stones > 2 * large);
+    MESSAGE(rocky << " rocky chunks: " << stones << " stones shed, " << large
+                  << " of them large, " << onLedges << " plants on ledges");
 }
 
 TEST_CASE("cliffs: no block stands over ground levelled by hand") {

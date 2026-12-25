@@ -123,8 +123,12 @@ void raiseTops(vector<f32>& tops, u32 cells, f32 cell,
 sptr<const CliffTops> CliffTops::build(const TerrainParams& params,
                                        const rock::CliffParams& blocks, i32 cx,
                                        i32 cz) {
-    const VegetationSystem::CliffSolid solid =
-        VegetationSystem::chunkCliffSolid(params, blocks, cx, cz);
+    return of(VegetationSystem::chunkCliffSolid(params, blocks, cx, cz), cx,
+              cz);
+}
+
+sptr<const CliffTops> CliffTops::of(const VegetationSystem::CliffSolid& solid,
+                                    i32 cx, i32 cz) {
     if (solid.indices.empty()) {
         return nullptr;
     }
@@ -366,16 +370,24 @@ void dressCliffs(const TerrainParams& params, const CliffTops& tops, i32 cx,
 }
 
 VegetationSystem::VariantBuckets
-standingProps(const TerrainParams& params, const rock::CliffParams* cliffs,
+standingProps(const TerrainParams& params, const sptr<const CliffTops>& tops,
               i32 cx, i32 cz, f32 treeFadeEnd) {
     VegetationSystem::VariantBuckets buckets =
         scatterProps(params, cx, cz, treeFadeEnd);
-    if (cliffs != nullptr) {
-        if (const auto tops = CliffTops::build(params, *cliffs, cx, cz)) {
-            dressCliffs(params, *tops, cx, cz, treeFadeEnd, buckets);
-        }
+    if (tops) {
+        dressCliffs(params, *tops, cx, cz, treeFadeEnd, buckets);
     }
     return buckets;
+}
+
+VegetationSystem::VariantBuckets
+standingProps(const TerrainParams& params, const rock::CliffParams* cliffs,
+              i32 cx, i32 cz, f32 treeFadeEnd) {
+    return standingProps(params,
+                         cliffs != nullptr
+                             ? CliffTops::build(params, *cliffs, cx, cz)
+                             : sptr<const CliffTops> {},
+                         cx, cz, treeFadeEnd);
 }
 
 } // namespace render

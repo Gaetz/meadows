@@ -25,7 +25,9 @@ struct Plane {
 
 // A Bevel is a narrow face laid along an edge to round it: it shades with
 // the normals of the two faces it joins, never its own.
-enum class FaceKind : u8 { Side, Top, Bottom, Cut, Bevel };
+// A Joint parts a block from its own neighbour: it shows only where one of
+// the two stands further out.
+enum class FaceKind : u8 { Side, Top, Bottom, Cut, Bevel, Joint };
 
 // A convex polygon, counter-clockwise seen from outside.
 struct Face {

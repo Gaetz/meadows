@@ -56,15 +56,17 @@ public:
     // clamp and the vertex pools all derive from it.
     static constexpr i32 kMaxViewRadius = 45; // 2880 m
     i32 viewRadius { 30 };
-    static constexpr u32 kMaxUploadsPerFrame = 8;
-    // Time cap on top of the count cap (LOD0 uploads dwarf LOD3 ones).
+    // The time cap is the budget (LOD0 uploads dwarf LOD3 ones); the count
+    // only bounds a burst. At 8 it was the count that filled the ring, in
+    // ten seconds, on a machine short of frames and not of time.
+    static constexpr u32 kMaxUploadsPerFrame = 24;
     static constexpr f64 kUploadMsBudget = 2.0;
     // Requests are budgeted too (nearest first): a border crossing used to
     // dump the whole leading ring edge + the LOD-swap wave on the workers
     // at once — every core saturates and the frame thread starves until
     // `pending` drains (the fast-travel stutter). Matching the upload
     // budget keeps the steady-state fill rate; it only flattens the burst.
-    static constexpr u32 kMaxRequestsPerFrame = 8;
+    static constexpr u32 kMaxRequestsPerFrame = 24;
 
     static constexpr u32 lodQuads(u32 lod) { return kChunkQuads >> lod; }
     // Ring bands (Chebyshev chunk distance where each LOD ends): LOD0

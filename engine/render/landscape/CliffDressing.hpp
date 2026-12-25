@@ -31,6 +31,9 @@ struct CliffTops {
     static sptr<const CliffTops> build(const TerrainParams& params,
                                        const rock::CliffParams& blocks,
                                        i32 cx, i32 cz);
+    // The same off blocks already built (VegetationSystem::chunkCliffSolid).
+    static sptr<const CliffTops> of(const VegetationSystem::CliffSolid& solid,
+                                    i32 cx, i32 cz);
     f32 cellAt(i32 i, i32 j) const {
         return i < 0 || j < 0 || i >= cells || j >= cells
                    ? kNone
@@ -64,6 +67,10 @@ void dressCliffs(const TerrainParams& params, const CliffTops& tops, i32 cx,
 // gathers round them.
 VegetationSystem::VariantBuckets
 standingProps(const TerrainParams& params, const rock::CliffParams* cliffs,
+              i32 cx, i32 cz, f32 treeFadeEnd = 880.0f);
+// The same round blocks already read (null = none).
+VegetationSystem::VariantBuckets
+standingProps(const TerrainParams& params, const sptr<const CliffTops>& tops,
               i32 cx, i32 cz, f32 treeFadeEnd = 880.0f);
 
 } // namespace render

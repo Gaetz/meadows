@@ -855,9 +855,12 @@ follow the ring, for the day a cap hides somewhere:
   instances, so the third level is where triangles are saved). Tree fade and
   impostors read the same distance.
 - **Not scaled**: grass (190 m), cascades (1 600 m), light map (3 072 m).
-- **Budgets**: requests follow the number of workers, uploads the frame time
-  (`core::ChunkStreamer`). Fixed counts filled a ring in 7 s beside idle
-  workers.
+- **Budgets**: requests keep the workers' one queue from running dry
+  (`requestBudget`), uploads follow the frame time (`core::ChunkStreamer`). Fixed
+  counts per frame filled a ring in ten seconds beside idle workers. What is dear to
+  make (the cliffs) holds a third of the workers while the plants come in, all but one
+  after. Console: `jobs` tells what
+  the workers did and what waits.
 
 ### 4.5 What makes the frame cheap
 - **No `discard` where nothing dissolves** (`prop_wall.frag`). One discard in a

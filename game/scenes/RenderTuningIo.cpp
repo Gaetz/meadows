@@ -87,8 +87,11 @@ void RenderTuningIo::applyTuning(
         cliffs.blocks.wallSlope = tuning.cliffWallSlope;
         cliffs.blocks.wallUpright = tuning.cliffWallUpright;
         cliffs.blocks.bedStep = tuning.cliffBedStep;
-        cliffs.blocks.ledgePeriod = tuning.cliffLedgePeriod;
-        cliffs.blocks.ledgeShare = tuning.cliffLedgeShare;
+        cliffs.blocks.wallThickness = tuning.cliffWallThickness;
+        cliffs.blocks.ribWidth = tuning.cliffRibWidth;
+        cliffs.blocks.ribDepth = tuning.cliffRibDepth;
+        cliffs.blocks.cragSize = tuning.cliffCragSize;
+        cliffs.blocks.cragShare = tuning.cliffCragShare;
         cliffs.stoneDistance = tuning.cliffStoneDistance;
         cliffs.blocks.fracture.bed = tuning.cliffStoneBed;
         cliffs.blocks.fracture.width = tuning.cliffStoneWidth;
@@ -246,8 +249,11 @@ void RenderTuningIo::captureTuning(const render::WorldRenderer& r,
         out.cliffWallSlope = cliffs.blocks.wallSlope;
         out.cliffWallUpright = cliffs.blocks.wallUpright;
         out.cliffBedStep = cliffs.blocks.bedStep;
-        out.cliffLedgePeriod = cliffs.blocks.ledgePeriod;
-        out.cliffLedgeShare = cliffs.blocks.ledgeShare;
+        out.cliffWallThickness = cliffs.blocks.wallThickness;
+        out.cliffRibWidth = cliffs.blocks.ribWidth;
+        out.cliffRibDepth = cliffs.blocks.ribDepth;
+        out.cliffCragSize = cliffs.blocks.cragSize;
+        out.cliffCragShare = cliffs.blocks.cragShare;
         out.cliffStoneDistance = cliffs.stoneDistance;
         out.cliffStoneBed = cliffs.blocks.fracture.bed;
         out.cliffStoneWidth = cliffs.blocks.fracture.width;

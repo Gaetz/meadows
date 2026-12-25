@@ -1,6 +1,6 @@
 #pragma once
 
-#include <optional>
+#include <functional>
 
 #include "engine/core/Defines.hpp"
 #include "engine/render/Frustum.hpp"
@@ -11,7 +11,6 @@
 #include "engine/rhi/UniqueHandle.hpp"
 #include "engine/render/ShaderLibrary.hpp"
 #include "engine/render/WatchedPipeline.hpp"
-#include "engine/rock/Cliff.hpp"
 
 namespace core {
 class JobSystem;
@@ -24,6 +23,7 @@ class Device;
 namespace render {
 
 class ShaderLibrary;
+struct CliffTops; // CliffDressing.hpp
 
 // Grass tuning, exposed in the render
 // panel's "Grass" category. The RENDER half is live — uploaded into the
@@ -103,10 +103,6 @@ struct GrassScatterTuning {
     // Where the subalpine stages start and settle, metres under the snow
     // line (FrameUniforms::heathInfo). Synced like splatUvScale.
     Vec4 heath { 260.0f, 140.0f, 170.0f, 50.0f };
-    // The masoned cliffs: grass stands on their ledges and none is grown
-    // inside their blocks. Synced from VegetationSystem::cliffs; none = the
-    // bare terrain.
-    std::optional<rock::CliffParams> cliffs;
     // What grows (world::buildGrassFlora); null = nothing.
     sptr<const GrassFlora> flora;
     // The region's fields sampled on a coarse ~8 m sub-lattice and bilerped
@@ -144,8 +140,14 @@ public:
     // Streaming pump — main thread, once per frame (top of render).
     // `holdRequests`: keep the ring from scattering (sandbox boot, before
     // the base regions are published — see TerrainSystem::update).
+    // `cliffTops(cx, cz)`: the masoned cliffs' blocks as far as they are
+    // there (VegetationSystem::cliffTops). Grass never waits for them: it
+    // stands on the bare ground first, and a chunk is grown again, the old
+    // tufts drawn meanwhile, when its blocks arrive.
+    using CliffsAt = std::function<sptr<const CliffTops>(i32 cx, i32 cz)>;
     void update(rhi::Device& device, const TerrainParams& params,
-                const Vec3& cameraPos, bool holdRequests = false);
+                const Vec3& cameraPos, bool holdRequests,
+                const CliffsAt& cliffTops);
 
     // Drops every chunk (terrain seed changed).
     void regenerate(rhi::Device& device);
@@ -234,6 +236,8 @@ private:
         rhi::UniqueBuffer instanceBuffer;
         u32 instanceCount { 0 };
         vector<Cell> cells; // the non-empty ones
+        sptr<const CliffTops> cliffs; // what it was grown round
+        bool growing { false };       // ...and is being grown again
     };
     struct Draw {
         f32 nearest { 0.0f };
@@ -246,7 +250,11 @@ private:
 
     // The shared ring mechanics (audit U3-1): map + generation-stamped
     // queue + budgeted request/evict live in core::ChunkStreamer.
-    core::ChunkStreamer<Chunk, vector<Instance>> streamer;
+    struct Grown {
+        vector<Instance> blades;
+        sptr<const CliffTops> cliffs;
+    };
+    core::ChunkStreamer<Chunk, Grown> streamer;
     u32 instances { 0 };
     u32 frameIndices { 0 }; // reset in update(), summed by draw()
     u32 frameBlades { 0 };
@@ -274,10 +282,12 @@ struct GrassTiming {
 };
 
 // Pure CPU scatter for one chunk, runs on worker threads. Deterministic:
-// the same params, tuning and coords always produce the same tufts.
+// the same params, tuning and coords always produce the same tufts. With
+// `cliffs`, on the ledges of the chunk's blocks and not inside them.
 vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
                                            const GrassScatterTuning& tuning,
                                            i32 cx, i32 cz,
-                                           GrassTiming* timing = nullptr);
+                                           GrassTiming* timing = nullptr,
+                                           const CliffTops* cliffs = nullptr);
 
 } // namespace render

@@ -2152,9 +2152,9 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
                                    view.camera.position);
             terrainPathMap.update(
                 frame.device, terrain.params, view.camera.position,
-                mounted.vegetation && vegetation.cliffs.enabled
-                    ? &vegetation.cliffs.blocks
-                    : nullptr);
+                mounted.vegetation ? vegetation.settledCliffTops()
+                                   : std::nullopt,
+                vegetation.cliffGeneration());
         }
         if (mounted.mist) {
             // Valley data for the ground mist (sun-independent; re-bakes
@@ -2293,16 +2293,13 @@ void WorldRenderer::pumpStreaming(engine::FrameContext& frame, const RenderView&
                                   s[from + 3] };
                 grass.regenerate(frame.device);
             }
-            std::optional<rock::CliffParams> ledges;
-            if (mounted.vegetation && vegetation.cliffs.enabled) {
-                ledges = vegetation.cliffs.blocks;
-            }
-            if (scatter.cliffs != ledges) {
-                scatter.cliffs = ledges;
-                grass.regenerate(frame.device);
-            }
             grass.update(frame.device, terrain.params,
-                         view.camera.position, streamingHold);
+                         view.camera.position, streamingHold,
+                         [this](i32 cx, i32 cz) {
+                             return mounted.vegetation
+                                        ? vegetation.cliffTops(cx, cz)
+                                        : nullptr;
+                         });
         }
         if (mounted.vegetation) {
             core::FrameProbe::Scope probe { *view.probe, "veg" };

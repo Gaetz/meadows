@@ -393,6 +393,12 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
                            "%.0f");
         ImGui::SliderFloat("Tallest block (m)", &edit.blocks.bedThickness,
                            2.0f, 150.0f, "%.1f");
+        ImGui::SliderFloat("Ribs: width (m, 0 = whole fronts)",
+                           &edit.blocks.ribWidth, 0.0f, 40.0f, "%.0f");
+        ImGui::SliderFloat("Ribs: how far they part",
+                           &edit.blocks.ribDepth, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Tallest block of a wall (m)",
+                           &edit.blocks.wallThickness, 10.0f, 200.0f, "%.0f");
         ImGui::SliderFloat("Widest pillar (m)", &edit.blocks.blockLength,
                            3.0f, 80.0f, "%.1f");
         ImGui::SliderFloat("A split cuts the height (chance)",
@@ -419,12 +425,12 @@ void RenderTuningPanels::drawTerrainPanel(render::WorldRenderer& r,
                            &edit.blocks.bevel, 0.0f, 1.0f, "%.2f");
         ImGui::SliderFloat("Rounded top shoulder (m, 0 = sharp)",
                            &edit.blocks.crownBevel, 0.0f, 2.0f, "%.2f");
-        ImGui::SliderFloat("Ledges: rock share on gentle slopes (1 = all rock)",
-                           &edit.blocks.ledgeShare, 0.1f, 1.0f, "%.2f");
-        ImGui::SliderFloat("Ledges: height of a band and its gap (m)",
-                           &edit.blocks.ledgePeriod, 4.0f, 40.0f, "%.1f");
-        ImGui::SliderFloat("Ledges: full wall from this slope",
-                           &edit.blocks.wallSlope, 0.36f, 0.9f, "%.2f");
+        ImGui::SliderFloat("Crags: rock share on gentle slopes (1 = all rock)",
+                           &edit.blocks.cragShare, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Crags: size (m)",
+                           &edit.blocks.cragSize, 10.0f, 300.0f, "%.0f");
+        ImGui::SliderFloat("Full wall from this slope",
+                           &edit.blocks.wallSlope, 0.2f, 0.9f, "%.2f");
         ImGui::SliderFloat("Upright fronts on walls (0 lean, 1 vertical)",
                            &edit.blocks.wallUpright, 0.0f, 1.0f, "%.2f");
         ImGui::SliderFloat("Ledges across a buttress (0 = none)",

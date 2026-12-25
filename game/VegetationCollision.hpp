@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -9,6 +11,7 @@
 #include "engine/core/Jobs.hpp"
 #include "engine/physics/Physics.hpp"
 #include "engine/render/landscape/TerrainNoise.hpp"
+#include "engine/render/landscape/VegetationSystem.hpp"
 #include "engine/rock/Cliff.hpp"
 #include "engine/rock/Rock.hpp"
 
@@ -16,8 +19,8 @@ namespace game {
 
 // Scattered-prop collision for rocks and tree trunks. The scatter is a pure
 // deterministic function (render::scatterProps), so collision re-runs it
-// near the player and drops ONE static box per trunk / rock — no
-// dependency on the render chunks, same TerrainCollision streaming
+// near the player and drops ONE static box per trunk / rock (only a cliff,
+// dear to carve, is taken from the renderer when it holds it), same TerrainCollision streaming
 // pattern: the scatter runs on a WORKER (it is the expensive half), the
 // main thread only creates the Jolt bodies from the returned collider
 // list (3x3 chunk ring, hysteresis eviction). Purity makes a stale
@@ -55,6 +58,14 @@ public:
         cliffBlocks = blocks;
     }
 
+    // The same cliffs as the renderer already holds them: a chunk's blocks
+    // and props are taken from there when they are, and only made here when
+    // they are not yet.
+    using CliffsAt =
+        std::function<std::optional<render::VegetationSystem::CliffShare>(
+            i32 cx, i32 cz)>;
+    void setCliffShare(CliffsAt at) { cliffsAt = std::move(at); }
+
     u32 chunkCount() const { return static_cast<u32>(chunks.size()); }
     u32 bodyCount() const { return bodies; }
 
@@ -75,8 +86,10 @@ private:
 
     static CookedChunk cookColliders(const render::TerrainParams& params,
                                      const vector<rock::RockBounds>& rocks,
-                                     const rock::CliffParams* cliffs, i32 cx,
-                                     i32 cz);
+                                     const rock::CliffParams* cliffs,
+                                     const std::optional<render::VegetationSystem::CliffShare>&
+                                         share,
+                                     i32 cx, i32 cz);
     void landChunk(CookedChunk&& cooked);
 
     phys::PhysicsWorld& physics;
@@ -84,6 +97,7 @@ private:
     vector<rock::RockBounds> rockBounds;
     rock::CliffParams cliffBlocks;
     bool cliffsOn { false };
+    CliffsAt cliffsAt;
     core::JobSystem* jobs { nullptr };
     sptr<core::ConcurrentQueue<CookedChunk>> built;
     std::unordered_set<u64> pending;

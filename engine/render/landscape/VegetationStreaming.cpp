@@ -10,7 +10,6 @@
 #include "engine/core/Jobs.hpp"
 #include "engine/render/MeshVertexLayout.hpp"
 #include "engine/render/ShaderLibrary.hpp"
-#include "engine/render/landscape/CliffDressing.hpp"
 #include "engine/render/landscape/PropEncoding.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/assets/VertexAoCache.hpp"
@@ -240,118 +239,17 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
             streamer.chunks.erase(it);
             return false;
         }
-        Chunk& chunk = it->second;
-        vector<Instance> packed;
-        chunk.giProps.clear();
-        chunk.lowPlants.clear();
-        chunk.ranges.clear();
-        // The cell of an instance in its chunk (fine culling): a
-        // variant's instances are packed cell by cell.
-        const f32 chunkX0 = static_cast<f32>(core::chunkKeyCx(key)) *
-                            TerrainSystem::kChunkSize;
-        const f32 chunkZ0 = static_cast<f32>(core::chunkKeyCz(key)) *
-                            TerrainSystem::kChunkSize;
-        const auto cellOf = [&](const Instance& instance) {
-            const f32 perCell =
-                TerrainSystem::kChunkSize / static_cast<f32>(kCullCells);
-            const i32 last = static_cast<i32>(kCullCells) - 1;
-            const i32 cellX = glm::clamp(
-                static_cast<i32>(std::floor(
-                    (instance.positionScale.x - chunkX0) / perCell)),
-                0, last);
-            const i32 cellZ = glm::clamp(
-                static_cast<i32>(std::floor(
-                    (instance.positionScale.z - chunkZ0) / perCell)),
-                0, last);
-            return static_cast<u32>(cellZ) * kCullCells +
-                   static_cast<u32>(cellX);
-        };
-        for (u32 v = 0; v < kVariantCount; ++v) {
-            std::stable_sort(built.payload[v].begin(), built.payload[v].end(),
-                             [&](const Instance& a, const Instance& b) {
-                                 return cellOf(a) < cellOf(b);
-                             });
-            chunk.firstInstance[v] = static_cast<u32>(packed.size());
-            chunk.counts[v] = static_cast<u32>(built.payload[v].size());
-            chunk.rangeFirst[v] = static_cast<u16>(chunk.ranges.size());
-            u32 inCell = kCullCells * kCullCells; // none yet
-            for (u32 k = 0; k < chunk.counts[v]; ++k) {
-                const Instance& instance = built.payload[v][k];
-                const Vec3 at { instance.positionScale };
-                const f32 scale = std::abs(instance.positionScale.w);
-                const u32 cell = cellOf(instance);
-                if (cell != inCell) {
-                    inCell = cell;
-                    chunk.ranges.push_back(
-                        { chunk.firstInstance[v] + k, 0, at, at, scale });
-                }
-                CullRange& range = chunk.ranges.back();
-                ++range.count;
-                range.lo = glm::min(range.lo, at);
-                range.hi = glm::max(range.hi, at);
-                range.maxScale = glm::max(range.maxScale, scale);
-            }
-            chunk.reach[v] = 0.0f;
-            chunk.maxScale[v] = 0.0f;
-            for (u32 r = chunk.rangeFirst[v]; r < chunk.ranges.size(); ++r) {
-                chunk.maxScale[v] =
-                    glm::max(chunk.maxScale[v], chunk.ranges[r].maxScale);
-            }
-            for (const Instance& instance : built.payload[v]) {
-                // |w|: the textured flag rides the sign (PropEncoding).
-                chunk.reach[v] =
-                    glm::max(chunk.reach[v], std::abs(instance.params.w));
-            }
-            const PropFamily family = familyOf(v);
-            if (family == PropFamily::Bush || family == PropFamily::Plant ||
-                family == PropFamily::Mass) {
-                for (const Instance& instance : built.payload[v]) {
-                    chunk.lowPlants.push_back(
-                        { static_cast<u32>(packed.size()) +
-                              static_cast<u32>(&instance -
-                                               built.payload[v].data()),
-                          instance.positionScale.w,
-                          Vec3 { instance.positionScale } });
-                }
-            }
-            packed.insert(packed.end(), built.payload[v].begin(),
-                          built.payload[v].end());
-            // The compact CPU copy for the GI injection boxes (and the
-            // tree-fire lookup), for the families the table injects.
-            const u8 kind = traitsOf(v).giKind;
-            if (kind == kNoGiKind) {
-                continue;
-            }
-            for (const Instance& instance : built.payload[v]) {
-                chunk.giProps.push_back(
-                    { Vec3 { instance.positionScale },
-                      instance.positionScale.w, kind });
-            }
+        // Round a cliff that is already there, what its blocks left of the
+        // scatter and what gathers at their foot (dressCliffs).
+        const auto cliff = cliffStreamer.chunks.find(key);
+        const bool dressed = cliff != cliffStreamer.chunks.end() &&
+                             cliff->second.dressed != nullptr;
+        if (!landProps(device, key, it->second,
+                       dressed ? VariantBuckets { *cliff->second.dressed }
+                               : std::move(built.payload))) {
+            streamer.chunks.erase(it); // re-detected and re-requested
+            return false;
         }
-        chunk.rangeFirst[kVariantCount] =
-            static_cast<u16>(chunk.ranges.size());
-        chunk.total = static_cast<u32>(packed.size());
-        if (chunk.total > 0) {
-            const u32 offset = instancePool.alloc(chunk.total);
-            if (offset == kNoOffset) {
-                LOG_WARN("VegetationSystem: instance pool full — chunk "
-                         "scatter dropped");
-                streamer.chunks.erase(it); // re-detected and re-requested
-                return false;
-            }
-            device.updateBuffer(instancePool.buffer.get(), packed.data(),
-                                packed.size() * sizeof(Instance),
-                                u64(offset) * sizeof(Instance));
-            chunk.poolOffset = offset;
-            chunk.minY = packed[0].positionScale.y;
-            chunk.maxY = chunk.minY;
-            for (const Instance& instance : packed) {
-                chunk.minY = glm::min(chunk.minY, instance.positionScale.y);
-                chunk.maxY = glm::max(chunk.maxY, instance.positionScale.y);
-            }
-        }
-        chunk.resident = true;
-        instances += chunk.total;
         return true;
     });
 
@@ -362,6 +260,7 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
     // the unbudgeted ring edge was part of the fast-travel stutter.
     const i32 camCx = core::chunkCoordOf(cameraPos.x, TerrainSystem::kChunkSize);
     const i32 camCz = core::chunkCoordOf(cameraPos.z, TerrainSystem::kChunkSize);
+    plantRingFull = !holdRequests;
     if (!holdRequests) {
         streamer.requestMissing(
             camCx, camCz, viewRadius,
@@ -371,17 +270,12 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
             },
             [&](i32 cx, i32 cz, i32, i32) {
                 streamer.chunks.emplace(core::chunkKey(cx, cz), Chunk {});
+                plantRingFull = false;
                 const f32 fade = treeFadeEnd();
                 streamer.enqueueBuild(
-                    cx, cz, [params, cx, cz, fade, scans = scannedRocks,
-                             look = cliffs] {
-                        VariantBuckets buckets = standingProps(
-                            params, look.enabled ? &look.blocks : nullptr, cx,
-                            cz, fade);
-                        if (scans) {
-                            flagTextured(buckets, PropFamily::Rock);
-                            flagTextured(buckets, PropFamily::Pebble);
-                        }
+                    cx, cz, [params, cx, cz, fade] {
+                        VariantBuckets buckets =
+                            scatterProps(params, cx, cz, fade);
                         return buckets;
                     });
             });
@@ -396,6 +290,142 @@ void VegetationSystem::update(rhi::Device& device, const TerrainParams& params,
             instances -= chunk.total;
         }
     });
+}
+
+bool VegetationSystem::landProps(rhi::Device& device, u64 key, Chunk& chunk,
+                                 VariantBuckets props) {
+    // The ring's fade may have moved since the props were made.
+    const PropFamilyTraits& trees = familyTraits(PropFamily::Tree);
+    for (u32 v = trees.first; v < trees.end(); ++v) {
+        for (Instance& tree : props[v]) {
+            tree.params.w = treeFadeEnd();
+        }
+    }
+    if (scannedRocks) {
+        flagTextured(props, PropFamily::Rock);
+        flagTextured(props, PropFamily::Pebble);
+    }
+    const u32 oldOffset = chunk.poolOffset;
+    const u32 oldTotal = chunk.resident ? chunk.total : 0;
+    vector<Instance> packed;
+    chunk.giProps.clear();
+    chunk.lowPlants.clear();
+    chunk.ranges.clear();
+    // The cell of an instance in its chunk (fine culling): a
+    // variant's instances are packed cell by cell.
+    const f32 chunkX0 = static_cast<f32>(core::chunkKeyCx(key)) *
+                        TerrainSystem::kChunkSize;
+    const f32 chunkZ0 = static_cast<f32>(core::chunkKeyCz(key)) *
+                        TerrainSystem::kChunkSize;
+    const auto cellOf = [&](const Instance& instance) {
+        const f32 perCell =
+            TerrainSystem::kChunkSize / static_cast<f32>(kCullCells);
+        const i32 last = static_cast<i32>(kCullCells) - 1;
+        const i32 cellX = glm::clamp(
+            static_cast<i32>(std::floor(
+                (instance.positionScale.x - chunkX0) / perCell)),
+            0, last);
+        const i32 cellZ = glm::clamp(
+            static_cast<i32>(std::floor(
+                (instance.positionScale.z - chunkZ0) / perCell)),
+            0, last);
+        return static_cast<u32>(cellZ) * kCullCells +
+               static_cast<u32>(cellX);
+    };
+    for (u32 v = 0; v < kVariantCount; ++v) {
+        std::stable_sort(props[v].begin(), props[v].end(),
+                         [&](const Instance& a, const Instance& b) {
+                             return cellOf(a) < cellOf(b);
+                         });
+        chunk.firstInstance[v] = static_cast<u32>(packed.size());
+        chunk.counts[v] = static_cast<u32>(props[v].size());
+        chunk.rangeFirst[v] = static_cast<u16>(chunk.ranges.size());
+        u32 inCell = kCullCells * kCullCells; // none yet
+        for (u32 k = 0; k < chunk.counts[v]; ++k) {
+            const Instance& instance = props[v][k];
+            const Vec3 at { instance.positionScale };
+            const f32 scale = std::abs(instance.positionScale.w);
+            const u32 cell = cellOf(instance);
+            if (cell != inCell) {
+                inCell = cell;
+                chunk.ranges.push_back(
+                    { chunk.firstInstance[v] + k, 0, at, at, scale });
+            }
+            CullRange& range = chunk.ranges.back();
+            ++range.count;
+            range.lo = glm::min(range.lo, at);
+            range.hi = glm::max(range.hi, at);
+            range.maxScale = glm::max(range.maxScale, scale);
+        }
+        chunk.reach[v] = 0.0f;
+        chunk.maxScale[v] = 0.0f;
+        for (u32 r = chunk.rangeFirst[v]; r < chunk.ranges.size(); ++r) {
+            chunk.maxScale[v] =
+                glm::max(chunk.maxScale[v], chunk.ranges[r].maxScale);
+        }
+        for (const Instance& instance : props[v]) {
+            // |w|: the textured flag rides the sign (PropEncoding).
+            chunk.reach[v] =
+                glm::max(chunk.reach[v], std::abs(instance.params.w));
+        }
+        const PropFamily family = familyOf(v);
+        if (family == PropFamily::Bush || family == PropFamily::Plant ||
+            family == PropFamily::Mass) {
+            for (const Instance& instance : props[v]) {
+                chunk.lowPlants.push_back(
+                    { static_cast<u32>(packed.size()) +
+                          static_cast<u32>(&instance -
+                                           props[v].data()),
+                      instance.positionScale.w,
+                      Vec3 { instance.positionScale } });
+            }
+        }
+        packed.insert(packed.end(), props[v].begin(),
+                      props[v].end());
+        // The compact CPU copy for the GI injection boxes (and the
+        // tree-fire lookup), for the families the table injects.
+        const u8 kind = traitsOf(v).giKind;
+        if (kind == kNoGiKind) {
+            continue;
+        }
+        for (const Instance& instance : props[v]) {
+            chunk.giProps.push_back(
+                { Vec3 { instance.positionScale },
+                  instance.positionScale.w, kind });
+        }
+    }
+    chunk.rangeFirst[kVariantCount] =
+        static_cast<u16>(chunk.ranges.size());
+    chunk.total = static_cast<u32>(packed.size());
+    if (chunk.total > 0) {
+        const u32 offset = instancePool.alloc(chunk.total);
+        if (offset == kNoOffset) {
+            LOG_WARN("VegetationSystem: instance pool full — chunk "
+                     "scatter dropped");
+            return false;
+        }
+        device.updateBuffer(instancePool.buffer.get(), packed.data(),
+                            packed.size() * sizeof(Instance),
+                            u64(offset) * sizeof(Instance));
+        chunk.poolOffset = offset;
+        chunk.minY = packed[0].positionScale.y;
+        chunk.maxY = chunk.minY;
+        for (const Instance& instance : packed) {
+            chunk.minY = glm::min(chunk.minY, instance.positionScale.y);
+            chunk.maxY = glm::max(chunk.maxY, instance.positionScale.y);
+        }
+    }
+    if (chunk.total == 0) {
+        chunk.poolOffset = kNoOffset;
+    }
+    // The block it drew until now, once the new one is in place.
+    if (oldTotal > 0 && oldOffset != kNoOffset) {
+        instancePool.free(oldOffset, oldTotal);
+        instances -= oldTotal;
+    }
+    chunk.resident = true;
+    instances += chunk.total;
+    return true;
 }
 
 void VegetationSystem::hideDrowned(rhi::Device& device,

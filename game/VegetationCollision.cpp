@@ -49,11 +49,15 @@ VegetationCollision::~VegetationCollision() {
 VegetationCollision::CookedChunk VegetationCollision::cookColliders(
     const render::TerrainParams& params,
     const vector<rock::RockBounds>& rockBounds,
-    const rock::CliffParams* cliffs, i32 cx, i32 cz) {
+    const rock::CliffParams* cliffs,
+    const std::optional<render::VegetationSystem::CliffShare>& share, i32 cx,
+    i32 cz) {
     // The SAME deterministic scatter the renderer draws — collision and
     // visuals can never disagree.
     const render::VegetationSystem::VariantBuckets buckets =
-        render::standingProps(params, cliffs, cx, cz);
+        !share          ? render::standingProps(params, cliffs, cx, cz)
+        : share->props ? *share->props
+                       : render::scatterProps(params, cx, cz);
     CookedChunk cooked;
     cooked.key = core::chunkKey(cx, cz);
     const auto add = [&](const render::VegetationSystem::Instance& prop,
@@ -121,9 +125,17 @@ VegetationCollision::CookedChunk VegetationCollision::cookColliders(
     if (cliffs != nullptr) {
         // The stones, as they are seen from here: the whole blocks stand up
         // to a stride proud of them.
-        const render::VegetationSystem::CliffSolid solid =
-            render::VegetationSystem::chunkCliffSolid(params, *cliffs, cx, cz,
-                                                      /*stones=*/true);
+        using Vegetation = render::VegetationSystem;
+        Vegetation::CliffSolid solid;
+        if (!share) {
+            solid = Vegetation::chunkCliffSolid(params, *cliffs, cx, cz,
+                                                /*stones=*/true);
+        } else if (share->masonry) {
+            solid = Vegetation::solidOf(
+                Vegetation::cliffForm(params, *share->masonry, share->frame,
+                                      { .fractured = true }),
+                share->frame);
+        }
         cooked.cliff = phys::PhysicsWorld::cookStaticMesh(
             solid.vertices.data(), static_cast<u32>(solid.vertices.size()),
             solid.indices.data(), static_cast<u32>(solid.indices.size()));
@@ -194,10 +206,12 @@ void VegetationCollision::update(const Vec3& focus) {
     if (bestDist != INT32_MAX) {
         const u64 key = core::chunkKey(bestX, bestZ);
         pending.insert(key);
+        const std::optional<render::VegetationSystem::CliffShare> share =
+            cliffsOn && cliffsAt ? cliffsAt(bestX, bestZ) : std::nullopt;
         if (jobs) {
             jobs->enqueue([queue = built, scatterParams = params,
                            rocks = rockBounds, cliffs = cliffBlocks,
-                           cliffsOn = cliffsOn, cx = bestX, cz = bestZ,
+                           cliffsOn = cliffsOn, share, cx = bestX, cz = bestZ,
                            jobsRef = jobs] {
                 if (jobsRef->isStopping()) {
                     return; // abandonable at shutdown
@@ -205,14 +219,14 @@ void VegetationCollision::update(const Vec3& focus) {
                 core::JobProbe::Scope probe { &jobsRef->probe(),
                                               "vegCollision" };
                 queue->push(cookColliders(scatterParams, rocks,
-                                          cliffsOn ? &cliffs : nullptr, cx,
-                                          cz));
+                                          cliffsOn ? &cliffs : nullptr, share,
+                                          cx, cz));
             });
         } else {
             // Headless fallback: one synchronous cook per update.
             landChunk(cookColliders(params, rockBounds,
-                                    cliffsOn ? &cliffBlocks : nullptr, bestX,
-                                    bestZ));
+                                    cliffsOn ? &cliffBlocks : nullptr, share,
+                                    bestX, bestZ));
         }
     }
 

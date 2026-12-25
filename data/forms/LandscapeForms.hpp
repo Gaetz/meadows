@@ -410,7 +410,7 @@ struct LandscapeTuningForm : Form {
     // split, the beds' dip, how far a front stands off the ground.
     bool cliffMasonry { true };
     f32 cliffReach { 500.0f };
-    f32 cliffBedThickness { 40.0f };
+    f32 cliffBedThickness { 55.0f };
     f32 cliffBlockLength { 68.0f };
     i32 cliffLevels { 2 };
     f32 cliffSplitChance { 0.0f };
@@ -419,25 +419,28 @@ struct LandscapeTuningForm : Form {
     f32 cliffTopDrop { 6.0f };         // m: pillars of uneven height
     f32 cliffDipDeg { 4.0f };
     f32 cliffReliefMin { 3.5f };
-    f32 cliffReliefMax { 8.0f };
+    f32 cliffReliefMax { 10.0f };
     f32 cliffBedStep { 0.3f }; // ledges across a buttress, 0 = none
-    f32 cliffUpright { 0.85f }; // 0 fronts lean as the ground, 1 vertical
+    f32 cliffUpright { 0.35f }; // 0 fronts lean as the ground, 1 vertical
     i32 cliffFrontFacets { 3 };     // folds of a front
     f32 cliffFacetBendDeg { 14.0f };
     f32 cliffBevel { 0.25f };       // m: rounded edges, 0 = sharp
     f32 cliffCrownBevel { 0.6f };   // m: the rounded shoulder of a top
     // Ledges on ground short of a wall (rock::CliffParams).
-    f32 cliffWallSlope { 0.5f };
+    f32 cliffWallSlope { 0.42f };
     f32 cliffWallUpright { 0.15f }; // fronts on walls: 0 lean, 1 vertical
-    f32 cliffLedgePeriod { 30.0f }; // m of height, band + bare slope
-    f32 cliffLedgeShare { 0.5f };   // 1 = no bare slope anywhere
+    f32 cliffRibWidth { 11.0f };       // m: a wide block's columns, 0 = whole
+    f32 cliffRibDepth { 0.65f };       // how far they part, share of the relief
+    f32 cliffWallThickness { 120.0f }; // m: the tallest block of a wall
+    f32 cliffCragSize { 100.0f };  // m: rock patches on slopes short of it
+    f32 cliffCragShare { 0.45f }; // 1 = no bare slope anywhere
     // Near the eye the blocks are broken up into stones: up to this far
     // (m, 0 = never), in beds and joints of about these sizes (m), set back
     // by up to that much (m); the share of the rock that hardly broke.
     f32 cliffStoneDistance { 70.0f };
-    f32 cliffStoneBed { 1.9f };
-    f32 cliffStoneWidth { 3.4f };
-    f32 cliffStoneDepth { 1.0f };
+    f32 cliffStoneBed { 2.6f };
+    f32 cliffStoneWidth { 4.6f };
+    f32 cliffStoneDepth { 1.2f };
     f32 cliffStoneMassive { 0.4f };
     // Steep ground (terrain.frag, FrameUniforms::steepInfo): the rock
     // and cliff layers read from the side. Strength 0 = off (the A/B),
@@ -714,11 +717,14 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(cliffFacetBendDeg, 0.0f, 30.0f, 0)
         REFLECT_FIELD_RANGE(cliffBevel, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(cliffCrownBevel, 0.0f, 2.0f, 2)
-        REFLECT_FIELD_RANGE(cliffWallSlope, 0.36f, 0.9f, 2)
+        REFLECT_FIELD_RANGE(cliffWallSlope, 0.2f, 0.9f, 2)
         REFLECT_FIELD_RANGE(cliffWallUpright, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(cliffBedStep, 0.0f, 0.9f, 2)
-        REFLECT_FIELD_RANGE(cliffLedgePeriod, 4.0f, 40.0f, 1)
-        REFLECT_FIELD_RANGE(cliffLedgeShare, 0.1f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(cliffRibWidth, 0.0f, 40.0f, 1)
+        REFLECT_FIELD_RANGE(cliffRibDepth, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(cliffWallThickness, 10.0f, 200.0f, 0)
+        REFLECT_FIELD_RANGE(cliffCragSize, 10.0f, 300.0f, 0)
+        REFLECT_FIELD_RANGE(cliffCragShare, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(cliffStoneDistance, 0.0f, 150.0f, 0)
         REFLECT_FIELD_RANGE(cliffStoneBed, 0.5f, 6.0f, 2)
         REFLECT_FIELD_RANGE(cliffStoneWidth, 1.0f, 10.0f, 2)

@@ -64,6 +64,11 @@ public:
     void wait(JobCounter& counter);
 
     u32 workerCount() const { return static_cast<u32>(workers.size()); }
+    // Jobs no worker has taken yet.
+    size_t queued() {
+        std::lock_guard lock { mutex };
+        return jobs.size();
+    }
 
     // True once shutdown began. The destructor DRAINS the queue (a
     // queued save must still land), so every EXPENSIVE, abandonable

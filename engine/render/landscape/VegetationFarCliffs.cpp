@@ -31,14 +31,17 @@ constexpr f32 kFarBuried = 3.0f;
 // Tiles baking at once: each one bakes the blocks of all its chunks.
 constexpr u32 kFarInFlight = 2;
 constexpr u32 kFarUploadsPerFrame = 1;
-constexpr u32 kFarCacheVersion = 7;
+constexpr u32 kFarCacheVersion = 18;
 
 // Where a far block is wholly there. A chunk of near blocks dissolves as
 // one, by the distance of its centre, over the last 14 % of the reach
 // (propPresence): the far ones are in place before the nearest corner of
 // it begins to go, or the ground would show through both.
 f32 farCliffFrom(f32 reach) {
-    return glm::max(0.86f * reach - 0.7072f * TerrainSystem::kChunkSize,
+    // Its blocks overhang its square (FarCliffPart::lo).
+    constexpr f32 kOverhang = 24.0f;
+    return glm::max(0.86f * reach - 0.7072f * TerrainSystem::kChunkSize -
+                        kOverhang,
                     60.0f);
 }
 
@@ -88,8 +91,6 @@ struct CacheHeader {
     u32 magic { 0x4c434632u };
     u32 stone { 0 };
     u32 bytes { 0 }; // the packed mesh's (assets::packStone)
-    f32 minY { 0.0f };
-    f32 maxY { 0.0f };
 };
 
 bool readCache(const std::filesystem::path& path,
@@ -116,8 +117,6 @@ bool readCache(const std::filesystem::path& path,
         }
     }
     out.stone = glm::min(header.stone, 1u);
-    out.minY = header.minY;
-    out.maxY = header.maxY;
     out.fromDisk = true;
     return true;
 }
@@ -136,8 +135,6 @@ void writeCache(const std::filesystem::path& path,
         CacheHeader header;
         header.stone = built.stone;
         header.bytes = static_cast<u32>(bytes.size());
-        header.minY = built.minY;
-        header.maxY = built.maxY;
         out.write(reinterpret_cast<const char*>(&header), sizeof(header));
         out.write(reinterpret_cast<const char*>(built.parts.data()),
                   sizeof(built.parts));
@@ -167,16 +164,16 @@ VegetationSystem::buildFarCliffTile(const TerrainParams& params,
     look.blocks = blocks;
     array<u32, 2> stones {};
     MeshData& mesh = built.mesh;
-    built.minY = 1.0e30f;
-    built.maxY = -1.0e30f;
     for (i32 cj = 0; cj < chunks; ++cj) {
         for (i32 ci = 0; ci < chunks; ++ci) {
+            vector<MeshData> made;
             const CliffBuilt chunk =
                 buildChunkCliff(params, look, tx * chunks + ci,
-                                tz * chunks + cj, { form });
-            if (chunk.plain.indices.empty()) {
+                                tz * chunks + cj, { form }, &made);
+            if (made.empty() || made.front().indices.empty()) {
                 continue;
             }
+            const MeshData& light = made.front();
             ++stones[glm::min(chunk.stone, 1u)];
             const Vec3 at = Vec3 { chunk.instance.positionScale } - origin;
             const f32 c = dmath::cos(chunk.instance.params.x);
@@ -188,19 +185,17 @@ VegetationSystem::buildFarCliffTile(const TerrainParams& params,
             FarCliffPart& part =
                 built.parts[static_cast<size_t>(cj * chunks + ci)];
             part = { .first = static_cast<u32>(mesh.indices.size()),
-                     .count = static_cast<u32>(chunk.plain.indices.size()),
-                     .minY = 1.0e30f,
-                     .maxY = -1.0e30f };
-            for (MeshVertex v : chunk.plain.vertices) {
+                     .count = static_cast<u32>(light.indices.size()),
+                     .lo = Vec3 { 1.0e30f },
+                     .hi = Vec3 { -1.0e30f } };
+            for (MeshVertex v : light.vertices) {
                 v.position = at + turned(v.position);
                 v.normal = turned(v.normal);
-                part.minY = glm::min(part.minY, v.position.y);
-                part.maxY = glm::max(part.maxY, v.position.y);
+                part.lo = glm::min(part.lo, v.position);
+                part.hi = glm::max(part.hi, v.position);
                 mesh.vertices.push_back(v);
             }
-            built.minY = glm::min(built.minY, part.minY);
-            built.maxY = glm::max(built.maxY, part.maxY);
-            for (const u32 index : chunk.plain.indices) {
+            for (const u32 index : light.indices) {
                 mesh.indices.push_back(base + index);
             }
         }
@@ -264,10 +259,13 @@ void VegetationSystem::updateFarCliffs(rhi::Device& device,
         tile.instance = { device, device.createBuffer(
             { .usage = rhi::BufferUsage::Vertex, .size = sizeof(Instance) },
             &instance) };
+        Instance whole = instance;
+        whole.params.z = propenc::rigidPhase(0.0f);
+        tile.whole = { device, device.createBuffer(
+            { .usage = rhi::BufferUsage::Vertex, .size = sizeof(Instance) },
+            &whole) };
         tile.stone = shell.stone;
         tile.parts = shell.parts;
-        tile.minY = shell.minY;
-        tile.maxY = shell.maxY;
         return true;
     });
 
@@ -320,6 +318,32 @@ void VegetationSystem::updateFarCliffs(rhi::Device& device,
     }
 }
 
+u32 VegetationSystem::cliffChunksAwaited() const {
+    constexpr f32 kPart = TerrainSystem::kChunkSize;
+    constexpr u32 kSide = static_cast<u32>(kFarCliffTile / kPart);
+    u32 awaited = 0;
+    for (const auto& [key, tile] : farCliffStreamer.chunks) {
+        for (u32 p = 0; p < kFarCliffParts && tile.indexCount != 0; ++p) {
+            if (tile.parts[p].count == 0) {
+                continue;
+            }
+            const i32 cx = core::chunkKeyCx(key) * static_cast<i32>(kSide) +
+                           static_cast<i32>(p % kSide);
+            const i32 cz = core::chunkKeyCz(key) * static_cast<i32>(kSide) +
+                           static_cast<i32>(p / kSide);
+            const Vec2 at { (static_cast<f32>(cx) + 0.5f) * kPart,
+                            (static_cast<f32>(cz) + 0.5f) * kPart };
+            awaited += glm::distance(at, Vec2 { cliffCamera.x,
+                                                cliffCamera.z }) <
+                                       farCliffFrom(cliffs.reach) &&
+                               !cliffArrived(core::chunkKey(cx, cz))
+                           ? 1
+                           : 0;
+        }
+    }
+    return awaited;
+}
+
 void VegetationSystem::drawFarCliffs(
     rhi::CommandBuffer& cmd, std::optional<PropSurface>& surface,
     const Frustum* frustum,
@@ -355,7 +379,7 @@ void VegetationSystem::drawFarCliffs(
             static_cast<f32>(core::chunkKeyCz(key)) * kFarCliffTile
         };
         const Vec2 far = span(at.x, at.y, kFarCliffTile);
-        if (far.x <= reach && far.y >= inside) {
+        if (far.x <= reach) {
             seen.push_back({ &tile, at, far.x });
         }
     }
@@ -365,21 +389,15 @@ void VegetationSystem::drawFarCliffs(
                : a.at.x != b.at.x     ? a.at.x < b.at.x
                                       : a.at.y < b.at.y;
     });
-    constexpr f32 kPad = 8.0f; // the blocks overhang their chunk
     constexpr f32 kPart = TerrainSystem::kChunkSize;
     constexpr u32 kSide = static_cast<u32>(kFarCliffTile / kPart);
     static_assert(kSide * kSide == kFarCliffParts);
     u32 bound = ~0u; // the stone, and whether nothing of it dissolves
     for (const Seen& each : seen) {
         const FarCliffTile& tile = *each.tile;
-        if (frustum != nullptr &&
-            !frustum->intersectsAabb(
-                { each.at.x - kPad, tile.minY - kPad, each.at.y - kPad },
-                { each.at.x + kFarCliffTile + kPad, tile.maxY + kPad,
-                  each.at.y + kFarCliffTile + kPad })) {
-            continue;
-        }
-        bool ready = false;
+        const Vec3 origin { each.at.x, 0.0f, each.at.y };
+        const rhi::UniqueBuffer* ready = nullptr;
+        bool whole = false; // the run's chunks are still awaited near
         // Chunks that follow one another in the indices go in one draw.
         u32 first = 0;
         u32 count = 0;
@@ -387,7 +405,8 @@ void VegetationSystem::drawFarCliffs(
             if (count == 0) {
                 return;
             }
-            const bool solid = each.nearest >= farCliffFrom(cliffs.reach);
+            const bool solid =
+                whole || each.nearest >= farCliffFrom(cliffs.reach);
             if (bound != tile.stone * 2 + (solid ? 1u : 0u)) {
                 bound = tile.stone * 2 + (solid ? 1u : 0u);
                 useSurface(cmd,
@@ -406,11 +425,13 @@ void VegetationSystem::drawFarCliffs(
                 push.matter.y = 0.0f; // nor a relief no eye resolves there
                 cmd.setPushConstants(&push, sizeof(push));
             }
-            if (!ready) {
-                ready = true;
+            const rhi::UniqueBuffer& instance =
+                whole ? tile.whole : tile.instance;
+            if (ready != &instance) {
+                ready = &instance;
                 cmd.setVertexBuffer(0, tile.vertices.get());
                 cmd.setIndexBuffer(tile.indices.get(), rhi::IndexFormat::U32);
-                cmd.setVertexBuffer(1, tile.instance.get());
+                cmd.setVertexBuffer(1, instance.get());
             }
             cmd.drawIndexed(count, 1, first, 0);
             frameIndices += count;
@@ -424,16 +445,20 @@ void VegetationSystem::drawFarCliffs(
             const f32 x0 = each.at.x + static_cast<f32>(p % kSide) * kPart;
             const f32 z0 = each.at.y + static_cast<f32>(p / kSide) * kPart;
             const Vec2 far = span(x0, z0, kPart);
+            const u64 key =
+                core::chunkKey(core::chunkCoordOf(x0 + 1.0f, kPart),
+                               core::chunkCoordOf(z0 + 1.0f, kPart));
+            // Its near blocks take over once they are there, not before.
+            const bool awaited = far.x < cliffs.reach && !cliffArrived(key);
             const bool shown =
-                far.x <= reach && far.y >= inside &&
-                (occluded == nullptr ||
-                 !occluded->contains(
-                     core::chunkKey(core::chunkCoordOf(x0 + 1.0f, kPart),
-                                    core::chunkCoordOf(z0 + 1.0f, kPart)))) &&
+                far.x <= reach && (awaited || far.y >= inside) &&
+                (occluded == nullptr || !occluded->contains(key)) &&
                 (frustum == nullptr ||
-                 frustum->intersectsAabb(
-                     { x0 - kPad, part.minY, z0 - kPad },
-                     { x0 + kPart + kPad, part.maxY, z0 + kPart + kPad }));
+                 frustum->intersectsAabb(origin + part.lo, origin + part.hi));
+            if (shown && awaited != whole) {
+                flush();
+                whole = awaited;
+            }
             if (!shown) {
                 flush();
                 continue;

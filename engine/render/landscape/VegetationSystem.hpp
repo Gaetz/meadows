@@ -50,6 +50,8 @@ struct WaterSimSnapshot;
 // a wider ring since props carry to the fog line. Draws are grouped
 // variant-major: one instanced draw per (variant, chunk) pair, using
 // firstInstance offsets into the chunk's variant-sorted instance buffer.
+struct CliffTops; // CliffDressing.hpp
+
 class VegetationSystem {
 public:
     static constexpr u32 kTreeVariants = 12;
@@ -420,13 +422,9 @@ public:
         // the ground they must leave open (cliffFaults). A check for
         // the developer: it costs a ground reading per sampled point.
         bool audit { false };
-        // Past this distance (m) a chunk is drawn as its PLAIN blocks:
-        // the same blocks with sharp edges (rock::CliffForm). 0 = every
-        // chunk in full (no plain mesh is built).
-        f32 plainDistance { 160.0f };
-        // Nearer than this (m) the blocks are broken up into their stones
-        // (rock::CliffForm::fractured): the whole blocks dissolve over
-        // them, whose stones lie just under their skin. 0 = never.
+        // The blocks are drawn as their tall scales
+        // (rock::CliffForm::scalesOnly); nearer than this (m) as the stones
+        // the scales break into, over which they dissolve. 0 = never.
         f32 stoneDistance { 70.0f };
         // The stones of a chunk nearer than this (m) have their edges
         // rounded: further off a bevel is thinner than a pixel, and dear.
@@ -454,15 +452,15 @@ public:
     struct FarCliffPart {
         u32 first { 0 };
         u32 count { 0 };
-        f32 minY { 0.0f };
-        f32 maxY { 0.0f };
+        // Its blocks' own bounds, in the tile's frame: they overhang the
+        // chunk's square by up to a third of it.
+        Vec3 lo { 0.0f };
+        Vec3 hi { 0.0f };
     };
     struct FarCliffBuilt {
         MeshData mesh; // in the tile's frame (its min corner, y world)
         array<FarCliffPart, kFarCliffParts> parts {};
         u32 stone { 0 };
-        f32 minY { 0.0f };
-        f32 maxY { 0.0f };
         f32 milliseconds { 0.0f };
         bool fromDisk { false };
     };
@@ -473,6 +471,11 @@ public:
     u32 farCliffTileCount() const { return farCliffTiles; }
     u32 farCliffTriangleCount() const { return farCliffTriangles; }
     u32 cliffStoneTriangleCount() const { return stoneTriangles; }
+    // Chunks where rock shows from afar whose near blocks are not there yet,
+    // within the blocks' reach of the eye.
+    u32 cliffChunksAwaited() const;
+    // Whether a chunk's near blocks are there, or known to be none.
+    bool cliffArrived(u64 key) const;
     // One chunk's blocks as plain triangles in the world, for whoever
     // must collide with what is drawn (the bake is a pure function of
     // its arguments). Empty where the chunk holds no cliff.
@@ -485,15 +488,13 @@ public:
     // came or went, with the rect (min x, min z, max x, max z) that
     // changed.
     sptr<const terrain::GroundRelief> takeCliffRelief(Vec4& changed);
-    // A chunk's relief for the water (GroundRelief) with the scattered
-    // boulders and scree added to the blocks' tops; `blocks` may be
-    // null, and so may the result where nothing stands. Pure: runs the
-    // chunk's scatter.
-    static sptr<const vector<f32>> withBoulders(
-        const TerrainParams& params,
-        const array<rock::RockBounds, kRockVariants>& bounds,
-        const rock::CliffParams& cliffs, i32 cx, i32 cz,
-        const sptr<const vector<f32>>& blocks);
+    // The blocks of a chunk for whoever dresses its ground (the grass, the
+    // talus), null where there are none or they are still awaited.
+    sptr<const CliffTops> cliffTops(i32 cx, i32 cz) const;
+    // All of them, once none is awaited any more within the blocks' reach
+    // (null until then), and which set of them it is.
+    std::optional<vector<sptr<const CliffTops>>> settledCliffTops() const;
+    u32 cliffGeneration() const { return cliffEpoch; }
     static CliffSolid chunkCliffSolid(const TerrainParams& params,
                                       const rock::CliffParams& blocks, i32 cx,
                                       i32 cz, bool stones = false);
@@ -509,6 +510,14 @@ public:
     // unless `cliffs.audit` was set when they were built.
     vector<CliffFault> cliffFaults() const;
     u32 cliffChunkCount() const { return cliffChunks; }
+    // Chunks whose plants are there (console `jobs`).
+    u32 residentChunkCount() const {
+        u32 there = 0;
+        for (const auto& [key, chunk] : streamer.chunks) {
+            there += chunk.resident ? 1 : 0;
+        }
+        return there;
+    }
     u32 cliffTriangleCount() const { return cliffTriangles; }
     // Declares a slot as generated rock: `tiltRad` is its beds' dip (the
     // projection follows them), `stoneSet` its stone, `textureScale` how
@@ -748,6 +757,11 @@ private:
         array<u16, kVariantCount + 1> rangeFirst {};
     };
 
+    // Packs a chunk's props into the pool and publishes them, in place of
+    // what it showed before; false when the pool is full.
+    bool landProps(rhi::Device& device, u64 key, Chunk& chunk,
+                   VariantBuckets props);
+
     // The extent of a variant's meshes around the instance origin at
     // unit scale, every detail level and the leaf cards' expansion
     // included. Grown as meshes land, never shrunk: it holds across a
@@ -965,28 +979,42 @@ private:
         // The same, dissolving near the eye (tree.vert): over its stones.
         rhi::UniqueBuffer overStones;
         u32 indexCount { 0 };
-        // The plain blocks, drawn past CliffLook::plainDistance.
-        rhi::UniqueBuffer plainVertices;
-        rhi::UniqueBuffer plainIndices;
-        u32 plainIndexCount { 0 };
         u32 stone { 0 }; // index into kCliffStones
         // The ground's heights around the mesh (CliffBuilt::ground) and
         // the group that binds them with the chunk's stone.
         rhi::UniqueTexture ground;
         rhi::UniqueBindGroup group;
-        f32 minY { 0.0f };
-        f32 maxY { 0.0f };
+        // What it spans in the world: its blocks overhang its square.
+        Vec3 lo { 0.0f };
+        Vec3 hi { 0.0f };
         vector<CliffFault> faults;
         sptr<const vector<f32>> relief; // GroundRelief chunk, null = none
+        // Null where the chunk holds no cliff.
+        sptr<const CliffTops> tops;
+        sptr<const VariantBuckets> dressed;
+        // The blocks as carved, for their stones, and the mesh's frame.
+        sptr<const rock::CliffMasonry> masonry;
+        Instance frame {};
     };
 public:
+    // A chunk's relief for the water (GroundRelief) with its boulders and
+    // scree added to the blocks' tops; `blocks` may be null, and so may the
+    // result where nothing stands.
+    static sptr<const vector<f32>> withBoulders(
+        const array<rock::RockBounds, kRockVariants>& bounds,
+        const VariantBuckets& props, i32 cx, i32 cz,
+        const sptr<const vector<f32>>& blocks);
     // One chunk's blocks, as the ring draws them: a pure function of its
     // arguments. With `lone`, only their mesh in full and those forms (in
     // `made`) are.
     struct CliffBuilt {
         MeshData mesh;
-        MeshData plain; // CliffChunk::plainVertices; empty = none
+        MeshData scales; // what is drawn; `mesh` is the whole blocks
+        vector<Vec3> sizes; // rock::CliffMesh::sizes
         sptr<const vector<f32>> relief;
+        sptr<const CliffTops> tops;            // CliffChunk's
+        sptr<const VariantBuckets> dressed;
+        sptr<const rock::CliffMasonry> masonry;
         Instance instance {};
         u32 stone { 0 };
         // The ground's heights above the instance, in the mesh's frame:
@@ -1001,6 +1029,22 @@ public:
     // The stone sets a cliff may be made of: the ground's rock layer
     // (slate) and its cliff layer.
     static constexpr array<u32, 2> kCliffStones { 2, 3 };
+    // A mesh of one chunk's blocks as plain triangles in the world.
+    static CliffSolid solidOf(const MeshData& mesh, const Instance& instance);
+    // Another form of a chunk's blocks, already carved; `frame` is the
+    // chunk's CliffBuilt::instance.
+    static MeshData cliffForm(const TerrainParams& params,
+                              const rock::CliffMasonry& masonry,
+                              const Instance& frame,
+                              const rock::CliffForm& form);
+    // A chunk's cliff for whoever would otherwise carve it again (the
+    // collision). Nothing until it is there; both null = no cliff in it.
+    struct CliffShare {
+        sptr<const rock::CliffMasonry> masonry;
+        sptr<const VariantBuckets> props; // the chunk's, dressed
+        Instance frame {};
+    };
+    std::optional<CliffShare> cliffShare(i32 cx, i32 cz) const;
     static CliffBuilt buildChunkCliff(const TerrainParams& params,
                                       const CliffLook& look, i32 cx, i32 cz,
                                       const vector<rock::CliffForm>& lone = {},
@@ -1012,14 +1056,13 @@ private:
     void dropCliffs();
     // The resident cliffs within reach; the caller has bound the prop
     // pipeline and its frame groups.
-    static bool cliffInside(const Frustum& frustum, u64 key,
-                            const CliffChunk& chunk);
+    static bool cliffInside(const Frustum& frustum, const CliffChunk& chunk);
     void drawCliffs(rhi::CommandBuffer& cmd,
                     std::optional<PropSurface>& surface,
                     const Frustum* frustum,
                     const std::unordered_set<u64>* occluded);
-    // Binds and draws one chunk: its stones near `eye`, its blocks beyond,
-    // the plain ones past the plain distance; returns the indices drawn.
+    // Binds and draws one chunk: its stones near `eye`, its blocks beyond;
+    // returns the indices drawn.
     // `wear(solid)` puts on the stone's surface before each draw, without a
     // discard where nothing dissolves; empty = the caster's pass.
     u32 drawCliffChunk(rhi::CommandBuffer& cmd, u64 key,
@@ -1046,6 +1089,13 @@ private:
         MeshData rounded;
     };
     core::ChunkStreamer<CliffStones, CliffStonesBuilt> stoneStreamer;
+    // Everything that streams in waits in one queue: the cliffs, dear to
+    // make, never hold more than a share of the workers.
+    u32 cliffsInFlight { 0 };
+    u32 stonesInFlight { 0 };
+    u32 cliffEpoch { 0 }; // moves when the cliffs are made anew
+    bool cliffRingFull { false };
+    bool plantRingFull { false }; // no plant chunk was missing last frame
     u32 stoneTriangles { 0 };
     void updateStones(rhi::Device& device, const TerrainParams& params,
                       const Vec3& cameraPos, bool holdRequests);
@@ -1055,11 +1105,10 @@ private:
         bool resident { false };
         rhi::UniqueBuffer vertices;
         rhi::UniqueBuffer indices;
-        rhi::UniqueBuffer instance;
+        rhi::UniqueBuffer instance; // fades in where the near blocks end
+        rhi::UniqueBuffer whole;    // does not: for a chunk still awaited
         u32 indexCount { 0 };
         u32 stone { 0 };
-        f32 minY { 0.0f };
-        f32 maxY { 0.0f };
         array<FarCliffPart, kFarCliffParts> parts {};
     };
     core::ChunkStreamer<FarCliffTile, FarCliffBuilt> farCliffStreamer;

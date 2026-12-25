@@ -1704,6 +1704,9 @@ void LandscapeScene::tickPhysics(f32 dt) {
             renderer.vegetationSystem().boulderBounds());
         vegCollision->setCliffs(renderer.vegetationSystem().cliffs.enabled,
                                 renderer.vegetationSystem().cliffs.blocks);
+        vegCollision->setCliffShare([this](i32 cx, i32 cz) {
+            return renderer.vegetationSystem().cliffShare(cx, cz);
+        });
         vegCollision->update(focus); // trunks + rocks
     }
     if (debugCapsule) {
@@ -4700,6 +4703,36 @@ void LandscapeScene::createConsole() {
                            renderer.grassSystem().bladesThisFrame());
         return out;
     });
+    // `jobs [reset]`: what the workers have done since the last reset, the
+    // dearest first, and what still waits in their one queue: everything
+    // that streams in stands in it.
+    panel.addCommand("jobs", [this](const str& args) -> str {
+        core::JobSystem* const jobs = renderer.jobs();
+        if (jobs == nullptr) {
+            return "no workers";
+        }
+        jobs->probe().drain();
+        if (args.starts_with("reset")) {
+            jobs->probe().resetWindow();
+            jobsSince = core::clockNow();
+            return "jobs: counting";
+        }
+        vector<core::JobProbe::Row> rows = jobs->probe().rows();
+        std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) {
+            return a.totalMs > b.totalMs;
+        });
+        const f64 seconds = core::millisecondsSince(jobsSince) / 1000.0;
+        str line = std::format(
+            "jobs: {:.1f} s, {} waiting, {} terrain and {} plant chunks;",
+            seconds, jobs->queued(), renderer.terrainSystem().chunkTops().size(),
+            renderer.vegetationSystem().residentChunkCount());
+        for (const core::JobProbe::Row& row : rows) {
+            line += std::format(" {} {:.2f} s ({} of {:.0f} ms, {:.0f} most),",
+                                row.name, row.totalMs / 1000.0, row.runs,
+                                row.averageMs(), row.maxMs);
+        }
+        return line;
+    });
     // `cpuperf`: the main thread's scopes over the probe's last window
     // (the frame period first; scopes nest, so they do not sum to it).
     panel.addCommand("cpuperf", [this](const str&) -> str {
@@ -4722,24 +4755,25 @@ void LandscapeScene::createConsole() {
         return renderClockFrozen ? "render clocks frozen"
                                  : "render clocks running";
     });
-    // `cliffs <reach> <plain from> [far reach] [far least cut]
+    // `cliffs <reach> [far reach] [far least cut]
     // [stones up to]`: where a
     // cliff changes form, to compare the forms from one spot.
     panel.addCommand("cliffs", [this](const str& args) -> str {
         std::istringstream in { args };
         auto& veg = renderer.vegetationSystem();
-        in >> veg.cliffs.reach >> veg.cliffs.plainDistance >>
-            veg.farCliffs.reach >> veg.farCliffs.leastCut >>
+        in >> veg.cliffs.reach >> veg.farCliffs.reach >> veg.farCliffs.leastCut >>
             veg.cliffs.stoneDistance;
-        return std::format("blocks to {:.0f} m, plain from {:.0f} m, far ones to "
+        return std::format("blocks to {:.0f} m, far ones to "
                            "{:.0f} m less cuts under {:.1f} m; {} tiles, {} "
-                           "triangles; stones up to {:.0f} m, {} triangles",
-                           veg.cliffs.reach, veg.cliffs.plainDistance,
+                           "triangles; stones up to {:.0f} m, {} triangles; {} "
+                           "chunks awaited",
+                           veg.cliffs.reach,
                            veg.farCliffs.reach, veg.farCliffs.leastCut,
                            veg.farCliffTileCount(),
                            veg.farCliffTriangleCount(),
                            veg.cliffs.stoneDistance,
-                           veg.cliffStoneTriangleCount());
+                           veg.cliffStoneTriangleCount(),
+                           veg.cliffChunksAwaited());
     });
     // `drowned`: the trees and shrubs of the chunks around that stand in
     // water, by the bodies the scatter knows and by the water one sees.

@@ -208,6 +208,7 @@ private:
     // phase) hold still, so two captures of one view can be compared.
     bool renderClockFrozen { false };
     Vec2 cameraDrift { 0.0f }; // deg/s, m/s (console `drift`)
+    core::TimePoint jobsSince { core::clockNow() }; // console `jobs`
     // The drift the clouds, the sky volume and the mist ride: the wind's
     // direction integrated with the same weight — a turning wind curves
     // their path instead of teleporting the pattern (direction x clock did).

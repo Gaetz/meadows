@@ -741,7 +741,8 @@ bool isTurf(const GrassSystem::Instance& instance) {
 vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
                                            const GrassScatterTuning& tuning,
                                            i32 cx, i32 cz,
-                                           GrassTiming* timing) {
+                                           GrassTiming* timing,
+                                           const CliffTops* cliffs) {
     using Clock = std::chrono::steady_clock;
     const auto ms = [](Clock::time_point a, Clock::time_point b) {
         return std::chrono::duration<f64, std::milli>(b - a).count();
@@ -751,9 +752,6 @@ vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
         return result;
     }
     const GrassFlora& flora = *tuning.flora;
-    const sptr<const CliffTops> cliffs =
-        tuning.cliffs ? CliffTops::build(params, *tuning.cliffs, cx, cz)
-                      : nullptr;
     for (const GrassTier tier : { GrassTier::Tall, GrassTier::Turf }) {
         const auto t0 = timing ? Clock::now() : Clock::time_point {};
         const ChunkFrame frame = ChunkFrame::build(
@@ -772,7 +770,7 @@ vector<GrassSystem::Instance> scatterGrass(const TerrainParams& params,
             for (u32 cgx = 0; cgx < frame.cells; ++cgx) {
                 const auto tc = timing ? Clock::now() : Clock::time_point {};
                 const std::optional<CellGround> cell =
-                    sampleCell(params, tuning, frame, lattice, cliffs.get(),
+                    sampleCell(params, tuning, frame, lattice, cliffs,
                                tier, cgx, cgz, timing);
                 const auto tb = timing ? Clock::now() : Clock::time_point {};
                 if (timing) {
@@ -892,7 +890,8 @@ void GrassSystem::sortByCell(vector<Instance>& blades, i32 cx, i32 cz) {
 }
 
 void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
-                         const Vec3& cameraPos, bool holdRequests) {
+                         const Vec3& cameraPos, bool holdRequests,
+                         const CliffsAt& cliffTops) {
     frameIndices = 0; // the frame's draw() sums into these
     frameBlades = 0;
     // Budgeted uploads (the ring mechanics live in core::ChunkStreamer;
@@ -900,7 +899,8 @@ void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
     streamer.pump(streamer.kUploadCountCap, streamer.kUploadMsBudget,
                   [&](u64 key, auto& built) {
         const auto it = streamer.chunks.find(key);
-        if (it == streamer.chunks.end() || it->second.resident) {
+        if (it == streamer.chunks.end() ||
+            (it->second.resident && !it->second.growing)) {
             return false;
         }
         if (it->second.stale) {
@@ -910,12 +910,19 @@ void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
             return false;
         }
         Chunk& chunk = it->second;
-        chunk.instanceCount = static_cast<u32>(built.payload.size());
+        const vector<Instance>& blades = built.payload.blades;
+        if (chunk.resident) {
+            instances -= chunk.instanceCount;
+            chunk.cells.clear();
+        }
+        chunk.growing = false;
+        chunk.cliffs = built.payload.cliffs;
+        chunk.instanceCount = static_cast<u32>(blades.size());
         if (chunk.instanceCount > 0) {
             chunk.instanceBuffer = { device, device.createBuffer(
                 { .usage = rhi::BufferUsage::Vertex,
-                  .size = built.payload.size() * sizeof(Instance) },
-                built.payload.data()) };
+                  .size = blades.size() * sizeof(Instance) },
+                blades.data()) };
             // The payload arrives cell by cell, key-sorted inside each
             // (sortByCell).
             const i32 cx = core::chunkKeyCx(key);
@@ -923,7 +930,7 @@ void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
             chunk.cells.clear();
             u32 inCell = ~0u; // none yet
             for (u32 k = 0; k < chunk.instanceCount; ++k) {
-                const Instance& instance = built.payload[k];
+                const Instance& instance = blades[k];
                 const Vec3 root { instance.root };
                 const u32 cell = cellOf(instance, cx, cz);
                 if (cell != inCell) {
@@ -962,6 +969,27 @@ void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
     // (the rest is re-detected next frame; the state IS the queue).
     const i32 camCx = core::chunkCoordOf(cameraPos.x, TerrainSystem::kChunkSize);
     const i32 camCz = core::chunkCoordOf(cameraPos.z, TerrainSystem::kChunkSize);
+    const auto grow = [&](i32 cx, i32 cz) {
+        streamer.enqueueBuild(cx, cz, [params, tuning = scatterTuning, cx, cz,
+                                       blocks = cliffTops(cx, cz)] {
+            Grown grown { scatterGrass(params, tuning, cx, cz, nullptr,
+                                       blocks.get()),
+                          blocks };
+            sortByCell(grown.blades, cx, cz);
+            return grown;
+        });
+    };
+    // Again round blocks that came or went since: one chunk a frame.
+    for (auto& [key, chunk] : streamer.chunks) {
+        const i32 cx = core::chunkKeyCx(key);
+        const i32 cz = core::chunkKeyCz(key);
+        if (!holdRequests && chunk.resident && !chunk.growing &&
+            chunk.cliffs != cliffTops(cx, cz)) {
+            chunk.growing = true;
+            grow(cx, cz);
+            break;
+        }
+    }
     if (!holdRequests) {
         streamer.requestMissing(
             camCx, camCz, kViewRadius,
@@ -971,13 +999,7 @@ void GrassSystem::update(rhi::Device& device, const TerrainParams& params,
             },
             [&](i32 cx, i32 cz, i32, i32) {
                 streamer.chunks.emplace(core::chunkKey(cx, cz), Chunk {});
-                streamer.enqueueBuild(
-                    cx, cz, [params, tuning = scatterTuning, cx, cz] {
-                        vector<Instance> blades =
-                            scatterGrass(params, tuning, cx, cz);
-                        sortByCell(blades, cx, cz);
-                        return blades;
-                    });
+                grow(cx, cz);
             });
     }
 

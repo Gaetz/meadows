@@ -19,9 +19,8 @@
 // it — by more or less from block to block, which gives the steps and the
 // ledges. The blocks leave no gap: the ground behind them is covered.
 // Where the ground is gentle there is no block, so ramps and passes stay
-// bare. Between the two — steep, but short of a wall — the rock stands
-// in LEDGES: bands of low, broad blocks with the bare slope between
-// them, taller as the ground steepens until they close into the wall.
+// bare. On a hillside short of a wall the rock comes out in CRAGS, patches of
+// blocks with the bare slope between them.
 // Pure and deterministic; headless.
 //
 // Local frame, as a rock's (Rock.hpp): x along the STRIKE, the beds dip
@@ -29,14 +28,14 @@
 
 namespace rock {
 
-// How a block breaks up for the eye near it (CliffForm::fractured): beds
-// about `bed` thick, joints about `width` apart across them, stones set back
-// by up to `depth`, all in metres. Many of both are healed, so whole faces
-// stand beside shattered ones: courses that ran on would read as masonry.
+// How a block breaks up for the eye near it (CliffForm::fractured): tall
+// scales about `width` across, parted by joints that run up the face, set
+// back by up to `depth`, all in metres. The beds, about `bed` thick, show in
+// few of them: courses that ran on would read as masonry.
 struct CliffFracture {
-    f32 bed { 1.9f };
-    f32 width { 3.4f };
-    f32 depth { 1.0f }; // 0 = the blocks stay whole
+    f32 bed { 2.6f };
+    f32 width { 4.6f };
+    f32 depth { 1.2f }; // 0 = the blocks stay whole
     f32 massive { 0.4f }; // the share of the rock that hardly broke
     f32 turn { 0.1f }; // a stone's face turned off its bed's, rise over run
     f32 bevel { 0.09f };
@@ -59,32 +58,48 @@ struct CliffParams {
     // times, each time with `splitChance` — or because the ground bends
     // too much inside it for one flat front. A split always cuts the
     // width; it cuts the height with `bedSplitChance` only.
-    f32 bedThickness { 40.0f };
+    f32 bedThickness { 55.0f };
     f32 blockLength { 68.0f };
     i32 levels { 2 };
     f32 splitChance { 0.0f };
     f32 bedSplitChance { 0.3f };
     // Blocks only where the ground is steeper than this (1 - normal.y).
     f32 slopeMin { 0.357f };
-    // Ledges: ground steeper than `wallSlope` is masoned over its whole
-    // height; between `slopeMin` and that, only in bands. A band and
-    // the bare slope over it take `ledgePeriod` metres of height
-    // together, the band `ledgeShare` of it on the gentlest ground
-    // (1 = no bare slope anywhere).
-    f32 wallSlope { 0.5f };
-    f32 ledgePeriod { 30.0f };
-    f32 ledgeShare { 0.5f };
+    // What a steep piece of ground is part of is read at large
+    // (CliffGround::broad), for a hillside is often made of steps: masoned
+    // one by one they are shelves, not a cliff.
+    // A WALL is steeper than `wallSlope` over some 25 m. It is masoned all
+    // over, and a pillar of it goes up in one piece as far as
+    // `wallThickness`, not `bedThickness`: a wall is read by what runs up it.
+    f32 wallSlope { 0.42f };
+    f32 wallThickness { 120.0f };
+    // A HILLSIDE is steeper than `hillSlope` over some 90 m without being a
+    // wall. Its rock comes out in CRAGS: patches about `cragSize` metres
+    // across, on `cragShare` of it, whose blocks stand on all that is
+    // steeper than `cragFloor` and so bridge its steps; between them it is
+    // bare (1 = no bare slope anywhere).
+    // What is neither, a scarp in gentle country, is masoned from `slopeMin`.
+    f32 hillSlope { 0.19f };
+    f32 cragFloor { 0.2f };
+    f32 cragSize { 100.0f };
+    f32 cragShare { 0.45f };
     // How far a buttress stands off the ground, m: one value in this
     // range for each. It is also how deep the gullies between two run.
     f32 reliefMin { 3.5f };
-    f32 reliefMax { 8.0f };
+    f32 reliefMax { 10.0f };
+    // A block wider than `ribWidth` metres is parted into RIBS about that
+    // wide, from top to bottom: each stands back by its own share, `ribDepth`
+    // at most, of the block's stand-off, faces a little its own way and ends
+    // at its own height (0 = whole fronts).
+    f32 ribWidth { 11.0f };
+    f32 ribDepth { 0.65f };
     // The most of its stand-off a buttress loses from one bed to the
     // next: the ledges that run across it (0 = none).
     f32 bedStep { 0.3f };
     // How far a front is stood upright whatever the ground's slope: 0 =
-    // it leans as the ground does, 1 = a vertical wall. Upright fronts
-    // turn a steep slope into walls and terraces.
-    f32 upright { 0.85f };
+    // it leans as the ground does, 1 = a vertical wall. The more upright, the
+    // deeper the flat top each block carries: a slope of them is paved.
+    f32 upright { 0.35f };
     // The same on ground steeper than `wallSlope`, where a front that
     // leans with its ground keeps a buttress's blocks in one surface.
     f32 wallUpright { 0.15f };
@@ -127,6 +142,13 @@ struct CliffGround {
     // False where the ground is not this bake's to rebuild (another
     // piece of the world does it): not read at all.
     std::function<bool(f32 x, f32 z)> covers;
+    // How steep the ground is at large (1 - normal.y): x over some 25 m, y
+    // over some 90 m. Without it, read off the heights.
+    std::function<Vec2(f32 x, f32 z)> broad;
+    // The crags' field at a point, 0..1 evenly spread: the rock comes out
+    // where it is under a share. Of the world, so a crag runs on from one
+    // bake to the next; without it, one of the bake's own.
+    std::function<f32(f32 x, f32 z)> crag;
     // True where no block may stand however steep the ground (a path,
     // water): read, but as gentle ground.
     std::function<bool(f32 x, f32 z)> bare;
@@ -152,7 +174,14 @@ struct CliffForm {
     // Broken up into stones (CliffFracture), none outside the block; the
     // bevels are then the stones'.
     bool fractured { false };
+    // Of these only the tall scales, not what each breaks into: the same
+    // rock seen from further off.
+    bool scalesOnly { false };
 };
+
+// The blocks as they were carved, kept to make another form of them later
+// (cliffForm) without reading the ground again. Immutable: any thread.
+struct CliffMasonry;
 
 struct CliffMesh {
     // Vertex colour is a near-white tint per block and the uv is zero:
@@ -161,9 +190,18 @@ struct CliffMesh {
     render::MeshData mesh;
     vector<render::MeshData> forms; // one per CliffForm asked for
     u32 blocks { 0 };
+    // Each block's size, m: across its face, up it, and how steep the
+    // ground it stands on is (1 - normal.y). For the bench and the tests.
+    vector<Vec3> sizes;
+    sptr<const CliffMasonry> masonry; // null = no block
 };
 
 CliffMesh bakeCliff(const CliffParams& params, const CliffGround& ground,
                     const vector<CliffForm>& forms = {});
+
+// One more form of blocks already carved, the same as bakeCliff would have
+// made. `height` is the ground they were carved on.
+render::MeshData cliffForm(const CliffMasonry& masonry, const CliffForm& form,
+                           const std::function<f32(f32 x, f32 z)>& height);
 
 } // namespace rock

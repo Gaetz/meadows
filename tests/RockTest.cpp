@@ -293,6 +293,7 @@ TEST_CASE("rock: a cliff is masoned where the ground is steep, and only there") 
     params.halfAcross = 24.0f;
     // Blocks small against the wall, so there are many to judge.
     params.bedThickness = 10.0f;
+    params.wallThickness = 10.0f;
     params.blockLength = 22.0f;
     params.splitChance = 0.6f;
     const rock::CliffGround ground { .height = escarpment };
@@ -353,6 +354,16 @@ TEST_CASE("rock: a cliff broken into stones stands where its blocks do") {
     const render::MeshData& stones = wall.forms.front();
     CHECK(sameBytes(stones, rock::bakeCliff(params, ground, forms).forms[0]));
     CHECK(stones.indices.size() > 4 * wall.mesh.indices.size());
+    // Made later from the blocks kept, without reading the ground again,
+    // they are the same.
+    REQUIRE(wall.masonry != nullptr);
+    for (const rock::CliffForm& form :
+         { rock::CliffForm { .fractured = true },
+           rock::CliffForm { .bevels = true, .fractured = true },
+           rock::CliffForm { .leastCut = 1.0f, .buried = 3.0f } }) {
+        CHECK(sameBytes(rock::cliffForm(*wall.masonry, form, ground.height),
+                        rock::bakeCliff(params, ground, { form }).forms[0]));
+    }
     // Whichever way one looks they end short of the blocks, by the setback
     // at most, never past them.
     for (u32 k = 0; k < 16; ++k) {
@@ -454,36 +465,95 @@ TEST_CASE("rock: a path through a cliff stays open") {
                                          << " triangles");
 }
 
-TEST_CASE("rock: a slope short of a wall carries ledges, not a full cover") {
-    rock::CliffParams params;
-    params.halfAlong = 40.0f;
-    params.halfAcross = 24.0f;
-    // 55 degrees: too steep to walk, short of `wallSlope`.
-    const rock::CliffGround ground {
-        .height = [](f32, f32 z) { return 1.43f * z; }
-    };
-    const rock::CliffMesh ledges = rock::bakeCliff(params, ground);
-    params.ledgeShare = 1.0f;
-    const rock::CliffMesh cover = rock::bakeCliff(params, ground);
-    CHECK(ledges.blocks > 0);
-    // Less rock shows: bare slope lies between the ledges.
-    const auto area = [](const render::MeshData& mesh) {
-        f32 sum = 0.0f;
-        for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-            const Vec3 a = mesh.vertices[mesh.indices[i]].position;
-            const Vec3 b = mesh.vertices[mesh.indices[i + 1]].position;
-            const Vec3 c = mesh.vertices[mesh.indices[i + 2]].position;
-            sum += 0.5f * glm::length(glm::cross(b - a, c - a));
+namespace {
+
+// The share of the wall's face, seen from the front, that is in blocks at
+// least this tall.
+f32 shareTaller(const rock::CliffMesh& wall, f32 tall) {
+    f32 all = 0.0f;
+    f32 over = 0.0f;
+    for (const Vec3& size : wall.sizes) {
+        all += size.x * size.y;
+        over += size.y >= tall ? size.x * size.y : 0.0f;
+    }
+    return all > 0.0f ? over / all : 0.0f;
+}
+
+// The share of the patch, from above, that blocks stand on.
+f32 shareCovered(const render::MeshData& mesh, f32 halfAlong, f32 halfAcross) {
+    u32 all = 0;
+    u32 covered = 0;
+    for (f32 z = -halfAcross + 1.0f; z < halfAcross; z += 2.0f) {
+        for (f32 x = -halfAlong + 1.0f; x < halfAlong; x += 2.0f) {
+            ++all;
+            for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+                const Vec3 a = mesh.vertices[mesh.indices[i]].position;
+                const Vec3 b = mesh.vertices[mesh.indices[i + 1]].position;
+                const Vec3 c = mesh.vertices[mesh.indices[i + 2]].position;
+                const f32 area =
+                    (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
+                if (area < 1.0e-3f) {
+                    continue;
+                }
+                const f32 u =
+                    ((z - a.z) * (c.x - a.x) - (x - a.x) * (c.z - a.z)) / area;
+                const f32 v =
+                    ((b.z - a.z) * (x - a.x) - (b.x - a.x) * (z - a.z)) / area;
+                if (u >= 0.0f && v >= 0.0f && u + v <= 1.0f) {
+                    ++covered;
+                    break;
+                }
+            }
         }
-        return sum;
-    };
-    CHECK(area(ledges.mesh) < 0.85f * area(cover.mesh));
-    MESSAGE("55 degree slope: ledges " << ledges.blocks << " blocks, "
-                                       << ledges.mesh.indices.size() / 3
-                                       << " triangles; full cover "
-                                       << cover.blocks << " blocks, "
-                                       << cover.mesh.indices.size() / 3
-                                       << " triangles");
+    }
+    return static_cast<f32>(covered) / static_cast<f32>(all);
+}
+
+} // namespace
+
+TEST_CASE("rock: a hillside carries crags with bare slope between them") {
+    rock::CliffParams params;
+    params.halfAlong = 90.0f;
+    params.halfAcross = 90.0f;
+    params.cragSize = 60.0f;
+    params.cragShare = 0.28f; // its own: the default is a matter of taste
+    // A mountainside made of steps: 28 m of slope, then a sharp rise of 12.
+    const rock::CliffGround ground { .height = [](f32, f32 z) {
+        const f32 turns = std::floor(z / 36.0f);
+        const f32 in = z - turns * 36.0f;
+        return turns * 33.0f + (in < 28.0f ? 0.75f * in
+                                           : 21.0f + 1.5f * (in - 28.0f));
+    } };
+    const f32 crags = shareCovered(rock::bakeCliff(params, ground).mesh,
+                                   params.halfAlong, params.halfAcross);
+    params.cragShare = 1.0f;
+    const f32 all = shareCovered(rock::bakeCliff(params, ground).mesh,
+                                 params.halfAlong, params.halfAcross);
+    MESSAGE("a stepped hillside: " << 100.0f * crags << " % under crags, "
+                                   << 100.0f * all << " % where all may be");
+    CHECK(crags > 0.05f);
+    CHECK(crags < 0.6f);
+    CHECK(all > crags + 0.15f);
+}
+
+TEST_CASE("rock: a tall wall goes up in one piece") {
+    rock::CliffParams params;
+    params.halfAlong = 80.0f;
+    params.halfAcross = 50.0f;
+    // 100 m of rise over 45 m, hollowed a little on the way.
+    const rock::CliffGround ground { .height = [](f32 x, f32 z) {
+        const f32 t = glm::clamp((z + 22.0f) / 45.0f, 0.0f, 1.0f);
+        return 100.0f * t + 3.0f * std::sin(9.0f * t) +
+               2.0f * std::sin(x * 0.05f);
+    } };
+    const f32 one = shareTaller(rock::bakeCliff(params, ground), 40.0f);
+    params.wallThickness = 20.0f;
+    params.bedThickness = 20.0f;
+    const f32 stacked = shareTaller(rock::bakeCliff(params, ground), 40.0f);
+    MESSAGE("a wall of 100 m: " << 100.0f * one
+                                << " % of it in blocks over 40 m");
+    CHECK(one > 0.6f);
+    CHECK(stacked < 0.1f);
 }
 
 TEST_CASE("rock: dump the types" * doctest::skip()) {

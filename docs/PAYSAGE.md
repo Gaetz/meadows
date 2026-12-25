@@ -350,30 +350,51 @@ ligne des arbres), puis l'acceptation propre à la famille.
 - *Rochers et cailloux* : un empilement de lits taillés par des joints, usé vers une
   coque (`Rock.hpp`). Les types sont des records `RockTypeForm` (`base/rocks.toml`).
 - *Falaises maçonnées* (`Cliff.hpp`, `VegetationCliffs.cpp`) : le sol trop raide pour
-  marcher (`kWalkableSlope`) est rebâti en blocs jointifs ; entre pente et paroi, en
-  corniches. Le litage suit une direction régionale (`beddingAt`).
+  marcher (`kWalkableSlope`) est rebâti en blocs jointifs. Le litage suit une direction
+  régionale (`beddingAt`).
+- **La pente se lit de loin, pas sous les pieds** (`CliffGround::broad`, sur 25 et 90 m).
+  Les versants générés sont en escalier (`cliffStep`, une marche tous les 30 à 40 m) :
+  habillées une à une, les marches font un pavage d'étagères. Un **mur** est bâti
+  partout, en piliers d'un seul jet jusqu'à 120 m ; un **versant** porte des
+  **affleurements** (`cragSize`, `cragShare`) qui enjambent ses marches, séparés par des
+  pentes nues ; un escarpement isolé reste bâti.
+- **Quatre échelles** : pilier (jusqu'à 68 m de large), contrefort (`ribWidth`, 11 m, en
+  retrait de plusieurs mètres), écaille verticale (`CliffFracture::width`, 4,6 m), pierre.
+  Sauter une échelle se voit : un grand bloc sans contreforts est une boîte.
+- Dresser les fronts ou aplatir les dessus sur un versant refait des étagères : le front
+  suit la pente (`upright` 0,35), sans jamais se coucher (`kMostLean`).
+- `cooker scatter-bench --cliffs` mesure la taille et la variété des blocs, la part de
+  sol couverte par pente, les surplombs et les défauts.
 - Aucun bloc sur un chemin, un cours, un lac ni un sol façonné à la main ; un bloc né à
   côté est ouvert en tranchée. `cliffcheck` et l'audit le vérifient.
 - **Un seul volume à toute distance.** Un bloc est taillé une fois ; ses formes légères
   (`rock::CliffForm`) rejouent les mêmes coupes, moins celles trop peu profondes pour se
   voir. Une forme lointaine refaite avec d'autres réglages, ou tendue comme un drap sur
   les sommets, gonflait la falaise de 4 à 5,5 m ; l'écart est maintenant de 0,1 m.
-  Pierres jusqu'à 70 m, blocs aux arêtes rondes jusqu'à 160 m, vives jusqu'à 500 m, puis
+  Pierres jusqu'à 70 m, écailles seules jusqu'à 500 m, puis des blocs entiers en
   un maillage par tuile de 512 m jusqu'à 2 km (`VegetationFarCliffs.cpp`, cache disque
-  `data/cache/farcliff`, trié par morceau de 64 m) ; au-delà le sol lointain est relevé.
+  `data/cache/farcliff`, trié par morceau de 64 m, chacun restant dessiné tant que ses
+  blocs proches ne sont pas arrivés) ; au-delà le sol lointain est relevé.
   Console : `cliffs` déplace ces distances.
-- **De près, des pierres** (`CliffFracture.cpp`) : chaque bloc est refendu en éclats
-  obliques, puis selon ses lits et ses joints, dont beaucoup sont soudés : des pans
-  massifs à côté de zones broyées. Des assises qui courent se lisent comme un mur bâti.
-  Aucune pierre ne sort du bloc ni ne recule de plus d'un mètre, donc le bloc entier peut
-  se dissoudre par-dessus elles.
+- **De près, des pierres** (`CliffFracture.cpp`) : les écailles sont refendues, peu selon
+  les lits, beaucoup de joints étant soudés. Des assises qui courent se lisent comme un
+  mur bâti. Rien ne sort du bloc ni ne recule de plus de 1,2 m, donc une forme peut se
+  dissoudre par-dessus l'autre.
 - **Un bloc est planté dans le sol** : il descend jusqu'à ce que tous ses coins soient
-  enterrés, et s'ouvre en tranchée au-dessus de l'eau comme d'un chemin.
-- **L'habillage part des blocs, pas du terrain** (`CliffDressing.cpp`, `standingProps`) :
+  enterrés (un voisin ne le porte que s'il descend plus bas que lui), et s'ouvre en
+  tranchée au-dessus de l'eau comme d'un chemin.
+- **L'habillage part des blocs, pas du terrain** (`CliffDressing.cpp`, `dressCliffs`) :
   ce qui tomberait dans la roche est retiré ; un talus au pied, les plus grosses pierres
-  contre la paroi ; herbe, buissons et petits arbres sur les replats. Le rendu, la
-  collision, l'eau et l'herbe rejouent la même fonction. Le sol y devient éboulis par le
-  quatrième canal de la carte des chemins (`TerrainPathMap`).
+  contre la paroi ; herbe, buissons et petits arbres sur les replats. Le sol y devient
+  éboulis par le quatrième canal de la carte des chemins (`TerrainPathMap`).
+- **Une falaise est fabriquée une fois, et personne ne l'attend.** Arbres, rochers et
+  herbe sont semés tout de suite sur le terrain nu ; la tâche de la falaise apporte
+  l'habillage de son morceau, qui remplace le premier semis d'un coup (`landProps`),
+  l'herbe repousse et le talus lit les blocs présents. La taille est gardée
+  (`rock::CliffMasonry`) : les pierres de près et la collision en tirent leur forme sans
+  relire le sol. Quand chacun refabriquait les
+  blocs pour lui, un morceau d'arbres coûtait 19 ms au lieu de 3 et tout le chargement
+  faisait la queue derrière.
 - Les strates (`prop_rock.glsl`, `rockFace`) sont calculées : lits d'épaisseurs très
   inégales, joints plus ou moins marqués et interrompus. Réguliers, ils se lisent de loin
   comme du papier rayé. Le grand relief de la pierre suit le pavage hexagonal du grain.

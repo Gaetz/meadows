@@ -101,78 +101,44 @@ void paintTalus(const TerrainParams& params, const CliffTops& tops,
 
 void TerrainPathMap::update(rhi::Device& device, const TerrainParams& params,
                             const Vec3& focus,
-                            const rock::CliffParams* cliffs) {
+                            const std::optional<Cliffs>& cliffs,
+                            u32 generation) {
     mailbox.drain([&](Baked& done) {
         bind(device, done.texels->data(), kSize);
         center = done.center;
-        if (done.talus) {
-            bakedCliffs = done.cliffs;
-            bakedContent = done.content;
-            pathTexels.reset();
-        } else {
+        if (!done.talus) {
             bakedField = done.field;
             hasPaths = done.field != nullptr;
             pathTexels = done.texels;
-            bakedCliffs.reset();
-            bakedContent = ~0ull;
+            talusAt = Vec2 { 1.0e9f }; // painted over
         }
     });
-    const bool settled = quiet.settled(params.contentStamp, 2.0);
     if (mailbox.busy() || (!params.paths && !bakedField && !cliffs)) {
         return;
     }
     const Vec2 want { focus.x, focus.z };
-    const std::optional<rock::CliffParams> wanted =
-        cliffs ? std::optional { *cliffs } : std::nullopt;
-    // The blocks changed, or the ground under them: the talus is painted
-    // anew, over the paths alone.
-    const bool restart = settled && !pathTexels &&
-                         (wanted != bakedCliffs ||
-                          (wanted &&
-                           terrain::contentTouchedSince(
-                               params, bakedContent,
-                               center.x - kTalusSpan * 0.5f,
-                               center.y - kTalusSpan * 0.5f,
-                               center.x + kTalusSpan * 0.5f,
-                               center.y + kTalusSpan * 0.5f)));
-    if (params.paths != bakedField || restart ||
+    if (params.paths != bakedField ||
         mailbox.strayed(center, want, kStray)) {
         kickPaths(params.paths, want);
         return;
     }
-    if (!pathTexels || !wanted || !settled) {
+    if (!pathTexels || !cliffs ||
+        (generation == talusGeneration &&
+         glm::distance(want, talusAt) < kTalusStray)) {
         return;
     }
-    mailbox.kick([params, blocks = *wanted, paths = pathTexels,
-                  field = bakedField, at = center](
+    talusAt = want;
+    talusGeneration = generation;
+    mailbox.kick([params, blocks = *cliffs, paths = pathTexels, at = center](
                      Baked& baked, const std::atomic<bool>& stop) {
         baked.center = at;
-        baked.field = field;
         baked.talus = true;
-        baked.cliffs = blocks;
-        baked.content = params.contentStamp;
         auto texels = std::make_shared<vector<u8>>(*paths);
-        const Vec2 origin = at - Vec2 { kSpan * 0.5f };
-        const f32 chunk = TerrainSystem::kChunkSize;
-        const Vec2 lo = (at - Vec2 { kTalusSpan * 0.5f }) / chunk;
-        const Vec2 hi = (at + Vec2 { kTalusSpan * 0.5f }) / chunk;
-        for (i32 cz = static_cast<i32>(std::floor(lo.y));
-             cz < static_cast<i32>(std::ceil(hi.y)); ++cz) {
-            for (i32 cx = static_cast<i32>(std::floor(lo.x));
-                 cx < static_cast<i32>(std::ceil(hi.x)); ++cx) {
-                if (stop.load(std::memory_order_relaxed)) {
-                    return;
-                }
-                if (!params.groundFinalAt(
-                        (static_cast<f32>(cx) + 0.5f) * chunk,
-                        (static_cast<f32>(cz) + 0.5f) * chunk)) {
-                    continue;
-                }
-                if (const auto tops =
-                        CliffTops::build(params, blocks, cx, cz)) {
-                    paintTalus(params, *tops, origin, *texels);
-                }
+        for (const sptr<const CliffTops>& tops : blocks) {
+            if (stop.load(std::memory_order_relaxed)) {
+                return;
             }
+            paintTalus(params, *tops, at - Vec2 { kSpan * 0.5f }, *texels);
         }
         baked.texels = std::move(texels);
     });
