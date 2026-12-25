@@ -366,14 +366,14 @@ ligne des arbres), puis l'acceptation propre à la famille.
 - **Quatre échelles** : pilier (jusqu'à 68 m de large), contrefort (`ribWidth`, 11 m, en
   retrait de plusieurs mètres), écaille verticale (`CliffFracture::width`, 4,6 m), pierre.
   Sauter une échelle se voit : un grand bloc sans contreforts est une boîte.
+- **Les crêtes sont usées** (`crownWear`) : l'épaule de chaque contrefort est arrondie en
+  trois facettes, avec sa force et sa direction, et les pierres du bord sont ébréchées.
+  L'usure fait partie de la taille : elle tient à toute distance.
 - Dresser les fronts ou aplatir les dessus sur un versant refait des étagères : le front
   suit la pente (`upright` 0,35), sans jamais se coucher (`kMostLean`).
 - `cooker scatter-bench --cliffs` mesure la taille et la variété des blocs, la part de
   sol couverte par pente, les surplombs et les défauts.
 - Aucun bloc sur un chemin, un cours, un lac ni un sol façonné à la main ; un bloc né à
-- **Les crêtes sont usées** (`crownWear`) : l'épaule de chaque contrefort est arrondie en
-  trois facettes, avec sa force et sa direction, et les pierres du bord sont ébréchées.
-  L'usure fait partie de la taille : elle tient à toute distance.
   côté est ouvert en tranchée. `cliffcheck` et l'audit le vérifient.
 - **Un seul volume à toute distance.** Un bloc est taillé une fois ; ses formes légères
   (`rock::CliffForm`) rejouent les mêmes coupes, moins celles trop peu profondes pour se
@@ -383,7 +383,9 @@ ligne des arbres), puis l'acceptation propre à la famille.
   un maillage par tuile de 512 m jusqu'à 2 km (`VegetationFarCliffs.cpp`, cache disque
   `data/cache/farcliff`, trié par morceau de 64 m, chacun restant dessiné tant que ses
   blocs proches ne sont pas arrivés) ; au-delà le sol lointain est relevé.
-  Console : `cliffs` déplace ces distances.
+  Le cache est tenu sous 500 Mo (`core::trimCache`) : les tuiles inutilisées depuis le
+  plus longtemps partent d'abord. Une carte de montagne parcourue en entier en écrit une
+  cinquantaine. Console : `cliffs` déplace ces distances et dit la mémoire des maillages.
 - **De près, des pierres** (`CliffFracture.cpp`) : les écailles sont refendues, peu selon
   les lits, beaucoup de joints étant soudés. Des assises qui courent se lisent comme un
   mur bâti. Rien ne sort du bloc ni ne recule de plus de 1,2 m, donc une forme peut se

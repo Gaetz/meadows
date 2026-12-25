@@ -147,6 +147,7 @@ protected:
         struct AttribInfo41 {
             u32 location   { 0 };
             i32 components { 0 };
+            u32 type       { 0 }; // glVertexFormatType
             u32 offset     { 0 };
             u32 slot       { 0 };
         };

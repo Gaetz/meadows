@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
+#include <string_view>
 
 #include "engine/core/Hash.hpp"
 #include "engine/core/Jobs.hpp"
@@ -95,7 +97,10 @@ void VegetationSystem::create(rhi::Device& device, ShaderLibrary& shaders,
     instancePool.freeBlocks = { { 0, InstancePool::kCapacity } };
     createVariantMeshes(device, terrainSeed);
     rebuildLeafMask(device);
-    for (const char* shader : kSurfaceShaders) {
+    const std::set<std::string_view> surfaces { std::begin(kSurfaceShaders),
+                                                std::end(kSurfaceShaders) };
+    for (const std::string_view named : surfaces) {
+        const str shader { named };
         shaders.load(shader, { render::kFrameUbo },
                      { { "uLeafMask", 0 },
                        { "uShadowMap", 1 },
@@ -132,6 +137,7 @@ void VegetationSystem::destroy(rhi::Device& device) {
         pipeline.reset();
     }
     casterPipeline.reset();
+    cliffCasterPipeline.reset();
     leafMaskGroup.reset();
     leafMaskSampler.reset();
     leafMask.reset();

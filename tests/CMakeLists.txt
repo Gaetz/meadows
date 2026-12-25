@@ -76,6 +76,8 @@
     GuidTest.cpp
     HorizontalFormsTest.cpp
     HydrologyTest.cpp
+    DiskCacheTest.cpp
+    StoneMeshTest.cpp
     InjuriesTest.cpp
     InputActionsTest.cpp
     InputTest.cpp

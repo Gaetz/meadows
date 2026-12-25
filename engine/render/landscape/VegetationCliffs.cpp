@@ -542,12 +542,13 @@ void VegetationSystem::updateCliffs(rhi::Device& device,
         }
         chunk.stone = built.payload.stone;
         chunk.faults = built.payload.faults;
-        uploadMeshBuffers(device, mesh, chunk.vertices, chunk.indices,
-                          chunk.indexCount);
+        chunk.mesh.upload(device, built.payload.packed);
+        chunk.span = built.payload.packed.span;
+        Instance over = built.payload.instance;
+        over.positionScale.w = chunk.span;
         chunk.instance = { device, device.createBuffer(
             { .usage = rhi::BufferUsage::Vertex, .size = sizeof(Instance) },
-            &built.payload.instance) };
-        Instance over = built.payload.instance;
+            &over) };
         over.params.z = -glm::max(cliffsBuilt.stoneDistance, 60.0f);
         chunk.overStones = { device, device.createBuffer(
             { .usage = rhi::BufferUsage::Vertex, .size = sizeof(Instance) },
@@ -609,6 +610,11 @@ void VegetationSystem::updateCliffs(rhi::Device& device,
                      cz] {
                         CliffBuilt built =
                             buildChunkCliff(params, look, cx, cz);
+                        // The stones, made later, lie inside the blocks.
+                        built.packed = packStoneMesh(
+                            built.scales,
+                            1.02f * glm::max(stoneSpan(built.mesh),
+                                             stoneSpan(built.scales)));
                         built.tops = CliffTops::of(
                             solidOf(built.mesh, built.instance), cx, cz);
                         VariantBuckets props =
@@ -629,9 +635,9 @@ void VegetationSystem::updateCliffs(rhi::Device& device,
     cliffChunks = 0;
     cliffTriangles = 0;
     for (const auto& [key, chunk] : cliffStreamer.chunks) {
-        if (chunk.indexCount != 0) {
+        if (chunk.mesh.indexCount != 0) {
             ++cliffChunks;
-            cliffTriangles += chunk.indexCount / 3;
+            cliffTriangles += chunk.mesh.indexCount / 3;
         }
     }
 }
@@ -658,15 +664,11 @@ void VegetationSystem::updateStones(rhi::Device& device,
         }
         CliffStones& stones = it->second;
         stones.resident = true;
-        if (built.payload.sharp.indices.empty()) {
+        if (built.payload.sharp.vertices.empty()) {
             return false;
         }
-        for (const auto& [mesh, form] :
-             { std::pair { &built.payload.sharp, &stones.sharp },
-               std::pair { &built.payload.rounded, &stones.rounded } }) {
-            uploadMeshBuffers(device, *mesh, form->vertices, form->indices,
-                              form->indexCount);
-        }
+        stones.sharp.upload(device, built.payload.sharp);
+        stones.rounded.upload(device, built.payload.rounded);
         return true;
     });
     const i32 camCx =
@@ -693,13 +695,17 @@ void VegetationSystem::updateStones(rhi::Device& device,
                     cliffStreamer.chunks.at(core::chunkKey(cx, cz));
                 stoneStreamer.enqueueBuild(
                     cx, cz,
-                    [params, masonry = blocks.masonry, frame = blocks.frame] {
+                    [params, masonry = blocks.masonry, frame = blocks.frame,
+                     span = blocks.span] {
                         CliffStonesBuilt stones;
-                        stones.sharp = cliffForm(params, *masonry, frame,
-                                                 { .fractured = true });
-                        stones.rounded = cliffForm(
-                            params, *masonry, frame,
-                            { .bevels = true, .fractured = true });
+                        stones.sharp = packStoneMesh(
+                            cliffForm(params, *masonry, frame,
+                                      { .fractured = true }),
+                            span);
+                        stones.rounded = packStoneMesh(
+                            cliffForm(params, *masonry, frame,
+                                      { .bevels = true, .fractured = true }),
+                            span);
                         return stones;
                     });
             });
@@ -745,14 +751,13 @@ u32 VegetationSystem::drawCliffChunk(rhi::CommandBuffer& cmd, u64 key,
         if (nearest > from) {
             stones = nullptr;
         } else {
-            const CliffStones::Form& form =
+            const StoneBuffers& form =
                 !caster && nearest < cliffs.roundedDistance ? stones->rounded
                                                             : stones->sharp;
             if (wear) {
                 wear(true);
             }
-            cmd.setVertexBuffer(0, form.vertices.get());
-            cmd.setIndexBuffer(form.indices.get(), rhi::IndexFormat::U32);
+            form.bind(cmd);
             cmd.setVertexBuffer(1, chunk.instance.get());
             cmd.drawIndexed(form.indexCount, 1, 0, 0);
             drawn += form.indexCount;
@@ -768,12 +773,11 @@ u32 VegetationSystem::drawCliffChunk(rhi::CommandBuffer& cmd, u64 key,
         const f32 whole = 0.86f * cliffs.reach;
         wear(stones == nullptr && dx * dx + dz * dz < whole * whole);
     }
-    cmd.setVertexBuffer(0, chunk.vertices.get());
-    cmd.setIndexBuffer(chunk.indices.get(), rhi::IndexFormat::U32);
+    chunk.mesh.bind(cmd);
     cmd.setVertexBuffer(1, stones != nullptr ? chunk.overStones.get()
                                              : chunk.instance.get());
-    cmd.drawIndexed(chunk.indexCount, 1, 0, 0);
-    return drawn + chunk.indexCount;
+    cmd.drawIndexed(chunk.mesh.indexCount, 1, 0, 0);
+    return drawn + chunk.mesh.indexCount;
 }
 
 VegetationSystem::CliffSolid
@@ -881,14 +885,12 @@ void VegetationSystem::drawCliffs(rhi::CommandBuffer& cmd,
     const f32 size = TerrainSystem::kChunkSize;
     const f32 reach = cliffs.reach + size;
     for (u32 stone = 0; stone < kCliffStones.size(); ++stone) {
-        const MatterPush push =
-            stonePush({ true, glm::radians(cliffs.blocks.dipDeg),
-                        kCliffStones[stone], 1.0f, 1.0f, 1.0f, 1.0f,
-                        1.0f });
+        const MatterPush push = cliffPush(stone);
         rhi::BindGroupHandle group;
         // The groups after the pipeline: they are bound in its layout.
         const std::function<void(bool)> wear = [&](bool solid) {
-            useSurface(cmd, solid ? PropSurface::Wall : PropSurface::Stone,
+            useSurface(cmd, solid ? PropSurface::CliffWall
+                                  : PropSurface::CliffStone,
                        surface);
             if (group.id != 0) {
                 cmd.setBindGroup(1, group);
@@ -898,7 +900,7 @@ void VegetationSystem::drawCliffs(rhi::CommandBuffer& cmd,
         // The nearest first: what stands before hides what stands behind.
         vector<std::tuple<f32, u64, const CliffChunk*>> order;
         for (const auto& [key, chunk] : cliffStreamer.chunks) {
-            if (chunk.indexCount == 0 || chunk.stone != stone) {
+            if (chunk.mesh.indexCount == 0 || chunk.stone != stone) {
                 continue;
             }
             const f32 dx =
@@ -927,18 +929,74 @@ void VegetationSystem::drawCliffs(rhi::CommandBuffer& cmd,
     cmd.setBindGroup(1, leafMaskGroup);
 }
 
+VegetationSystem::MatterPush VegetationSystem::cliffPush(u32 stone) const {
+    MatterPush push = stonePush({ true, glm::radians(cliffs.blocks.dipDeg),
+                                  kCliffStones[stone], 1.0f, 1.0f, 1.0f, 1.0f,
+                                  1.0f });
+    // The vertices' shade is stored over it.
+    push.tintTile = Vec4 { Vec3 { push.tintTile } * kShadeSpan,
+                           push.tintTile.w };
+    return push;
+}
+
+void VegetationSystem::StoneBuffers::upload(rhi::Device& device,
+                                            const StoneMeshData& mesh) {
+    indexCount = mesh.indexCount();
+    if (indexCount == 0) {
+        return;
+    }
+    const bool shorts = !mesh.shorts.empty();
+    format = shorts ? rhi::IndexFormat::U16 : rhi::IndexFormat::U32;
+    const size_t indexBytes =
+        indexCount * (shorts ? sizeof(u16) : sizeof(u32));
+    const size_t vertexBytes = mesh.vertices.size() * sizeof(StoneVertex);
+    bytes = static_cast<u32>(vertexBytes + indexBytes);
+    vertices = { device, device.createBuffer(
+        { .usage = rhi::BufferUsage::Vertex, .size = vertexBytes },
+        mesh.vertices.data()) };
+    indices = { device, device.createBuffer(
+        { .usage = rhi::BufferUsage::Index, .size = indexBytes },
+        shorts ? static_cast<const void*>(mesh.shorts.data())
+               : static_cast<const void*>(mesh.longs.data())) };
+}
+
+void VegetationSystem::StoneBuffers::bind(rhi::CommandBuffer& cmd) const {
+    cmd.setVertexBuffer(0, vertices.get());
+    cmd.setIndexBuffer(indices.get(), format);
+}
+
+VegetationSystem::CliffBytes VegetationSystem::cliffBytes() const {
+    CliffBytes all;
+    for (const auto& [key, chunk] : cliffStreamer.chunks) {
+        all.blocks += chunk.mesh.bytes;
+    }
+    for (const auto& [key, tile] : farCliffStreamer.chunks) {
+        all.tiles += tile.mesh.bytes;
+    }
+    for (const auto& [key, stones] : stoneStreamer.chunks) {
+        all.stones += stones.sharp.bytes + stones.rounded.bytes;
+    }
+    return all;
+}
+
 void VegetationSystem::drawCliffsDepth(rhi::CommandBuffer& cmd,
+                                       rhi::BindGroupHandle frameBindGroup,
+                                       rhi::BindGroupHandle casterBindGroup,
                                        const Vec3& cameraPos,
                                        i32 maxChunkDistance,
                                        const Frustum* frustum) {
     if (!cliffs.enabled || cliffChunks == 0) {
         return;
     }
+    cmd.setPipeline(cliffCasterPipeline);
+    cmd.setBindGroup(0, frameBindGroup);
+    cmd.setBindGroup(1, casterBindGroup);
+    cmd.setBindGroup(2, leafMaskGroup);
     const f32 size = TerrainSystem::kChunkSize;
     const i32 camCx = core::chunkCoordOf(cameraPos.x, size);
     const i32 camCz = core::chunkCoordOf(cameraPos.z, size);
     for (const auto& [key, chunk] : cliffStreamer.chunks) {
-        if (chunk.indexCount == 0) {
+        if (chunk.mesh.indexCount == 0) {
             continue;
         }
         const i32 cx = core::chunkKeyCx(key);

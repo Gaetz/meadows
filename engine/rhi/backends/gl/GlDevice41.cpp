@@ -112,6 +112,7 @@ PipelineHandle GlDevice41::createPipeline(const PipelineDesc& desc) {
             pipeline.attribs41.push_back({
                 attr.location,
                 static_cast<i32>(glVertexFormatComponents(attr.format)),
+                glVertexFormatType(attr.format),
                 attr.offset,
                 slot,
             });
@@ -142,7 +143,8 @@ void GlDevice41::implBindVboSlot(const GlPipeline& p, u32 slot, u32 glBufId,
             continue;
         }
         glVertexAttribPointer(
-            attr.location, attr.components, GL_FLOAT, GL_FALSE, stride,
+            attr.location, attr.components, attr.type,
+            attr.type == GL_FLOAT ? GL_FALSE : GL_TRUE, stride,
             reinterpret_cast<const void*>(
                 static_cast<uintptr_t>(attr.offset) +
                 static_cast<uintptr_t>(offset)));

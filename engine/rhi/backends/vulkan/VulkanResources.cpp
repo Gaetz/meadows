@@ -871,6 +871,9 @@ VkFormat toVkVertexFormat(VertexFormat format) {
     case VertexFormat::F32x2: return VK_FORMAT_R32G32_SFLOAT;
     case VertexFormat::F32x3: return VK_FORMAT_R32G32B32_SFLOAT;
     case VertexFormat::F32x4: return VK_FORMAT_R32G32B32A32_SFLOAT;
+    case VertexFormat::Snorm16x4: return VK_FORMAT_R16G16B16A16_SNORM;
+    case VertexFormat::Snorm8x4: return VK_FORMAT_R8G8B8A8_SNORM;
+    case VertexFormat::Unorm8x4: return VK_FORMAT_R8G8B8A8_UNORM;
     }
     return VK_FORMAT_R32G32B32A32_SFLOAT;
 }

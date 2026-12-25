@@ -15,7 +15,10 @@ u32 vertexFormatComponents(VertexFormat format) {
     case VertexFormat::F32x1: return 1;
     case VertexFormat::F32x2: return 2;
     case VertexFormat::F32x3: return 3;
-    case VertexFormat::F32x4: return 4;
+    case VertexFormat::F32x4:
+    case VertexFormat::Snorm16x4:
+    case VertexFormat::Snorm8x4:
+    case VertexFormat::Unorm8x4: return 4;
     }
     return 4;
 }
@@ -70,6 +73,14 @@ GLuint compileStage(GLenum stage, const str& source, const str& debugName) {
 
 // Shared with the subclass .cpp files through GlConvert.hpp.
 u32  glVertexFormatComponents(VertexFormat f) { return vertexFormatComponents(f); }
+u32  glVertexFormatType(VertexFormat f) {
+    switch (f) {
+    case VertexFormat::Snorm16x4: return GL_SHORT;
+    case VertexFormat::Snorm8x4: return GL_BYTE;
+    case VertexFormat::Unorm8x4: return GL_UNSIGNED_BYTE;
+    default: return GL_FLOAT;
+    }
+}
 GLenum glToTopology(PrimitiveTopology t)      { return toGlTopology(t); }
 GLenum glToCompare(CompareFunc f)             { return toGlCompare(f); }
 

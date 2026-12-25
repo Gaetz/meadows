@@ -371,6 +371,9 @@ enum class VertexFormat {
     F32x2,
     F32x3,
     F32x4,
+    Snorm16x4, // read as floats in -1..1
+    Snorm8x4,
+    Unorm8x4, // in 0..1
 };
 
 struct VertexAttribute {

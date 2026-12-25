@@ -868,6 +868,12 @@ follow the ring, for the day a cap hides somewhere:
   covered layer is shaded. The cliffs are drawn without it past their fades; their
   stones cost 3 to 4 ms with it and about 1 ms without. Bind groups go in after the
   pipeline.
+- **A cliff's vertex takes 20 bytes, not 44** (`StoneMesh.hpp`): 16-bit positions
+  over a span the instance carries as its scale, 8-bit normals and shades, 16-bit
+  indices where they reach. The vertex stages are the ones of every prop, the
+  formats decode in the fetch; only the pipelines differ (`PropSurface::Cliff*`).
+  About 40 bytes a triangle, where a `MeshVertex` mesh took 90. It saves memory,
+  not time: the frame costs the same.
 - **A bevel thinner than a pixel costs as much as a wall**: the stones of a cliff
   keep theirs within 24 m (`CliffLook::roundedDistance`).
 - **A variant draws only within its reach** (`Chunk::reach`): past the fade end

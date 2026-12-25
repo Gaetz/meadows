@@ -29,6 +29,7 @@ add_library(meadows STATIC
     character/CookedCharacter.cpp
     character/FittedPart.cpp
     core/Bezier.cpp
+    core/DiskCache.cpp
     core/DetMath.cpp
     core/Guid.cpp
     core/Jobs.cpp
@@ -179,6 +180,7 @@ add_library(meadows-render STATIC
     render/landscape/TreeWood.cpp
     render/landscape/TreeGrowth.cpp
     render/landscape/VegetationAssets.cpp
+    render/landscape/StoneMesh.cpp
     render/landscape/VegetationCliffs.cpp
     render/landscape/VegetationFarCliffs.cpp
     render/landscape/CliffDressing.cpp

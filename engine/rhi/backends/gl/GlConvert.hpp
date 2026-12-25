@@ -11,6 +11,7 @@
 namespace rhi {
 
 u32 glVertexFormatComponents(VertexFormat format);
+u32 glVertexFormatType(VertexFormat format); // not GL_FLOAT = normalized
 GLenum glToTopology(PrimitiveTopology topology);
 GLenum glToCompare(CompareFunc func);
 

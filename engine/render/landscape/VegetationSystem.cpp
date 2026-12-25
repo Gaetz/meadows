@@ -98,8 +98,10 @@ void VegetationSystem::buildPipeline(rhi::Device& device,
             return device.createPipeline(
                 { .shader = shaders.get(kSurfaceShaders[kind]),
                   .vertexBuffers =
-                      { meshVertexLayout(), // the caster keeps its own
-                                            // position+uv layout
+                      { kind >= static_cast<size_t>(PropSurface::CliffStone)
+                            ? stoneVertexLayout()
+                            : meshVertexLayout(), // the caster keeps its own
+                                                  // position+uv layout
                         { .stride = sizeof(Instance),
                           .stepMode = rhi::VertexStepMode::Instance,
                           .attributes =
@@ -151,32 +153,38 @@ void VegetationSystem::useSurface(rhi::CommandBuffer& cmd,
 
 void VegetationSystem::buildCasterPipeline(rhi::Device& device,
                                            ShaderLibrary& shaders) {
-    casterPipeline.ensure(device, shaders, [&] {
-        return device.createPipeline(
-            { .shader = shaders.get(kPropCasterShader),
-              .vertexBuffers =
-                  { { .stride = sizeof(MeshVertex),
-                      .attributes =
-                          { { .location = 0,
-                              .format = rhi::VertexFormat::F32x3,
-                              .offset = offsetof(MeshVertex, position) },
-                            { .location = 2,
-                              .format = rhi::VertexFormat::F32x2,
-                              .offset = offsetof(MeshVertex, uv) } } },
-                    { .stride = sizeof(Instance),
-                      .stepMode = rhi::VertexStepMode::Instance,
-                      .attributes =
-                          { { .location = 4,
-                              .format = rhi::VertexFormat::F32x4,
-                              .offset = offsetof(Instance, positionScale) },
-                            { .location = 5,
-                              .format = rhi::VertexFormat::F32x4,
-                              .offset = offsetof(Instance, params) } } } },
-              .depth = render::kDepthCaster,
-              .cull = rhi::CullMode::None, // the sprigs are single sheets
-              .depthBias = render::kDepthBias,
-              .depthBiasSlope = render::kDepthBiasSlope });
-    });
+    const auto ensure = [&](WatchedPipeline& pipeline,
+                            const rhi::VertexBufferLayout& mesh) {
+        pipeline.ensure(device, shaders, [&] {
+            return device.createPipeline(
+                { .shader = shaders.get(kPropCasterShader),
+                  .vertexBuffers =
+                      { mesh,
+                        { .stride = sizeof(Instance),
+                          .stepMode = rhi::VertexStepMode::Instance,
+                          .attributes =
+                              { { .location = 4,
+                                  .format = rhi::VertexFormat::F32x4,
+                                  .offset =
+                                      offsetof(Instance, positionScale) },
+                                { .location = 5,
+                                  .format = rhi::VertexFormat::F32x4,
+                                  .offset = offsetof(Instance, params) } } } },
+                  .depth = render::kDepthCaster,
+                  .cull = rhi::CullMode::None, // the sprigs are single sheets
+                  .depthBias = render::kDepthBias,
+                  .depthBiasSlope = render::kDepthBiasSlope });
+        });
+    };
+    ensure(casterPipeline,
+           { .stride = sizeof(MeshVertex),
+             .attributes = { { .location = 0,
+                               .format = rhi::VertexFormat::F32x3,
+                               .offset = offsetof(MeshVertex, position) },
+                             { .location = 2,
+                               .format = rhi::VertexFormat::F32x2,
+                               .offset = offsetof(MeshVertex, uv) } } });
+    ensure(cliffCasterPipeline, stoneCasterLayout());
 }
 
 void VegetationSystem::refreshPipeline(rhi::Device& device,
@@ -859,7 +867,8 @@ void VegetationSystem::drawDepth(rhi::CommandBuffer& cmd,
                 chunk.counts[v];
         }
     }
-    drawCliffsDepth(cmd, cameraPos, maxChunkDistance, frustum);
+    drawCliffsDepth(cmd, frameBindGroup, casterBindGroup, cameraPos,
+                    maxChunkDistance, frustum);
 }
 
 void VegetationSystem::collectGiProps(const Vec3& center, f32 halfSpan,

@@ -322,7 +322,10 @@ PipelineHandle GlDevice46::createPipeline(const PipelineDesc& desc) {
             glVertexArrayAttribFormat(
                 pipeline.vao, attr.location,
                 static_cast<GLint>(glVertexFormatComponents(attr.format)),
-                GL_FLOAT, GL_FALSE, attr.offset);
+                glVertexFormatType(attr.format),
+                glVertexFormatType(attr.format) == GL_FLOAT ? GL_FALSE
+                                                            : GL_TRUE,
+                attr.offset);
             glVertexArrayAttribBinding(pipeline.vao, attr.location, slot);
         }
     }

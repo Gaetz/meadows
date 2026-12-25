@@ -4763,17 +4763,23 @@ void LandscapeScene::createConsole() {
         auto& veg = renderer.vegetationSystem();
         in >> veg.cliffs.reach >> veg.farCliffs.reach >> veg.farCliffs.leastCut >>
             veg.cliffs.stoneDistance;
+        const auto held = veg.cliffBytes();
+        const auto mega = [](u64 bytes) {
+            return static_cast<f64>(bytes) / 1.0e6;
+        };
         return std::format("blocks to {:.0f} m, far ones to "
                            "{:.0f} m less cuts under {:.1f} m; {} tiles, {} "
                            "triangles; stones up to {:.0f} m, {} triangles; {} "
-                           "chunks awaited",
+                           "chunks awaited; {:.1f} MB of blocks, {:.1f} of "
+                           "far tiles, {:.1f} of stones",
                            veg.cliffs.reach,
                            veg.farCliffs.reach, veg.farCliffs.leastCut,
                            veg.farCliffTileCount(),
                            veg.farCliffTriangleCount(),
                            veg.cliffs.stoneDistance,
                            veg.cliffStoneTriangleCount(),
-                           veg.cliffChunksAwaited());
+                           veg.cliffChunksAwaited(), mega(held.blocks),
+                           mega(held.tiles), mega(held.stones));
     });
     // `drowned`: the trees and shrubs of the chunks around that stand in
     // water, by the bodies the scatter knows and by the water one sees.

@@ -12,6 +12,7 @@
 #include "engine/assets/MeshSimplify.hpp"
 #include "engine/core/Clock.hpp"
 #include "engine/core/DetMath.hpp"
+#include "engine/core/DiskCache.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/platform/Paths.hpp"
@@ -30,6 +31,7 @@ namespace {
 constexpr f32 kFarBuried = 3.0f;
 // Tiles baking at once: each one bakes the blocks of all its chunks.
 constexpr u32 kFarInFlight = 2;
+constexpr const char* kFarCacheExtension = ".fcl";
 constexpr u32 kFarUploadsPerFrame = 1;
 constexpr u32 kFarCacheVersion = 18;
 
@@ -82,9 +84,9 @@ u64 farCliffKey(const TerrainParams& params, const rock::CliffParams& blocks,
 
 std::filesystem::path cachePath(const std::filesystem::path& dir, u64 key) {
     char name[32];
-    std::snprintf(name, sizeof(name), "%016llx.fcl",
+    std::snprintf(name, sizeof(name), "%016llx",
                   static_cast<unsigned long long>(key));
-    return dir / name;
+    return dir / (str { name } + kFarCacheExtension);
 }
 
 struct CacheHeader {
@@ -121,12 +123,14 @@ bool readCache(const std::filesystem::path& path,
     return true;
 }
 
-void writeCache(const std::filesystem::path& path,
-                const VegetationSystem::FarCliffBuilt& built) {
+// The bytes it put on the disk.
+u64 writeCache(const std::filesystem::path& path,
+               const VegetationSystem::FarCliffBuilt& built) {
     std::error_code ignored;
     std::filesystem::create_directories(path.parent_path(), ignored);
     // Written whole under another name, then renamed: a reader never
     // sees half a file.
+    u64 wrote = 0;
     std::filesystem::path partial = path;
     partial += ".part";
     {
@@ -141,10 +145,12 @@ void writeCache(const std::filesystem::path& path,
         out.write(reinterpret_cast<const char*>(bytes.data()),
                   static_cast<std::streamsize>(bytes.size()));
         if (!out) {
-            return;
+            return 0;
         }
+        wrote = sizeof(header) + sizeof(built.parts) + bytes.size();
     }
     std::filesystem::rename(partial, path, ignored);
+    return wrote;
 }
 
 } // namespace
@@ -242,18 +248,17 @@ void VegetationSystem::updateFarCliffs(rhi::Device& device,
                      built.cx, built.cz, shell.milliseconds / 1000.0f,
                      shell.mesh.indices.size() / 3);
         }
-        if (shell.mesh.indices.empty()) {
+        if (shell.packed.vertices.empty()) {
             return false;
         }
-        uploadMeshBuffers(device, shell.mesh, tile.vertices, tile.indices,
-                          tile.indexCount);
+        tile.mesh.upload(device, shell.packed);
         // Never its own fade-out (the ring ends it); the sway lane
         // carries where it fades in (tree.vert).
         const Instance instance {
             .positionScale = { static_cast<f32>(built.cx) * kFarCliffTile,
                                0.0f,
                                static_cast<f32>(built.cz) * kFarCliffTile,
-                               1.0f },
+                               shell.packed.span },
             .params = { 0.0f, 0.5f, -farCliffFrom(cliffs.reach), 1.0e6f }
         };
         tile.instance = { device, device.createBuffer(
@@ -288,20 +293,30 @@ void VegetationSystem::updateFarCliffs(rhi::Device& device,
                 farCliffStreamer.enqueueBuild(
                     tx, tz,
                     [params, blocks = cliffs.blocks,
-                     leastCut = farCliffs.leastCut, cacheDir, tx, tz] {
+                     leastCut = farCliffs.leastCut, cacheDir, tx, tz,
+                     grown = farCacheGrown] {
                         const std::filesystem::path file = cachePath(
                             cacheDir,
                             farCliffKey(params, blocks, leastCut, tx, tz));
                         FarCliffBuilt built;
                         if (readCache(file, built)) {
+                            core::touchCached(file);
                             // What packing does not keep: every vertex
                             // wears the stone.
                             flagTriplanar(built.mesh);
-                            return built;
+                        } else {
+                            built = buildFarCliffTile(params, blocks, leastCut,
+                                                      tx, tz);
+                            const u64 wrote = writeCache(file, built);
+                            if (grown->fetch_add(wrote) + wrote >=
+                                kFarCacheCheck) {
+                                grown->store(0);
+                                core::trimCache(cacheDir, kFarCacheExtension,
+                                                kFarCacheBytes);
+                            }
                         }
-                        built = buildFarCliffTile(params, blocks, leastCut, tx,
-                                                  tz);
-                        writeCache(file, built);
+                        built.packed =
+                            packStoneMesh(built.mesh, stoneSpan(built.mesh));
                         return built;
                     });
             });
@@ -311,9 +326,9 @@ void VegetationSystem::updateFarCliffs(rhi::Device& device,
     farCliffTiles = 0;
     farCliffTriangles = 0;
     for (const auto& [key, tile] : farCliffStreamer.chunks) {
-        if (tile.indexCount != 0) {
+        if (tile.mesh.indexCount != 0) {
             ++farCliffTiles;
-            farCliffTriangles += tile.indexCount / 3;
+            farCliffTriangles += tile.mesh.indexCount / 3;
         }
     }
 }
@@ -323,7 +338,7 @@ u32 VegetationSystem::cliffChunksAwaited() const {
     constexpr u32 kSide = static_cast<u32>(kFarCliffTile / kPart);
     u32 awaited = 0;
     for (const auto& [key, tile] : farCliffStreamer.chunks) {
-        for (u32 p = 0; p < kFarCliffParts && tile.indexCount != 0; ++p) {
+        for (u32 p = 0; p < kFarCliffParts && tile.mesh.indexCount != 0; ++p) {
             if (tile.parts[p].count == 0) {
                 continue;
             }
@@ -371,7 +386,7 @@ void VegetationSystem::drawFarCliffs(
     };
     vector<Seen> seen;
     for (const auto& [key, tile] : farCliffStreamer.chunks) {
-        if (tile.indexCount == 0) {
+        if (tile.mesh.indexCount == 0) {
             continue;
         }
         const Vec2 at {
@@ -410,17 +425,15 @@ void VegetationSystem::drawFarCliffs(
             if (bound != tile.stone * 2 + (solid ? 1u : 0u)) {
                 bound = tile.stone * 2 + (solid ? 1u : 0u);
                 useSurface(cmd,
-                           solid ? PropSurface::Wall : PropSurface::Stone,
+                           solid ? PropSurface::CliffWall
+                                 : PropSurface::CliffStone,
                            surface);
                 if (cliffGroups[tile.stone].get().id != 0) {
                     cmd.setBindGroup(1, cliffGroups[tile.stone].get());
                 }
                 // The blocks' stone, without what reads their ground
                 // map: a tile has none.
-                MatterPush push =
-                    stonePush({ true, glm::radians(cliffs.blocks.dipDeg),
-                                kCliffStones[tile.stone], 1.0f, 1.0f, 1.0f,
-                                1.0f, 1.0f });
+                MatterPush push = cliffPush(tile.stone);
                 push.matter4.w = 0.0f;
                 push.matter.y = 0.0f; // nor a relief no eye resolves there
                 cmd.setPushConstants(&push, sizeof(push));
@@ -429,8 +442,7 @@ void VegetationSystem::drawFarCliffs(
                 whole ? tile.whole : tile.instance;
             if (ready != &instance) {
                 ready = &instance;
-                cmd.setVertexBuffer(0, tile.vertices.get());
-                cmd.setIndexBuffer(tile.indices.get(), rhi::IndexFormat::U32);
+                tile.mesh.bind(cmd);
                 cmd.setVertexBuffer(1, instance.get());
             }
             cmd.drawIndexed(count, 1, first, 0);

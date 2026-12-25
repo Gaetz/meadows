@@ -14,6 +14,7 @@
 #include "engine/render/Frustum.hpp"
 #include "engine/assets/MeshData.hpp"
 #include "engine/core/ChunkStreamer.hpp"
+#include "engine/render/landscape/StoneMesh.hpp"
 #include "engine/render/landscape/GpuOcclusion.hpp"
 #include "engine/render/landscape/TerrainNoise.hpp"
 #include "engine/render/landscape/TreeSpecies.hpp"
@@ -187,8 +188,11 @@ public:
     // What a variant's fragments are made of: each kind has its own shader,
     // one body compiled for it (prop_surface.glsl). A shader that carried
     // all three cost the M1 two milliseconds a frame in a wood.
-    enum class PropSurface : u8 { Wood, Textured, Stone, Wall, Count };
+    // The cliffs wear the stone's two over their own vertices (StoneMesh.hpp).
+    enum class PropSurface : u8 { Wood, Textured, Stone, CliffStone,
+                                  CliffWall, Count };
     static constexpr const char* kSurfaceShaders[] = { "tree", "prop_textured",
+                                                       "prop_stone",
                                                        "prop_stone",
                                                        "prop_wall" };
     static_assert(std::size(kSurfaceShaders) ==
@@ -448,6 +452,10 @@ public:
     FarCliffLook farCliffs {};
     static constexpr f32 kFarCliffTile = 512.0f; // m a side
     static constexpr u32 kFarCliffParts = 64; // the tile's chunks, 8 by 8
+    // The tiles' cache on disk: its size, and how much it may grow between
+    // two looks at it.
+    static constexpr u64 kFarCacheBytes = u64 { 500 } * 1000 * 1000;
+    static constexpr u64 kFarCacheCheck = u64 { 20 } * 1000 * 1000;
     // What one chunk holds of its tile's indices: the unit that is culled.
     struct FarCliffPart {
         u32 first { 0 };
@@ -459,6 +467,7 @@ public:
     };
     struct FarCliffBuilt {
         MeshData mesh; // in the tile's frame (its min corner, y world)
+        StoneMeshData packed; // the same for the GPU, made by the streamer
         array<FarCliffPart, kFarCliffParts> parts {};
         u32 stone { 0 };
         f32 milliseconds { 0.0f };
@@ -471,6 +480,14 @@ public:
     u32 farCliffTileCount() const { return farCliffTiles; }
     u32 farCliffTriangleCount() const { return farCliffTriangles; }
     u32 cliffStoneTriangleCount() const { return stoneTriangles; }
+    // What the cliffs' meshes hold on the GPU: the near blocks, the far
+    // tiles, the stones.
+    struct CliffBytes {
+        u64 blocks { 0 };
+        u64 tiles { 0 };
+        u64 stones { 0 };
+    };
+    CliffBytes cliffBytes() const;
     // Chunks where rock shows from afar whose near blocks are not there yet,
     // within the blocks' reach of the eye.
     u32 cliffChunksAwaited() const;
@@ -939,6 +956,17 @@ private:
                                   rhi::UniqueBuffer& vertexBuffer,
                                   rhi::UniqueBuffer& indexBuffer,
                                   u32& indexCount);
+    // A cliff's mesh on the GPU (StoneMesh.hpp).
+    struct StoneBuffers {
+        rhi::UniqueBuffer vertices;
+        rhi::UniqueBuffer indices;
+        rhi::IndexFormat format { rhi::IndexFormat::U16 };
+        u32 indexCount { 0 };
+        u32 bytes { 0 };
+
+        void upload(rhi::Device& device, const StoneMeshData& mesh);
+        void bind(rhi::CommandBuffer& cmd) const;
+    };
     // The triplanar material a variant draw pushes (tree.frag BarkPush).
     struct MatterPush {
         Vec4 tintTile;
@@ -967,18 +995,18 @@ private:
         f32 face { 0.0f };
     };
     MatterPush stonePush(const RockSlot& rock) const;
+    MatterPush cliffPush(u32 stone) const; // index into kCliffStones
 
     // One chunk's masoned cliff: its mesh, in the frame of its one
     // instance (the chunk's centre, turned to the regional bedding).
     struct CliffChunk {
         bool resident { false };
         bool stale { false }; // see Chunk::stale
-        rhi::UniqueBuffer vertices;
-        rhi::UniqueBuffer indices;
-        rhi::UniqueBuffer instance;
+        StoneBuffers mesh;
+        rhi::UniqueBuffer instance; // its scale is the meshes' span
         // The same, dissolving near the eye (tree.vert): over its stones.
         rhi::UniqueBuffer overStones;
-        u32 indexCount { 0 };
+        f32 span { 1.0f };
         u32 stone { 0 }; // index into kCliffStones
         // The ground's heights around the mesh (CliffBuilt::ground) and
         // the group that binds them with the chunk's stone.
@@ -1010,6 +1038,7 @@ public:
     struct CliffBuilt {
         MeshData mesh;
         MeshData scales; // what is drawn; `mesh` is the whole blocks
+        StoneMeshData packed; // `scales` for the GPU, made by the streamer
         vector<Vec3> sizes; // rock::CliffMesh::sizes
         sptr<const vector<f32>> relief;
         sptr<const CliffTops> tops;            // CliffChunk's
@@ -1068,25 +1097,24 @@ private:
     u32 drawCliffChunk(rhi::CommandBuffer& cmd, u64 key,
                        const CliffChunk& chunk, const Vec3& eye,
                        const std::function<void(bool solid)>& wear) const;
-    void drawCliffsDepth(rhi::CommandBuffer& cmd, const Vec3& cameraPos,
-                         i32 maxChunkDistance, const Frustum* frustum);
+    // Its own pipeline: the caller binds its groups again after it.
+    void drawCliffsDepth(rhi::CommandBuffer& cmd,
+                         rhi::BindGroupHandle frameBindGroup,
+                         rhi::BindGroupHandle casterBindGroup,
+                         const Vec3& cameraPos, i32 maxChunkDistance,
+                         const Frustum* frustum);
     core::ChunkStreamer<CliffChunk, CliffBuilt> cliffStreamer;
     // The same chunks near the eye, broken up into stones; in the frame of
     // the chunk's blocks.
     struct CliffStones {
         bool resident { false };
         bool stale { false };
-        struct Form {
-            rhi::UniqueBuffer vertices;
-            rhi::UniqueBuffer indices;
-            u32 indexCount { 0 };
-        };
-        Form sharp;
-        Form rounded; // CliffLook::roundedDistance
+        StoneBuffers sharp;
+        StoneBuffers rounded; // CliffLook::roundedDistance
     };
     struct CliffStonesBuilt {
-        MeshData sharp;
-        MeshData rounded;
+        StoneMeshData sharp;
+        StoneMeshData rounded;
     };
     core::ChunkStreamer<CliffStones, CliffStonesBuilt> stoneStreamer;
     // Everything that streams in waits in one queue: the cliffs, dear to
@@ -1103,15 +1131,18 @@ private:
     const CliffStones* stonesOf(u64 key) const;
     struct FarCliffTile {
         bool resident { false };
-        rhi::UniqueBuffer vertices;
-        rhi::UniqueBuffer indices;
+        StoneBuffers mesh;
         rhi::UniqueBuffer instance; // fades in where the near blocks end
         rhi::UniqueBuffer whole;    // does not: for a chunk still awaited
-        u32 indexCount { 0 };
         u32 stone { 0 };
         array<FarCliffPart, kFarCliffParts> parts {};
     };
     core::ChunkStreamer<FarCliffTile, FarCliffBuilt> farCliffStreamer;
+    // Bytes the workers wrote to the tiles' cache since it was last held
+    // under its size; it starts due.
+    sptr<std::atomic<u64>> farCacheGrown {
+        std::make_shared<std::atomic<u64>>(kFarCacheCheck)
+    };
     FarCliffLook farCliffsBuilt {};
     u32 farCliffInFlight { 0 };
     u32 farCliffTiles { 0 };
@@ -1159,6 +1190,7 @@ private:
     void useSurface(rhi::CommandBuffer& cmd, PropSurface surface,
                     std::optional<PropSurface>& bound) const;
     WatchedPipeline casterPipeline;
+    WatchedPipeline cliffCasterPipeline;
     // Showcase mode (tool scenes): explicit instances of one variant.
     rhi::UniqueBuffer showcaseInstances;
     u32 showcaseCount { 0 };
