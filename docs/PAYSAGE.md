@@ -264,6 +264,11 @@ Un réglage modifié n'a pas besoin de montée de version : `mapBakeKey` et
   moins 10 ha environ. Plus bas, une vallée que le ruisseau recoupe ; plus haut, une
   vallée noyée par un mur de zone, percée en gorge.
 - Les retenues trouvées sous un cours se tiennent au niveau de leur **col**.
+- **Un lac couché dans le lit d'un cours n'est pas un lac** (`lakeLiesInBed`, passe
+  « beds ») : un creux du fond, souvent large d'une case, que le ruban contournait en
+  laissant sec le reste du chenal. Et le ruban ne s'efface sous une nappe que là où elle
+  tient **le chenal**, l'axe et les deux côtés : un goulet plus étroit que le cours ne le
+  coupe pas. Ces trous ne se voient que de loin : de près la simulation les remplit.
 - Gués : sur les rivières, une grille du monde et les traversées de chemin ; sur les
   fleuves, seulement ceux qu'un chemin emprunte. Un gué est du terrain.
 - Une embouchure s'évase (`mouthFlare`) avec un éventail de sable.

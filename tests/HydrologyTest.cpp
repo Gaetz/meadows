@@ -5,6 +5,7 @@
 #include <numeric>
 
 #include "engine/terrain/generation/Hydrology.hpp"
+#include "engine/terrain/generation/MapHydrology.hpp"
 #include "engine/terrain/generation/MasterNetwork.hpp"
 #include "engine/terrain/generation/ThermalErosion.hpp"
 
@@ -426,4 +427,44 @@ TEST_CASE("lake piercing: the shallow bowl drains, the big tarn stays") {
         }
     }
     CHECK(outletNamed);
+}
+
+TEST_CASE("a lake that lies in a river's bed is the river") {
+    // A river 120 m wide running along x, and a brook 4 m wide beside it.
+    const auto course = [](f32 z, f32 half) {
+        River river;
+        for (i32 i = 0; i <= 40; ++i) {
+            river.points.push_back({ .x = static_cast<f32>(i) * 16.0f,
+                                     .z = z,
+                                     .surface = 100.0f,
+                                     .halfWidth = half });
+        }
+        return river;
+    };
+    const vector<River> rivers { course(0.0f, 60.0f), course(400.0f, 2.0f) };
+    const auto lake = [](f32 x0, f32 z0, u32 across, u32 along) {
+        Lake out;
+        out.level = 100.0f;
+        out.minX = x0;
+        out.minZ = z0;
+        out.maskWidth = across;
+        out.maskHeight = along;
+        out.maxX = x0 + static_cast<f32>(across - 1) * out.maskTexel;
+        out.maxZ = z0 + static_cast<f32>(along - 1) * out.maskTexel;
+        out.mask.assign(static_cast<size_t>(across) * along, 1);
+        out.cells = across * along;
+        return out;
+    };
+    // One cell wide down the middle of the bed: a hollow of the river.
+    CHECK(lakeLiesInBed(lake(100.0f, 0.0f, 30, 1), rivers));
+    // The same thread away from any course is a pool of its own.
+    CHECK_FALSE(lakeLiesInBed(lake(100.0f, 200.0f, 30, 1), rivers));
+    // A lake the river runs through is wider than it.
+    CHECK_FALSE(lakeLiesInBed(lake(100.0f, -160.0f, 30, 41), rivers));
+    // And so is a pond on a brook.
+    CHECK_FALSE(lakeLiesInBed(lake(100.0f, 384.0f, 5, 5), rivers));
+    // A dry mask covers nothing.
+    Lake dry = lake(100.0f, 0.0f, 3, 3);
+    dry.mask.assign(9, 0);
+    CHECK_FALSE(lakeLiesInBed(dry, rivers));
 }

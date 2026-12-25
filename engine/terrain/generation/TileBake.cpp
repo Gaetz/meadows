@@ -867,20 +867,6 @@ MapHydrology extractMapHydrology(
     lap("pierce");
     out.hydro = extractHydrology(out.window, out.ground, hydrology);
     out.hydro.widthLaw = hydrology.widthLaw();
-    // A lake leaves the list: the courses that name a lake by its index
-    // follow.
-    const auto dropLake = [&](size_t l) {
-        out.hydro.lakes.erase(out.hydro.lakes.begin() +
-                              static_cast<std::ptrdiff_t>(l));
-        for (River& river : out.hydro.rivers) {
-            if (river.sourceLake == static_cast<i32>(l)) {
-                river.sourceLake = -1;
-                river.lakeFed = 0;
-            } else if (river.sourceLake > static_cast<i32>(l)) {
-                --river.sourceLake;
-            }
-        }
-    };
     if (!out.lineLakes.empty()) {
         // The map's own reading of a held basin gives way to the line's.
         const auto overHeld = [&](const Lake& own) {
@@ -910,7 +896,7 @@ MapHydrology extractMapHydrology(
                 LOG_INFO("map hydrology: the map's own lake at {:.1f} m "
                          "({} cells) gives way to a line lake",
                          out.hydro.lakes[l].level, out.hydro.lakes[l].cells);
-                dropLake(l);
+                out.dropLake(l);
                 ++replaced;
             }
         }
@@ -928,7 +914,7 @@ MapHydrology extractMapHydrology(
         relevelMapHydrology(params, hydrology, ground, preGround, out, lap);
     LOG_INFO("map hydrology phases: {} | total {:.1f} s | recenter {} "
              "pts | retrace {} runs | join {} tributaries cut back ({:.0f} m, "
-             "{} pockets left) | fill |ds| {:.0f} m | pools {} | "
+             "{} pockets left) | fill |ds| {:.0f} m | pools {} | beds {} | "
              "gorge {} runs, {:.1f} km, deepest {:.0f} m | seat {} pts, "
              "-{:.0f} m, deepest {:.1f} m, held by a sill {} | valley {} "
              "pts, -{:.0f} m of half-width, {:.0f} m of re-seat, {} widened "
@@ -941,7 +927,7 @@ MapHydrology extractMapHydrology(
              stats.recenterMoved, stats.retracedRuns, stats.joinedEarly,
              stats.joinedEarlyM, stats.joinPockets,
              stats.fillShift,
-             stats.poolLakes, stats.gorgeRuns, stats.gorgeKm,
+             stats.poolLakes, stats.bedLakes, stats.gorgeRuns, stats.gorgeKm,
              stats.gorgeDeepest, stats.seated, stats.seatDrop,
              stats.seatDeepest, stats.seatHeld, stats.valleyFitted,
              stats.valleyShrink,
@@ -1075,7 +1061,7 @@ MapHydrology extractMapHydrology(
                 LOG_INFO("map hydrology: a pool at {:.1f} m ({} cells) in a "
                          "gate's notch gives way to the course",
                          lake.level, lake.cells);
-                dropLake(l);
+                out.dropLake(l);
                 ++dropped;
             }
         }
@@ -1627,14 +1613,27 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
         // the emission drops the points a nappe covers. One point of
         // overlap survives on each side (the ribbon reaches under
         // the sheet), and a run resuming past a nappe skips the
-        // spring taper like any outlet.
-        const auto inFinalLake = [&](const RiverPoint& pt) {
-            for (const Lake& lake : allLakes) {
-                if (lake.covers(pt.x, pt.z)) {
-                    return true;
-                }
+        // spring taper like any outlet. The nappe covers a point when it
+        // holds the CHANNEL there, the axis and both sides: in a neck
+        // narrower than the course the ribbon goes on, or the rest of
+        // the channel is dry.
+        const auto inFinalLake = [&](const RiverPoint& pt,
+                                     const RiverPoint& bw,
+                                     const RiverPoint& fw) {
+            constexpr f32 kSide = 0.6f; // of the half-width
+            if (!lakeCovering(allLakes, pt.x, pt.z)) {
+                return false;
             }
-            return false;
+            const f32 dx = fw.x - bw.x;
+            const f32 dz = fw.z - bw.z;
+            const f32 len = dmath::hypot(dx, dz);
+            if (len < 0.01f) {
+                return true;
+            }
+            const f32 px = -dz / len * kSide * pt.halfWidth;
+            const f32 pz = dx / len * kSide * pt.halfWidth;
+            return lakeCovering(allLakes, pt.x - px, pt.z - pz) != nullptr &&
+                   lakeCovering(allLakes, pt.x + px, pt.z + pz) != nullptr;
         };
         River run = freshRun();
         bool lastInLake = false;
@@ -1656,7 +1655,7 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
                 lastLakePt = nullptr;
                 continue;
             }
-            if (inFinalLake(pt)) {
+            if (inFinalLake(pt, bw, fw)) {
                 if (!lastInLake) {
                     run.points.push_back(pt); // reach under the sheet
                     if (run.points.size() >= 2) {

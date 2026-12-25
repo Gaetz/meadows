@@ -197,6 +197,77 @@ FloorSide walkFloor(const GroundAt& groundAt, f32 x, f32 z, f32 px, f32 pz,
     return out;
 }
 
+} // namespace
+
+void MapHydrology::dropLake(size_t l) {
+    hydro.lakes.erase(hydro.lakes.begin() + static_cast<std::ptrdiff_t>(l));
+    for (River& river : hydro.rivers) {
+        if (river.sourceLake == static_cast<i32>(l)) {
+            river.sourceLake = -1;
+            river.lakeFed = 0;
+        } else if (river.sourceLake > static_cast<i32>(l)) {
+            --river.sourceLake;
+        }
+    }
+}
+
+bool lakeLiesInBed(const Lake& lake, const vector<River>& rivers) {
+    constexpr f32 kShare = 0.9f;
+    vector<Vec2> wet;
+    for (u32 mr = 0; mr < lake.maskHeight; ++mr) {
+        for (u32 mc = 0; mc < lake.maskWidth; ++mc) {
+            if (lake.mask[static_cast<size_t>(mr) * lake.maskWidth + mc]) {
+                wet.push_back(
+                    { lake.minX + static_cast<f32>(mc) * lake.maskTexel,
+                      lake.minZ + static_cast<f32>(mr) * lake.maskTexel });
+            }
+        }
+    }
+    if (wet.empty()) {
+        return false;
+    }
+    vector<u8> held;
+    for (const River& river : rivers) {
+        held.assign(wet.size(), 0);
+        size_t count = 0;
+        for (size_t i = 0; i + 1 < river.points.size(); ++i) {
+            const RiverPoint& a = river.points[i];
+            const RiverPoint& b = river.points[i + 1];
+            const f32 half = glm::max(a.halfWidth, b.halfWidth);
+            if (glm::max(a.x, b.x) + half < lake.minX ||
+                glm::min(a.x, b.x) - half > lake.maxX ||
+                glm::max(a.z, b.z) + half < lake.minZ ||
+                glm::min(a.z, b.z) - half > lake.maxZ) {
+                continue;
+            }
+            const Vec2 from { a.x, a.z };
+            const Vec2 along = Vec2 { b.x, b.z } - from;
+            const f32 length2 = glm::max(glm::dot(along, along), 1.0e-6f);
+            for (size_t k = 0; k < wet.size(); ++k) {
+                if (held[k]) {
+                    continue;
+                }
+                const Vec2 off = wet[k] - from;
+                const f32 u =
+                    glm::clamp(glm::dot(off, along) / length2, 0.0f, 1.0f);
+                const Vec2 d = off - along * u;
+                const f32 w = glm::mix(a.halfWidth, b.halfWidth, u);
+                if (glm::dot(d, d) <= w * w) {
+                    held[k] = 1;
+                    ++count;
+                }
+            }
+        }
+        if (static_cast<f32>(count) >=
+            kShare * static_cast<f32>(wet.size())) {
+            return true;
+        }
+    }
+    return false;
+}
+
+namespace {
+
 // The re-leveling state shared by the passes below: the hydrology
 // being corrected, the fine ground sampler, the per-course envelopes
 // and the junction graph. One member function per pass; the driver
@@ -252,6 +323,7 @@ struct HydroReleveling {
     void recenterCourses();
     void retraceBuriedRuns();
     void reseatWindowLakes();
+    void dropBedLakes();
     void joinTributariesEarly();
     void buildEnvelopes();
     void linkTributaries();
@@ -951,6 +1023,19 @@ void HydroReleveling::reseatWindowLakes() {
 // on — see the struct invariant): the 5-point footprint floor, the
 // slope-limited fill ceiling, the covering lake level and the routed
 // surface the seam softening blends back to.
+// Before the envelopes read the lakes: every later pass then treats the
+// reach as the course it is, and the carve digs its whole bed.
+void HydroReleveling::dropBedLakes() {
+    for (size_t l = out.hydro.lakes.size(); l-- > 0;) {
+        const Lake& lake = out.hydro.lakes[l];
+        if (!lake.mask.empty() && !out.holdsLineLake(lake) &&
+            lakeLiesInBed(lake, rivers)) {
+            out.dropLake(l);
+            ++stats.bedLakes;
+        }
+    }
+}
+
 void HydroReleveling::buildEnvelopes() {
     floors.resize(riverCount);
     bounds.resize(riverCount);
@@ -1490,7 +1575,11 @@ void HydroReleveling::discoverPools() {
                               static_cast<size_t>(
                                   c.cx - wMinX + 1)] = 1;
                 }
-                out.hydro.lakes.push_back(std::move(pool));
+                if (lakeLiesInBed(pool, rivers)) {
+                    ++stats.bedLakes;
+                } else {
+                    out.hydro.lakes.push_back(std::move(pool));
+                }
             }
             i = j + 1;
         }
@@ -2889,6 +2978,7 @@ const RelevelPass kRelevelPasses[] = {
     { "recenter", [](HydroReleveling& c) { c.recenterCourses(); } },
     { "retrace", [](HydroReleveling& c) { c.retraceBuriedRuns(); } },
     { "relakes", [](HydroReleveling& c) { c.reseatWindowLakes(); } },
+    { "beds", [](HydroReleveling& c) { c.dropBedLakes(); } },
     { "join", [](HydroReleveling& c) { c.joinTributariesEarly(); } },
     { "fill103",
       [](HydroReleveling& c) {

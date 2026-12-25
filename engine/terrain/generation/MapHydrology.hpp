@@ -53,6 +53,7 @@ struct HydroRelevelStats {
     size_t retracedRuns { 0 };  // buried runs the corridor replaced
     f64 fillShift { 0.0 };      // |profile fill - routed surface|, m
     size_t poolLakes { 0 };     // discovered pools emitted as lakes
+    size_t bedLakes { 0 };      // lakes that were only a course's own bed
     size_t gorgeRuns { 0 };     // buried runs the gorge cut grounded
     f64 gorgeKm { 0.0 };        // their length, km
     f32 gorgeDeepest { 0.0f };  // the deepest burial cut, m
@@ -71,6 +72,13 @@ struct HydroRelevelStats {
     f64 joinedEarlyM { 0.0 };   // course length removed, m (sum)
     size_t joinPockets { 0 };   // removed runs whose floor lies under its lips
 };
+
+// True when a lake lies in the bed of one course: nine tenths of its water
+// at least within the course's half-width of its axis. Such a lake is the
+// course read twice — a hollow of its bed, often one cell wide. It is not
+// published: the ribbon gives way to any lake on its axis, and this one
+// leaves most of the channel dry.
+bool lakeLiesInBed(const Lake& lake, const vector<River>& rivers);
 
 // Runs the re-leveling passes on `out` (courses, lakes, pierceDelta
 // and ground are edited in place). `hydrology` is params.hydrology
