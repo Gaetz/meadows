@@ -155,18 +155,18 @@ body {
 .bar.energy .fill   { background-color: #5d8a4e; }
 .bar.energy .bonus  { background-color: #94c483; }
 .bar.energy .malus  { background-color: #2d4426; }
-/* Out of energy: orange until enough is back. An attack asked for meanwhile
-   lights the whole bar: that is why nothing happened. */
-.bar.energy.spent .fill    { background-color: #e0661c; }
-.bar.energy.spent .value   { color: #ff8a3c; }
-.bar.energy.refused        { background-color: #ff6a14; }
-.bar.energy.refused .value { color: #ffb27a; }
 .bar.essence .fill  { background-color: #4e6e8a; }
 .bar.essence .bonus { background-color: #86a9c6; }
 .bar.essence .malus { background-color: #263749; }
 .bar.posture .fill  { background-color: #b8a15e; }
 .bar.posture .bonus { background-color: #e2cf94; }
 .bar.posture .malus { background-color: #5c502c; }
+/* Something was refused for want of this one: the HUD puts the class on and
+   off, a few times, and the whole bar blinks. */
+.bar.lacking, .bar.lacking .fill, .bar.lacking .bonus, .bar.lacking .malus {
+	background-color: #ffffff;
+}
+.bar.lacking .value { color: #ffffff; }
 
 /* The value column, right-aligned against the left edge of its bar. */
 .bar .value {

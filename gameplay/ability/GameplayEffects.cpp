@@ -407,6 +407,7 @@ void updateExhaustion(const AttributeSet& set, AbilitySystem& system,
     const bool has = system.tags.has(*exhausted);
     if (!has && set.energy <= 0.0f) {
         system.tags.add(*exhausted, registry);
+        noteLack(system, attr("energy"));
     } else if (has && set.energy >= maxEnergy * recoverFraction) {
         system.tags.remove(*exhausted, registry);
     }

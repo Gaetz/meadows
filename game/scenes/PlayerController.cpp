@@ -45,9 +45,6 @@ namespace {
 // (The unencumbered adventurer is deliberately brisk; encumbrance
 // will pull it back down when the utility pass lands.)
 
-// How long the HUD shows that an attack was refused, seconds. [cpp-tuning]
-constexpr f32 kRefusalShown = 0.45f;
-
 // Skills-by-use: the player's activations opt into the usage-event channel
 // (OnAbilityUsed -> skill XP + open quest vocabulary).
 gameplay::AbilityContext playerAbilityContext(const PlayerContext& ctx) {
@@ -90,9 +87,6 @@ const data::WeaponForm* PlayerController::equippedWeapon(
 void PlayerController::pressAttack(const PlayerContext& ctx) {
     attackBuffer_ = tryAttack(ctx) ? 0.0f
                                    : ctx.gameTuning.combat.attackBufferSeconds;
-    if (attackBuffer_ > 0.0f && exhausted_) {
-        refusedSeconds_ = kRefusalShown;
-    }
 }
 
 void PlayerController::updateAttackBuffer(f32 dt, const PlayerContext& ctx) {
@@ -869,11 +863,6 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         const auto tag = ctx.gameTags.find(gameplay::tags::Exhausted);
         exhausted_ = tag && ctx.playerEntity.get<gameplay::AbilitySystem>()
                                 .tags.has(*tag);
-    }
-    refusedSeconds_ = glm::max(refusedSeconds_ - dt, 0.0f);
-    if (frame.rangedWeapon && exhausted_ &&
-        ctx.actions->pressed(input, InputAction::Attack)) {
-        refusedSeconds_ = kRefusalShown;
     }
     // THE action decision — every exclusion (guard vs swing,
     // stagger, bow draw, dodge) lives in gameplay::decidePlayerAction;

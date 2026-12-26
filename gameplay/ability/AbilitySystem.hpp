@@ -85,6 +85,11 @@ struct AbilitySystem {
                                          // a spend (armed in applyEffect from the
                                          // energyRegenDelay stat, counted down in
                                          // CharacterTick); 0 = regen active
+    // The resource (attribute id) an action was last refused for want of, or
+    // that has just run out, and how many times that happened: what tells the
+    // player why nothing came (noteLack; the HUD's bar blinks).
+    u32 lackedAttribute { 0 };
+    u32 lacks { 0 };
     // Attr ids whose current is produced by a derived-stat formula, refreshed
     // on every full recomputeCurrent (registry at hand). Partial recomputes
     // (the 2-arg form: applyEffect/tickEffects, no registry) SKIP these in
@@ -94,6 +99,11 @@ struct AbilitySystem {
     // untouched.
     vector<u32> derivedTargetIds;
 };
+
+inline void noteLack(AbilitySystem& system, u32 attribute) {
+    system.lackedAttribute = attribute;
+    ++system.lacks;
+}
 
 // Registers the GAS components in the ECS: AttributeSet through the reflection
 // bridge (its base values serialize), AbilitySystem as a plain runtime

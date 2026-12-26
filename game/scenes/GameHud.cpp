@@ -102,6 +102,26 @@ void GameHud::updateHudModel(const HudContext& ctx) {
             gameplay::currentValueOf(sys, gameplay::attr("maxEnergy"));
         const f32 maxEssence =
             gameplay::currentValueOf(sys, gameplay::attr("maxEssence"));
+        // The resource something was just refused for blinks, a few times.
+        // Asked again meanwhile, it goes on at the same beat.
+        constexpr f64 kBlinkSeconds = 0.96;
+        constexpr f64 kBlinkBeat = 0.32; // white half of it
+        const f64 now = core::millisecondsSince(startedAt_) / 1000.0;
+        if (sys.lacks != lacksSeen_) {
+            if (now >= blinkUntil_ || blinking_ != sys.lackedAttribute) {
+                blinkFrom_ = now;
+            }
+            blinkUntil_ = now + kBlinkSeconds;
+            blinking_ = sys.lackedAttribute;
+            lacksSeen_ = sys.lacks;
+        }
+        const bool white = now < blinkUntil_ &&
+                           std::fmod(now - blinkFrom_, kBlinkBeat) <
+                               kBlinkBeat * 0.5;
+        for (const char* resource : { "health", "energy", "essence" }) {
+            ctx.ui.setBool("hud", str { resource } + "Blink",
+                           white && blinking_ == gameplay::attr(resource));
+        }
         pushBar("health", vitals.health,
                 theoretical("theoreticalMaxHealth", maxHealth), maxHealth);
         pushBar("energy", vitals.energy,
@@ -145,8 +165,6 @@ void GameHud::updateHudModel(const HudContext& ctx) {
                            !line.empty());
         }
     }
-    ctx.ui.setBool("hud", "energySpent", ctx.exhausted);
-    ctx.ui.setBool("hud", "energyRefused", ctx.attackRefused);
     // The charge gauge (bow draw / heavy swing), bottom center.
     ctx.ui.setBool("hud", "chargeVisible", ctx.bowCharge >= 0.0f);
     ctx.ui.setNumber("hud", "chargePct",

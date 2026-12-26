@@ -322,8 +322,9 @@ empty. `comfortableSleepHours` (8) of sleep restore it whole; less gives
 
 - Attacks/actions (except move & parry) cost energy; at 0 energy, no action:
   `State.Exhausted` refuses attack, dodge and **sprint** until a fifth of the
-  energy is back. The HUD bar turns orange meanwhile, and lights up when an
-  attack is asked for and refused.
+  energy is back.
+- An action refused for want of a resource (energy, essence, health) makes that
+  resource's bar blink white (`noteLack`), and so does energy when it runs out.
   Energy regen halves while parrying.
 - **Sneak** (decided 2026-07-12, implemented): a toggle that crouches the
   character to half height. Moving while sneaked drains energy (3/s, the

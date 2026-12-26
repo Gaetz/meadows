@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "data/forms/FormTypeRegistry.hpp"
+#include "gameplay/ability/Tags.hpp" // Exhausted
 #include "gameplay/condition/Condition.hpp"
 #include "gameplay/event/EventBus.hpp"
 
@@ -66,6 +67,9 @@ bool tryActivate(const AbilityForm& ability,
     if (!ability.blockedTag.empty()) {
         const auto tag = ctx.tags.find(ability.blockedTag);
         if (tag && casterSystem.tags.has(*tag)) {
+            if (ability.blockedTag == tags::Exhausted) {
+                noteLack(casterSystem, attr("energy"));
+            }
             return false;
         }
     }
@@ -92,6 +96,7 @@ bool tryActivate(const AbilityForm& ability,
         ability.cost.isValid() ? ctx.forms.find<EffectForm>(ability.cost)
                                : nullptr;
     if (cost && !canAfford(casterSystem, *cost, ability.costPolicy)) {
+        noteLack(casterSystem, attr(cost->attribute));
         return false;
     }
 
@@ -140,6 +145,7 @@ bool payAbilityCost(const AbilityForm& ability, AttributeSet& casterSet,
     EffectForm scaled = *cost;
     scaled.magnitude *= scale;
     if (!canAfford(casterSystem, scaled, ability.costPolicy)) {
+        noteLack(casterSystem, attr(scaled.attribute));
         return false;
     }
     applyEffect(casterSet, casterSystem, scaled, ctx.tags);

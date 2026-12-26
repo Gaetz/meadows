@@ -197,11 +197,6 @@ public:
     f32 sinceLoose() const { return sinceLoose_; }
     bool hasArrow() const { return hasArrow_; }
 
-    // Out of energy (State.Exhausted): no attack, dodge nor sprint until some
-    // of it is back; and an attack was just asked for all the same.
-    bool exhausted() const { return exhausted_; }
-    bool attackRefused() const { return refusedSeconds_ > 0.0f; }
-
     // The HUD gauge: the bow draw, else the heavy swing's charge (0..1
     // while the blade is held back), -1 when neither charges.
     f32 chargeGauge() const;
@@ -349,8 +344,7 @@ private:
     f32 bowCharge_ { -1.0f };
     f32 bowDrawAccumulator { 0.0f };
     f32 sinceLoose_ { -1.0f };
-    bool exhausted_ { false };
-    f32 refusedSeconds_ { 0.0f }; // left to show it
+    bool exhausted_ { false }; // State.Exhausted: no sprint
     bool hasArrow_ { true };
 };
 

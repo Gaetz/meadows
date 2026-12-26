@@ -3,6 +3,7 @@
 #include <functional>
 #include <optional>
 
+#include "engine/core/Clock.hpp"
 #include "engine/core/Defines.hpp"
 #include "engine/core/Guid.hpp"
 #include "engine/ecs/World.hpp" // ecs::Entity
@@ -73,10 +74,6 @@ struct HudContext {
     // The charge gauge — bow draw or heavy swing (0..1 while charging,
     // < 0 = hidden).
     f32 bowCharge;
-    // The energy bar says that it is spent, and that an attack was refused
-    // for it (PlayerController).
-    bool exhausted;
-    bool attackRefused;
     // Vitals-bar scale — stat points per 1% of the bar container
     // (PlayerFeelTuningForm.hudStatPointsScale, filled by the scene).
     f32 hudStatPointsScale;
@@ -137,6 +134,13 @@ private:
     InventoryView invView;
     InventoryView lootView;
     vector<const quest::DialogueNodeForm*> dialogueOptions_;
+    // The bar that blinks (AbilitySystem::lacks): which attribute, until
+    // when, seconds since the start.
+    core::TimePoint startedAt_ { core::clockNow() };
+    u32 lacksSeen_ { 0 };
+    u32 blinking_ { 0 };
+    f64 blinkFrom_ { 0.0 };
+    f64 blinkUntil_ { 0.0 };
 };
 
 } // namespace game

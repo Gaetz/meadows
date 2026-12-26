@@ -107,6 +107,7 @@ TEST_CASE("ability: a blocked activation tag prevents activation") {
     f.casterSystem.tags.add(*f.registry.find("Status.Stunned"), f.registry);
 
     CHECK_FALSE(f.activate());
+    CHECK(f.casterSystem.lacks == 0); // no resource is to blame
     CHECK(baseValueOf(f.targetSet, attr("health")) == 100.0f); // untouched
     CHECK(baseValueOf(f.casterSet, attr("energy")) == 100.0f);
 }
@@ -127,6 +128,8 @@ TEST_CASE("ability: permissive cost still blocks at zero reserve") {
     initializeCurrent(f.casterSystem, f.casterSet);
 
     CHECK_FALSE(f.activate()); // empty → blocked
+    CHECK(f.casterSystem.lacks == 1);
+    CHECK(f.casterSystem.lackedAttribute == attr("energy"));
     CHECK(baseValueOf(f.targetSet, attr("health")) == 100.0f);
     CHECK(baseValueOf(f.casterSet, attr("energy")) == 0.0f);
 }
@@ -137,6 +140,9 @@ TEST_CASE("ability: magic (essence) cost is strict — full cost required") {
     initializeCurrent(f.casterSystem, f.casterSet);
 
     CHECK_FALSE(f.activate()); // strict: 10 < 20 → blocked
+    // It says what it wanted, for the HUD to show.
+    CHECK(f.casterSystem.lacks == 1);
+    CHECK(f.casterSystem.lackedAttribute == attr("essence"));
     CHECK(baseValueOf(f.targetSet, attr("health")) == 100.0f);
     CHECK(baseValueOf(f.casterSet, attr("essence")) == 10.0f);
 }
