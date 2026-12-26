@@ -11,6 +11,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DiskCache.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
 #include "engine/reflect/Fields.hpp"
@@ -115,6 +116,7 @@ bool readGroundFile(const std::filesystem::path& path,
     if (!file || !readHeader(file, kGroundMagic, out.grid)) {
         return false;
     }
+    core::touchCached(path); // the game's sweep takes the longest unused
     return readGrid(file, out.grid.cells(), out.height) &&
            readGrid(file, out.grid.cells(), out.deposit);
 }
@@ -125,6 +127,7 @@ bool readOverviewFile(const std::filesystem::path& path,
     if (!file || !readHeader(file, kOverviewMagic, out.grid)) {
         return false;
     }
+    core::touchCached(path);
     return readGrid(file, out.grid.cells(), out.height);
 }
 

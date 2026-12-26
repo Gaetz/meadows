@@ -15,6 +15,7 @@ add_library(meadows-runtime STATIC
     Settings.cpp
     SoundResolver.cpp
     MapBaker.cpp
+    TerrainCacheSweep.cpp
     WorldIdentity.cpp
     MapView.cpp
     TerrainGenTuning.cpp

@@ -104,6 +104,7 @@
     PathRoutingTest.cpp
     MapRecordsTest.cpp
     MapBakerTest.cpp
+    TerrainCacheSweepTest.cpp
     MadeItemTest.cpp
     WorldIdentityTest.cpp
     MapLineTest.cpp

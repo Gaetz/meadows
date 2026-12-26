@@ -209,6 +209,12 @@ Deux tranches voisines se recouvrent sur 128 m et y portent **les mêmes valeurs
 près**, hauteurs et masques : une seule est lue, la première chargée. Les masques sont
 découpés dans la grille de la carte entière, avec un décalage par axe.
 
+**Ménage** (`game::sweepTerrainCache`, sur un worker, une fois par monde et par session) :
+les tranches de versions plus anciennes sont effacées, les sols et réseaux de continents
+tenus sous 1,1 Go, les plus anciens partant d'abord. Un fichier est reconnu à son nom
+entier ; le reste du dossier n'est pas touché. Un retour à une version plus ancienne du
+code recuit donc ses cartes.
+
 **Versions et clés.**
 
 | Constante | Quand la monter |
@@ -875,9 +881,6 @@ Une seule liste. Les validations en jeu sont au §5.7.
 - **La première entrée dans un monde neuf** : quatre à cinq minutes sur le MacBook Air
   (§5.6). Pistes : cuire le continent pendant la création du personnage ; mesurer les
   92 s de l'érosion fluviale et les 27 s de synthèse ; livrer quelques mondes déjà cuits.
-- **Ménage du cache** : rien n'efface les tranches des anciennes versions ni les
-  réseaux périmés (18 Go accumulés sur une machine de dev, dont 9 de vieilles
-  tranches).
 
 ### 6.2 Végétation et sol
 

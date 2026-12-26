@@ -267,6 +267,8 @@ private:
     // start).
     std::optional<Vec2> arrival_;
     f32 prefetchCooldown_ { 0.0f };
+    // The world whose cache this session has swept (sweepTerrainCache).
+    std::optional<u32> sweptSeed_;
     Vec4 simOwnerRect_ { 0.0f };
 };
 

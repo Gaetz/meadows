@@ -13,6 +13,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/core/DiskCache.hpp"
 #include "engine/core/DetMath.hpp"
 #include "engine/core/Hash.hpp"
 #include "engine/core/Log.hpp"
@@ -211,6 +212,7 @@ bool readNetworkFile(const std::filesystem::path& path, MasterNetwork& out) {
         }
         out.rivers.push_back(std::move(river));
     }
+    core::touchCached(path); // the game's sweep takes the longest unused
     return true;
 }
 

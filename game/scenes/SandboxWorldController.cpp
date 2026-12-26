@@ -17,6 +17,7 @@
 #include "engine/terrain/generation/ContinentGround.hpp"
 #include "engine/terrain/generation/WaterSolve.hpp"
 #include "game/MapBaker.hpp"
+#include "game/TerrainCacheSweep.hpp"
 #include "game/TerrainCollision.hpp"
 #include "game/VegetationCollision.hpp"
 #include "game/scenes/LandscapeTuning.hpp"
@@ -567,6 +568,15 @@ void SandboxWorldController::applyMap(const SandboxContext& ctx, i32 mapX,
     ctx.activeSnowLine = ctx.tuning.sandboxSnowLine;
     streamer_ = std::make_unique<TerrainBakeStreamer>(bakeParams, root,
                                                       &ctx.jobs, mapCfg);
+    if (sweptSeed_ != ctx.tuning.terrainSeed) {
+        sweptSeed_ = ctx.tuning.terrainSeed;
+        ctx.jobs.enqueue([root] {
+            if (const u64 bytes = sweepTerrainCache(root)) {
+                LOG_INFO("Terrain cache: {:.0f} MB of older bakes removed",
+                         static_cast<f64>(bytes) / 1.0e6);
+            }
+        });
+    }
     // The lake registry is per map: the new streamer re-scans.
     mapLakes_.clear();
     mapLakesValid_ = false;
