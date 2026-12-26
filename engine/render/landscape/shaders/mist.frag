@@ -133,6 +133,13 @@ float mistDensityAt(vec3 p, float coverNoise, float segLen, out float top) {
     return uMistInfo.x * shape01;
 }
 
+// The mark of a texel on something this near: a transmittance a hair above 1
+// (two half-float steps), which no marched one can reach. The mist before it
+// is nothing.
+const float kNearReach = 3.0; // m
+const float kNearMark = 1.0 + 2.0 / 1024.0;
+const float kNearTest = 1.0 + 1.0 / 1024.0;
+
 void main() {
     if (uMistInfo.x <= 0.0) {
         fragColor = vec4(0.0, 0.0, 0.0, 1.0); // neutral: mist off
@@ -257,13 +264,22 @@ void main() {
     float alpha = mix(1.0, uTemporalInfo.x, histWeight);
     if (alpha < 1.0) {
         vec2 prevUv = temporalReprojectUv(end, uPrevViewProj);
-        if (prevUv.x >= 0.0) {
+        // What stood behind a thing in hand last frame knows nothing of the
+        // mist beyond it: resolved against, the sword left its shape in a
+        // foggy sky for a third of a second.
+        vec4 before = textureGather(uMistHistory, prevUv, 3);
+        bool uncovered = max(max(before.x, before.y),
+                             max(before.z, before.w)) > kNearTest;
+        if (prevUv.x >= 0.0 && !uncovered) {
             float tolScale = mix(1.0, 3.0,
                                  smoothstep(150.0, 500.0, rayLen));
             current = temporalResolve(current,
                                       texture(uMistHistory, prevUv),
                                       alpha, tolScale);
         }
+    }
+    if (rayLen < kNearReach) {
+        current.a = kNearMark;
     }
     fragColor = current;
 }

@@ -25,8 +25,13 @@ namespace render {
 // truth is terrain::regionShadingAt — bake and mirrors share it.
 class TerrainShadeMap {
 public:
-    static constexpr u32 kSize = 512;     // ~6 m texels over the span
-    static constexpr f32 kSpan = 3072.0f; // covers the max terrain ring
+    static constexpr u32 kSize = 768;     // 8 m texels over the span
+    static constexpr f32 kSpan = 6144.0f;
+    // m walked before a new bake. Past the span the shaders fall back to a
+    // neutral climate, no snow and green ledges: what is drawn with this
+    // map must stay within kReach of the eye at any time.
+    static constexpr f32 kStray = 512.0f;
+    static constexpr f32 kReach = kSpan * 0.5f - kStray;
 
     void create(rhi::Device& device, core::JobSystem& jobs);
     void destroy(rhi::Device& device);

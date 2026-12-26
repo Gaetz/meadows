@@ -1468,9 +1468,12 @@ void extractSnapshot(WaterSimState& state, const WaterSimParams& params,
             ev.top = out.surface[wi];
             const f32 ground =
                 glm::mix(state.terrain[wi], state.terrain[di], t);
-            ev.bottom = glm::max(ground - 0.15f,
-                                 out.surface[wi] - out.depth[wi] -
-                                     0.15f);
+            // Never above the sheet: against a cliff the ground between
+            // the two cells stands far over the water, and the closing
+            // face ran up the wall as a shard.
+            ev.bottom = glm::min(
+                ev.top, glm::max(ground - 0.15f,
+                                 out.surface[wi] - out.depth[wi] - 0.15f));
             ev.slot = ~0u;
             return ev;
         };

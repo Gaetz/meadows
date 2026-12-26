@@ -513,7 +513,19 @@ TEST_CASE("map slices agree in their shared band") {
     TileBakeParams mapParams = params;
     mapParams.tileSize = params.tileSize * 2.0f; // 2x2 slices
     mapParams.apron = 1088.0f; // covers the map hydrology window
-    const TileStage1 mapS1 = bakeTileStage1(mapParams, 0, 0);
+    TileStage1 mapS1 = bakeTileStage1(mapParams, 0, 0);
+    // A palette that says where it is: a mask read off the wrong part of
+    // the map shows.
+    const auto idOf = [](u32 col, u32 row) {
+        return static_cast<u8>((col / 5 + 3 * (row / 7)) % 8);
+    };
+    REQUIRE(mapS1.biome.size() == mapS1.sim.cells());
+    for (u32 row = 0; row < mapS1.sim.n; ++row) {
+        for (u32 col = 0; col < mapS1.sim.n; ++col) {
+            mapS1.biome[static_cast<size_t>(row) * mapS1.sim.n + col] =
+                idOf(col, row);
+        }
+    }
     const MapDrainage drainage =
         computeMapDrainage(params, mapS1, 0, 0, 2);
     FinalizeResult groundA =
@@ -543,6 +555,27 @@ TEST_CASE("map slices agree in their shared band") {
         }
     }
     CHECK(maxDiverge < 1.0f);
+
+    // Each slice carries the climate of its own ground.
+    for (const TileBakeResult* slice : { &a, &b }) {
+        const render::TerrainRegion& r = slice->region;
+        const GridSpec& map = mapS1.sim;
+        u32 astray = 0;
+        for (u32 row = 0; row < r.maskHeight; ++row) {
+            for (u32 col = 0; col < r.maskWidth; ++col) {
+                const auto cell = [&](f32 origin, u32 at, f32 mapOrigin) {
+                    return static_cast<u32>(std::lround(
+                        (origin + static_cast<f32>(at) * map.texelSize -
+                         mapOrigin) /
+                        map.texelSize));
+                };
+                astray += r.biome[static_cast<size_t>(row) * r.maskWidth +
+                                  col] != idOf(cell(r.originX, col, map.originX),
+                                               cell(r.originZ, row, map.originZ));
+            }
+        }
+        CHECK(astray == 0);
+    }
 
     // One hydrology, one owner: no lake published by both slices.
     for (const auto& la : a.lakes) {

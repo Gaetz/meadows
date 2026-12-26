@@ -205,6 +205,10 @@ l'exécutable :
 | `settlements.txt` | villages, hameaux, chemins, sentiers, traversées |
 | `manifest.txt` | écrit en dernier ; absent, la carte est à recuire |
 
+Deux tranches voisines se recouvrent sur 128 m et y portent **les mêmes valeurs au bit
+près**, hauteurs et masques : une seule est lue, la première chargée. Les masques sont
+découpés dans la grille de la carte entière, avec un décalage par axe.
+
 **Versions et clés.**
 
 | Constante | Quand la monter |
@@ -292,7 +296,9 @@ Un réglage modifié n'a pas besoin de montée de version : `mapBakeKey` et
     3 s au plus.
 - **La surface est un seul maillage fermé**, construit sur le worker par *marching
   squares* sur la grille duale, avec un seuil mouillé/sec à **hystérésis**. L'étendue de
-  l'eau est la géométrie ; jamais de `discard` pour une cellule sèche.
+  l'eau est la géométrie ; jamais de `discard` pour une cellule sèche. La face qui la
+  ferme au bord descend au sol et ne monte jamais plus haut que la nappe : contre une
+  falaise, le sol de la case voisine est des dizaines de mètres au-dessus.
 - **Qui possède l'eau** : dans le rectangle de confiance (retrait de 64 m) la sim,
   ruisseaux compris ; ailleurs l'eau cuite ; la mer autour. `setSimOwnerRect` borne la
   sim aux cartes dont les tranches sont chargées.
@@ -321,7 +327,8 @@ donné.
 - Mélange par hauteur (`splatBlendDepth`), relief parallaxe, humidité, sol raide lu de
   côté.
 - `TerrainShadeMap` porte la teinte de région (biome, humidité, plages) pour le sol,
-  l'herbe et la GI : une source, `regionShadingAt`.
+  l'herbe et la GI : une source, `regionShadingAt`. Au-delà de sa portée (`kReach`,
+  2,5 km) les shaders prennent un climat neutre : tout ce qui la lit doit rester dedans.
 - Matières cuites par `cooker cook-terrain-materials` (manifeste
   `game/data/base/terrain/materials.toml`, sources CC0), au format `.mtex`, Vulkan seul.
 - Le bruit d'un pas suit la matière visible (`materialWeightsShaded`) ; les semis

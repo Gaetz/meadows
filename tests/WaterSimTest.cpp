@@ -479,6 +479,31 @@ TEST_CASE("water sim: extraction builds one closed, column-capped mesh") {
     CHECK(snap.meshIndices == again.meshIndices);
 }
 
+TEST_CASE("water sim: the sheet's closing faces never climb a cliff") {
+    // A river along the foot of a stepped wall 40 m high, met at a slant: a
+    // contour segment has one end on the wall and one on the bank.
+    const GridSpec spec = makeSpec(65, 2.0f);
+    const auto bank = [](f32 x, f32 z) {
+        return x + 0.7f * z > 100.0f ? 340.0f : 298.0f + 0.01f * z;
+    };
+    WaterSimState state;
+    initWindow(state, spec, bank, -1000.0f);
+    for (size_t i = 0; i < state.depth.size(); ++i) {
+        const f32 x = spec.x(static_cast<u32>(i % spec.n));
+        state.depth[i] = state.terrain[i] < 320.0f && x > 20.0f
+                             ? 300.0f - state.terrain[i]
+                             : 0.0f;
+    }
+    WaterSimSnapshot snap;
+    extractSnapshot(state, WaterSimParams {}, snap);
+    REQUIRE(snap.meshVerts.size() > 5 * 100);
+    f32 highest = -1.0e30f;
+    for (size_t v = 1; v < snap.meshVerts.size(); v += 5) {
+        highest = glm::max(highest, snap.meshVerts[v]);
+    }
+    CHECK(highest <= 300.0f + 1.0e-3f);
+}
+
 TEST_CASE("water sim: mask overhang past an eroded crest never seeds") {
     // A REALISTIC shelf pond (level ~1.5 m over its shore — a baked
     // level sits at its spill) whose mask overruns the crest of a

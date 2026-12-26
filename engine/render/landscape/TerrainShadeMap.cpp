@@ -51,7 +51,7 @@ void TerrainShadeMap::update(rhi::Device& device, const TerrainParams& params,
     }
 
     const Vec2 want { focus.x, focus.z };
-    const bool strayed = mailbox.strayed(center, want, kSpan * 0.25f);
+    const bool strayed = mailbox.strayed(center, want, kStray);
     const bool contentChanged =
         mailbox.ready() &&
         terrain::contentTouchedSince(params, bakedStamp,

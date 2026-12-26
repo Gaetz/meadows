@@ -483,6 +483,9 @@ too coarse to hold. Half-res, 16 steps, temporal.
   weather, the shape to the tuning form.
 - The powder term is directional. Applied flat it kills the bright rim toward
   the sun.
+- A texel on something within 3 m (`kNearReach`: a weapon in hand) is marked, by a
+  transmittance a hair above 1; what it uncovers starts afresh. Else the sword leaves
+  its shape in a foggy sky. The sky clouds do the same (`kHidden`).
 - History is a blit of the target. `copyTexture` cost 1 ms on MoltenVK for the
   same result. Near geometry (under about 25 m) takes almost no history, or a
   moving weapon drags ghosts.

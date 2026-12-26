@@ -4781,6 +4781,17 @@ void LandscapeScene::createConsole() {
                            veg.cliffChunksAwaited(), mega(held.blocks),
                            mega(held.tiles), mega(held.stones));
     });
+    // `watersim <0-3>`: the panel's "Sim mode"; 1 = the baked water alone, to
+    // tell which of the two draws a thing.
+    panel.addCommand("watersim", [this](const str& args) -> str {
+        std::istringstream in { args };
+        i32 shown = 0;
+        if (!(in >> shown) || shown < 0 || shown > 3) {
+            return "usage: watersim <0 both | 1 baked | 2 seam | 3 volumes>";
+        }
+        renderer.waterSystem().simConfig().debugMode = shown;
+        return "sim mode " + std::to_string(shown);
+    });
     // `drowned`: the trees and shrubs of the chunks around that stand in
     // water, by the bodies the scatter knows and by the water one sees.
     panel.addCommand("drowned", [this](const str&) -> str {

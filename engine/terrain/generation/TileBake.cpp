@@ -1460,7 +1460,10 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
                         static_cast<ptrdiff_t>(
                             static_cast<size_t>(row) * fineN));
     }
-    const u32 maskOff = texels(keepMinX - sim.originX, sim.texelSize);
+    // The masks lie on the whole map's grid: a slice has its own offset
+    // along each axis (the fine ground above is the slice's own, square).
+    const u32 maskCol = texels(keepMinX - sim.originX, sim.texelSize);
+    const u32 maskRow = texels(keepMinZ - sim.originZ, sim.texelSize);
     const u32 maskN = texels(keepSpan, sim.texelSize) + 1;
     region.maskWidth = maskN;
     region.maskHeight = maskN;
@@ -1468,7 +1471,7 @@ TileBakeResult bakeSliceWater(const TileBakeParams& params, i32 tx,
         dst.resize(static_cast<size_t>(maskN) * maskN);
         for (u32 row = 0; row < maskN; ++row) {
             const size_t src =
-                static_cast<size_t>(row + maskOff) * sim.n + maskOff;
+                static_cast<size_t>(row + maskRow) * sim.n + maskCol;
             std::copy_n(srcGrid.begin() + static_cast<ptrdiff_t>(src),
                         maskN,
                         dst.begin() + static_cast<ptrdiff_t>(

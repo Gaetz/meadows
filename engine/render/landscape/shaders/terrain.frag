@@ -385,13 +385,13 @@ void main() {
             vec3 sideA = vec3(0.0);
             vec3 sideTurn = vec3(0.0);
             for (int t = 0; t < 3; ++t) {
-                // The rock family keeps its lattice (variant and offset
-                // per vertex); the cliff is one panel.
-                float tapW = i == 4 ? (t == 0 ? 1.0 : 0.0) : hexW[t];
+                // Both families keep their lattice, variant and offset per
+                // vertex: a wall shows one plane whole, and a panel laid
+                // straight on it reads as wallpaper.
+                float tapW = hexW[t];
                 if (tapW > 0.003) {
-                    float lyr = i == 4 ? cliffLayer
-                                       : hexFamilyLayer(1, hexV[t], 0.0);
-                    vec2 off = i == 4 ? vec2(0.0) : hexOff[t];
+                    float lyr = hexFamilyLayer(i, hexV[t], 0.0);
+                    vec2 off = hexOff[t];
                     vec3 atX = vec3(sideUvX + off, lyr);
                     vec3 atZ = vec3(sideUvZ + off, lyr);
                     sideA += tapW * (texture(uSplat, atX, uAaInfo.z).rgb * sideW.x +

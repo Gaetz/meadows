@@ -18,6 +18,7 @@
 #include "engine/platform/Paths.hpp"
 #include "engine/render/landscape/PropEncoding.hpp"
 #include "engine/render/landscape/TerrainNoise.hpp"
+#include "engine/render/landscape/TerrainShadeMap.hpp"
 #include "engine/render/landscape/TerrainSystem.hpp"
 #include "engine/rhi/CommandBuffer.hpp"
 #include "engine/rhi/Device.hpp"
@@ -30,6 +31,10 @@ namespace {
 // ground drawn at these distances ever falls below the true one.
 constexpr f32 kFarBuried = 3.0f;
 // Tiles baking at once: each one bakes the blocks of all its chunks.
+// The far blocks take the ground's snow, grass and tint from its map.
+static_assert(VegetationSystem::FarCliffLook {}.reach +
+                  2.0f * TerrainSystem::kChunkSize <=
+              TerrainShadeMap::kReach);
 constexpr u32 kFarInFlight = 2;
 constexpr const char* kFarCacheExtension = ".fcl";
 constexpr u32 kFarUploadsPerFrame = 1;
