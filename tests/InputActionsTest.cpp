@@ -31,6 +31,9 @@ TEST_CASE("actions: the default layout is today's keyboard + a full pad") {
     CHECK(map.binding(InputAction::InteractAlt).key == Key::F);
     CHECK(map.binding(InputAction::InteractAlt).pad ==
           PadButton::LeftShoulder);
+    // The spell book turns without a wheel (a trackpad has none).
+    CHECK(map.binding(InputAction::SpellPrevious).key == Key::X);
+    CHECK(map.binding(InputAction::SpellNext).key == Key::C);
     // Every action has at least a pad binding (full-gamepad play).
     for (u8 i = 0; i < static_cast<u8>(InputAction::Count); ++i) {
         CHECK(map.binding(static_cast<InputAction>(i)).pad !=

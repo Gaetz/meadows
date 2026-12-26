@@ -41,6 +41,8 @@ SDL_Scancode scancodeFor(Key key) {
     case Key::J:         return SDL_SCANCODE_J;
     case Key::R:         return SDL_SCANCODE_R;
     case Key::M:         return SDL_SCANCODE_M;
+    case Key::X:         return SDL_SCANCODE_X;
+    case Key::C:         return SDL_SCANCODE_C;
     // Left twin only: update() ORs the right one in, and the reverse map
     // below wants a single representative scancode per logical key.
     case Key::Alt:       return SDL_SCANCODE_LALT;

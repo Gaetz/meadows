@@ -36,6 +36,8 @@ enum class InputAction : u8 {
     // possible later without touching callers.
     InteractAlt, // F / LB
     SpiritCast,  // Q / RB — the spirit ability aimed at the ground
+    SpellPrevious, // X / right-stick click — the wheel does both too
+    SpellNext,     // C / d-pad right
     Count
 };
 

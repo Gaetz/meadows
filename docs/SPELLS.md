@@ -234,7 +234,7 @@ costPeriod = 1.0
 upkeepScale = 0.25
 ```
 
-En jeu : **Q** lance le sort courant ; la **molette** fait tourner le
+En jeu : **Q** lance le sort courant ; la **molette**, ou **X** et **C**, fait tourner le
 **livre de sorts** (toute ability portant un `SpellForm`, par editorId :
 `SpiritWater`, `SpiritWaterDrain`, `SpiritWaterHold`, `SpiritWaterJet` —
 défaut `SpiritWaterJet`) et une ligne brouillon au-dessus des barres de

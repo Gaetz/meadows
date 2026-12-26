@@ -387,6 +387,8 @@ Rml::Input::KeyIdentifier rmlKeyFor(platform::Key key) {
     case Key::J: return KI_J;
     case Key::R: return KI_R;
     case Key::M: return KI_M;
+    case Key::X: return KI_X;
+    case Key::C: return KI_C;
     case Key::Up: return KI_UP;
     case Key::Down: return KI_DOWN;
     case Key::Left: return KI_LEFT;

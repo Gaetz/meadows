@@ -212,7 +212,9 @@ water is the live water simulation: it flows downhill, pools, can be swum,
 and dries when the source expires.
 
 Default binding: **Q** on keyboard, **RB** on a pad (remappable in the
-options screen, `spiritCast` in `settings.toml`).
+options screen, `spiritCast` in `settings.toml`). The mouse wheel changes
+spell; so do **X** (previous) and **C** (next), or the right-stick click and
+d-pad right on a pad (`spellPrevious`, `spellNext`).
 
 ## Console
 

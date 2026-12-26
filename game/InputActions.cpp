@@ -41,6 +41,10 @@ ActionMap::ActionMap() {
         PadButton::LeftShoulder);
     set(InputAction::SpiritCast, Key::Q, MouseButton::Count,
         PadButton::RightShoulder);
+    set(InputAction::SpellPrevious, Key::X, MouseButton::Count,
+        PadButton::RightStickClick);
+    set(InputAction::SpellNext, Key::C, MouseButton::Count,
+        PadButton::DPadRight);
 }
 
 bool ActionMap::down(const platform::Input& input,
@@ -108,6 +112,8 @@ std::string_view actionName(InputAction action) {
     case InputAction::Pause:       return "pause";
     case InputAction::InteractAlt: return "interactAlt";
     case InputAction::SpiritCast:  return "spiritCast";
+    case InputAction::SpellPrevious: return "spellPrevious";
+    case InputAction::SpellNext:   return "spellNext";
     case InputAction::Count:       break;
     }
     return "?";
@@ -158,6 +164,8 @@ std::string_view keyName(Key key) {
     case Key::J: return "J";
     case Key::R: return "R";
     case Key::M: return "M";
+    case Key::X: return "X";
+    case Key::C: return "C";
     case Key::Alt: return "Alt"; // Option on macOS
     case Key::Count: break;
     }

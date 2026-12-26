@@ -1029,6 +1029,42 @@ type = 'LocStringForm'
     text = 'Pause'
 
 [[records]]
+form = 'f5b116c5-4d74-48f6-b873-723d2d681108'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.options.action.interactAlt'
+    text = 'Interaction secondaire'
+
+[[records]]
+form = '1b84ad02-71d7-423d-beca-b7963bfd83d4'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.options.action.spiritCast'
+    text = 'Lancer le sort'
+
+[[records]]
+form = '212b1489-bc56-4e2a-9c1e-9e0c29c94708'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.options.action.spellPrevious'
+    text = 'Sort précédent'
+
+[[records]]
+form = 'f9eee488-4de0-4482-bd3e-5369f7ee3593'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.options.action.spellNext'
+    text = 'Sort suivant'
+
+[[records]]
 form = 'ec706b10-e18b-4ea4-98b0-b2c14b237255'
 new = true
 type = 'LocStringForm'

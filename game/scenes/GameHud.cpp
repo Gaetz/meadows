@@ -150,7 +150,7 @@ void GameHud::updateHudModel(const HudContext& ctx) {
                          text(vitals.essence, maxEssence));
         ctx.ui.setString("hud", "postureText", text(posture, maxPosture));
     }
-    // The spell line over the vitals (draft): the wheel cycles it.
+    // The spell line over the vitals (draft): the wheel, or X and C, cycle it.
     ctx.ui.setBool("hud", "spellVisible",
                    ctx.playMode && !ctx.spellName.empty());
     ctx.ui.setString("hud", "spellName", ctx.spellName);

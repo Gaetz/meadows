@@ -89,7 +89,7 @@ Foudre → Électrocution, Psy → Mental, Ténèbres → Curse, Lame → Bleed.
 | `AmbientFxController` | torches et foyers, événements d'eau et de feu au sol |
 | `LooseProps` | corps dynamiques des rochers saisis (partagé avec la prise d'objets du joueur) |
 
-**Commandes** : Q lance, la molette change de sort. Console : `spirit cast
+**Commandes** : Q lance, la molette ou X / C change de sort. Console : `spirit cast
 <AbilityEditorId>`, `spirit spawn <esprit> <x> <z> [débit] [rayon] [s]`,
 `spirit list`, `spirit clear`.
 

@@ -2210,11 +2210,18 @@ void LandscapeScene::updateInput(f32 dt, bool uiPaused) {
             vm->tickCoroutines(dt);
         }
         spiritDirector.update(makeSpiritContext(), dt);
-        // The wheel cycles the spell book (draft UI, no screen open —
-        // a modal owns the wheel through the UI system).
-        if (const f32 wheel = engine->getInput().wheelDelta();
-            wheel != 0.0f && !screenStack.modalOpen()) {
-            spiritDirector.cycleSpell(wheel > 0.0f ? -1 : 1);
+        // The wheel or two keys cycle the spell book (draft UI, no screen
+        // open — a modal owns the wheel through the UI system).
+        if (!screenStack.modalOpen()) {
+            const platform::Input& input = engine->getInput();
+            const f32 wheel = input.wheelDelta();
+            if (wheel > 0.0f ||
+                actionMap.pressed(input, InputAction::SpellPrevious)) {
+                spiritDirector.cycleSpell(-1);
+            } else if (wheel < 0.0f ||
+                       actionMap.pressed(input, InputAction::SpellNext)) {
+                spiritDirector.cycleSpell(1);
+            }
         }
     } else {
         // Don't steal the mouse from ImGui: clicking a panel must not

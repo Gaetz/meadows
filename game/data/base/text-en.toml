@@ -1020,6 +1020,42 @@ type = 'LocStringForm'
     text = 'Pause'
 
 [[records]]
+form = '2b9f7a72-cf6e-491e-ac8f-b7f6f97a3be9'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.options.action.interactAlt'
+    text = 'Alternate interaction'
+
+[[records]]
+form = '2bf99f62-a701-4899-9f64-5d4339cf9ee3'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.options.action.spiritCast'
+    text = 'Cast the spell'
+
+[[records]]
+form = '0a881bc7-b6c4-4e6b-a477-f35d4862d1c2'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.options.action.spellPrevious'
+    text = 'Previous spell'
+
+[[records]]
+form = '2442bb3b-436b-4667-9cec-863f8b209d90'
+new = true
+type = 'LocStringForm'
+
+    [records.fields]
+    editorId = 'ui.options.action.spellNext'
+    text = 'Next spell'
+
+[[records]]
 form = 'c9b59743-6a95-42a8-bc8b-292302abadd3'
 new = true
 type = 'LocStringForm'

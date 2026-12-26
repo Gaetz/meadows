@@ -309,7 +309,7 @@ public:
     void resetGestures(const SpiritContext& ctx, ResetReason reason);
 
     // The spell book (draft UI): every ability carrying a SpellForm, in
-    // editorId order; the wheel cycles it, the HUD names the current one.
+    // editorId order; the wheel, X and C cycle it, the HUD names the current one.
     // The console's `spirit cast` selects by hand.
     void buildSpellBook(const data::FormDatabase& forms);
     void cycleSpell(i32 direction);

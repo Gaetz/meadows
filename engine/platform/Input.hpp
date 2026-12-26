@@ -23,6 +23,7 @@ enum class Key : u16 {
     J, // quest journal
     R, // draw/sheathe the weapon
     M, // the in-game map
+    X, C, // previous / next spell
     // Option on macOS, Alt elsewhere. Either side reports down (see
     // Input::update) — it is a modifier, not a handed key. Used by the
     // editor/spectator camera as the Alt+LMB stand-in for the right
