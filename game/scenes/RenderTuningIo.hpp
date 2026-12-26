@@ -386,11 +386,11 @@ public:
                             const sptr<const render::HeightPatches>& patches,
                             const sptr<const render::TerrainBase>& base,
                             f32 activeSnowLine);
-    // The cliff-outcrop knobs of the tuning record onto the scatter's
-    // params (off = density 0). The scene calls it again when its panel
-    // moves them, then scatters again.
-    static void applyOutcropTuning(render::TerrainParams& terrain,
-                                   const data::LandscapeTuningForm& tuning);
+    // The rock knobs of the tuning record (cliff outcrops, slope rocks)
+    // onto the scatter's params (off = density 0). The scene calls it again
+    // when its panel moves them, then scatters again.
+    static void applyRockTuning(render::TerrainParams& terrain,
+                                const data::LandscapeTuningForm& tuning);
     // GI tuning record -> the live RcTuning struct (same contract).
     static void applyRcTuning(render::WorldRenderer& r,
                               const data::RcTuningForm& rc);

@@ -351,6 +351,14 @@ ligne des arbres), puis l'acceptation propre à la famille.
   ombre, entre dans la GI, a un modèle détaillé.
 - **L'ordre des tirages est un contrat**, figé par `VegetationScatterTest`. Une règle
   s'ajoute à la fin de la table.
+- **Rochers des pentes** (`acceptSlopeRock`) : des blocs isolés entre les affleurements,
+  sur les pentes de 11° à 50°, plus serrés sur certaines épaules que sur d'autres.
+  `slopeRocks` dit combien, `slopeRockSizeMin` et `slopeRockSizeMax` leur largeur en
+  mètres (1 à 4 ; beaucoup de petits pour un gros). Panneau « Rocks on the slopes »,
+  console `sloperocks`. Chacun est enfoncé jusqu'à ce que son bas touche le sol tout
+  autour, et retiré s'il faudrait l'enterrer de près de la moitié. À 0,5 : une
+  vingtaine à l'hectare de pente, 1,7 m de large en médiane (`cooker scatter-bench …
+  --slope-rocks`, trois cartes).
 - Le semis évite l'eau **cuite**, la même pour tous. L'eau **simulée** déborde plus
   loin : un buisson ou une plante basse dont le pied y est noyé n'est pas dessiné
   (`hideDrowned`), et revient quand elle se retire. Les arbres restent. Console :

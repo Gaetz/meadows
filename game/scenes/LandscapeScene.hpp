@@ -376,7 +376,7 @@ private:
     void loadPropScans(rhi::Device& device, bool rocks);
     void applyRockSource(rhi::Device& device);
     bool rockScansShown { false }; // what applyRockSource last applied
-    bool outcropsDirty { false };   // the outcrop knobs moved: scatter again
+    bool rocksDirty { false };   // a rock knob moved: scatter again
     void setupGameplay();                             // physics/nav/stats/quest
     void setupWorldAndStreaming();                    // ECS world, cells, clock
     void spawnInitialWorld(rhi::Device& device);      // spawn + npc + camera

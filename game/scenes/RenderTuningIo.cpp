@@ -63,7 +63,7 @@ void RenderTuningIo::applyTuning(
     terrain.treeLineFactor = tuning.treeLineFactor;
     terrain.treeScaleMin = tuning.treeScaleMin;
     terrain.treeScaleMax = glm::max(tuning.treeScaleMax, tuning.treeScaleMin);
-    applyOutcropTuning(terrain, tuning);
+    applyRockTuning(terrain, tuning);
     {
         render::VegetationSystem::CliffLook& cliffs =
             r.vegetationSystem().cliffs;
@@ -217,12 +217,16 @@ void RenderTuningIo::applyRcTuning(render::WorldRenderer& r,
                                     : render::GiTechnique::Classic;
 }
 
-void RenderTuningIo::applyOutcropTuning(
+void RenderTuningIo::applyRockTuning(
     render::TerrainParams& terrain, const data::LandscapeTuningForm& tuning) {
     terrain.outcropDensity = tuning.outcrops ? tuning.outcropDensity : 0.0f;
     terrain.outcropScaleMin = tuning.outcropScaleMin;
     terrain.outcropScaleMax =
         glm::max(tuning.outcropScaleMax, tuning.outcropScaleMin);
+    terrain.slopeRocks = tuning.slopeRocks;
+    terrain.slopeRockSizeMin = tuning.slopeRockSizeMin;
+    terrain.slopeRockSizeMax =
+        glm::max(tuning.slopeRockSizeMax, tuning.slopeRockSizeMin);
 }
 
 void RenderTuningIo::captureTuning(const render::WorldRenderer& r,

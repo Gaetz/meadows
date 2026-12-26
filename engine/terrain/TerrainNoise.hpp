@@ -145,6 +145,11 @@ struct TerrainParams {
     f32 outcropDensity { 1.0f };
     f32 outcropScaleMin { 0.8f };
     f32 outcropScaleMax { 2.5f };
+    // The rocks lying about the slopes: the share of its candidates (one
+    // every 9 m) a stony shoulder keeps, 0 = none, and their width (m).
+    f32 slopeRocks { 0.5f };
+    f32 slopeRockSizeMin { 1.0f };
+    f32 slopeRockSizeMax { 4.0f };
 
     // True where the ground is FINAL at (x, z): the authored (story)
     // world has no streamed tiles, its base is final everywhere; a

@@ -404,6 +404,12 @@ struct LandscapeTuningForm : Form {
     f32 outcropDensity { 1.0f };
     f32 outcropScaleMin { 0.8f };
     f32 outcropScaleMax { 2.5f };
+    // The rocks lying about the slopes, between the cliffs: how many (the
+    // share of the candidates, one every 9 m, that a stony shoulder keeps;
+    // 0 = none), and how wide, in metres.
+    f32 slopeRocks { 0.5f };
+    f32 slopeRockSizeMin { 1.0f };
+    f32 slopeRockSizeMax { 4.0f };
     // The masoned cliffs (docs/PAYSAGE.md): steep ground rebuilt as
     // fitted blocks. On or off (A/B), how far they are drawn, and the
     // blocks: the largest bed and block, how many times a cell may
@@ -701,6 +707,9 @@ struct LandscapeTuningForm : Form {
         REFLECT_FIELD_RANGE(outcropDensity, 0.0f, 1.0f, 2)
         REFLECT_FIELD_RANGE(outcropScaleMin, 0.3f, 4.0f, 2)
         REFLECT_FIELD_RANGE(outcropScaleMax, 0.3f, 4.0f, 2)
+        REFLECT_FIELD_RANGE(slopeRocks, 0.0f, 1.0f, 2)
+        REFLECT_FIELD_RANGE(slopeRockSizeMin, 0.5f, 6.0f, 1)
+        REFLECT_FIELD_RANGE(slopeRockSizeMax, 0.5f, 6.0f, 1)
         REFLECT_FIELD(cliffMasonry)
         REFLECT_FIELD_RANGE(cliffReach, 100.0f, 1500.0f, 0)
         REFLECT_FIELD_RANGE(cliffBedThickness, 2.0f, 150.0f, 1)

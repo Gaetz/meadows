@@ -297,6 +297,77 @@ bool acceptScreeBoulder(const ChunkScatter& chunk, const ScatterRule&,
     return !(rng.next() >= chance);
 }
 
+// Slope rocks: the blocks that lie about a hillside between its crags,
+// each on its own, more of them on some shoulders than on others. How many
+// and how large is TerrainParams'; many small ones for a large one.
+constexpr f32 kBoulderWidth = 1.5f; // of the base boulder types, scale 1
+
+bool acceptSlopeRock(const ChunkScatter& chunk, const ScatterRule&,
+                     const Candidate& c, HashRng& rng, Placement& out) {
+    const TerrainParams& params = chunk.params;
+    if (params.slopeRocks <= 0.0f) {
+        return false;
+    }
+    constexpr f32 kBareShare = 0.12f; // what the emptier ground keeps
+    const f32 field = glm::smoothstep(
+        0.40f, 0.66f,
+        terrain::noise01(params.seed ^ 0x51a9e0c5u, c.x * 0.016f,
+                         c.z * 0.016f));
+    const f32 chance = params.slopeRocks *
+                       glm::smoothstep(0.02f, 0.07f, c.slope) *
+                       glm::mix(kBareShare, 1.0f, field);
+    if (rng.next() >= chance) {
+        return false;
+    }
+    // At the foot of a wall lies its talus, not a lone block.
+    constexpr f32 kBlockFoot = 3.0f;
+    if (wallsNear(params, c, kBlockFoot).rise >= kWallRise) {
+        return false;
+    }
+    const f32 draw = rng.next();
+    out.scaleMin = glm::mix(params.slopeRockSizeMin, params.slopeRockSizeMax,
+                            draw * draw) /
+                   kBoulderWidth;
+    out.scaleSpan = 0.0f;
+    return true;
+}
+
+// A block of metres leaves no daylight under its lower side: it is sunk
+// until its root reaches the ground there. Refused where that would bury
+// it, and over a trunk.
+bool preAcceptSlopeRock(const ChunkScatter& chunk, const Candidate& c, u32,
+                        f32& scale, f32, f32& y) {
+    // Mesh units of the base boulder types.
+    constexpr f32 kRadius = 0.7f;
+    constexpr f32 kRoot = 0.3f;
+    constexpr f32 kMostSunk = 0.45f;
+    const f32 reach = kRadius * scale;
+    const auto& trees = VegetationSystem::familyTraits(PropFamily::Tree);
+    for (u32 v = trees.first; v < trees.end(); ++v) {
+        for (const VegetationSystem::Instance& tree : chunk.buckets[v]) {
+            const f32 dx = tree.positionScale.x - c.x;
+            const f32 dz = tree.positionScale.z - c.z;
+            const f32 clear = reach + 0.3f * tree.positionScale.w;
+            if (dx * dx + dz * dz < clear * clear) {
+                return false;
+            }
+        }
+    }
+    constexpr f32 kD = 0.70710678f;
+    constexpr f32 kRing[8][2] = { { 1.0f, 0.0f },  { kD, kD },
+                                  { 0.0f, 1.0f },  { -kD, kD },
+                                  { -1.0f, 0.0f }, { -kD, -kD },
+                                  { 0.0f, -1.0f }, { kD, -kD } };
+    f32 lowest = c.h;
+    for (const auto& dir : kRing) {
+        lowest = glm::min(lowest, terrain::height(chunk.params,
+                                                  c.x + dir[0] * reach,
+                                                  c.z + dir[1] * reach));
+    }
+    y = glm::min(c.h - 0.1f * scale, lowest + kRoot * scale);
+    return c.h - y <= kMostSunk * scale;
+}
+
 // Pebbles: the ground-clutter read (docs/PAYSAGE.md §1.7) — small
 // stones: dense along the grass/rock blend
 // band (cross-scatter — stones spill into the fringe grass), sparse
@@ -732,6 +803,28 @@ constexpr ScatterRule kRules[] = {
       .grassFloor = 0.0f,
       .accept = acceptOutcrop,
       .preAccept = preAcceptOutcrop },
+    // Slope rocks: the boulder family again, larger and far apart, on the
+    // ground a man still climbs. Scale comes from TerrainParams, in metres
+    // (acceptSlopeRock).
+    { .salt = 0xa7d1586bu,
+      .spacing = 9.0f,
+      .seaMargin = 1.0f,
+      .slopeMax = terrain::kWalkableSlope,
+      .slopeMin = 0.02f,
+      .waterMargin = 2.0f,
+      .belowTreeLine = false,
+      .family = PropFamily::Rock,
+      .pick = VariantPick::Draw,
+      .scaleMin = 1.0f,
+      .scaleSpan = 0.0f,
+      .ySink = 0.1f,
+      .fadeEnd = 660.0f,
+      .textured = false,
+      .rigid = true,
+      .speciesAccept = {},
+      .grassFloor = 0.0f,
+      .accept = acceptSlopeRock,
+      .preAccept = preAcceptSlopeRock },
 };
 
 } // namespace

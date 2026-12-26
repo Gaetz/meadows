@@ -118,7 +118,70 @@ TEST_CASE("vegetation scatter: instance buffers are frozen (golden)") {
         h *= 1099511628211ull;
     }
     MESSAGE("scatter golden hash: " << h);
-    CHECK(h == 13799023996115356381ull);
+    CHECK(h == 16911324488944885005ull);
+}
+
+TEST_CASE("scatter: slope rocks lie on slopes, to size, no daylight below") {
+    using render::VegetationSystem;
+    const auto& rocks =
+        VegetationSystem::familyTraits(VegetationSystem::PropFamily::Rock);
+    u32 found = 0;
+    u32 fewer = 0;
+    f32 widest = 0.0f;
+    for (const u32 seed : { 1337u, 7u, 90210u, 424242u }) {
+        render::TerrainParams none;
+        none.seed = seed;
+        none.slopeRocks = 0.0f;
+        render::TerrainParams some = none;
+        some.slopeRocks = 0.4f;
+        render::TerrainParams many = none;
+        many.slopeRocks = 1.0f;
+        for (i32 c = -4; c <= 4; c += 2) {
+            const auto without = render::scatterProps(none, c, c + 3);
+            const auto partly = render::scatterProps(some, c, c + 3);
+            const auto with = render::scatterProps(many, c, c + 3);
+            for (u32 v = 0; v < VegetationSystem::kVariantCount; ++v) {
+                const bool rock = v >= rocks.first && v < rocks.end();
+                // Nothing else moves, and a bucket keeps its order: the
+                // slope rocks come after the ones it had.
+                REQUIRE(with[v].size() >= without[v].size());
+                REQUIRE((rock || with[v].size() == without[v].size()));
+                if (!without[v].empty()) {
+                    CHECK(std::memcmp(with[v].data(), without[v].data(),
+                                      without[v].size() *
+                                          sizeof(VegetationSystem::Instance)) ==
+                          0);
+                }
+                fewer += static_cast<u32>(partly[v].size() - without[v].size());
+                for (size_t i = without[v].size(); i < with[v].size(); ++i) {
+                    ++found;
+                    const Vec4 at = with[v][i].positionScale;
+                    const f32 width = at.w * 1.5f;
+                    widest = std::max(widest, width);
+                    CHECK(width >= many.slopeRockSizeMin - 0.01f);
+                    CHECK(width <= many.slopeRockSizeMax + 0.01f);
+                    const f32 slope =
+                        1.0f - render::terrain::normal(many, at.x, at.z).y;
+                    CHECK(slope <= render::terrain::kWalkableSlope);
+                    // Its root (0.3 at scale 1) is in the ground all round.
+                    for (int k = 0; k < 12; ++k) {
+                        const f32 angle = static_cast<f32>(k) * 0.5236f;
+                        const f32 x = at.x + std::cos(angle) * 0.7f * at.w;
+                        const f32 z = at.z + std::sin(angle) * 0.7f * at.w;
+                        CHECK(at.y - 0.3f * at.w <
+                              render::terrain::height(many, x, z) +
+                                  0.15f * at.w);
+                    }
+                }
+            }
+        }
+    }
+    MESSAGE("slope rocks: ", found, " at full share, ", fewer,
+            " at 0.4, widest ", widest, " m");
+    CHECK(found > 50);
+    CHECK(fewer < found * 0.55f);
+    CHECK(fewer > found * 0.25f);
+    CHECK(widest > 3.0f);
 }
 
 TEST_CASE("scatter: boulders enter the relief the water reads") {

@@ -54,11 +54,14 @@ int scatterBench(char** argv, int argc) {
     i32 radius = 4;
     bool grass = false;
     bool cliffs = false;
+    bool slopeRocks = false;
     for (int a = 7; a < argc; ++a) {
         if (std::string(argv[a]) == "--grass") {
             grass = true;
         } else if (std::string(argv[a]) == "--cliffs") {
             cliffs = true;
+        } else if (std::string(argv[a]) == "--slope-rocks") {
+            slopeRocks = true;
         } else {
             radius = std::atoi(argv[a]);
         }
@@ -128,6 +131,9 @@ int scatterBench(char** argv, int argc) {
     tp.outcropDensity = tuning.outcrops ? tuning.outcropDensity : 0.0f;
     tp.outcropScaleMin = tuning.outcropScaleMin;
     tp.outcropScaleMax = tuning.outcropScaleMax;
+    tp.slopeRocks = tuning.slopeRocks;
+    tp.slopeRockSizeMin = tuning.slopeRockSizeMin;
+    tp.slopeRockSizeMax = tuning.slopeRockSizeMax;
 
     constexpr f32 kChunk = render::TerrainSystem::kChunkSize;
     const i32 ccx = static_cast<i32>(std::floor(atX / kChunk));
@@ -215,6 +221,81 @@ int scatterBench(char** argv, int argc) {
                  kSamples, heightUs, normalUs, fieldsUs, weightsUs, forestUs,
                  zoneUs, subset.lakes.size() + subset.rivers.size(), waterUs,
                  sink);
+    }
+
+    if (slopeRocks) {
+        // The rocks lying about the slopes, by setting: how many to a
+        // hectare of slope, how wide, and where the most lie.
+        using F = Veg::PropFamily;
+        const auto& family = Veg::familyTraits(F::Rock);
+        const auto rocksOf = [&](const Veg::VariantBuckets& buckets) {
+            u32 all = 0;
+            for (u32 v = family.first; v < family.end(); ++v) {
+                all += static_cast<u32>(buckets[v].size());
+            }
+            return all;
+        };
+        u32 sloping = 0;
+        u32 probes = 0;
+        for (f32 z = minZ + 2.0f; z < minZ + span; z += 4.0f) {
+            for (f32 x = minX + 2.0f; x < minX + span; x += 4.0f) {
+                const f32 slope = 1.0f - render::terrain::normal(tp, x, z).y;
+                ++probes;
+                sloping += slope >= 0.05f &&
+                                   slope <= render::terrain::kWalkableSlope
+                               ? 1u
+                               : 0u;
+            }
+        }
+        const f32 hectares = static_cast<f32>(sloping) * 16.0f / 10000.0f;
+        LOG_INFO("slope rocks: {:.1f} ha of slope (18 to 50 degrees), {:.0f} "
+                 "% of the ground",
+                 hectares, 100.0f * static_cast<f32>(sloping) /
+                               static_cast<f32>(probes));
+        for (const f32 share : { tuning.slopeRocks, 0.6f, 1.0f }) {
+            render::TerrainParams without = tp;
+            without.slopeRocks = 0.0f;
+            render::TerrainParams with = tp;
+            with.slopeRocks = share;
+            u32 placed = 0;
+            u32 most = 0;
+            Vec2 mostAt { 0.0f };
+            vector<f32> widths;
+            for (i32 cz = ccz - radius; cz <= ccz + radius; ++cz) {
+                for (i32 cx = ccx - radius; cx <= ccx + radius; ++cx) {
+                    const auto before = render::scatterProps(without, cx, cz);
+                    const auto after = render::scatterProps(with, cx, cz);
+                    const u32 here = rocksOf(after) - rocksOf(before);
+                    placed += here;
+                    if (here > most) {
+                        most = here;
+                        mostAt = Vec2 { static_cast<f32>(cx) + 0.5f,
+                                        static_cast<f32>(cz) + 0.5f } *
+                                 kChunk;
+                    }
+                    for (u32 v = family.first; v < family.end(); ++v) {
+                        for (size_t i = before[v].size(); i < after[v].size();
+                             ++i) {
+                            widths.push_back(after[v][i].positionScale.w * 1.5f);
+                        }
+                    }
+                }
+            }
+            std::sort(widths.begin(), widths.end());
+            const auto at = [&](f32 part) {
+                return widths.empty()
+                           ? 0.0f
+                           : widths[static_cast<size_t>(
+                                 part * static_cast<f32>(widths.size() - 1))];
+            };
+            LOG_INFO("slope rocks: share {:.2f}: {} placed, {:.1f} a hectare "
+                     "of slope; width median {:.1f} m, a tenth over {:.1f} m; "
+                     "most in a chunk {} at ({:.0f}, {:.0f})",
+                     share, placed,
+                     static_cast<f32>(placed) / std::max(hectares, 0.01f),
+                     at(0.5f), at(0.9f), most, mostAt.x, mostAt.y);
+        }
+        return 0;
     }
 
     if (cliffs) {

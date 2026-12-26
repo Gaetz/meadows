@@ -5211,6 +5211,23 @@ void LandscapeScene::createConsole() {
     // stands the free camera that far out from it — where to judge the
     // scree fields and the cliffs. Asked for cliffs while playing, it
     // stands the traveler at the foot of the face instead.
+    panel.addCommand("sloperocks", [this](const str& args) -> str {
+        // sloperocks <share 0..1> [smallest largest]: the panel's "Rocks on
+        // the slopes", by script.
+        std::istringstream in { args };
+        if (!(in >> tuning.slopeRocks)) {
+            return "usage: sloperocks <0..1> [smallest largest (m)]";
+        }
+        f32 smallest = 0.0f;
+        f32 largest = 0.0f;
+        if (in >> smallest >> largest) {
+            tuning.slopeRockSizeMin = smallest;
+            tuning.slopeRockSizeMax = largest;
+        }
+        RenderTuningIo::applyRockTuning(terrainParams, tuning);
+        rocksDirty = true;
+        return "the slopes are scattered again";
+    });
     panel.addCommand("rockfield", [this](const str& args) -> str {
         i32 reach = 12;
         std::istringstream in { args };
@@ -6885,6 +6902,22 @@ void LandscapeScene::drawUi() {
             ImGui::SliderFloat("Snow sheen",
                                &tuning.snowSheen, 0.0f, 1.0f);
         }
+        if (ImGui::CollapsingHeader("Rocks on the slopes")) {
+            bool moved = false;
+            ImGui::SliderFloat("How many (0 = none)", &tuning.slopeRocks,
+                               0.0f, 1.0f, "%.2f");
+            moved |= ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::SliderFloat("Smallest (m)", &tuning.slopeRockSizeMin,
+                               0.5f, 6.0f, "%.1f");
+            moved |= ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::SliderFloat("Largest (m)", &tuning.slopeRockSizeMax, 0.5f,
+                               6.0f, "%.1f");
+            moved |= ImGui::IsItemDeactivatedAfterEdit();
+            if (moved) {
+                RenderTuningIo::applyRockTuning(terrainParams, tuning);
+                rocksDirty = true;
+            }
+        }
         // The cliff masses are part of the scatter: a change scatters
         // every chunk again, once the knob is let go.
         if (ImGui::CollapsingHeader("Cliff outcrops")) {
@@ -6902,8 +6935,8 @@ void LandscapeScene::drawUi() {
             moved |= ImGui::IsItemDeactivatedAfterEdit();
             ImGui::TextDisabled("(a mass is about 10 m wide at scale 1)");
             if (moved) {
-                RenderTuningIo::applyOutcropTuning(terrainParams, tuning);
-                outcropsDirty = true;
+                RenderTuningIo::applyRockTuning(terrainParams, tuning);
+                rocksDirty = true;
             }
         }
     });
@@ -6955,10 +6988,13 @@ void LandscapeScene::drawUi() {
     if (renderer.vegetationSystem().scannedRocks != rockScansShown) {
         applyRockSource(engine->getDevice());
     }
-    if (outcropsDirty) {
-        outcropsDirty = false;
+    if (rocksDirty) {
+        rocksDirty = false;
         renderer.vegetationSystem().regenerate(engine->getDevice(),
                                                terrainParams.seed);
+        // The boulders are solid: what is walked into follows.
+        SandboxWorldController::rebuildCollision(makeSandboxContext(),
+                                                 /*onlyIfBuilt=*/true);
     }
 
     // Edit mode: the scene switcher — a small vertical strip docked
@@ -7019,6 +7055,9 @@ void LandscapeScene::saveRenderTuning() {
     tuning.outcropDensity = this->tuning.outcropDensity;
     tuning.outcropScaleMin = this->tuning.outcropScaleMin;
     tuning.outcropScaleMax = this->tuning.outcropScaleMax;
+    tuning.slopeRocks = this->tuning.slopeRocks;
+    tuning.slopeRockSizeMin = this->tuning.slopeRockSizeMin;
+    tuning.slopeRockSizeMax = this->tuning.slopeRockSizeMax;
     RenderTuningIo::captureAtmosphere(atmos, tuning);
     data::RcTuningForm rc = data::resolveRcTuning(forms);
     RenderTuningIo::captureRcTuning(renderer, rc);
