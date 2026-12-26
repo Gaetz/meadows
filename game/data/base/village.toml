@@ -778,7 +778,7 @@ animGraph = "2b5e7d10-0000-4000-8000-0000000000f0"
 # {distance, attackRange, preferredRange, canSee, swinging, cooldown,
 # healthFraction, courage, aware}; `self` is the usual script handle
 # (self:hasTag, self:applyEffect...). This one mirrors the C++ reflexes
-# but breaks EARLIER (40% health, vs 25% from courage) — delete the
+# but breaks LATER (5% health, vs 25% from courage) — delete the
 # field and the bandit reverts to pure C++.
 brainScript = '''
 return function(s)
@@ -786,7 +786,7 @@ return function(s)
   if s.swinging then return "strike" end
   if not s.canSee then return "approach" end
   if s.distance <= s.attackRange and s.cooldown <= 0 then return "strike" end
-  if s.distance <= s.preferredRange then return "strafe" end
+  if s.distance <= s.preferredRange and s.cooldown > 0 then return "strafe" end
   return "approach"
 end
 '''

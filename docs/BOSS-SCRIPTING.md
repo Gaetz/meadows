@@ -18,8 +18,8 @@
 > aware, targetOpen}. `"heavy"` = frapper en chargeant le coup lourd (le
 > C++ le choisit seul quand `targetOpen` : cible prostrée, fenêtre critique). Les événements `OnHitTaken`/`OnStagger`/`OnParried` partent
 > sur le bus depuis les deux chemins de dégâts. **L'exemple vivant : le
-> Bandit de village.toml** — même réflexes que le C++ mais il craque à
-> 40 % de santé ; supprimer le champ le rend au C++ pur.
+> Bandit de village.toml** — mêmes réflexes que le C++ mais il ne
+> craque qu'à 5 % de santé ; supprimer le champ le rend au C++ pur.
 
 ## Le problème, et l'intuition du dev
 

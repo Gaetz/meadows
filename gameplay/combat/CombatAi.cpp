@@ -23,8 +23,9 @@ CombatMove chooseCombatMove(const CombatSituation& s) {
         return s.targetOpen ? CombatMove::Heavy : CombatMove::Strike;
     }
     // In the band but the attack is cooling: circle instead of standing
-    // like a training dummy.
-    if (s.distance <= s.preferredRange) {
+    // like a training dummy. Ready, he steps in: the circle runs just out
+    // of reach, and a target that stands still would never be struck.
+    if (s.distance <= s.preferredRange && s.cooldownSeconds > 0.0f) {
         return CombatMove::Strafe;
     }
     return CombatMove::Approach;

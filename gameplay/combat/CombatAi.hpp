@@ -18,7 +18,7 @@ namespace gameplay {
 enum class CombatMove : u8 {
     Approach, // close in on the target (or investigate its last spot)
     Strike,   // in range, ready (or mid-swing): stand and deliver
-    Strafe,   // in the preferred band, attack cooling: orbit the target
+    Strafe,   // in the preferred band while the attack cools: orbit the target
     Flee,     // too hurt for this fight: run
     Heavy     // Strike, but charge a heavy (the execution of a prone target)
 };

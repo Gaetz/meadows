@@ -371,8 +371,6 @@ Leçons, chacune payée :
 - Vêtements ajustés, barbes, coiffures d'époque (celles du pack sont
   contemporaines), expressions du visage.
 - Le bruit de pas du joueur suit la distance (`strideLength`), pas ses pieds.
-- Un bandit prêt à frapper peut tourner sans fin autour d'un joueur immobile
-  (`chooseCombatMove`) : relevé, non corrigé.
 
 **Pour le rendu**
 - Bords de cheveux durs ; pas de carte

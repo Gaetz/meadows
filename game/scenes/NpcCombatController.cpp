@@ -598,6 +598,7 @@ void NpcCombatController::strafe(f32 dt, const NpcContext& ctx, Npc& npc,
                                  const Vec3& toTarget, f32 targetDistance,
                                  f32 attackRange, f32 reach) {
     npc.path.clear();
+    npc.repathTimer = 0.0f; // whatever comes next walks at once
     // Orbit the target: a tangent direction whose side is
     // picked by entity-id parity (stable per NPC — two
     // bandits circle opposite ways) plus a radial drift

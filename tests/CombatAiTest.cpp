@@ -27,6 +27,12 @@ TEST_CASE("the combat move follows range, cooldown, sight and courage") {
     s.distance = 2.6f;
     CHECK(chooseCombatMove(s) == CombatMove::Strafe);
 
+    // Ready again there, out of reach: step in, for the circle runs just
+    // out of reach of a target that stands still.
+    s.cooldownSeconds = 0.0f;
+    CHECK(chooseCombatMove(s) == CombatMove::Approach);
+    s.cooldownSeconds = 1.0f;
+
     // Beyond the band: close in (cooling or not).
     s.distance = 6.0f;
     CHECK(chooseCombatMove(s) == CombatMove::Approach);
