@@ -145,6 +145,8 @@ void GameHud::updateHudModel(const HudContext& ctx) {
                            !line.empty());
         }
     }
+    ctx.ui.setBool("hud", "energySpent", ctx.exhausted);
+    ctx.ui.setBool("hud", "energyRefused", ctx.attackRefused);
     // The charge gauge (bow draw / heavy swing), bottom center.
     ctx.ui.setBool("hud", "chargeVisible", ctx.bowCharge >= 0.0f);
     ctx.ui.setNumber("hud", "chargePct",

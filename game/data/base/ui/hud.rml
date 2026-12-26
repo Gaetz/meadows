@@ -46,7 +46,7 @@
 			</div>
 		</div>
 		<div class="stat">
-			<div class="bar energy" data-style-width="energyBarPct + '%'">
+			<div class="bar energy" data-class-spent="energySpent" data-class-refused="energyRefused" data-style-width="energyBarPct + '%'">
 				<div class="fill" data-style-width="energyFillPct + '%'"/>
 				<div class="bonus" data-style-left="energyFillPct + '%'" data-style-width="energyBonusPct + '%'"/>
 				<div class="malus" data-style-left="energyMalusLeft + '%'" data-style-width="energyMalusPct + '%'"/>

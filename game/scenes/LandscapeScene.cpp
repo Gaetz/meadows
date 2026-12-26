@@ -3430,6 +3430,7 @@ void LandscapeScene::createGameUi(rhi::Device& device) {
                        "spellName", "reading0", "reading1", "reading2",
                        "reading3", "reading4", "reading5" },
           .bools = { "promptVisible", "talkVisible", "chargeVisible",
+                     "energySpent", "energyRefused",
                      "spellVisible", "readingVisible", "readingHas1",
                      "readingHas2", "readingHas3", "readingHas4",
                      "readingHas5" },
@@ -3884,6 +3885,8 @@ HudContext LandscapeScene::makeHudContext() {
         makeEvalContext(),
         screenStack,
         playerController.chargeGauge(), // The bow draw / heavy charge gauge
+        playerController.exhausted(),
+        playerController.attackRefused(),
         gameTuning.feel.hudStatPointsScale, // vitals-bar scale
         spiritDirector.currentSpellName(forms, texts), // the spell line over the vitals
         spiritDirector.readingLines(),

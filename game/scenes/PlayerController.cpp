@@ -45,6 +45,9 @@ namespace {
 // (The unencumbered adventurer is deliberately brisk; encumbrance
 // will pull it back down when the utility pass lands.)
 
+// How long the HUD shows that an attack was refused, seconds. [cpp-tuning]
+constexpr f32 kRefusalShown = 0.45f;
+
 // Skills-by-use: the player's activations opt into the usage-event channel
 // (OnAbilityUsed -> skill XP + open quest vocabulary).
 gameplay::AbilityContext playerAbilityContext(const PlayerContext& ctx) {
@@ -87,6 +90,9 @@ const data::WeaponForm* PlayerController::equippedWeapon(
 void PlayerController::pressAttack(const PlayerContext& ctx) {
     attackBuffer_ = tryAttack(ctx) ? 0.0f
                                    : ctx.gameTuning.combat.attackBufferSeconds;
+    if (attackBuffer_ > 0.0f && exhausted_) {
+        refusedSeconds_ = kRefusalShown;
+    }
 }
 
 void PlayerController::updateAttackBuffer(f32 dt, const PlayerContext& ctx) {
@@ -858,6 +864,17 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
             ctx.gameTags, gameplay::tags::Sneaking, sneaking_);
     }
     const bool staggered = body.reeling;
+    exhausted_ = false;
+    if (ctx.playerEntity.is_alive()) {
+        const auto tag = ctx.gameTags.find(gameplay::tags::Exhausted);
+        exhausted_ = tag && ctx.playerEntity.get<gameplay::AbilitySystem>()
+                                .tags.has(*tag);
+    }
+    refusedSeconds_ = glm::max(refusedSeconds_ - dt, 0.0f);
+    if (frame.rangedWeapon && exhausted_ &&
+        ctx.actions->pressed(input, InputAction::Attack)) {
+        refusedSeconds_ = kRefusalShown;
+    }
     // THE action decision — every exclusion (guard vs swing,
     // stagger, bow draw, dodge) lives in gameplay::decidePlayerAction;
     // nothing below re-derives one. A dead player stays Idle (the old
@@ -1079,12 +1096,14 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     }
 
     // Overencumbered = no sprint, no jump (STATS.md §3 Utility).
-    // No sprint behind a raised guard either.
+    // No sprint behind a raised guard either, nor out of energy: on what
+    // trickles back it would run for ever, and every attack be refused.
     const bool sprinting = moving &&
                            (scriptSprint_ ||
                             ctx.actions->down(input,
                                               InputAction::SprintDodge)) &&
-                           energy > 1.0f && !ctx.overencumbered &&
+                           energy > 1.0f && !exhausted_ &&
+                           !ctx.overencumbered &&
                            !blocking && body.canSprint;
     // Crouched, the base pace is the sneakSpeed stat instead of the jog.
     const f32 pace = sneaking_ ? sneakSpeed : jog;

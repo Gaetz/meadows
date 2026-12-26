@@ -320,7 +320,10 @@ empty. `comfortableSleepHours` (8) of sleep restore it whole; less gives
 
 ## 4. Combat model `[6 subset]`
 
-- Attacks/actions (except move & parry) cost energy; at 0 energy, no action.
+- Attacks/actions (except move & parry) cost energy; at 0 energy, no action:
+  `State.Exhausted` refuses attack, dodge and **sprint** until a fifth of the
+  energy is back. The HUD bar turns orange meanwhile, and lights up when an
+  attack is asked for and refused.
   Energy regen halves while parrying.
 - **Sneak** (decided 2026-07-12, implemented): a toggle that crouches the
   character to half height. Moving while sneaked drains energy (3/s, the

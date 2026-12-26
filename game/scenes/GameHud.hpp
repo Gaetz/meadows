@@ -73,6 +73,10 @@ struct HudContext {
     // The charge gauge — bow draw or heavy swing (0..1 while charging,
     // < 0 = hidden).
     f32 bowCharge;
+    // The energy bar says that it is spent, and that an attack was refused
+    // for it (PlayerController).
+    bool exhausted;
+    bool attackRefused;
     // Vitals-bar scale — stat points per 1% of the bar container
     // (PlayerFeelTuningForm.hudStatPointsScale, filled by the scene).
     f32 hudStatPointsScale;
