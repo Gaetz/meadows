@@ -247,6 +247,31 @@ TEST_CASE("map bake: cache, overview, slices, streamer and content hash") {
 // The production recipe: continent ground on, so the maps read their
 // lines. The continent ground (minutes to erode) stays in the temp
 // cache between runs, keyed like the game's; the maps are baked afresh.
+TEST_CASE("two worlds in the making write to their own folders") {
+    const auto root =
+        std::filesystem::temp_directory_path() / "meadows-worlds-test";
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    const auto cacheBefore = masterNetworkCacheDir(0);
+    setMasterNetworkCacheDirs(
+        [root](u32 seed) { return root / std::to_string(seed); });
+    for (const u32 seed : { 90210u, 90211u }) {
+        std::filesystem::create_directories(root / std::to_string(seed), ec);
+        const TileBakeParams params = maptest::gameLikeParams(seed);
+        computeMasterNetwork(ProceduralControls { params.controls },
+                             params.macro, params.network, 0, 0);
+        u32 files = 0;
+        for ([[maybe_unused]] const auto& file :
+             std::filesystem::directory_iterator {
+                 root / std::to_string(seed) }) {
+            ++files;
+        }
+        CHECK(files >= 1);
+    }
+    setMasterNetworkCacheDir(cacheBefore);
+    std::filesystem::remove_all(root, ec);
+}
+
 TEST_CASE("map seam: two neighbour maps publish the same line") {
     TileBakeParams params = maptest::gameLikeParams(1337);
     params.continent.enabled = true;
@@ -259,7 +284,7 @@ TEST_CASE("map seam: two neighbour maps publish the same line") {
     }
     // The continent ground and the master network cache where the game
     // caches them: next to the maps.
-    const auto cacheBefore = masterNetworkCacheDir();
+    const auto cacheBefore = masterNetworkCacheDir(params.worldSeed);
     setMasterNetworkCacheDir(root);
     core::JobSystem jobs;
     for (const i32 mapX : { 0, 1 }) {

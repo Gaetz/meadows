@@ -183,6 +183,13 @@ public:
     // gate with the active map. No-op when already baked or busy.
     void prefetchMap(i32 mapX, i32 mapZ);
 
+    // Bakes a map of a world nobody is in yet, through the same gate: the
+    // streamer that later makes it the active one waits for this bake, or
+    // finds it done. false = another bake holds the gate, ask again.
+    static bool bakeAhead(const render::terraingen::TileBakeParams& params,
+                          const std::filesystem::path& cacheDir,
+                          core::JobSystem& jobs, const MapStreamConfig& map);
+
     // How many times a streamer bakes its active map before it gives
     // up on the slices that wait for it.
     static constexpr u32 kMapBakeAttempts = 2;

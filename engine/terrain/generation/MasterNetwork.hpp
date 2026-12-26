@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 
 #include "engine/core/Defines.hpp"
 #include "engine/terrain/generation/TerrainGen.hpp"
@@ -174,13 +175,17 @@ MasterNetwork computeMasterNetwork(const ProceduralControls& controls,
 // network is a pure function of (params, super cell) and costs seconds
 // of analytic sampling (6-7 s per map at 6 us a sample) — paid by
 // every bake (the imprint) and every load (the far water, the spawn
-// probe) until written here once, keyed on every parameter. Set by
-// the game and the cooker to terrain-cache/<seed>; empty = the
-// in-memory memo only (tests, benches).
+// probe) until written here once, keyed on every parameter. The folder
+// is asked for by world: two worlds may be in the making at once. The
+// game answers terrain-cache/<seed>; none set, or an empty answer = the
+// in-memory memo only (tests, benches). Called from any thread.
+using WorldCacheDirFn = std::function<std::filesystem::path(u32 worldSeed)>;
+void setMasterNetworkCacheDirs(WorldCacheDirFn dirOf);
+// One folder whatever the world: the tools, which make one.
 void setMasterNetworkCacheDir(const std::filesystem::path& dir);
-// The dir set above (empty = none): the continent grounds live next to
-// the networks (ContinentGround.hpp).
-std::filesystem::path masterNetworkCacheDir();
+// The folder of a world (empty = none): the continent grounds live next
+// to the networks (ContinentGround.hpp).
+std::filesystem::path masterNetworkCacheDir(u32 worldSeed);
 
 // Master rivers of every super cell overlapping the aabb (ownership
 // by head cell — deterministic for all callers), pruned to courses

@@ -46,7 +46,7 @@ The generated world is never written to the save: it is made again from its
 **seed**. The main menu's *Sandbox mode* shows the seed of the world already
 loaded: start there at once, or ask for another one first — a number, any text
 (`Broceliande`), or a random one. A world never entered takes a few minutes to
-make, once. The same seed gives the same world on every machine; the console's `where` prints it, and
+make, once; you create your character meanwhile. The same seed gives the same world on every machine; the console's `where` prints it, and
 `newworld <seed>` starts a game in it.
 
 The save records the seed (`worldSeed`), the versions of the generators and a

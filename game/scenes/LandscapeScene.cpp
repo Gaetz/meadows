@@ -209,6 +209,7 @@ bool LandscapeScene::chooseWorld() {
         tuning.terrainSeed = newGame->seed;
         generated = true;
         newGamePending = true;
+        newLook = std::move(newGame->look);
         if (newGame->skipCreator) {
             newGamePending = false;
             bootPlayPending = true;
@@ -1179,7 +1180,7 @@ void LandscapeScene::setupWorldAndStreaming() {
     // the end of onEnter, after the start-spot heuristic).
     loadedWorldState.reset();
     visitedPlaces.clear();
-    playerLook.reset();
+    playerLook = std::exchange(newLook, std::nullopt);
     playerBody.invalidate();
     if (const auto* look = forms.find<gameplay::AppearanceForm>(
             world::kPlayerAppearanceId)) {
@@ -1492,6 +1493,7 @@ void LandscapeScene::onExit() {
     // Before the NPC teardown drops the character library it points into.
     characterBench.close(makeCharacterBenchContext());
     playerBody.destroy(device);
+    worldAhead.end(); // left by a load: its new game is off
     // The fire, the gestures and the ambient emitters die with the
     // world — while the lane, the physics and the renderer they hand
     // things back to are still alive. A reload is onExit + onEnter:
@@ -1599,6 +1601,7 @@ void LandscapeScene::update(f32 dt) {
                                   sandboxWorld.mapZ());
         }
     }
+    worldAhead.update(engine->getJobSystem());
     drainCompletions();
     // The frame's pause decisions come from the game UI; every step below
     // is gated here, in update(), never inside the phases.
@@ -2436,8 +2439,8 @@ void LandscapeScene::setSandboxMode(bool enable) {
             sandboxClock = now;
         };
         // The stage-0 networks read/written next to the map caches.
-        render::terraingen::setMasterNetworkCacheDir(
-            SandboxWorldController::cacheRoot(tuning.terrainSeed));
+        render::terraingen::setMasterNetworkCacheDirs(
+            &SandboxWorldController::cacheRoot);
         // Sandbox world: the bounded generated map. The analytic macro
         // becomes the fallback (far silhouettes agree with future
         // tiles); the streamer bakes/caches slices around the player
@@ -2845,7 +2848,9 @@ CharacterBenchContext LandscapeScene::makeCharacterBenchContext() {
         },
         [this](const str& line) { sceneConsole.execute(line); },
         [this]() -> const world::CharacterDraft* {
-            return playerLook ? &*playerLook : nullptr;
+            // Another game's character is no model for the new one.
+            return playerLook && !worldAhead.active() ? &*playerLook
+                                                      : nullptr;
         },
         [this](const world::CharacterDraft& draft) {
             playerLook = draft;
@@ -2862,6 +2867,17 @@ ChargenScreenContext LandscapeScene::makeChargenScreenContext() {
         characterBench,
         makeCharacterBenchContext(),
         [this](bool accepted) {
+            if (worldAhead.active()) {
+                worldAhead.end();
+                gameAhead.skipCreator = true;
+                if (accepted) {
+                    gameAhead.look = characterBench.draft();
+                }
+                characterBench.close(makeCharacterBenchContext());
+                newGame = std::move(gameAhead);
+                saveController.requestRestart();
+                return;
+            }
             if (accepted) {
                 playerLook = characterBench.draft();
                 playerBody.invalidate();
@@ -2882,6 +2898,19 @@ void LandscapeScene::startNewGame(const NewGame& game) {
             beginPlay(BootMode::Sandbox);
         }
         return;
+    }
+    // Out of doors, the character is made here and now: the new world is
+    // baked meanwhile, and the scene re-entered once the player is done.
+    if (!game.skipCreator && policy().snapsToTerrain) {
+        data::LandscapeTuningForm theirs = tuning;
+        theirs.terrainSeed = game.seed;
+        gameAhead = game;
+        worldAhead.begin(makeTerrainBakeParams(theirs, genTuning, &forms),
+                         SandboxWorldController::cacheRoot(game.seed));
+        if (openCharacterCreator(BootMode::Sandbox)) {
+            return;
+        }
+        worldAhead.end();
     }
     newGame = game;
     saveController.requestRestart();
@@ -5427,6 +5456,16 @@ void LandscapeScene::createConsole() {
                        ? "creator screen open"
                        : "the character base is not cooked on this machine";
         }
+        // `chargen screen done|skip|random|...`: a click on that screen.
+        if (args.starts_with("screen ")) {
+            if (!chargenScreen.active()) {
+                return "the creator screen is not open";
+            }
+            const str event = args.substr(7);
+            chargenScreen.handleEvent(makeChargenScreenContext(), "chargen",
+                                      event, {});
+            return "creator screen: " + event;
+        }
         return characterBench.command(makeCharacterBenchContext(), args);
     });
     // `fp aim <yaw> <pitch>` turns the player's look (degrees), `fp attack`
@@ -5723,12 +5762,16 @@ void LandscapeScene::createConsole() {
     });
     panel.addCommand("newworld", [this](const str& args) -> str {
         // newworld <number|name>: a new game in that world, straight into
-        // Play (no creator).
-        const auto seed = worldSeedFromText(args);
+        // Play. newworld creator <number|name>: as the menu starts it, by
+        // the character creator (`chargen screen done` ends it).
+        const str creator { "creator " };
+        const bool make = args.starts_with(creator);
+        const auto seed =
+            worldSeedFromText(make ? args.substr(creator.size()) : args);
         if (!seed) {
-            return "usage: newworld <seed: a number or a name>";
+            return "usage: newworld [creator] <seed: a number or a name>";
         }
-        startNewGame({ .seed = *seed, .skipCreator = true });
+        startNewGame({ .seed = *seed, .skipCreator = !make });
         return "new world, seed " + std::to_string(*seed);
     });
     panel.addCommand("makeitem", [this](const str& args) -> str {

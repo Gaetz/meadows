@@ -112,6 +112,13 @@ Une carte raffine son intérieur, elle ne déplace pas une traversée.
   sont gardées, voisine comprise : elle est lue avant la ligne.
 - `TerrainBakeStreamer` lit les tranches cuites, sinon lance **une** cuisson de fond
   pour tout le processus. La carte voisine se prépare à l'approche.
+- **Une nouvelle partie dans un autre monde fait d'abord créer le personnage**, dans le
+  monde qui est derrière le menu, pendant que le nouveau se cuit en fond (`WorldAhead`,
+  `TerrainBakeStreamer::bakeAhead`). La scène est reconstruite quand le joueur a fini ;
+  le voile n'attend que le reste de la cuisson. Deux mondes se fabriquent donc à la fois :
+  réseaux et continents vont chacun dans le dossier de leur graine
+  (`setMasterNetworkCacheDirs`). Depuis un intérieur, ou sans base de personnage, l'ordre
+  est l'ancien : le monde, puis le créateur.
 - Une carte absente du cache se cuit derrière un voile, qui se lève sur une carte
   complète (`takeMapLanded`), jamais sur un sol sans chemins ni bâtisses.
 - Une tranche illisible fait recuire la carte (`kMapBakeAttempts`), puis la vue
@@ -887,8 +894,8 @@ Une seule liste. Les validations en jeu sont au §5.7.
 - Champs de `WorldspaceForm` jamais lus : les brancher ou les retirer.
 - Preuve du déterminisme sur un second compilateur (`docs/DETERMINISM.md`).
 - **La première entrée dans un monde neuf** : quatre à cinq minutes sur le MacBook Air
-  (§5.6). Pistes : cuire le continent pendant la création du personnage ; mesurer les
-  92 s de l'érosion fluviale et les 27 s de synthèse ; livrer quelques mondes déjà cuits.
+  (§5.6), cachées en partie par la création du personnage (§1.1). Pistes : les 92 s de
+  l'érosion fluviale et les 27 s de synthèse ; livrer quelques mondes déjà cuits.
 
 ### 6.2 Végétation et sol
 

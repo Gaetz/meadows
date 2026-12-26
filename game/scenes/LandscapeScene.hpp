@@ -29,6 +29,7 @@
 #include "game/scenes/PlayerBody.hpp"
 #include "game/scenes/ChargenScreen.hpp"
 #include "game/scenes/NewWorldScreen.hpp"
+#include "game/WorldAhead.hpp"
 #include "game/WorldIdentity.hpp"
 #include "game/scenes/DungeonBench.hpp"
 #include "game/scenes/GameHud.hpp"
@@ -735,14 +736,19 @@ private:
     NewWorldScreenContext makeNewWorldScreenContext();
     NewWorldScreen newWorldScreen;
     // A new game in another world re-enters the scene: everything is built
-    // from the seed. Consumed by chooseWorld(); the creator then opens (or
-    // the game starts, `skipCreator`) once the veil lifts.
+    // from the seed. Consumed by chooseWorld(). The character is made first,
+    // in the world behind the menu, while the new one is baked (worldAhead);
+    // where that cannot be, the creator opens once the veil lifts.
     struct NewGame {
         u32 seed { 0 };
         bool skipCreator { false };
+        std::optional<world::CharacterDraft> look {}; // the character made
     };
     std::optional<NewGame> newGame;
+    std::optional<world::CharacterDraft> newLook; // of the game entered
     void startNewGame(const NewGame& game);
+    WorldAhead worldAhead;
+    NewGame gameAhead; // the one worldAhead is for
     bool newGamePending { false };
     bool worldPlayed { false }; // Play was entered since the scene did
     // The loaded save was made by other generators: said once the world

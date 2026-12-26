@@ -208,16 +208,34 @@ std::shared_ptr<std::atomic<bool>> mapBakeGate() {
     return gate;
 }
 
-} // namespace
+// One map bake at a time, ever, on a worker (in place without a job
+// system). false = one is under way.
+bool startMapBake(const render::terraingen::TileBakeParams& params,
+                  const std::filesystem::path& cacheDir,
+                  core::JobSystem* jobs, i32 mapX, i32 mapZ,
+                  i32 tilesPerSide) {
+    const auto baking = mapBakeGate();
+    if (baking->exchange(true)) {
+        return false;
+    }
+    const auto work = [params, cacheDir, mapX, mapZ, tilesPerSide, jobs,
+                       baking] {
+        if (!jobs || !jobs->isStopping()) {
+            bakeMap(params, mapX, mapZ, cacheDir, jobs, tilesPerSide);
+        }
+        baking->store(false);
+    };
+    if (jobs) {
+        jobs->enqueue(work);
+    } else {
+        work();
+    }
+    return true;
+}
 
-TerrainBakeStreamer::TerrainBakeStreamer(
-    const render::terraingen::TileBakeParams& bakeParams,
-    std::filesystem::path dir, core::JobSystem* jobSystem,
-    MapStreamConfig mapConfig)
-    : params { bakeParams }, cacheDir { std::move(dir) },
-      jobs { jobSystem }, map { mapConfig }, mapBaking { mapBakeGate() },
-      built { std::make_shared<
-          core::ConcurrentQueue<PublishedTile>>() } {
+// The bake params with the border lattice of their world.
+render::terraingen::TileBakeParams gridded(
+    render::terraingen::TileBakeParams params, const MapStreamConfig& map) {
     if (map.borders) {
         params.mapGrid.valid = true;
         params.mapGrid.seed = params.worldSeed;
@@ -225,6 +243,19 @@ TerrainBakeStreamer::TerrainBakeStreamer(
             params.tileSize * static_cast<f32>(map.tilesPerSide);
         params.mapGrid.seaLevel = params.macro.seaLevel;
     }
+    return params;
+}
+
+} // namespace
+
+TerrainBakeStreamer::TerrainBakeStreamer(
+    const render::terraingen::TileBakeParams& bakeParams,
+    std::filesystem::path dir, core::JobSystem* jobSystem,
+    MapStreamConfig mapConfig)
+    : params { gridded(bakeParams, mapConfig) }, cacheDir { std::move(dir) },
+      jobs { jobSystem }, map { mapConfig }, mapBaking { mapBakeGate() },
+      built { std::make_shared<
+          core::ConcurrentQueue<PublishedTile>>() } {
     std::error_code ec;
     std::filesystem::create_directories(cacheDir, ec);
     if (ec) {
@@ -485,23 +516,26 @@ void TerrainBakeStreamer::prefetchMap(i32 mapX, i32 mapZ) {
 }
 
 bool TerrainBakeStreamer::kickMapBake(i32 mapX, i32 mapZ) {
-    if (mapBaking->exchange(true)) {
-        return false; // one map bake at a time, ever
+    return startMapBake(params, cacheDir, jobs, mapX, mapZ, map.tilesPerSide);
+}
+
+bool TerrainBakeStreamer::bakeAhead(
+    const render::terraingen::TileBakeParams& worldParams,
+    const std::filesystem::path& cacheDir, core::JobSystem& jobs,
+    const MapStreamConfig& map) {
+    if (mapBakeGate()->load()) {
+        return false;
     }
-    const auto work = [params = params, cacheDir = cacheDir, mapX,
-                       mapZ, tps = map.tilesPerSide, jobsRef = jobs,
-                       baking = mapBaking] {
-        if (!jobsRef || !jobsRef->isStopping()) {
-            bakeMap(params, mapX, mapZ, cacheDir, jobsRef, tps);
-        }
-        baking->store(false);
-    };
-    if (jobs) {
-        jobs->enqueue(work);
-    } else {
-        work();
+    const render::terraingen::TileBakeParams params =
+        gridded(worldParams, map);
+    if (mapBakedAndValid(cacheDir, map.mapX, map.mapZ, map.tilesPerSide,
+                         &params)) {
+        return true;
     }
-    return true;
+    std::error_code ec;
+    std::filesystem::create_directories(cacheDir, ec);
+    return startMapBake(params, cacheDir, &jobs, map.mapX, map.mapZ,
+                        map.tilesPerSide);
 }
 
 void TerrainBakeStreamer::serviceDeferred() {

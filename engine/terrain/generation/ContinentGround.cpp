@@ -291,7 +291,8 @@ sptr<const ContinentGround> continentGroundFor(
     if (auto hit = memoFind(params.worldSeed, superX, superZ, key)) {
         return hit;
     }
-    const std::filesystem::path dir = masterNetworkCacheDir();
+    const std::filesystem::path dir =
+        masterNetworkCacheDir(params.worldSeed);
     auto ground = std::make_shared<ContinentGround>();
     bool fromDisk = false;
     if (!dir.empty()) {

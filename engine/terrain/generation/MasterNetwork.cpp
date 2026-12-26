@@ -134,12 +134,7 @@ MasterNetwork computeMasterNetworkUncached(
 
 // ---- the disk cache ------------------------------------------------
 std::mutex gCacheDirMutex;
-std::filesystem::path gCacheDir;
-
-std::filesystem::path cacheDirCopy() {
-    std::lock_guard<std::mutex> lock { gCacheDirMutex };
-    return gCacheDir;
-}
+WorldCacheDirFn gCacheDirOf;
 
 u64 networkFileKey(const ProceduralControls& controls,
                    const MacroParams& macro,
@@ -279,7 +274,8 @@ sptr<const NetworkMemo> masterNetworkFor(const ProceduralControls& controls,
     }
     auto memo = std::make_shared<NetworkMemo>();
     memo->paramsHash = paramsHash;
-    const std::filesystem::path dir = cacheDirCopy();
+    const std::filesystem::path dir =
+        masterNetworkCacheDir(controls.params().seed);
     std::filesystem::path file;
     bool fromDisk = false;
     if (!dir.empty()) {
@@ -306,13 +302,18 @@ MasterNetwork computeMasterNetwork(const ProceduralControls& controls,
     return masterNetworkFor(controls, macro, params, superX, superZ)->net;
 }
 
-void setMasterNetworkCacheDir(const std::filesystem::path& dir) {
+void setMasterNetworkCacheDirs(WorldCacheDirFn dirOf) {
     std::lock_guard<std::mutex> lock { gCacheDirMutex };
-    gCacheDir = dir;
+    gCacheDirOf = std::move(dirOf);
 }
 
-std::filesystem::path masterNetworkCacheDir() {
-    return cacheDirCopy();
+void setMasterNetworkCacheDir(const std::filesystem::path& dir) {
+    setMasterNetworkCacheDirs([dir](u32) { return dir; });
+}
+
+std::filesystem::path masterNetworkCacheDir(u32 worldSeed) {
+    std::lock_guard<std::mutex> lock { gCacheDirMutex };
+    return gCacheDirOf ? gCacheDirOf(worldSeed) : std::filesystem::path {};
 }
 
 namespace {
