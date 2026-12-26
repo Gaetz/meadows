@@ -394,7 +394,12 @@ void tickGuard(MeleeSwing& swing, bool blocking, f32 dt) {
     } else {
         swing.guardSeconds += dt;
     }
+    if (swing.guardHit >= 0.0f) {
+        swing.guardHit = swing.guardHit > 1.0f ? -1.0f : swing.guardHit + dt;
+    }
 }
+
+void noteGuardHit(MeleeSwing& swing) { swing.guardHit = 0.0f; }
 
 Mat4 guardSocketLocal() {
     // Oblique across the front: hand pulled center-low, blade rolled so

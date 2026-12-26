@@ -28,6 +28,7 @@ name = "true-adventurer-adventure"
 # SAME 65-joint skeleton, so its clips play on the UAL1 mannequin.
 "2b5e7d10-0000-4000-8000-000000000101" = "models/UAL2_Standard.glb"
 "2b5e7d10-0000-4000-8000-00000c4a2200" = "models/fp_sword.glb"
+"2b5e7d10-0000-4000-8000-00000c4a2201" = "models/fp_bow.glb"
 
 # --- World structure (chantier 2, B1) ---------------------------------------
 
@@ -727,8 +728,8 @@ type = "AnimClipForm"
 new = true
 [records.fields]
 editorId = "PlayerSwordBlock"
-asset = "2b5e7d10-0000-4000-8000-000000000101"
-animationName = "Sword_Block"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_Block"
 loop = false
 
 [[records]]
@@ -862,11 +863,245 @@ parent = "2b5e7d10-0000-4000-8000-00000c4a20f7"
 time = 0.45
 name = "HitClose"
 
+# The rest of a swordsman's motions, then an archer's. The events are the
+# moments the script names beside each clip (`marks`, `hold`, `strike`).
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2501"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a20f2"
+time = 0.3
+name = "Hold"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2502"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerSwordParry"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_Parry"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2503"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerSwordThrust"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_Thrust"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2504"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2503"
+time = 0.27
+name = "HitOpen"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2505"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2503"
+time = 0.43
+name = "HitClose"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2506"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerSwordThrustChain"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_Thrust_Chain"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2507"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2506"
+time = 0.27
+name = "HitOpen"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2508"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2506"
+time = 0.43
+name = "HitClose"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2509"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerSwordDraw"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_Draw"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a250a"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2509"
+time = 0.2
+name = "Take"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a250b"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerSwordSheathe"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2200"
+animationName = "FP_Sword_Sheathe"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a250c"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a250b"
+time = 0.66
+name = "Stow"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a250d"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerBowIdle"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2201"
+animationName = "FP_Bow_Idle"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a250e"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerBowPull"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2201"
+animationName = "FP_Bow_Pull"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a250f"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerBowLoose"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2201"
+animationName = "FP_Bow_Loose"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2510"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a250f"
+time = 0.46
+name = "ArrowOut"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2511"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a250f"
+time = 0.92
+name = "Nock"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2512"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerBowDraw"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2201"
+animationName = "FP_Bow_Draw"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2513"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2512"
+time = 0.2
+name = "Take"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2514"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2512"
+time = 0.52
+name = "ArrowOut"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2515"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2512"
+time = 0.9
+name = "Nock"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2516"
+type = "AnimClipForm"
+new = true
+[records.fields]
+editorId = "PlayerBowSheathe"
+asset = "2b5e7d10-0000-4000-8000-00000c4a2201"
+animationName = "FP_Bow_Sheathe"
+loop = false
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2517"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2516"
+time = 0.02
+name = "Unnock"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2518"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2516"
+time = 0.34
+name = "ArrowAway"
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a2519"
+type = "AnimEventForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2516"
+time = 0.64
+name = "Stow"
+
 # How a one-handed weapon is wielded: the set of every weapon that names
-# none (WeaponForm.firstPersonAnims). The guard and the blows are made for
-# the eye (tools/scripts/gen_first_person_anims.py) and shown as they are. The
-# view fields are for the one that is not, the raised block: posed to be seen
-# from outside, the hand by the hip.
+# none (WeaponForm.firstPersonAnims). Made for the eye
+# (tools/scripts/gen_first_person_anims.py) and shown as they are.
 [[records]]
 form = "2b5e7d10-0000-4000-8000-00000c4a2100"
 type = "FirstPersonAnimForm"
@@ -878,9 +1113,10 @@ block = "2b5e7d10-0000-4000-8000-00000c4a20f2"
 heavy = "2b5e7d10-0000-4000-8000-00000c4a20f5"
 eyeJoint = "Head"
 eyeOffset = [0.0, 0.08, 0.1]
-viewRaise = 35.0
-viewOffset = [0.14, 0.42, 0.5]
-strikeView = 0.3
+parry = "2b5e7d10-0000-4000-8000-00000c4a2502"
+thrust = "2b5e7d10-0000-4000-8000-00000c4a2503"
+unsheathe = "2b5e7d10-0000-4000-8000-00000c4a2509"
+sheathe = "2b5e7d10-0000-4000-8000-00000c4a250b"
 # The blade leans to the knuckles (GRIP_LEAN in the script), turned about
 # the middle of the fist.
 gripTurn = [-30.0, 0.0, 0.0]
@@ -906,6 +1142,46 @@ parent = "2b5e7d10-0000-4000-8000-00000c4a2100"
 clip = "2b5e7d10-0000-4000-8000-00000c4a20f3"
 chainClip = "2b5e7d10-0000-4000-8000-00000c4a20f7"
 order = 1
+
+# The chain ends on the point: a third cut, then the thrust out of it.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a251b"
+type = "FirstPersonAttackForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2100"
+clip = "2b5e7d10-0000-4000-8000-00000c4a20f1"
+chainClip = "2b5e7d10-0000-4000-8000-00000c4a20f6"
+order = 2
+
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a251c"
+type = "FirstPersonAttackForm"
+new = true
+[records.fields]
+parent = "2b5e7d10-0000-4000-8000-00000c4a2100"
+clip = "2b5e7d10-0000-4000-8000-00000c4a2503"
+chainClip = "2b5e7d10-0000-4000-8000-00000c4a2506"
+order = 3
+
+# How a bow is: held in the left hand, the string in the right. The set of
+# every weapon that shoots and names none.
+[[records]]
+form = "2b5e7d10-0000-4000-8000-00000c4a251a"
+type = "FirstPersonAnimForm"
+new = true
+[records.fields]
+editorId = "FirstPersonBow"
+offHand = true
+idle = "2b5e7d10-0000-4000-8000-00000c4a250d"
+pull = "2b5e7d10-0000-4000-8000-00000c4a250e"
+loose = "2b5e7d10-0000-4000-8000-00000c4a250f"
+unsheathe = "2b5e7d10-0000-4000-8000-00000c4a2512"
+sheathe = "2b5e7d10-0000-4000-8000-00000c4a2516"
+eyeJoint = "Head"
+shoulderOffset = [0.0, 0.0, 0.12]
+weaponSway = 0.25
+lookLag = 0.3
 
 [[records]]
 form = "2b5e7d10-0000-4000-8000-0000000000e6"

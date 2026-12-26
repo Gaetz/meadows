@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "data/forms/CoreForms.hpp" // WeaponForm
 #include "engine/building/Furniture.hpp"
+#include "engine/core/Hash.hpp"
 
 namespace game {
 
@@ -78,6 +80,7 @@ struct Station {
     Vec3 v;
     vector<Vec2> outline;
     f32 shade { 1.0f }; // multiplies the finish's colour
+    vector<Vec3> tones {}; // one more factor per corner; empty = none
 };
 
 // A skin over the stations, hard-edged between the sides of the outline and
@@ -122,10 +125,13 @@ void addLoft(render::MeshData& mesh, const vector<Station>& stations,
         }
         for (size_t i = 0; i < count; ++i) {
             for (size_t corner = side; corner < side + 2; ++corner) {
+                const vector<Vec3>& tones = stations[i].tones;
                 mesh.vertices.push_back(
                     { at(i, corner), normals[i],
                       { look.metalness, look.roughness },
-                      look.color * stations[i].shade });
+                      look.color * stations[i].shade *
+                          (tones.empty() ? Vec3 { 1.0f }
+                                         : tones[corner % sides]) });
             }
         }
         for (u32 i = 0; i + 1 < count; ++i) {
@@ -329,64 +335,368 @@ const core::Guid& clubMeshGuid() {
     return guid;
 }
 
-render::MeshData makeBowMesh(f32 length) {
-    const f32 half = glm::max(length, 0.6f) * 0.5f;
-    const Vec3 kWood { 0.32f, 0.21f, 0.11f };
-    const Vec3 kString { 0.85f, 0.83f, 0.78f };
-    const Vec3 kLeather { 0.34f, 0.22f, 0.12f };
+namespace {
 
-    render::MeshData mesh;
-    // Grip block at the origin.
-    addBox(mesh, { 0.0f, 0.0f, 0.0f }, { 0.02f, 0.09f, 0.03f }, kLeather);
-    // Each limb: segments sweeping up/down with a forward (+Z) belly —
-    // a shallow arc of boxes reads as a curve at this poly budget.
-    constexpr u32 kSegments = 5;
-    for (u32 side = 0; side < 2; ++side) {
-        const f32 sign = side == 0 ? 1.0f : -1.0f;
-        for (u32 i = 0; i < kSegments; ++i) {
-            const f32 t0 = static_cast<f32>(i) / kSegments;
-            const f32 t1 = static_cast<f32>(i + 1) / kSegments;
-            const f32 midT = (t0 + t1) * 0.5f;
-            const f32 y = sign * (0.09f + midT * (half - 0.09f));
-            // The belly: strongest mid-limb, back to 0 at the tip.
-            const f32 z = 0.10f * std::sin(midT * 3.14159f * 0.85f);
-            const f32 thick = glm::mix(0.016f, 0.008f, midT);
-            addBox(mesh, { 0.0f, y, z },
-                   { thick, (t1 - t0) * (half - 0.09f) * 0.55f,
-                     thick * 1.4f },
-                   kWood);
-        }
+// The bow's stave, in the plane of the shot: y up the limbs, z ahead. One
+// limb is a path of fixed length from the riser to its tip, turning toward
+// the archer as it is bent; the tip itself curls back ahead. The other limb
+// is its mirror.
+constexpr f32 kRiserHalf = 0.075f;
+constexpr u32 kLimbSteps = 44;
+
+struct LimbPoint {
+    Vec2 at { 0.0f };   // y, z
+    f32 lean { 0.0f };  // of the path, toward the archer, radians
+    f32 along { 0.0f }; // 0 at the riser, 1 at the tip
+};
+
+vector<LimbPoint> limbPath(f32 halfLength, f32 bend) {
+    const f32 step =
+        (halfLength - kRiserHalf) / static_cast<f32>(kLimbSteps);
+    vector<LimbPoint> path;
+    Vec2 at { kRiserHalf, 0.0f };
+    for (u32 i = 0; i <= kLimbSteps; ++i) {
+        const f32 s = static_cast<f32>(i) / static_cast<f32>(kLimbSteps);
+        // The limb works most where it is thin; the tip is stiff.
+        const f32 lean = bend * (1.0f - std::pow(1.0f - s, 1.7f)) - 0.07f -
+                         0.62f * glm::smoothstep(0.76f, 1.0f, s);
+        path.push_back({ at, lean, s });
+        at += Vec2 { std::cos(lean), -std::sin(lean) } * step;
     }
-    // The string: one thin box tip to tip (behind the grip, z = 0).
-    addBox(mesh, { 0.0f, 0.0f, -0.015f }, { 0.004f, half, 0.004f },
-           kString);
+    return path;
+}
+
+// Where the string is tied: a little before the end of the limb.
+Vec2 stringTie(const vector<LimbPoint>& path) {
+    return path[path.size() - 2].at;
+}
+
+// The bend at which `reached(bend)` is `wanted`, which only grows with it.
+template <typename Reached>
+f32 solveBend(f32 wanted, Reached&& reached) {
+    f32 low = 0.0f;
+    f32 high = 2.6f;
+    for (u32 i = 0; i < 40; ++i) {
+        const f32 middle = 0.5f * (low + high);
+        (reached(middle) < wanted ? low : high) = middle;
+    }
+    return 0.5f * (low + high);
+}
+
+// The bow at a pull of the string: the bend of its limbs, and the string's
+// nocking point. The string keeps its length, so the limbs come to it.
+struct BowShape {
+    vector<LimbPoint> limb;
+    Vec2 nock { 0.0f }; // y, z
+};
+
+BowShape bowShape(f32 length, f32 pull) {
+    const f32 half = glm::max(length, 0.6f) * 0.5f;
+    const f32 braced = solveBend(kBowBrace, [&](f32 bend) {
+        return -stringTie(limbPath(half, bend)).y;
+    });
+    const Vec2 rest = stringTie(limbPath(half, braced));
+    const f32 string = 2.0f * rest.x;
+    const Vec2 nock { kArrowRest,
+                      -glm::mix(kBowBrace, kBowDraw,
+                                glm::clamp(pull, 0.0f, 1.0f)) };
+    const f32 bend = solveBend(-string, [&](f32 tried) {
+        const Vec2 tie = stringTie(limbPath(half, tried));
+        return -(glm::length(tie - nock) +
+                 glm::length(Vec2 { -tie.x, tie.y } - nock));
+    });
+    return { limbPath(half, pull > 0.0f ? bend : braced), nock };
+}
+
+// A round thing between two points: a cord, a shaft.
+void addRod(render::MeshData& mesh, const Vec3& from, const Vec3& to,
+            f32 radiusFrom, f32 radiusTo, u32 sides, const Finish& finish) {
+    const Vec3 along = glm::normalize(to - from);
+    const Vec3 u = glm::normalize(glm::cross(
+        along, std::abs(along.x) < 0.9f ? kX : kY));
+    const Vec3 v = glm::cross(u, along); // u x v runs against the loft
+    addLoft(mesh,
+            { { from, u, v, ovalOutline(sides, radiusFrom, radiusFrom) },
+              { to, u, v, ovalOutline(sides, radiusTo, radiusTo) } },
+            [&](size_t) { return finish; });
+}
+
+} // namespace
+
+f32 bowStringLength(f32 length, f32 pull) {
+    const BowShape shape = bowShape(length, pull);
+    const Vec2 tie = stringTie(shape.limb);
+    return glm::length(tie - shape.nock) +
+           glm::length(Vec2 { -tie.x, tie.y } - shape.nock);
+}
+
+render::MeshData makeBowMesh(f32 length, f32 pull) {
+    // Yew: pale sapwood on the back, which stretches, dark heartwood on the
+    // belly, which is pressed. Oiled, so it has a little shine.
+    const Vec3 kSapwood { 0.47f, 0.33f, 0.17f };
+    const Vec3 kHeartwood { 0.180f, 0.088f, 0.040f };
+    const Finish kHorn { { 0.055f, 0.045f, 0.038f }, 0.30f, 0.28f };
+    const Finish kLeather { { 0.075f, 0.038f, 0.024f }, 0.0f, 1.0f };
+    const Finish kThread { { 0.105f, 0.030f, 0.022f }, 0.0f, 1.0f };
+    const Finish kLinen { { 0.58f, 0.50f, 0.36f }, 0.0f, 1.0f };
+    const Finish kServing { { 0.10f, 0.075f, 0.05f }, 0.0f, 1.0f };
+
+    const BowShape shape = bowShape(length, pull);
+    render::MeshData mesh;
+    constexpr u32 kSides = 20;
+    const Finish kWood { Vec3 { 1.0f }, 0.07f, 0.38f };
+    // The colour of the stave at a place on it: the two woods meet along a
+    // wavering line, and dark and light fibres run down its length, a little
+    // aslant. `ahead` = which way the outline's second axis runs.
+    const auto fibre = [](f32 around, f32 along, u32 salt) {
+        const auto value = [salt](i32 x, i32 y) {
+            const u32 h = core::hashU32(static_cast<u32>(x) * 0x9e3779b9u ^
+                                        static_cast<u32>(y) * 0x85ebca6bu ^
+                                        salt);
+            return static_cast<f32>(h & 0xffffu) / 65535.0f;
+        };
+        const i32 x = static_cast<i32>(std::floor(around));
+        const i32 y = static_cast<i32>(std::floor(along));
+        const f32 tx = glm::smoothstep(0.0f, 1.0f, around - std::floor(around));
+        const f32 ty = glm::smoothstep(0.0f, 1.0f, along - std::floor(along));
+        return glm::mix(glm::mix(value(x, y), value(x + 1, y), tx),
+                        glm::mix(value(x, y + 1), value(x + 1, y + 1), tx),
+                        ty);
+    };
+    const auto wood = [&](u32 corner, f32 along, f32 ahead) {
+        const f32 turn =
+            (static_cast<f32>(corner) + 0.5f) / static_cast<f32>(kSides);
+        const f32 line = (fibre(3.0f, along * 9.0f, 7u) - 0.5f) * 0.45f;
+        const f32 back = glm::smoothstep(
+            0.12f, 0.40f, std::sin(turn * 6.2831853f) * ahead + line);
+        const f32 at = turn * 20.0f + along * 2.5f;
+        const f32 fine = fibre(at, along * 5.0f, 11u);
+        const f32 broad = fibre(at * 0.35f, along * 3.0f, 23u);
+        const f32 tone = 0.55f + 0.60f * fine + 0.35f * broad;
+        // The dark fibres are redder.
+        return glm::mix(kHeartwood, kSapwood, back) * tone *
+               glm::mix(Vec3 { 1.08f, 0.94f, 0.84f }, Vec3 { 1.0f }, fine);
+    };
+    for (const f32 sign : { 1.0f, -1.0f }) {
+        vector<Station> stave;
+        vector<Station> nock;
+        const auto frameOf = [&](const LimbPoint& point) {
+            const Vec3 along { 0.0f, sign * std::cos(point.lean),
+                               -std::sin(point.lean) };
+            return Station { { 0.0f, sign * point.at.x, point.at.y }, kX,
+                             glm::cross(kX, along), {} };
+        };
+        const auto sizeAt = [](f32 s) {
+            // Half width, half depth: broad and flat at the roots, a finger
+            // thick at the tips.
+            const f32 swell = glm::smoothstep(0.0f, 0.10f, s);
+            return Vec2 { glm::mix(0.0135f, 0.0178f, swell) *
+                              glm::mix(1.0f, 0.40f, std::pow(s, 1.35f)),
+                          glm::mix(0.0150f, 0.0098f, swell) *
+                              glm::mix(1.0f, 0.62f, s) };
+        };
+        for (const LimbPoint& point : shape.limb) {
+            Station station = frameOf(point);
+            const Vec2 size = sizeAt(point.along);
+            station.outline = ovalOutline(kSides, size.x, size.y);
+            for (u32 corner = 0; corner < kSides; ++corner) {
+                station.tones.push_back(
+                    wood(corner, point.along * sign + 2.0f, sign));
+            }
+            // Handled at the root, darker where it is worked at the tip.
+            station.shade =
+                (1.0f - 0.35f * glm::smoothstep(0.82f, 0.95f, point.along)) *
+                glm::mix(0.72f, 1.0f, glm::smoothstep(0.0f, 0.16f, point.along));
+            stave.push_back(std::move(station));
+        }
+        addLoft(mesh, stave, [&](size_t) { return kWood; });
+
+        // Horn over the last of the limb, notched for the string.
+        const size_t last = shape.limb.size() - 1;
+        const f32 swells[] = { 1.30f, 1.55f, 1.05f, 1.45f, 0.0f };
+        for (size_t k = 0; k < std::size(swells); ++k) {
+            const f32 back = 2.4f - 0.75f * static_cast<f32>(k);
+            LimbPoint point = shape.limb[last];
+            const f32 step = glm::length(shape.limb[last].at -
+                                         shape.limb[last - 1].at);
+            const f32 lean = shape.limb[last - 1].lean;
+            point.lean = lean;
+            point.at -= Vec2 { std::cos(lean), -std::sin(lean) } *
+                        (step * back);
+            Station station = frameOf(point);
+            const Vec2 size = sizeAt(1.0f) * swells[k];
+            station.outline = ovalOutline(8, size.x, size.y);
+            nock.push_back(std::move(station));
+        }
+        addLoft(mesh, nock, [&](size_t) { return kHorn; });
+
+        // Bindings of waxed thread: over the root of the limb, and halfway.
+        for (const u32 at : { 1u, 14u, 15u }) {
+            vector<Station> ring;
+            for (const f32 t : { 0.0f, 0.12f, 0.5f, 0.88f, 1.0f }) {
+                const LimbPoint& a = shape.limb[at];
+                const LimbPoint& b = shape.limb[at + 1];
+                LimbPoint point { glm::mix(a.at, b.at, t * 0.75f),
+                                  glm::mix(a.lean, b.lean, t), 0.0f };
+                Station station = frameOf(point);
+                const f32 proud = t == 0.0f || t == 1.0f ? 0.95f : 1.10f;
+                const Vec2 size =
+                    sizeAt(glm::mix(a.along, b.along, t * 0.75f)) * proud;
+                station.outline = ovalOutline(kSides, size.x, size.y);
+                ring.push_back(std::move(station));
+            }
+            addLoft(mesh, ring, [&](size_t) { return kThread; });
+        }
+
+        // The string to the nocking point, thicker where it is served.
+        const Vec2 tie = stringTie(shape.limb);
+        const Vec3 end { 0.0f, sign * tie.x, tie.y };
+        const Vec3 hook { 0.0f, shape.nock.x, shape.nock.y };
+        const Vec3 served = hook + glm::normalize(end - hook) * 0.07f;
+        const auto rod = [&](const Vec3& a, const Vec3& b, f32 radius,
+                             const Finish& finish) {
+            addRod(mesh, a, b, radius, radius, 6, finish);
+        };
+        rod(end, served, 0.0014f, kLinen);
+        rod(served, hook, 0.0021f, kServing);
+    }
+
+    // The riser and its grip: leather wound over the wood, a raised cord
+    // every turn, a shelf for the arrow above the fist.
+    vector<Station> riser;
+    constexpr u32 kTurns = 11;
+    for (u32 i = 0; i <= kTurns * 2; ++i) {
+        const f32 t = static_cast<f32>(i) / static_cast<f32>(kTurns * 2);
+        const bool cord = i % 2 == 1;
+        const f32 swell = 1.0f + 0.10f * std::sin(t * 3.1415927f) +
+                          (cord ? 0.07f : 0.0f);
+        riser.push_back({ kY * glm::mix(-kRiserHalf - 0.004f,
+                                        kRiserHalf - 0.022f, t),
+                          kX, kZ,
+                          ovalOutline(kSides, 0.0150f * swell,
+                                      0.0185f * swell),
+                          cord ? 1.5f : 0.8f });
+    }
+    addLoft(mesh, riser, [&](size_t) { return kLeather; });
+    vector<Station> shelf;
+    const Vec3 shelfShape[] = { { 0.0f, 0.0f, 0.0f },
+                                { 0.001f, 0.0165f, 0.019f },
+                                { 0.016f, 0.0158f, 0.0178f },
+                                { 0.030f, 0.0145f, 0.0160f },
+                                { 0.031f, 0.0f, 0.0f } };
+    for (const Vec3& s : shelfShape) {
+        shelf.push_back({ kY * (kRiserHalf - 0.026f + s.x), kX, kZ,
+                          ovalOutline(kSides, s.y, s.z) });
+    }
+    addLoft(mesh, shelf, [&](size_t) { return kHorn; });
     return mesh;
 }
 
-const core::Guid& bowMeshGuid() {
-    static const core::Guid guid =
-        *core::Guid::fromString("a2b1ade0-0000-4000-8000-00000000501f");
-    return guid;
+const core::Guid& bowMeshGuid(u32 step) {
+    static const vector<core::Guid> guids = [] {
+        const core::Guid rest =
+            *core::Guid::fromString("a2b1ade0-0000-4000-8000-00000000501f");
+        vector<core::Guid> all { rest };
+        for (u32 i = 1; i <= kBowSteps; ++i) {
+            char text[40];
+            std::snprintf(text, sizeof(text),
+                          "a2b1ade0-0000-4000-8000-0000005b0%03x", i);
+            all.push_back(*core::Guid::fromString(text));
+        }
+        return all;
+    }();
+    return guids[std::min<size_t>(step, guids.size() - 1)];
+}
+
+u32 bowStep(f32 pull) {
+    return static_cast<u32>(std::lround(glm::clamp(pull, 0.0f, 1.0f) *
+                                        static_cast<f32>(kBowSteps)));
 }
 
 render::MeshData makeArrowMesh(f32 length) {
     const f32 total = glm::max(length, 0.3f);
-    const Vec3 kShaft { 0.45f, 0.33f, 0.18f };
-    const Vec3 kSteel { 0.62f, 0.64f, 0.68f };
-    const Vec3 kFeather { 0.82f, 0.80f, 0.72f };
+    const Finish kShaft { { 0.42f, 0.27f, 0.125f }, 0.05f, 0.45f };
+    const Finish kSteel { { 0.50f, 0.51f, 0.53f }, 1.0f, 0.28f };
+    const Finish kEdge { { 0.80f, 0.81f, 0.83f }, 1.0f, 0.16f };
+    const Finish kHorn { { 0.055f, 0.045f, 0.038f }, 0.30f, 0.28f };
+    const Finish kThread { { 0.105f, 0.030f, 0.022f }, 0.0f, 1.0f };
+    const Vec3 kGoose { 0.60f, 0.57f, 0.50f };
+    const Vec3 kBarred { 0.16f, 0.12f, 0.085f };
+    const Vec3 kCock { 0.42f, 0.075f, 0.045f };
 
     render::MeshData mesh;
-    const f32 tipLen = 0.06f;
-    // Shaft from the nock to the head.
-    addBox(mesh, { 0.0f, (total - tipLen) * 0.5f, 0.0f },
-           { 0.008f, (total - tipLen) * 0.5f, 0.008f }, kShaft);
-    // The head: a small pyramid.
-    addTip(mesh, total - tipLen, total, 0.018f, 0.018f, kSteel);
-    // Fletching: two crossed vanes near the nock.
-    addBox(mesh, { 0.0f, 0.06f, 0.0f }, { 0.030f, 0.045f, 0.003f },
-           kFeather);
-    addBox(mesh, { 0.0f, 0.06f, 0.0f }, { 0.003f, 0.045f, 0.030f },
-           kFeather);
+    const f32 headLength = 0.058f;
+    const f32 socket = total - headLength;
+    // The nock end, the shaft a little barrelled, the thread at both ends.
+    addRod(mesh, kY * 0.0f, kY * 0.013f, 0.0040f, 0.0044f, 8, kHorn);
+    addRod(mesh, kY * 0.013f, kY * (total * 0.5f), 0.0039f, 0.0045f, 8,
+           kShaft);
+    addRod(mesh, kY * (total * 0.5f), kY * (socket + 0.004f), 0.0045f,
+           0.0040f, 8, kShaft);
+    addRod(mesh, kY * 0.020f, kY * 0.030f, 0.0047f, 0.0047f, 8, kThread);
+    addRod(mesh, kY * 0.128f, kY * 0.138f, 0.0047f, 0.0047f, 8, kThread);
+    addRod(mesh, kY * (socket - 0.022f), kY * (socket - 0.004f), 0.0049f,
+           0.0049f, 8, kThread);
+
+    // The head: a forged leaf on its socket, two ground edges.
+    vector<Station> head;
+    const Vec3 headShape[] = { { -0.006f, 0.0052f, 0.0052f },
+                               { 0.010f, 0.0046f, 0.0040f },
+                               { 0.018f, 0.0100f, 0.0028f },
+                               { 0.028f, 0.0108f, 0.0025f },
+                               { 0.044f, 0.0060f, 0.0018f },
+                               { headLength, 0.0f, 0.0f } };
+    for (const Vec3& s : headShape) {
+        head.push_back({ kY * (socket + s.x), kX, kZ,
+                         { { s.y, 0.0f }, { s.y * 0.55f, s.z },
+                           { -s.y * 0.55f, s.z }, { -s.y, 0.0f },
+                           { -s.y * 0.55f, -s.z }, { s.y * 0.55f, -s.z } } });
+    }
+    addLoft(mesh, head, [&](size_t side) {
+        return side == 1 || side == 4 ? kSteel : kEdge;
+    });
+
+    // Three vanes, cut to a long curve; the odd one, square to the string,
+    // is dyed.
+    constexpr u32 kBarbs = 9;
+    for (u32 vane = 0; vane < 3; ++vane) {
+        const f32 angle = static_cast<f32>(vane) * 2.0943951f;
+        const Vec3 out { std::cos(angle), 0.0f, std::sin(angle) };
+        const Vec3 face = glm::cross(kY, out);
+        for (const f32 side : { 1.0f, -1.0f }) {
+            const u32 base = static_cast<u32>(mesh.vertices.size());
+            for (u32 i = 0; i <= kBarbs; ++i) {
+                const f32 t = static_cast<f32>(i) / static_cast<f32>(kBarbs);
+                const f32 y = glm::mix(0.028f, 0.130f, t);
+                const f32 high = 0.0042f + 0.0135f * (1.0f - t) *
+                                               glm::smoothstep(0.0f, 0.12f, t) +
+                                 0.0030f * glm::smoothstep(0.0f, 0.08f, t) *
+                                     (1.0f - t);
+                const Vec3 colour =
+                    vane == 0 ? kCock
+                              : glm::mix(kGoose, kBarred,
+                                         i % 3 == 1 ? 0.75f : 0.0f);
+                for (const f32 r : { 0.0030f, high }) {
+                    // Barbs sweep back from the quill.
+                    mesh.vertices.push_back(
+                        { kY * (y - (r - 0.003f) * 0.9f) + out * r +
+                              face * (0.0004f * side),
+                          face * side, { 0.0f, 1.0f },
+                          colour * (r > 0.0031f ? 1.0f : 0.7f) });
+                }
+            }
+            for (u32 i = 0; i < kBarbs; ++i) {
+                const u32 a = base + i * 2;
+                if (side > 0.0f) {
+                    mesh.indices.insert(mesh.indices.end(),
+                                        { a, a + 1, a + 3, a, a + 3, a + 2 });
+                } else {
+                    mesh.indices.insert(mesh.indices.end(),
+                                        { a, a + 3, a + 1, a, a + 2, a + 3 });
+                }
+            }
+        }
+    }
     return mesh;
 }
 
@@ -442,7 +752,7 @@ const core::Guid& horseMeshGuid() {
 }
 
 vector<core::Guid> runtimeMeshGuids() {
-    vector<core::Guid> guids { swordMeshGuid(), clubMeshGuid(), bowMeshGuid(),
+    vector<core::Guid> guids { swordMeshGuid(), clubMeshGuid(), bowMeshGuid(0),
                                arrowMeshGuid(), horseMeshGuid() };
     // The house furniture (building-kit.toml names these as models).
     for (u32 k = 0; k < static_cast<u32>(building::FurnitureKind::Count); ++k) {

@@ -3650,6 +3650,10 @@ reach = 12.0
 projectileSpeed = 35.0
 attackCooldown = 2.2
 model = "a2b1ade0-0000-4000-8000-00000000501f"
+material = "a2b1ade0-0000-4000-8000-000000005030"
+drawSeconds = 0.9
+sheatheSeconds = 0.8
+nockSeconds = 0.85
 ammo = "4d7a9b30-0000-4000-8000-000000000211"     # Arrow
 unremovable = true
 

@@ -7,6 +7,7 @@
 #include "engine/ecs/World.hpp" // ecs::Entity
 #include "game/InputActions.hpp" // game::ActionMap
 #include "game/Settings.hpp"     // game::Settings
+#include "gameplay/combat/WeaponCarry.hpp"
 #include "gameplay/actors/Climbing.hpp"
 #include "gameplay/actors/Swimming.hpp" // gameplay::MoveMode (D2b)
 #include "gameplay/combat/PlayerAction.hpp" // gameplay::PlayerAction
@@ -150,10 +151,11 @@ public:
     void jumpByScript() { scriptJump_ = true; }
     void sneakByScript() { scriptSneak_ = true; }
     // Holds the attack back to a full charge, then lets it go.
-    void heavyByScript(const PlayerContext& ctx) {
-        scriptHold_ = true;
-        attackNow(ctx);
-    }
+    void heavyByScript(const PlayerContext& ctx);
+    // The weapon taken out or put away, as its key does (console `fp carry`).
+    void carryByScript() { scriptCarry_ = true; }
+    // The guard held up, until told otherwise.
+    void guardByScript(bool up) { scriptGuard_ = up; }
     void turnByScript(f32 radiansPerSecond) { scriptTurn_ = radiansPerSecond; }
 
     // Per frame in Play (the scene gates on mode + body): melee on LMB,
@@ -165,9 +167,11 @@ public:
     // Idle) — the scene's viewmodel takes its timings and model from it.
     const data::WeaponForm* swingWeapon() const { return swingWeapon_; }
 
-    // R toggles drawn/sheathed; sheathed = no viewmodel, no guard, and
-    // the first LMB draws instead of swinging.
-    bool weaponDrawn() const { return weaponDrawn_; }
+    // R takes the weapon out or puts it away, in the time it takes
+    // (gameplay::WeaponCarry); away = no viewmodel, no guard, and the first
+    // LMB takes it out instead of swinging.
+    bool weaponDrawn() const { return carry_.out(); }
+    const gameplay::WeaponCarry& carry() const { return carry_; }
     // An attack as the attack key starts it (console `fp attack`: a swing
     // by script, to look at it).
     void attackNow(const PlayerContext& ctx) { pressAttack(ctx); }
@@ -188,6 +192,11 @@ public:
     // -1 when not drawing (the HUD gauge and the viewmodel arrow read
     // this).
     f32 bowCharge() const { return bowCharge_; }
+    // Seconds since the last arrow left while the next is being set, -1 =
+    // the string is ready; and whether there is one to set.
+    f32 sinceLoose() const { return sinceLoose_; }
+    bool hasArrow() const { return hasArrow_; }
+
 
     // The HUD gauge: the bow draw, else the heavy swing's charge (0..1
     // while the blade is held back), -1 when neither charges.
@@ -203,7 +212,8 @@ private:
         bool rangedWeapon { false }; // equipped weapon fires projectiles
     };
     // The stance half of the frame — R draw/sheathe (the ONLY
-    // weaponDrawn_ writer), Ctrl sneak, the action decision, the guard
+    // carry_ writer but the body's own needs), Ctrl sneak, the action
+    // decision, the guard
     // clock + State.Blocking sync, and the bow-vs-melee input dispatch.
     StanceFrame updateStance(f32 dt, const PlayerContext& ctx);
     // The locomotion half — mouselook, wish/speeds, the swim
@@ -277,6 +287,8 @@ private:
     bool scriptSneak_ { false }; // consumed
     f32 scriptTurn_ { 0.0f };
     bool scriptHold_ { false };
+    bool scriptCarry_ { false }; // consumed
+    bool scriptGuard_ { false };
     Vec3 velocity { 0.0f };  // smoothed horizontal velocity (m/s)
     f32 jumpSpeed { 5.0f };  // fallback only — the jumpPower stat drives it
     const data::WeaponForm* swingWeapon_ { nullptr };
@@ -292,7 +304,12 @@ private:
     f32 shiftHeldSeconds { 0.0f };
     f32 dodgeTimer { 0.0f };
     Vec3 dodgeDir { 0.0f };
-    bool weaponDrawn_ { true }; // R toggles; starts drawn (adventurer)
+    gameplay::WeaponCarry carry_; // starts in hand (adventurer)
+    core::Guid carried_;          // the weapon it is about
+    // An attack asked for while the hands were at something else (a weapon on
+    // its way out, an arrow on its way to the string): it starts when they
+    // are done.
+    bool attackWaits_ { false };
     // On a ladder: which one, and how far up it.
     std::optional<gameplay::LadderClimb> climb_;
     f32 climbAt_ { 0.0f };
@@ -327,6 +344,8 @@ private:
     // The bow draw (charge -1 = idle) + its drain accumulator.
     f32 bowCharge_ { -1.0f };
     f32 bowDrawAccumulator { 0.0f };
+    f32 sinceLoose_ { -1.0f };
+    bool hasArrow_ { true };
 };
 
 } // namespace game

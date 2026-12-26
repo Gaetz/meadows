@@ -561,6 +561,12 @@ projectileSpeed = 35.0
 # R7: the archer's pause between shots (was C++-hardcoded).
 attackCooldown = 2.2
 model = "a2b1ade0-0000-4000-8000-00000000501f"
+# Metal by its uv only where the mesh says so: horn and oiled wood shine a
+# little (game/WeaponMeshes).
+material = "a2b1ade0-0000-4000-8000-000000005030"
+drawSeconds = 0.9
+sheatheSeconds = 0.8
+nockSeconds = 0.85
 ammo = "4d7a9b30-0000-4000-8000-000000000211" # one Arrow per shot
 
 # The arrow ITEM: consumed per shot, recovered by walking over a planted

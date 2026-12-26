@@ -96,6 +96,12 @@ struct WeaponForm : ItemForm {
     // AI pause between attacks, seconds.
     // 0 = the C++ fallback (2.2 ranged / 1.6 melee) for unmodded weapons.
     f32 attackCooldown { 0.0f };
+    // The player's hands: taking the weapon out, putting it away; a bow's
+    // next arrow on the string (projectileSpeed > 0). Seconds. Nothing is
+    // struck, parried or shot meanwhile. 0 = at once.
+    f32 drawSeconds { 0.6f };
+    f32 sheatheSeconds { 0.7f };
+    f32 nockSeconds { 0.8f };
     // `upgradesTo` names the next tier the forge dialogue swaps a
     // follower's base-kit item for (§2.2: Forms never mutate — an upgrade
     // IS a different Form).
@@ -135,6 +141,9 @@ struct WeaponForm : ItemForm {
         REFLECT_FIELD(projectileSpeed)
         REFLECT_FIELD(ammo)
         REFLECT_FIELD(attackCooldown)
+        REFLECT_FIELD(drawSeconds)
+        REFLECT_FIELD(sheatheSeconds)
+        REFLECT_FIELD(nockSeconds)
         REFLECT_FIELD(upgradesTo)
         REFLECT_FIELD(firstPersonAnims)
     REFLECT_END()

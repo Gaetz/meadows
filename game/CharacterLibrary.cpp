@@ -23,10 +23,11 @@ namespace {
 // Where a closed right hand holds a handle, from its wrist: most of the way
 // to the knuckles, on the palm's side. The rig rests unrotated, so the
 // hand joint's axes are the model's.
-Vec3 fistCentre(const anim::Skeleton& skeleton) {
-    const i32 joints[3] = { skeleton.findJoint("index_01_r"),
-                            skeleton.findJoint("middle_01_r"),
-                            skeleton.findJoint("pinky_01_r") };
+Vec3 fistCentre(const anim::Skeleton& skeleton, bool left) {
+    const str side = left ? "_l" : "_r";
+    const i32 joints[3] = { skeleton.findJoint("index_01" + side),
+                            skeleton.findJoint("middle_01" + side),
+                            skeleton.findJoint("pinky_01" + side) };
     Vec3 knuckle[3];
     for (int i = 0; i < 3; ++i) {
         if (joints[i] < 0) {
@@ -36,7 +37,8 @@ Vec3 fistCentre(const anim::Skeleton& skeleton) {
             skeleton.joints[static_cast<size_t>(joints[i])].bindPosition;
     }
     const Vec3 across = knuckle[0] - knuckle[2];
-    const Vec3 palm = glm::cross(across, knuckle[1]);
+    const Vec3 palm = left ? glm::cross(knuckle[1], across)
+                           : glm::cross(across, knuckle[1]);
     if (glm::length(palm) < 1.0e-8f) {
         return Vec3 { 0.0f };
     }
@@ -142,11 +144,16 @@ CharacterAssets* CharacterLibrary::load(assets::AssetDatabase& assetDb,
         const anim::RetargetMap map =
             world::resolveRetargetMap(forms, *gripRig, loaded->reference);
         loaded->hips = anim::retargetHips(*gripRig, loaded->reference, map);
-        loaded->weaponHandFrame =
-            glm::translate(Mat4 { 1.0f }, fistCentre(loaded->reference)) *
-            glm::mat4_cast(anim::retargetSourceFrame(
-                *gripRig, loaded->reference, map,
-                loaded->reference.findJoint("hand_r")));
+        const auto frameOf = [&](bool left) {
+            return glm::translate(Mat4 { 1.0f },
+                                  fistCentre(loaded->reference, left)) *
+                   glm::mat4_cast(anim::retargetSourceFrame(
+                       *gripRig, loaded->reference, map,
+                       loaded->reference.findJoint(left ? "hand_l"
+                                                        : "hand_r")));
+        };
+        loaded->weaponHandFrame = frameOf(false);
+        loaded->offHandFrame = frameOf(true);
     } else {
         LOG_WARN("character base {}: no grip rig, weapons will sit askew in "
                  "the hand", look.base.toString());

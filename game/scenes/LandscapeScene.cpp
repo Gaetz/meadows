@@ -532,8 +532,13 @@ void LandscapeScene::createRenderResources(rhi::Device& device) {
     // BanditClub's `model` points at in data.
     meshCache->injectProcedural(swordMeshGuid(), makeSwordMesh(kSwordBladeLength));
     meshCache->injectProcedural(clubMeshGuid(), makeClubMesh(0.8f));
-    meshCache->injectProcedural(bowMeshGuid(), makeBowMesh(1.3f));   // A7
-    meshCache->injectProcedural(arrowMeshGuid(), makeArrowMesh(0.6f));
+    for (u32 step = 0; step <= kBowSteps; ++step) {
+        meshCache->injectProcedural(
+            bowMeshGuid(step),
+            makeBowMesh(kBowLength, static_cast<f32>(step) /
+                                        static_cast<f32>(kBowSteps)));
+    }
+    meshCache->injectProcedural(arrowMeshGuid(), makeArrowMesh(kArrowLength));
     // The pony — the "Poney" FurnitureForm's `model` points here.
     meshCache->injectProcedural(horseMeshGuid(), makeHorseMesh(1.2f));
     // The house furniture — what building-kit.toml's models point at.
@@ -2072,9 +2077,9 @@ void LandscapeScene::extractFx() {
     snapshot.skinned.clear();
     const size_t firstWeapon = snapshot.meshes.size();
     npcDirector.extract(snapshot);
+    projectileDirector.extract(snapshot); // Arrows in flight/planted
     resolveMeshMaterials(forms, snapshot, firstWeapon);
     characterBench.extract(snapshot);
-    projectileDirector.extract(snapshot); // Arrows in flight/planted
 }
 
 void LandscapeScene::extractViewmodel() {
@@ -2108,10 +2113,12 @@ void LandscapeScene::extractViewmodel() {
     const data::WeaponForm& weapon = *shown;
     const gameplay::SwingTiming timing = gameplay::swingTimingOf(weapon);
     const auto& swing = playerEntity.get<gameplay::MeleeSwing>();
-    // A raised guard shows the parry pose (sword oblique across the
-    // front); otherwise the socket follows the swing arc.
-    // In the animated hand where the body is drawn; on the simulated
-    // socket otherwise (no character base on this machine).
+    // In the animated hand where the body is drawn, and only once that hand
+    // has it. Otherwise (no character base on this machine) on the simulated
+    // socket: a raised guard shows the parry pose, a swing its arc.
+    if (playerBody.handEmpty()) {
+        return;
+    }
     const std::optional<Mat4> inHand = playerBody.weaponSocketFromEye();
     const Mat4 pose =
         inHand ? *inHand
@@ -2129,14 +2136,26 @@ void LandscapeScene::extractViewmodel() {
         held.fromEye = true;
         held.eyeTransform = fromEye;
     };
-    const WeaponVisual visual = weaponVisual(weapon);
-    hold(visual.model, visual.material, pose);
-    resolveMeshMaterials(forms, snapshot, snapshot.meshes.size() - 1);
-    // While the bow is drawn, a nocked arrow rides the viewmodel
-    // and slides BACK with the charge — Rx(-90°)
-    // turns the +Y shaft toward -Z (the aim direction).
+    WeaponVisual visual = weaponVisual(weapon);
+    // The bow bends as it is drawn: one mesh per step of the way. A mod's own
+    // model stays as it is made.
     const f32 charge = playerController.bowCharge();
-    if (charge >= 0.0f) {
+    if (visual.model == bowMeshGuid()) {
+        visual.model = bowMeshGuid(
+            bowStep(inHand ? playerBody.stringPull() : charge));
+    }
+    const size_t first = snapshot.meshes.size();
+    hold(visual.model, visual.material, pose);
+    if (inHand) {
+        if (const std::optional<Mat4> arrow = playerBody.arrowFromEye()) {
+            hold(arrowMeshGuid(), weaponSteelGuid(), *arrow);
+        }
+    }
+    resolveMeshMaterials(forms, snapshot, first);
+    // Without the body, a nocked arrow rides the viewmodel and slides BACK
+    // with the charge — Rx(-90°) turns the +Y shaft toward -Z (the aim
+    // direction).
+    if (!inHand && charge >= 0.0f) {
         const Mat4 arrowLocal =
             glm::translate(Mat4 { 1.0f },
                            Vec3 { 0.13f, -0.30f,
@@ -2767,8 +2786,16 @@ void LandscapeScene::updatePlayerBody(f32 dt) {
                 : wieldedWeapon(forms, playerEntity, playerWeapon);
         const bool drawn = playerController.weaponDrawn() && weapon &&
                            weapon != fistsWeapon;
-        const bool ranged = weapon && weapon->projectileSpeed > 0.0f;
-        frame.weapon = drawn && !ranged ? weapon : nullptr;
+        frame.weapon = drawn ? weapon : nullptr;
+        frame.carry = playerController.carry();
+        if (weapon && weapon->projectileSpeed > 0.0f) {
+            frame.pull = playerController.bowCharge();
+            frame.nocking = playerController.sinceLoose() < 0.0f
+                                ? -1.0f
+                                : playerController.sinceLoose() /
+                                      glm::max(weapon->nockSeconds, 1.0e-3f);
+            frame.arrow = playerController.hasArrow();
+        }
         playerBody.wield(makePlayerBodyContext(), frame.weapon);
         frame.trail = gameTuning.feel.bladeTrail;
         if (playerEntity.has<gameplay::MeleeSwing>()) {
@@ -5398,6 +5425,24 @@ void LandscapeScene::createConsole() {
             playerController.driveByScript(axis, sprint != 0);
             return "usage: fp move <right -1..1> <ahead -1..1> [sprint 0|1]";
         }
+        if (verb == "carry") {
+            playerController.carryByScript();
+            return "the weapon goes out, or away";
+        }
+        if (verb == "guard") {
+            i32 up = 0;
+            in >> up;
+            playerController.guardByScript(up != 0);
+            return up != 0 ? "guard up" : "guard down";
+        }
+        // A blow caught on the guard, without anyone to deal it.
+        if (verb == "parry") {
+            if (playerEntity.is_alive()) {
+                gameplay::noteGuardHit(
+                    playerEntity.get_mut<gameplay::MeleeSwing>());
+            }
+            return "clang";
+        }
         if (verb == "jump") {
             playerController.jumpByScript();
             return "";
@@ -5457,7 +5502,8 @@ void LandscapeScene::createConsole() {
             in >> slot >> seconds;
             return playerBody.hold(slot, seconds)
                        ? (slot.empty() ? "let go" : "held")
-                       : "usage: fp hold idle|block|heavy|<attack>[c] <seconds>";
+                       : "usage: fp hold idle|block|parry|heavy|thrust|draw|"
+                         "sheathe|pull|loose|<attack>[c] <seconds>";
         }
         if (verb == "clip") {
             str slot;
@@ -5477,10 +5523,10 @@ void LandscapeScene::createConsole() {
         }
         return "fp aim <yaw> <pitch> | fp attack | fp heavy | "
                "fp move <right> <ahead> [sprint] | fp jump | fp sneak | "
-               "fp turn <degrees/s> | "
+               "fp turn <degrees/s> | fp carry | fp guard <0|1> | fp parry | "
                "fp weapon <Name|none> | "
                "fp view <deg> <left> <up> <ahead> <strike> | "
-               "fp clip idle|attack|heavy|block <AnimationName> | "
+               "fp clip attack|<slot of fp hold> <AnimationName> | "
                "fp hold [slot] [seconds]";
     });
     panel.addCommand("dungeonview", [this](const str& args) -> str {

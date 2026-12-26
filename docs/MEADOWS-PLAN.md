@@ -32,7 +32,7 @@ Trois conséquences pour chaque chantier :
 
 | Chantier | État | Journal |
 |---|---|---|
-| **PERSONNAGES** — corps et têtes générés (base MakeHuman CC0), retargeting, créateur, corps du joueur en première personne, animations | 🔨 **EN COURS** (branche `chantier-personnages`). Les 12 briques sont écrites ; depuis : bras et corps entier en vue subjective, épée et coups faits maison, enchaînements, marche/footing/course mélangés, pieds sur le relief, saut, accroupi. **Reste** : l'écran du créateur n'a jamais été joué ; revue des curseurs extrêmes ; garde et arc encore sur des clips vus de l'extérieur | `docs/PERSONNAGES.md` |
+| **PERSONNAGES** — corps et têtes générés (base MakeHuman CC0), retargeting, créateur, corps du joueur en première personne, animations | 🔨 **EN COURS** (branche `chantier-personnages`). Les 12 briques sont écrites ; depuis : bras et corps entier en vue subjective, épée et coups faits maison, enchaînements, marche/footing/course mélangés, pieds sur le relief, saut, accroupi, garde et parade, estoc, dégainer et rengainer, arc. **Reste** : l'écran du créateur n'a jamais été joué ; revue des curseurs extrêmes | `docs/PERSONNAGES.md` |
 | **DONJONS v2** — cinq thèmes en données, vrais vides, échelles, kit de pièces, posés sur la carte | ✅ Passe close et fusionnée le 2026-12-21/22. **Jamais joué de bout en bout** ; différés classés par effet sur le jeu | `docs/DUNGEON-GEN.md` §8.9 |
 | **BÂTI** — bâtiments et ruines générés, intérieurs, villages, hameaux | 🔨 Briques B0 à B7 livrées, hameaux et leurs bâtisses compris ; pas de clôture écrite. Hors périmètre, notés : habitants, butin, villes et ports, ruines isolées, chapelles et moulins | `docs/BATI.md` |
 | **PAYSAGE** — génération du terrain : zones, points d'intérêt, continents, eau, chemins et sites | 🔨 Livré jusqu'à Z5 (chemins, villages, gués, coutures entre cartes, une graine = un monde sur toute plateforme), bake v172 validé en jeu ; pas de clôture écrite. Ponts, villes, ports : rien de bâti | `docs/PAYSAGE.md`, travail ouvert §6 |
@@ -147,7 +147,7 @@ l'air, reflets du ciel sur les matières, exposition locale.
 ### C. Personnages et animation
 Fait : graphes en données, mélange d'allures, couches par os, pieds au sol, IK
 des bras, retargeting, événements, armes attachées.
-- Garde, arc, estoc, coup vertical, dégainer, en vue subjective.
+- Coup vertical et armes à deux mains, en vue subjective.
 - PNJ : saut, accroupi, regard vers l'interlocuteur.
 - Visages : expressions, bouche en dialogue. Ragdoll. Cadence d'animation
   réduite au loin.

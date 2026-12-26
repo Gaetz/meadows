@@ -195,8 +195,8 @@ void ProjectileDirector::extract(RenderSnapshot& out) const {
             rotation = glm::angleAxis(std::acos(cosA), axis);
         }
         // The nock trails: shift back so the TIP sits at `position`.
-        const Vec3 base = arrow.position - dir * 0.55f;
-        out.meshes.push_back({ arrowMeshGuid(), core::Guid {},
+        const Vec3 base = arrow.position - dir * (kArrowLength - 0.05f);
+        out.meshes.push_back({ arrowMeshGuid(), weaponSteelGuid(),
                                glm::translate(Mat4 { 1.0f }, base) *
                                    glm::mat4_cast(rotation) });
     }

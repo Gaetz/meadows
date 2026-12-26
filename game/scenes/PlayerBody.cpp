@@ -20,6 +20,7 @@
 #include "engine/core/Log.hpp"
 #include "engine/core/Math.hpp" // kPi
 #include "engine/rhi/Device.hpp"
+#include "game/WeaponMeshes.hpp"       // the bow's measures
 #include "game/scenes/NpcDirector.hpp" // kSwordGrip, RigData
 #include "gameplay/actors/CharacterForms.hpp"
 #include "world/scene/AnimBridge.hpp" // resolveRetargetMap
@@ -35,6 +36,8 @@ constexpr u64 kPlayerBodyId = 0xC4A2AC70B0D10000ull;
 constexpr f32 kBodyBack = 0.10f;
 constexpr f32 kStateFade = 0.25f; // seconds from one clip to the next
 constexpr f32 kGuardFade = 0.14f; // a guard is raised in a hurry
+constexpr f32 kParryFade = 0.03f; // a shock and a release have no ease
+constexpr f32 kLooseFade = 0.05f;
 // The blade's smear: how finely the strike is recorded (keys a second), how
 // long it is, how far it outlives the strike (seconds).
 constexpr f32 kTrailRate = 240.0f;
@@ -47,8 +50,22 @@ constexpr f32 kShowsCharge = 0.15f;
 // The end of the heavy's wind-up, clip seconds, is drawn out over the charge:
 // a blade held back is never quite still.
 constexpr f32 kChargeDraw = 0.29f;
-// The set of a weapon that names none.
-constexpr const char* kDefaultSet = "FirstPersonOneHanded";
+// The set of a weapon that names none, and of a bow that does.
+constexpr const char* kDefaultSets[2] = { "FirstPersonOneHanded",
+                                          "FirstPersonBow" };
+// Faster over the ground than this, an attack from rest is the thrust, m/s.
+constexpr f32 kRunsThrough = 6.4f;
+// A bow in the left fist: its limbs along the thumb, the target along the
+// fingers (game/WeaponMeshes: +y the upper limb, +z the target).
+const Mat4 kBowGrip { Vec4 { -1.0f, 0.0f, 0.0f, 0.0f },
+                      Vec4 { 0.0f, 0.0f, 1.0f, 0.0f },
+                      Vec4 { 0.0f, 1.0f, 0.0f, 0.0f },
+                      Vec4 { 0.0f, 0.0f, 0.0f, 1.0f } };
+// The arrow lies on the shelf, against the left side of the bow, m.
+constexpr f32 kArrowAside = 0.019f;
+constexpr f32 kStringRate = 16.0f; // 1/s: the hand takes hold of the string
+// Held drawn, the arms tremble: more by the second, up to this, m.
+constexpr f32 kMostTremble = 0.0035f;
 // The joint by which a rig says where its first-person clips are seen from.
 constexpr const char* kAuthoredEye = "fp_eye";
 // The graph the base layer plays: the characters'.
@@ -202,7 +219,7 @@ bool PlayerBody::fetchClip(const PlayerBodyContext& ctx, const core::Guid& id,
                  form ? form->editorId : id.toString());
         return false;
     }
-    // The authored strike, else the one its blade shows.
+    // The authored moments; of the strike, else, the one its blade shows.
     f32 open = -1.0f;
     f32 close = -1.0f;
     data::childrenOf<data::AnimEventForm>(
@@ -211,8 +228,24 @@ bool PlayerBody::fetchClip(const PlayerBodyContext& ctx, const core::Guid& id,
                 open = event.time;
             } else if (event.name == "HitClose") {
                 close = event.time;
+            } else if (event.name == "Hold") {
+                out.holdFrom = event.time;
+            } else if (event.name == "Take") {
+                out.take = event.time;
+            } else if (event.name == "Stow") {
+                out.stow = event.time;
+            } else if (event.name == "ArrowOut" || event.name == "Unnock") {
+                out.arrow.emplace_back(event.time, ArrowPlace::Hand);
+            } else if (event.name == "Nock") {
+                out.arrow.emplace_back(event.time, ArrowPlace::String);
+            } else if (event.name == "ArrowAway") {
+                out.arrow.emplace_back(event.time, ArrowPlace::None);
             }
         });
+    std::stable_sort(out.arrow.begin(), out.arrow.end(),
+                     [](const auto& a, const auto& b) {
+                         return a.first < b.first;
+                     });
     if (open >= 0.0f && close > open) {
         out.strikeStart = std::min(open, out.clip.duration);
         out.strikeEnd = std::min(close, out.clip.duration);
@@ -233,15 +266,17 @@ void PlayerBody::wield(const PlayerBodyContext& ctx,
     const auto* form = ctx.forms.find<data::FirstPersonAnimForm>(
         weapon->firstPersonAnims);
     if (!form) {
-        if (!defaultSet_.isValid()) {
-            const auto* common = data::findByEditorId<data::FirstPersonAnimForm>(
-                ctx.forms, kDefaultSet);
-            if (!common) {
+        const size_t kind = weapon->projectileSpeed > 0.0f ? 1 : 0;
+        core::Guid& common = defaultSets_[kind];
+        if (!common.isValid()) {
+            const auto* found = data::findByEditorId<data::FirstPersonAnimForm>(
+                ctx.forms, kDefaultSets[kind]);
+            if (!found) {
                 return;
             }
-            defaultSet_ = common->id;
+            common = found->id;
         }
-        form = ctx.forms.find<data::FirstPersonAnimForm>(defaultSet_);
+        form = ctx.forms.find<data::FirstPersonAnimForm>(common);
         if (!form) {
             return;
         }
@@ -265,7 +300,16 @@ void PlayerBody::wield(const PlayerBodyContext& ctx,
                            glm::angleAxis(turn.y, Vec3 { 0.0f, 1.0f, 0.0f }) *
                            glm::angleAxis(turn.x, Vec3 { 1.0f, 0.0f, 0.0f }));
         fetchClip(ctx, form->idle, &set, set.idle);
+        set.offHand = form->offHand;
         fetchClip(ctx, form->block, &set, set.block);
+        fetchClip(ctx, form->parry, &set, set.parry);
+        fetchClip(ctx, form->unsheathe, &set, set.unsheathe);
+        fetchClip(ctx, form->sheathe, &set, set.sheathe);
+        fetchClip(ctx, form->pull, &set, set.pull);
+        fetchClip(ctx, form->loose, &set, set.loose);
+        if (fetchClip(ctx, form->thrust, &set, set.thrust)) {
+            traceBlade(set, set.thrust);
+        }
         if (fetchClip(ctx, form->heavy, &set, set.heavy)) {
             traceBlade(set, set.heavy);
         }
@@ -291,7 +335,8 @@ void PlayerBody::wield(const PlayerBodyContext& ctx,
             }
         }
     }
-    if (set.attacks.empty() || set.idle.clip.duration <= 0.0f) {
+    if ((set.attacks.empty() && set.pull.clip.duration <= 0.0f) ||
+        set.idle.clip.duration <= 0.0f) {
         return; // nothing to fight with: the simulated blade serves
     }
     set_ = &set;
@@ -374,17 +419,23 @@ void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
                glm::angleAxis(lag.y * share, Vec3 { 1.0f, 0.0f, 0.0f });
     };
     const Quat late = behind(1.0f);
-    const Quat turned[2] = {
+    const size_t main = set.weaponHand();
+    Quat turned[2] = { still, still };
+    for (size_t side = 0; side < 2; ++side) {
+        if (hands_[side] < 0) {
+            continue;
+        }
         // Swung forward, a fist dips its blade; swung in, it leans it.
-        hands_[0] >= 0
-            ? behind(1.0f + kBladeLag) *
-                  glm::angleAxis(sway[0].z * 0.6f, Vec3 { 1.0f, 0.0f, 0.0f }) *
-                  glm::angleAxis(-sway[0].x * 0.8f,
-                                 Vec3 { 0.0f, 0.0f, 1.0f }) *
-                  raise * rotationOf(hands_[0])
-            : still,
-        hands_[1] >= 0 ? late * rotationOf(hands_[1]) : still
-    };
+        turned[side] =
+            side == main
+                ? behind(1.0f + kBladeLag) *
+                      glm::angleAxis(sway[side].z * 0.6f,
+                                     Vec3 { 1.0f, 0.0f, 0.0f }) *
+                      glm::angleAxis(-sway[side].x * 0.8f,
+                                     Vec3 { 0.0f, 0.0f, 1.0f }) *
+                      raise * rotationOf(hands_[side])
+                : late * rotationOf(hands_[side]);
+    }
     anim::layerPose(over, weaponLayer_, out);
     // Brought forward, the shoulders show more of the arms; looked at, they
     // are where shoulders are.
@@ -398,14 +449,14 @@ void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
         // What is held before the eye goes where it looks. A free hand that
         // hangs stays by the body.
         const f32 follows =
-            side == 0 ? 1.0f
+            side == main ? 1.0f
                       : glm::smoothstep(0.2f, 0.7f,
                                         at.z / std::max(glm::length(at),
                                                         1.0e-3f));
         const Quat turn = glm::slerp(still, tilt, follows);
         // Only the weapon is brought into view.
         const auto seen = [&](const Vec3& place, f32 swayed) {
-            return eye + turn * (late * (side == 0 ? raise * place +
+            return eye + turn * (late * (side == main ? raise * place +
                                                          set.viewOffset * view
                                                    : place) +
                                  sway[side] * swayed);
@@ -436,8 +487,7 @@ void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
     // The left fist under the right one, both around the grip: what is laid
     // on it is the palm, a fist's depth ahead of the wrist.
     anim::modelMatrices(skeleton_, out, jointModel_);
-    const Mat4 socket = jointModel_[static_cast<size_t>(hands_[0])] *
-                        handFrame_ * kSwordGrip * set.grip;
+    const Mat4 socket = socketOf(set, jointModel_);
     const Vec3 down = -glm::normalize(Vec3 { socket[1] });
     const auto palm = [&](size_t side) {
         return (positionOf(knuckles_[side]) - positionOf(hands_[side])) * 0.9f;
@@ -450,6 +500,65 @@ void PlayerBody::reach(const Set& set, const Clip& clip, f32 time, f32 view,
     anim::loosenLimb(skeleton_, out, hands_[1], wrist, jointModel_);
     anim::reachWithLimb(skeleton_, out, hands_[1], wrist,
                         fist, bend, jointModel_);
+}
+
+Mat4 PlayerBody::socketOf(const Set& set, const vector<Mat4>& model) const {
+    const Mat4& hand = model[static_cast<size_t>(hands_[set.weaponHand()])];
+    return set.offHand ? hand * offHandFrame_ * kBowGrip * set.grip
+                       : hand * handFrame_ * kSwordGrip * set.grip;
+}
+
+void PlayerBody::holdString(const Set& set, bool drawing, anim::Pose& out) {
+    if (hands_[0] < 0 || hands_[1] < 0) {
+        return;
+    }
+    anim::modelMatrices(skeleton_, out, jointModel_);
+    const Mat4 bow = socketOf(set, jointModel_);
+    const Mat4& hand = jointModel_[static_cast<size_t>(hands_[0])];
+    const Vec3 fist { (hand * handFrame_)[3] };
+    if (drawing) {
+        // The clip's own hand says how far it has come.
+        const f32 back = -(glm::inverse(bow) * Vec4 { fist, 1.0f }).z;
+        stringPull_ = std::clamp((back - kBowBrace) / (kBowDraw - kBowBrace),
+                                 0.0f, 1.0f);
+    }
+    if (stringHold_ <= 0.001f) {
+        return;
+    }
+    const Vec3 nock { bow * Vec4 { 0.0f, kArrowRest,
+                                   -glm::mix(kBowBrace, kBowDraw, stringPull_),
+                                   1.0f } };
+    const Vec3 wrist = Vec3 { hand[3] } + (nock - fist) * stringHold_;
+    const i32 elbow = skeleton_.joints[static_cast<size_t>(hands_[0])].parent;
+    const Vec3 bend { jointModel_[static_cast<size_t>(elbow)][3] };
+    const Quat turn = glm::normalize(glm::quat_cast(Mat3 { hand }));
+    anim::loosenLimb(skeleton_, out, hands_[0], wrist, jointModel_);
+    anim::reachWithLimb(skeleton_, out, hands_[0], wrist, turn, bend,
+                        jointModel_);
+}
+
+std::pair<PlayerBody::ArrowPlace, f32> PlayerBody::arrowAt(const Clip& clip,
+                                                           f32 time) const {
+    if (clip.arrow.empty()) {
+        return { ArrowPlace::String, 1.0f };
+    }
+    // Before the first event: on the string if it is taken off it there.
+    const bool fetched = clip.arrow.back().second == ArrowPlace::String;
+    ArrowPlace place = fetched ? ArrowPlace::None : ArrowPlace::String;
+    f32 since = 0.0f;
+    f32 until = clip.clip.duration;
+    for (const auto& [at, next] : clip.arrow) {
+        if (time < at) {
+            until = at;
+            break;
+        }
+        place = next;
+        since = at;
+    }
+    const f32 share =
+        std::clamp((time - since) / std::max(until - since, 1.0e-3f), 0.0f,
+                   1.0f);
+    return { place, fetched ? share : 1.0f - share };
 }
 
 // Where the blade moves fastest: the strike. The swing's active window is
@@ -518,8 +627,7 @@ void PlayerBody::traceBlade(const Set& set, Clip& clip) {
         reach(set, clip, std::min(time, clip.clip.duration), set.strikeView,
               {}, {}, {}, anim::Pose { sampled }, sampled);
         anim::modelMatrices(skeleton_, sampled, jointModel_);
-        const Mat4 socket = jointModel_[static_cast<size_t>(hands_[0])] *
-                            handFrame_ * kSwordGrip * set.grip;
+        const Mat4 socket = socketOf(set, jointModel_);
         // The tip's share of the blade is all that blurs.
         const Vec3 grip { socket[3] };
         const Vec3 along = glm::normalize(Vec3 { socket[1] });
@@ -649,6 +757,8 @@ bool PlayerBody::ensure(const PlayerBodyContext& ctx) {
     skeleton_ = std::move(baked.skeleton);
     handFrame_ = assets_->weaponHandFrame;
     handFrame_[3] = Vec4 { Vec3 { handFrame_[3] } * size, 1.0f };
+    offHandFrame_ = assets_->offHandFrame;
+    offHandFrame_[3] = Vec4 { Vec3 { offHandFrame_[3] } * size, 1.0f };
     for (size_t side = 0; side < 2; ++side) {
         hands_[side] = skeleton_.findJoint(kHands[side]);
         knuckles_[side] =
@@ -938,19 +1048,34 @@ void PlayerBody::followLook(const Frame& frame, f32 dt) {
     }
 }
 
+PlayerBody::Clip* PlayerBody::slotOf(Set& set, const str& slot) {
+    const std::pair<const char*, Clip*> slots[] = {
+        { "idle", &set.idle },         { "block", &set.block },
+        { "parry", &set.parry },       { "heavy", &set.heavy },
+        { "thrust", &set.thrust },     { "draw", &set.unsheathe },
+        { "sheathe", &set.sheathe },   { "pull", &set.pull },
+        { "loose", &set.loose },
+    };
+    for (const auto& [name, clip] : slots) {
+        if (slot == name) {
+            return clip;
+        }
+    }
+    return nullptr;
+}
+
 str PlayerBody::audition(const PlayerBodyContext& ctx, const str& slot,
                          const str& animation,
                          const vector<core::Guid>& assets) {
     if (!assets_ || !set_) {
         return "draw a melee weapon first";
     }
-    Clip* target = slot == "idle"     ? &set_->idle
-                   : slot == "attack" ? &set_->attacks.front().clip
-                   : slot == "heavy"  ? &set_->heavy
-                   : slot == "block"  ? &set_->block
-                                      : nullptr;
+    Clip* target = slot == "attack" && !set_->attacks.empty()
+                       ? &set_->attacks.front().clip
+                       : slotOf(*set_, slot);
     if (!target) {
-        return "slots: idle, attack, heavy, block";
+        return "slots: attack, idle, heavy, block, parry, thrust, draw, "
+               "sheathe, pull, loose";
     }
     str known;
     for (const core::Guid& asset : assets) {
@@ -1004,7 +1129,7 @@ void PlayerBody::destroy(rhi::Device& device) {
     shown_ = false;
     sets_.clear();
     set_ = nullptr;
-    defaultSet_ = {};
+    defaultSets_ = {};
     playing_ = nullptr;
     frozen_ = nullptr;
     base_.reset();
@@ -1053,15 +1178,30 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
     const gameplay::SwingPhase phase =
         held_ && frame.swing ? frame.swing->phase : gameplay::SwingPhase::Idle;
     const bool swinging = phase != gameplay::SwingPhase::Idle;
-    const bool guarding = held_ && !swinging && frame.swing &&
-                          frame.swing->guardSeconds >= 0.0f &&
+    const gameplay::CarryPhase carried = frame.carry.phase;
+    const bool taking = held_ && !swinging &&
+                        carried == gameplay::CarryPhase::Drawing &&
+                        set_->unsheathe.clip.duration > 0.0f;
+    const bool stowing = held_ && !swinging &&
+                         carried == gameplay::CarryPhase::Sheathing &&
+                         set_->sheathe.clip.duration > 0.0f;
+    const bool guarding = held_ && !swinging && !taking && !stowing &&
+                          frame.swing && frame.swing->guardSeconds >= 0.0f &&
                           set_->block.clip.duration > 0.0f;
+    const f32 guardHit = guarding ? frame.swing->guardHit : -1.0f;
+    const bool parrying =
+        guardHit >= 0.0f && guardHit < set_->parry.clip.duration;
+    const bool struckAgain = parrying && guardHit < lastGuardHit_;
+    lastGuardHit_ = parrying ? guardHit : 1.0e9f;
     const u32 combo = swinging ? frame.swing->combo : 0;
     const bool newSwing =
         phase == gameplay::SwingPhase::Windup &&
         (lastPhase_ != gameplay::SwingPhase::Windup || combo != lastCombo_);
     if (newSwing) {
         charged_ = false;
+        const Vec2 over { frame.velocity.x, frame.velocity.z };
+        thrusting_ = combo == 0 && set_->thrust.clip.duration > 0.0f &&
+                     glm::length(over) > kRunsThrough;
     }
     charged_ |= phase == gameplay::SwingPhase::Charging &&
                 frame.swing->t >= kShowsCharge;
@@ -1069,19 +1209,34 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
     lastCombo_ = combo;
 
     const Clip* clip = &idle_;
-    if (swinging) {
+    if (swinging && set_->attacks.empty()) {
+        clip = &set_->idle;
+    } else if (swinging) {
         const Attack& attack = set_->attacks[combo % set_->attacks.size()];
         clip = charged_ && set_->heavy.clip.duration > 0.0f ? &set_->heavy
+               : thrusting_ && combo == 0 ? &set_->thrust
                : combo > 0 && attack.chained.clip.duration > 0.0f
                    ? &attack.chained
                    : &attack.clip;
     } else if (held_) {
-        clip = guarding ? &set_->block : &set_->idle;
+        clip = taking                 ? &set_->unsheathe
+               : stowing              ? &set_->sheathe
+               : parrying             ? &set_->parry
+               : guarding             ? &set_->block
+               : frame.pull >= 0.0f && set_->pull.clip.duration > 0.0f
+                   ? &set_->pull
+               : frame.nocking >= 0.0f && set_->loose.clip.duration > 0.0f
+                   ? &set_->loose
+                   : &set_->idle;
     }
-    const bool changed = clip != playing_ || newSwing;
+    const bool afterParry = held_ && playing_ == &set_->parry;
+    const bool changed = clip != playing_ || newSwing || struckAgain;
     const bool fromPose = changed && playing_ && !pose_.empty();
     if (changed) {
-        time_ = 0.0f;
+        // Past a parry the guard is up already.
+        time_ = afterParry && clip == &set_->block
+                    ? std::max(clip->holdFrom, 0.0f)
+                    : 0.0f;
         playing_ = clip;
     }
 
@@ -1136,10 +1291,22 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
         }
     } else {
         time_ += dt;
-        // A guard holds its last pose; the idles loop.
-        time = duration <= 0.0f ? 0.0f
-               : guarding       ? std::min(time_, duration)
-                                : std::fmod(time_, duration);
+        // What the game has the clock of follows it. A guard goes up, then
+        // round in its raised pose or holds the last; the idles loop.
+        const f32 round = duration - clip->holdFrom;
+        time = duration <= 0.0f     ? 0.0f
+               : taking || stowing  ? frame.carry.done * duration
+               : parrying           ? guardHit
+               : guarding && clip->holdFrom >= 0.0f && round > 0.0f &&
+                       time_ > clip->holdFrom
+                   ? clip->holdFrom +
+                         std::fmod(time_ - clip->holdFrom, round)
+               : guarding           ? std::min(time_, duration)
+               : held_ && clip == &set_->pull
+                   ? std::clamp(frame.pull, 0.0f, 1.0f) * duration
+               : held_ && clip == &set_->loose
+                   ? std::clamp(frame.nocking, 0.0f, 1.0f) * duration
+                   : std::fmod(time_, duration);
     }
     if (frozen_ && held_) {
         clip = playing_ = frozen_;
@@ -1147,6 +1314,29 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
         view = clip == &set_->idle || clip == &set_->block ? 1.0f
                                                            : set_->strikeView;
         transition_.stop();
+    }
+    inHand_ = held_ && time >= clip->take && time < clip->stow;
+    const bool bow = held_ && set_->offHand;
+    arrowPlace_ = ArrowPlace::None;
+    if (bow) {
+        const bool letGo = clip == &set_->loose && changed;
+        std::tie(arrowPlace_, arrowWay_) = arrowAt(*clip, time);
+        if (!frame.arrow) {
+            arrowPlace_ = ArrowPlace::None;
+        }
+        const f32 onString = arrowPlace_ == ArrowPlace::String ? 1.0f : 0.0f;
+        stringHold_ = letGo || frozen_ ? onString
+                                       : stringHold_ + (onString - stringHold_) *
+                                             (1.0f - std::exp(-kStringRate * dt));
+        const bool drawn = clip == &set_->pull;
+        pullSeconds_ = drawn && frame.pull >= 1.0f ? pullSeconds_ + dt : 0.0f;
+        // Let go, it hums for a moment.
+        stringPull_ = clip == &set_->loose && !frozen_
+                          ? 0.09f * std::exp(-time * 26.0f) *
+                                std::abs(std::cos(time * 150.0f))
+                          : 0.0f;
+    } else {
+        stringHold_ = stringPull_ = pullSeconds_ = 0.0f;
     }
     const f32 pitch = followedPitch(frame.pitch);
     anim::Pose target;
@@ -1162,8 +1352,22 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
                       (1.0f - std::exp(-kLegTurnRate * dt));
         array<Vec3, 2> sway;
         for (size_t side = 0; side < 2; ++side) {
+            const size_t share = side == set_->weaponHand() ? 0 : 1;
             sway[side] = frozen_ ? Vec3 { 0.0f }
-                                 : swing_[side] * set_->sway[side] * swayShare_;
+                                 : swing_[side] * set_->sway[share] *
+                                       swayShare_;
+        }
+        if (bow && pullSeconds_ > 0.0f) {
+            // The two arms pull against each other: they shake as one.
+            const f32 most =
+                kMostTremble * (1.0f - std::exp(-pullSeconds_ * 0.7f));
+            const Vec3 shake { std::sin(pullSeconds_ * 23.0f) +
+                                   0.6f * std::sin(pullSeconds_ * 41.0f),
+                               std::sin(pullSeconds_ * 29.0f + 1.3f) +
+                                   0.5f * std::sin(pullSeconds_ * 53.0f),
+                               0.0f };
+            sway[0] += shake * (most * 0.6f);
+            sway[1] += shake * (most * 0.6f);
         }
         const f32 lagShare = frozen_ ? 0.0f : set_->lookLag * swayShare_;
         const auto eased = [&](f32 lag) {
@@ -1172,13 +1376,18 @@ void PlayerBody::update(const Frame& frame, f32 dt) {
         reach(*set_, *clip, time, view, sway,
               { eased(lag_.x), eased(lag_.y) }, { pitch, frame.headShift },
               over, target);
+        if (bow) {
+            holdString(*set_, clip == &set_->pull, target);
+        }
     }
     if (fromPose && !frozen_) {
         // Settled by the time the strike opens: the blade that hits is the
         // clip's own.
-        const f32 seconds = swinging ? frame.timing.windup * 0.95f
-                            : guarding ? kGuardFade
-                                       : kStateFade;
+        const f32 seconds = swinging    ? frame.timing.windup * 0.95f
+                            : parrying  ? kParryFade
+                            : clip == &set_->loose && held_ ? kLooseFade
+                            : guarding  ? kGuardFade
+                                        : kStateFade;
         transition_.start(pose_, before_, beforeDt_, target, seconds);
     }
     transition_.apply(target, dt);
@@ -1298,12 +1507,47 @@ std::optional<Mat4> PlayerBody::weaponSocketFromEye() const {
 }
 
 std::optional<Mat4> PlayerBody::socketIn(const Mat4& space) const {
-    if (!shown_ || !held_ || hands_[0] < 0 ||
-        static_cast<size_t>(hands_[0]) >= jointModel_.size()) {
+    if (!shown_ || !held_ || !inHand_ || !set_) {
         return std::nullopt;
     }
-    return space * jointModel_[static_cast<size_t>(hands_[0])] *
-           handFrame_ * kSwordGrip * set_->grip;
+    const i32 hand = hands_[set_->weaponHand()];
+    if (hand < 0 || static_cast<size_t>(hand) >= jointModel_.size()) {
+        return std::nullopt;
+    }
+    return space * socketOf(*set_, jointModel_);
+}
+
+std::optional<Mat4> PlayerBody::arrowFromEye() const {
+    if (arrowPlace_ == ArrowPlace::None || hands_[0] < 0) {
+        return std::nullopt;
+    }
+    const std::optional<Mat4> bow = socketIn(fromEye_);
+    if (!bow) {
+        return std::nullopt;
+    }
+    const auto at = [&](const Vec3& place) {
+        return Vec3 { *bow * Vec4 { place, 1.0f } };
+    };
+    const Mat4 hand = fromEye_ *
+                      jointModel_[static_cast<size_t>(hands_[0])] * handFrame_;
+    const bool strung = arrowPlace_ == ArrowPlace::String;
+    // On its way to the string the hand has it by the nock.
+    const Vec3 onString =
+        at({ 0.0f, kArrowRest, -glm::mix(kBowBrace, kBowDraw, stringPull_) });
+    const Vec3 nock =
+        glm::mix(Vec3 { hand[3] }, onString, strung ? 1.0f : 0.0f);
+    const Vec3 shelf = at({ kArrowAside, kArrowRest, 0.0f });
+    Vec3 along = glm::normalize(shelf - nock);
+    if (!strung) {
+        // Out of the quiver it hangs from the fingers, then swings up.
+        const Vec3 hangs = glm::normalize(Vec3 { hand[1] });
+        along = glm::normalize(glm::mix(
+            hangs, along, glm::smoothstep(0.25f, 0.85f, arrowWay_)));
+    }
+    const Vec3 side = glm::normalize(Vec3 { (*bow)[0] });
+    const Vec3 up = glm::normalize(glm::cross(side, along));
+    return Mat4 { Vec4 { glm::cross(along, up), 0.0f }, Vec4 { along, 0.0f },
+                  Vec4 { up, 0.0f }, Vec4 { nock, 1.0f } };
 }
 
 bool PlayerBody::hold(const str& slot, f32 seconds) {
@@ -1311,10 +1555,7 @@ bool PlayerBody::hold(const str& slot, f32 seconds) {
     if (slot.empty() || !set_) {
         return slot.empty();
     }
-    const Clip* clip = slot == "idle"    ? &set_->idle
-                       : slot == "block" ? &set_->block
-                       : slot == "heavy" ? &set_->heavy
-                                         : nullptr;
+    const Clip* clip = slotOf(*set_, slot);
     if (!clip) {
         const size_t attack = static_cast<size_t>(std::atoi(slot.c_str()));
         if (attack >= set_->attacks.size()) {

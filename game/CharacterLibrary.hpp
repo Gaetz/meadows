@@ -32,6 +32,7 @@ struct CharacterAssets {
     // (CharacterBaseForm.gripRig, anim::retargetSourceFrame). The same
     // whatever rig a clip comes from.
     Mat4 weaponHandFrame { 1.0f };
+    Mat4 offHandFrame { 1.0f }; // the same of the left hand
     // (source asset, animation name) -> the clip on `reference`.
     std::map<std::pair<core::Guid, str>, anim::AnimClip> clips;
 };

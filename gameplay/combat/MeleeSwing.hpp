@@ -62,6 +62,9 @@ struct MeleeSwing {
     // Perfect parry: how long the guard has been up (-1 = down).
     // A block landing while this is inside the perfect window parries.
     f32 guardSeconds { -1.0f };
+    // Seconds since the last blow this guard caught, -1 = none lately: what
+    // the arm behind it shows (noteGuardHit, tickGuard).
+    f32 guardHit { -1.0f };
     // The attack is still held (the caller writes it every frame): read
     // when the windup ends — held = Charging instead of Active.
     bool holdCharge { false };
@@ -80,6 +83,8 @@ struct MeleeSwing {
 // Per-frame guard clock (call from the same place that decides
 // `blocking`): counts up while the guard is raised, -1 when down.
 void tickGuard(MeleeSwing& swing, bool blocking, f32 dt);
+// A blow landed on the raised guard, parried or merely blocked.
+void noteGuardHit(MeleeSwing& swing);
 
 // Hangs a swing on its target; the longest of several hits counts.
 void stopOnHit(MeleeSwing& swing, f32 seconds);

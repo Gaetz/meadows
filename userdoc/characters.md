@@ -152,11 +152,17 @@ weapon may sit twisted.
 What the player's own body plays is a `FirstPersonAnimForm`. A `WeaponForm`
 names one in `firstPersonAnims`; a weapon that names none uses
 `FirstPersonOneHanded` (`base/adventure.toml`), so patching that record
-changes every one-handed weapon at once. Bows and bare fists do not use it.
+changes every one-handed weapon at once. A weapon that shoots
+(`projectileSpeed` above 0) uses `FirstPersonBow` in the same way. Bare fists
+do not use it.
 
 | Field | Meaning |
 |---|---|
-| `idle`, `block`, `heavy` | `AnimClipForm`s: the guard, the raised guard (its last pose is held), the charged swing |
+| `idle`, `block`, `parry`, `heavy` | `AnimClipForm`s: the guard; the raised guard (its last pose is held, or, with a `Hold` event, it goes round from there to its end); a blow caught on it; the charged swing |
+| `thrust` | An attack started at a run. None = the first light attack |
+| `unsheathe`, `sheathe` | Taking the weapon out and putting it away. The weapon is in the hand from the event `Take` on, until `Stow` |
+| `offHand` | The left hand holds the weapon, the right one draws its string: a bow |
+| `pull`, `loose` | A bow's: the string being drawn (the whole clip is a full draw), and from the release to the next arrow on the string. The arrow is in the right hand from the event `ArrowOut`, on the string from `Nock`; `Unnock` and `ArrowAway` for the way back. While it is on the string the right hand is kept there, whatever the clip |
 | `eyeJoint`, `eyeOffset` | Where the clips are seen from, in their own rig at rest: a camera bone or the head, plus metres |
 | `viewRaise`, `viewOffset` | For clips made to be seen from outside: raises the weapon hand (degrees), then moves it (metres; left, up, ahead). Leave at 0 for real first-person clips |
 | `strikeView` | The share of those two kept during the strike, 0 to 1 |
@@ -192,6 +198,8 @@ How a blow feels is data too:
 
 | Where | Field | Meaning |
 |---|---|---|
+| `WeaponForm` | `drawSeconds`, `sheatheSeconds` | How long the weapon takes to come out and to go away; its clips are stretched onto them, and nothing is struck, parried or shot meanwhile. 0 = at once |
+| `WeaponForm` | `nockSeconds` | A bow's: from one arrow to the next on the string. Attack held down draws it as soon as it is there |
 | `WeaponForm` | `hitStop` | Seconds the swing, and the one hit, hang at the impact (half as much again for a heavy); 0 = none |
 | player feel tuning | `bladeTrail` | Opacity of the smear behind the blade; 0 = none |
 | player feel tuning | `attackCameraMotion` | How much the view follows the blow; 0 = a still camera. Aim never moves |

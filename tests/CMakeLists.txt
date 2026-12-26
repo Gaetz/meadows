@@ -117,6 +117,8 @@
     PerceptionTest.cpp
     PhysicsTest.cpp
     PlayerActionTest.cpp
+    WeaponCarryTest.cpp
+    FirstPersonClipsTest.cpp
     PluginConfigTest.cpp
     PrefabChildSaveTest.cpp
     PrefabTest.cpp

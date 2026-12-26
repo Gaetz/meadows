@@ -101,8 +101,8 @@ bool PlayerController::tryAttack(const PlayerContext& ctx) {
         return false;
     }
     // The first press on a holstered weapon DRAWS instead — that
-    // path now lives in updateStance (the one weaponDrawn_ writer); the
-    // dispatch never sends a sheathed press here.
+    // path lives in updateStance; the dispatch never sends here a press on a
+    // weapon that is not in hand.
     // Bare hands strike with the Fists.
     const data::WeaponForm* weapon = equippedWeapon(ctx);
     if (!weapon) {
@@ -137,6 +137,16 @@ bool PlayerController::tryAttack(const PlayerContext& ctx) {
                   : gameplay::startSwing(swing);
 }
 
+void PlayerController::heavyByScript(const PlayerContext& ctx) {
+    const data::WeaponForm* weapon = equippedWeapon(ctx);
+    scriptHold_ = true;
+    if (weapon && weapon->projectileSpeed > 0.0f) {
+        attackWaits_ = true;
+    } else {
+        attackNow(ctx);
+    }
+}
+
 void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
                                      const data::WeaponForm& weapon,
                                      bool inhibited) {
@@ -145,6 +155,7 @@ void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
         const f32 charge = bowCharge_;
         bowCharge_ = -1.0f;
         bowDrawAccumulator = 0.0f;
+        scriptHold_ = false;
         if (!fire || charge < 0.0f || !ctx.playerEntity.is_alive() ||
             !ctx.projectiles) {
             return;
@@ -175,6 +186,7 @@ void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
             weapon, ctx.playerEntity.get<gameplay::AbilitySystem>());
         arrow.ammoItem = weapon.ammo; // recoverable once planted
         ctx.projectiles->spawn(arrow);
+        sinceLoose_ = 0.0f;
         if (weapon.ammo.isValid() &&
             ctx.playerEntity.has<gameplay::Inventory>()) {
             gameplay::removeItem(
@@ -184,14 +196,18 @@ void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
     };
 
     if (bowCharge_ < 0.0f) {
-        // A sheathed bow: the first press unsheathes (the melee idiom) —
-        // handled in updateStance (the one weaponDrawn_ writer), which
-        // skips this call on the frame it draws.
         // Not drawing: LMB starts the draw (never inhibited, sheathed,
-        // mid-swing, or with a dry quiver — refused before any cost).
-        if (inhibited || !weaponDrawn_ ||
-            !ctx.actions->pressed(ctx.input, InputAction::Attack) ||
-            !ctx.playerEntity.is_alive() ||
+        // mid-swing, or with a dry quiver — refused before any cost). Held
+        // since the last shot, or since the bow came out, it starts as soon
+        // as an arrow is on the string.
+        if (ctx.actions->pressed(ctx.input, InputAction::Attack)) {
+            attackWaits_ = true;
+        } else if (!scriptHold_ &&
+                   !ctx.actions->down(ctx.input, InputAction::Attack)) {
+            attackWaits_ = false;
+        }
+        if (inhibited || !attackWaits_ || !carry_.ready() ||
+            sinceLoose_ >= 0.0f || !ctx.playerEntity.is_alive() ||
             ctx.playerEntity.get<gameplay::MeleeSwing>().phase !=
                 gameplay::SwingPhase::Idle) {
             return;
@@ -202,8 +218,10 @@ void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
                 ctx.playerEntity.get<gameplay::Inventory>(),
                 weapon.ammo) <= 0) {
             LOG_INFO("out of arrows");
+            attackWaits_ = false;
             return;
         }
+        attackWaits_ = false;
         bowCharge_ = 0.0f;
         return;
     }
@@ -231,7 +249,10 @@ void PlayerController::updateBowDraw(f32 dt, const PlayerContext& ctx,
                             .tags.has(*tag);
         }
     }
-    if (!ctx.actions->down(ctx.input, InputAction::Attack) || exhausted) {
+    const bool held = scriptHold_
+                          ? bowCharge_ < 1.0f
+                          : ctx.actions->down(ctx.input, InputAction::Attack);
+    if (!held || exhausted) {
         release(true);
     }
 }
@@ -264,7 +285,7 @@ void PlayerController::beginFinish(const PlayerContext& ctx, Npc& target) {
     }
     // A deliberate blow on a helpless body: no attack cost, the weapon
     // comes out by itself.
-    weaponDrawn_ = true;
+    carry_ = {};
     swingWeapon_ = weapon;
     finishTarget_ = target.entity;
     finishCharge_ = 0.0f;
@@ -771,13 +792,48 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
     // RMB held = raised guard — the State.Blocking tag is the §6
     // vocabulary the damage paths read (both camps). Guarding excludes
     // swinging (and vice versa: the guard waits for the swing to land).
+    const data::WeaponForm* held = equippedWeapon(ctx);
+    frame.rangedWeapon = held && held->projectileSpeed > 0.0f;
+    // Another weapon in hand is taken out in its turn.
+    const core::Guid holds = held ? held->id : core::Guid {};
+    if (holds != carried_) {
+        if (carried_.isValid()) {
+            gameplay::changeWeapon(carry_);
+        }
+        carried_ = holds;
+        sinceLoose_ = -1.0f;
+        attackWaits_ = false;
+    }
     // R: draw/sheathe — never mid-swing.
-    if (ctx.actions->pressed(input, InputAction::DrawSheathe) &&
+    if ((ctx.actions->pressed(input, InputAction::DrawSheathe) ||
+         std::exchange(scriptCarry_, false)) &&
         (!ctx.playerEntity.is_alive() ||
          ctx.playerEntity.get<gameplay::MeleeSwing>().phase ==
              gameplay::SwingPhase::Idle)) {
-        weaponDrawn_ = !weaponDrawn_;
+        if (carry_.phase == gameplay::CarryPhase::Ready ||
+            carry_.phase == gameplay::CarryPhase::Drawing) {
+            gameplay::putAway(carry_);
+            bowCharge_ = -1.0f; // let down
+            sinceLoose_ = -1.0f;
+            attackWaits_ = false;
+        } else {
+            gameplay::takeOut(carry_);
+        }
     }
+    // Bare hands have nothing to take out.
+    gameplay::tickCarry(carry_, dt, held ? held->drawSeconds : 0.0f,
+                        held ? held->sheatheSeconds : 0.0f);
+    if (sinceLoose_ >= 0.0f) {
+        sinceLoose_ += dt;
+        if (!held || sinceLoose_ >= held->nockSeconds) {
+            sinceLoose_ = -1.0f;
+        }
+    }
+    hasArrow_ = !held || !held->ammo.isValid() ||
+                !ctx.playerEntity.is_alive() ||
+                !ctx.playerEntity.has<gameplay::Inventory>() ||
+                gameplay::itemCount(ctx.playerEntity.get<gameplay::Inventory>(),
+                                    held->ammo) > 0;
     // Ctrl: sneak toggle — the body CROUCHES to
     // half height (standing back up can be refused by a low ceiling),
     // steps soften, detection halves (State.Sneaking drives it all).
@@ -802,8 +858,6 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
             ctx.gameTags, gameplay::tags::Sneaking, sneaking_);
     }
     const bool staggered = body.reeling;
-    const data::WeaponForm* held = equippedWeapon(ctx);
-    frame.rangedWeapon = held && held->projectileSpeed > 0.0f;
     // THE action decision — every exclusion (guard vs swing,
     // stagger, bow draw, dodge) lives in gameplay::decidePlayerAction;
     // nothing below re-derives one. A dead player stays Idle (the old
@@ -812,10 +866,11 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         auto& system = ctx.playerEntity.get_mut<gameplay::AbilitySystem>();
         auto& swing = ctx.playerEntity.get_mut<gameplay::MeleeSwing>();
         gameplay::PlayerActionInputs in;
-        in.weaponDrawn = weaponDrawn_;
+        in.weaponDrawn = carry_.ready();
         in.rangedWeapon = frame.rangedWeapon;
         in.staggered = staggered;
-        in.blockHeld = ctx.actions->down(input, InputAction::Block);
+        in.blockHeld = scriptGuard_ ||
+                       ctx.actions->down(input, InputAction::Block);
         in.swingInFlight = swing.phase != gameplay::SwingPhase::Idle;
         in.drawingBow = bowCharge_ >= 0.0f;
         frame.action = gameplay::decidePlayerAction(in);
@@ -827,18 +882,21 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         gameplay::syncStateTag(system, ctx.gameTags, gameplay::tags::Blocking,
                                blocking);
     }
-    // The first press on a holstered weapon DRAWS it and does nothing
-    // else that frame (no swing, no charge) — folded here from
-    // tryAttack/updateBowDraw so weaponDrawn_ has exactly ONE writer.
-    // The melee path needs a live actor (the old tryAttack early-out);
-    // the bow path never had that gate.
-    bool drewThisFrame = false;
-    if (!weaponDrawn_ && !staggered &&
-        ctx.actions->pressed(input, InputAction::Attack) &&
-        (frame.rangedWeapon ? bowCharge_ < 0.0f
-                            : ctx.playerEntity.is_alive())) {
-        weaponDrawn_ = true;
-        drewThisFrame = true;
+    // The first press on a holstered weapon takes it OUT and does nothing
+    // else (no swing, no charge); one more while it comes is kept for when it
+    // is there. The melee path needs a live actor; the bow path never had
+    // that gate.
+    bool tookOut = false;
+    if (!staggered && ctx.actions->pressed(input, InputAction::Attack)) {
+        const bool away = carry_.phase == gameplay::CarryPhase::Away ||
+                          carry_.phase == gameplay::CarryPhase::Sheathing;
+        if (away && (frame.rangedWeapon ? bowCharge_ < 0.0f
+                                        : ctx.playerEntity.is_alive())) {
+            gameplay::takeOut(carry_);
+            tookOut = true;
+        } else if (!carry_.ready()) {
+            attackWaits_ = true;
+        }
     }
     // Melee swing on LMB (the mouse is captured in Play — ImGui
     // never owns it here). Cadence is the ability's cooldown effect plus
@@ -847,7 +905,7 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         // Ranged = the CHARGED shot (hold to draw, release to
         // loose); melee inputs stay out of the way. 7b: a bow raises no
         // guard, so only the stagger inhibits/cuts the draw.
-        if (!drewThisFrame) {
+        if (!tookOut) {
             updateBowDraw(dt, ctx, *held, staggered);
         }
     } else {
@@ -859,10 +917,11 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
         const bool mayAttack =
             (frame.action == gameplay::PlayerAction::Idle ||
              frame.action == gameplay::PlayerAction::Swinging) &&
-            !staggered && !drewThisFrame;
+            !staggered && carry_.ready();
         if (!mayAttack) {
             attackBuffer_ = 0.0f;
-        } else if (ctx.actions->pressed(input, InputAction::Attack)) {
+        } else if (std::exchange(attackWaits_, false) ||
+                   ctx.actions->pressed(input, InputAction::Attack)) {
             pressAttack(ctx);
         } else {
             updateAttackBuffer(dt, ctx);
@@ -878,6 +937,7 @@ PlayerController::updateStance(f32 dt, const PlayerContext& ctx) {
 void PlayerController::releaseHands(const PlayerContext& ctx,
                                     gameplay::BodyControl control) {
     bowCharge_ = -1.0f;
+    attackWaits_ = false;
     switch (control) {
     case gameplay::BodyControl::Fallen:
         finishTarget_ = ecs::Entity {};
@@ -889,7 +949,7 @@ void PlayerController::releaseHands(const PlayerContext& ctx,
         }
         [[fallthrough]];
     case gameplay::BodyControl::Grabbing:
-        weaponDrawn_ = false;
+        carry_ = { gameplay::CarryPhase::Away, 1.0f };
         break;
     case gameplay::BodyControl::Kneeling:
     case gameplay::BodyControl::Free:
@@ -986,7 +1046,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
             // answers it; no guard is re-checked here. Swing state is
             // re-read: a swing may have STARTED in this frame's stance.
             gameplay::PlayerActionInputs in;
-            in.weaponDrawn = weaponDrawn_;
+            in.weaponDrawn = carry_.ready();
             in.rangedWeapon = frame.rangedWeapon;
             in.staggered = staggered;
             in.blockHeld = ctx.actions->down(input, InputAction::Block);

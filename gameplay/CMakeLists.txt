@@ -27,6 +27,7 @@ add_library(meadows-gameplay STATIC
     combat/MeleeStrike.cpp
     combat/MeleeSwing.cpp
     combat/PlayerAction.cpp
+    combat/WeaponCarry.cpp
     combat/Projectile.cpp
     stats/CharacterStats.cpp
     stats/Skills.cpp

@@ -132,10 +132,11 @@ TEST_CASE("the bow and arrow meshes follow the +Y weapon convention") {
         lo = glm::min(lo, v.position);
         hi = glm::max(hi, v.position);
     }
-    // Limbs sweep BOTH ways from the grip; the belly bows forward (+Z).
+    // Limbs sweep BOTH ways from the grip; the target is ahead (+Z), the
+    // string a hand and more behind.
     CHECK(hi.y > 0.5f);
     CHECK(lo.y < -0.5f);
-    CHECK(hi.z > 0.05f);
+    CHECK(lo.z == doctest::Approx(-game::kBowBrace).epsilon(0.05));
     for (const u32 index : bow.indices) {
         CHECK(index < bow.vertices.size());
     }
@@ -148,4 +149,32 @@ TEST_CASE("the bow and arrow meshes follow the +Y weapon convention") {
     }
     CHECK(ahi.y == doctest::Approx(0.6f)); // tip at +Y length
     CHECK(game::bowMeshGuid() != game::arrowMeshGuid());
+}
+
+TEST_CASE("a drawn bow bends to a string that does not stretch") {
+    const f32 rest = game::bowStringLength(game::kBowLength, 0.0f);
+    f32 lastTip = 1.0e9f;
+    for (u32 step = 0; step <= game::kBowSteps; ++step) {
+        const f32 pull =
+            static_cast<f32>(step) / static_cast<f32>(game::kBowSteps);
+        CHECK(game::bowStep(pull) == step);
+        CHECK(game::bowStringLength(game::kBowLength, pull) ==
+              doctest::Approx(rest).epsilon(0.004));
+        const render::MeshData bow = game::makeBowMesh(game::kBowLength, pull);
+        f32 tip = -1.0e9f;
+        f32 string = 1.0e9f;
+        for (const render::MeshVertex& v : bow.vertices) {
+            CHECK(std::isfinite(v.normal.x));
+            tip = glm::max(tip, v.position.y);
+            string = glm::min(string, v.position.z);
+        }
+        // The tips come down and in as the hand goes back.
+        CHECK(tip < lastTip + 1.0e-4f);
+        lastTip = tip;
+        CHECK(string == doctest::Approx(-glm::mix(game::kBowBrace,
+                                                  game::kBowDraw, pull))
+                            .epsilon(0.05));
+    }
+    CHECK(game::bowMeshGuid(1) != game::bowMeshGuid(2));
+    CHECK(game::bowMeshGuid(0) == game::bowMeshGuid());
 }

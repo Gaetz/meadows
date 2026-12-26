@@ -270,9 +270,24 @@ Dans l'ordre, à chaque image :
 - **L'œil tourne autour de la nuque** (`headArc`, 0,16 m) : il avance et descend
   quand on baisse la tête, sinon on voit le moignon du cou. C'est la caméra du
   jeu qui bouge : visée et image restent une.
-- **Le corps ne tient que les armes de mêlée.** À mains nues, seule la base se
-  voit ; à l'arc et aux poings, la lame et la touche viennent de la trajectoire
-  simulée (`swingSocketLocal`).
+- **À mains nues, seule la base se voit** : la touche des poings vient de la
+  trajectoire simulée (`swingSocketLocal`).
+- **L'arme sort et se range** (`gameplay::WeaponCarry`, `drawSeconds` et
+  `sheatheSeconds` de l'arme) : rien ne se frappe, ne se pare ni ne se tire
+  pendant ce temps ; un clic donné trop tôt attend. Changer d'avis repart d'où la
+  main en est. L'arme n'est dessinée que dans une main qui l'a prise (événements
+  `Take`, `Stow`). Pas de fourreau ni de carquois sur le corps.
+- **L'estoc** finit l'enchaînement (gauche, droite, gauche, pointe) et remplace le
+  premier coup d'une attaque lancée en courant. C'est le corps qui choisit le clip ;
+  les temps restent ceux de l'arme.
+- **La garde levée** passe sous le milieu de la vue et respire. Un coup encaissé
+  (`MeleeSwing::guardHit`) joue le recul du bras.
+- **L'arc** se tient à gauche (`offHand`). Bander est un clip dont la charge est
+  l'horloge ; tant que la flèche est encochée, la main droite est amenée sur la
+  corde, donc elle y est quel que soit le gabarit. L'arc a un maillage par cran de
+  tension (`bowMeshGuid(step)`, 25 crans) : ses branches se plient de ce qu'exige
+  une corde qui ne s'allonge pas. Lâcher, puis `nockSeconds` jusqu'à la flèche
+  suivante ; bouton tenu, l'arc se rebande dès qu'elle est là.
 - **Les temps de l'arme restent l'horloge du combat** : l'armé du clip couvre
   l'armé de l'arme, son trajet entre `HitOpen` et `HitClose` la fenêtre de
   frappe, le reste la récupération. Un clip sans ces repères est frappé là où sa
@@ -291,9 +306,9 @@ Dans l'ordre, à chaque image :
 
 **Données** : `WeaponForm.firstPersonAnims` nomme un `FirstPersonAnimForm` ;
 sans lui, `FirstPersonOneHanded`. Un rig qui porte une articulation `fp_eye` dit
-d'où il est vu et se montre tel quel. Les champs `viewRaise`, `viewOffset`,
-`strikeView` ne servent qu'aux clips posés pour l'extérieur — aujourd'hui la
-seule garde levée. `leftHandGrip` (main gauche sur la poignée) est codé, jamais
+d'où il est vu et se montre tel quel ; c'est le cas de tous les clips du jeu. Les
+champs `viewRaise`, `viewOffset`, `strikeView` ne servent qu'à des clips posés pour
+l'extérieur. Une arme de jet sans jeu nommé prend `FirstPersonBow`. `leftHandGrip` (main gauche sur la poignée) est codé, jamais
 réglé : aucune arme à deux mains.
 
 ### Console `fp`
@@ -301,23 +316,28 @@ réglé : aucune arme à deux mains.
 | Commande | Effet |
 |---|---|
 | `fp aim <lacet> <tangage>` | tourne le regard, degrés |
-| `fp attack`, `fp heavy` | un coup léger ; charge et lâche un coup lourd |
+| `fp attack`, `fp heavy` | un coup léger ; charge et lâche un coup lourd, ou bande et tire à l'arc |
 | `fp move <droite> <devant> [course]` | marche sans clavier ; zéros pour rendre la main |
 | `fp jump`, `fp sneak`, `fp turn <degrés/s>` | saut, accroupi, rotation continue |
 | `fp weapon <Nom\|none>` | met une arme en main |
-| `fp hold idle\|block\|heavy\|<coup>[c] <secondes>` | fige un instant du clip ; `c` = version enchaînée ; seul, relâche |
-| `fp clip idle\|attack\|heavy\|block <Animation>` | essaie un autre clip |
+| `fp carry` | sort ou range l'arme |
+| `fp guard <0\|1>`, `fp parry` | lève la garde ; un coup encaissé dessus |
+| `fp hold <clip>\|<coup>[c] <secondes>` (idle, block, parry, heavy, thrust, draw, sheathe, pull, loose) | fige un instant du clip ; `c` = version enchaînée ; seul, relâche |
+| `fp clip attack\|<clip> <Animation>` | essaie un autre clip |
 | `fp view <degrés> <gauche> <haut> <avant> <part>` | règle un clip vu de l'extérieur |
 
 ## 10. Écrire un clip pour l'œil
 
-`tools/scripts/gen_first_person_anims.py` écrit
-`game/data/base/models/fp_sword.glb`, mêmes octets à chaque passage. **Ne jamais
+`tools/scripts/gen_first_person_anims.py` écrit `fp_sword.glb` et `fp_bow.glb`
+(`game/data/base/models/`), mêmes octets à chaque passage. **Ne jamais
 retoucher le `.glb`** : il est réécrit. `--report` donne trajet et vitesses.
 
-- **Clips** : `FP_Sword_Guard`, `FP_Sword_CutLeft`, `FP_Sword_CutRight`,
-  `FP_Sword_Heavy`, et `FP_Sword_CutRight_Chain` / `FP_Sword_CutLeft_Chain`, le
-  même coup armé depuis la fin du précédent.
+- **Clips d'épée** : garde, taille à gauche, à droite, estoc (`Thrust`), coup lourd,
+  garde levée (`Block`), parade, dégainer, rengainer ; `_Chain` = le même coup armé
+  depuis la fin du précédent. **D'arc** : `Idle`, `Pull`, `Loose`, `Draw`, `Sheathe`.
+- Une clé d'arc dit où est le poing gauche, où va la flèche, comment penche l'arc, à
+  quelle distance est la corde ; la main droite suit la corde, dans l'axe de son
+  avant-bras. `BRACE`, `FULL_DRAW` et `ARROW_REST` sont ceux de `WeaponMeshes.hpp`.
 - **Une clé dit ce que ferait un bretteur** : où est le poing, où regarde la
   paume, l'ouverture entre avant-bras et lame, où penche le coude, où est la
   main gauche, comment va la tête. La lame découle du bras : aucun poignet
@@ -348,8 +368,12 @@ Leçons, chacune payée :
 - **La lame penche de 30° vers les phalanges** (`GRIP_LEAN`), et `gripTurn`
   (`adventure.toml`) défait le même angle : changer l'un sans l'autre fausse la
   prise.
-- `strike` (script) et `HitOpen` / `HitClose` (données) disent la même fenêtre :
-  les changer ensemble.
+- `strike`, `hold` et `marks` (script) et les `AnimEventForm` (données) disent les
+  mêmes moments : les changer ensemble. `FirstPersonClipsTest` vérifie les noms.
+- **Un estoc se fait paume en l'air**, le coude en arrière et non en bas : l'avant-bras
+  pointe alors où va la lame. Paume en bas, le poignet ne peut pas.
+- **Tester un combat sur du plat** : en pente, la lame passe au-dessus de la tête de
+  l'adversaire, à raison.
 - **Une image figée ne juge ni le rythme ni le poids** ; la vitesse de pointe
   (`--report`) en dit plus, le jeu seul tranche.
 
@@ -363,8 +387,9 @@ Leçons, chacune payée :
   `hand-tuned`.
 
 **Pour le jeu**
-- Garde levée et arc encore sur des clips ou des trajets faits pour l'extérieur ;
-  à deux mains, estoc, dégainer : rien.
+- Armes à deux mains : rien. Masses et gourdins finissent leur enchaînement sur un
+  estoc comme les épées ; un jeu à eux serait mieux.
+- Fourreau, carquois, arme au côté quand elle est rangée.
 - PNJ : ni saut ni accroupi, pas d'enchaînement, pas d'arrêt à l'impact ; ils
   gardent les clips d'attaque vus de l'extérieur.
 - Pas de côté animés, départs et arrêts.
@@ -382,7 +407,7 @@ Leçons, chacune payée :
 **Contenu à trouver ou à produire**
 - Cibles de corps (§3.7).
 - Un clip Mixamo réel, pour prouver sa table.
-- Le pack Unreal du dev : `tools/scripts/unreal_export_anims.py` n'a jamais
+- Le pack Unreal du dev (mis de côté) : `tools/scripts/unreal_export_anims.py` n'a jamais
   tourné dans Unreal ; exporter UN clip d'abord, lire la licence avant de
   committer.
 - Pas de sélecteur de presets dans le créateur, pas de version allégée au loin.

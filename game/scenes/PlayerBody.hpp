@@ -13,6 +13,7 @@
 #include "engine/rhi/Rhi.hpp"
 #include "game/CharacterLibrary.hpp"
 #include "gameplay/combat/MeleeSwing.hpp"
+#include "gameplay/combat/WeaponCarry.hpp"
 
 namespace assets {
 class AssetDatabase;
@@ -89,9 +90,17 @@ public:
         f32 stanceEyeHeight { 1.6f };
         f32 standingEyeHeight { 1.6f }; // the same, upright
         const phys::PhysicsWorld* physics { nullptr }; // under the feet
-        // The melee weapon in hand; null = none drawn, or one the body does
-        // not animate (fists, a bow: they keep the simulated viewmodel).
+        // The weapon out, or on its way out or away (`carry`); null = none,
+        // or one the body does not animate (the fists keep the simulated
+        // viewmodel).
         const data::WeaponForm* weapon { nullptr };
+        gameplay::WeaponCarry carry;
+        // A bow: how far it is drawn (0..1, -1 = it is not), how far the next
+        // arrow is on its way to the string (0..1, -1 = it is there), and
+        // whether there is one.
+        f32 pull { -1.0f };
+        f32 nocking { -1.0f };
+        bool arrow { true };
         bool visible { false };
         f32 trail { 0.0f }; // opacity of the blade's smear
         const gameplay::MeleeSwing* swing { nullptr };
@@ -142,8 +151,18 @@ public:
     // The same, relative to Frame::eye: what the held weapon is drawn by
     // (RenderSnapshot::MeshInstance::eyeTransform).
     std::optional<Mat4> weaponSocketFromEye() const;
+    // The body plays a weapon that is not in its hand yet, or no more:
+    // nothing is to be drawn there.
+    bool handEmpty() const { return shown_ && held_ && !inHand_; }
+    // A bow in hand: how far its string is back (0..1), and the arrow, on
+    // the string or in the fingers (nock at the origin, tip along +y,
+    // relative to Frame::eye).
+    f32 stringPull() const { return stringPull_; }
+    std::optional<Mat4> arrowFromEye() const;
 
 private:
+    enum class ArrowPlace : u8 { None, Hand, String };
+
     // One clip of the body, on the base's reference skeleton. The right
     // side is [0], the left [1].
     struct Clip {
@@ -152,6 +171,15 @@ private:
         // in clip seconds.
         f32 strikeStart { 0.0f };
         f32 strikeEnd { 0.0f };
+        // A raised guard goes round from here to its end; < 0 = its last
+        // pose is held.
+        f32 holdFrom { -1.0f };
+        // The weapon is in the hand from `take` until `stow`.
+        f32 take { 0.0f };
+        f32 stow { 1.0e9f };
+        // Where an archer's arrow is from each moment on (FirstPersonAnimForm
+        // names the events), in order.
+        vector<std::pair<f32, ArrowPlace>> arrow;
         // Where the clip's hands and elbows go from its own eye, at this
         // body's arm length. Empty = the body's pose stands.
         array<anim::JointPath, 2> hand;
@@ -188,11 +216,20 @@ private:
         f32 leftHandGrip { 0.0f };
         array<f32, 2> sway { 0.0f, 0.0f }; // weapon hand, free hand
         f32 lookLag { 0.0f };
+        bool offHand { false }; // held in the left hand: a bow
+        size_t weaponHand() const { return offHand ? 1 : 0; }
         Clip idle;
         Clip block;
+        Clip parry;
         Clip heavy;
+        Clip thrust;
+        Clip unsheathe;
+        Clip sheathe;
+        Clip pull;
+        Clip loose;
         vector<Attack> attacks;
     };
+    Clip* slotOf(Set& set, const str& slot);
     bool fitClip(const PlayerBodyContext& ctx, const core::Guid& asset,
                  const str& animation, f32 start, f32 end, const Set* set,
                  Clip& out);
@@ -216,6 +253,15 @@ private:
     void reach(const Set& set, const Clip& clip, f32 time, f32 view,
                const array<Vec3, 2>& sway, const Vec2& lag, const Look& look,
                const anim::Pose& over, anim::Pose& out);
+    // A bow: the right hand brought onto the string, as far as it holds it;
+    // reads back how far that draws it.
+    void holdString(const Set& set, bool drawing, anim::Pose& out);
+    // Where the arrow is at a moment of a clip, and how far it is between
+    // the quiver and the string (0..1).
+    std::pair<ArrowPlace, f32> arrowAt(const Clip& clip, f32 time) const;
+    // The weapon's frame in the body's space: its origin the middle of the
+    // fist (a bow) or the guard above it.
+    Mat4 socketOf(const Set& set, const vector<Mat4>& model) const;
     void buildLocomotion(const PlayerBodyContext& ctx);
     // The base layer this frame, and the arms' swing in it.
     void locomotion(const Frame& frame, f32 dt, anim::Pose& out);
@@ -264,16 +310,25 @@ private:
     f32 swayShare_ { 1.0f };  // eased down while a blow is struck
     std::map<core::Guid, Set> sets_; // by form; addresses are kept
     Set* set_ { nullptr };           // the weapon's in hand
-    core::Guid defaultSet_;
+    array<core::Guid, 2> defaultSets_; // a melee weapon's, a bow's
     f32 time_ { 0.0f };
     const Clip* frozen_ { nullptr }; // `fp hold`
     f32 frozenAt_ { 0.0f };
     gameplay::SwingPhase lastPhase_ { gameplay::SwingPhase::Idle };
     u32 lastCombo_ { 0 };
     bool charged_ { false };   // the swing in flight was held back
+    bool thrusting_ { false }; // the swing in flight was begun at a run
+    f32 lastGuardHit_ { -1.0f };
+    bool inHand_ { false };    // the weapon has been taken, not yet let go
+    f32 stringHold_ { 0.0f };  // 1 = the right hand is on the string
+    f32 stringPull_ { 0.0f };
+    ArrowPlace arrowPlace_ { ArrowPlace::None };
+    f32 arrowWay_ { 0.0f };
+    f32 pullSeconds_ { 0.0f }; // the bow has been held drawn
     f32 cockedAt_ { 0.0f };    // how far into its clip, seconds
     array<i32, 2> hands_ { -1, -1 };
     Mat4 handFrame_ { 1.0f }; // hand joint -> grip (CharacterAssets)
+    Mat4 offHandFrame_ { 1.0f };
     array<i32, 2> knuckles_ { -1, -1 }; // the middle finger's
     i32 chest_ { -1 };
     f32 bodyEyeHeight_ { 1.55f };

@@ -166,12 +166,30 @@ struct RetargetBoneForm : Form {
 // How a weapon is wielded seen from the player's own eyes
 // (docs/PERSONNAGES.md, "première personne"): the clips its body plays,
 // where their eye is, how the hands hold the grip. WeaponForm names one;
-// a weapon that names none takes the one called "FirstPersonOneHanded".
+// a weapon that names none takes the one called "FirstPersonOneHanded", or
+// "FirstPersonBow" if it shoots.
 // The light attacks are FirstPersonAttackForm children, chained in order.
 struct FirstPersonAnimForm : Form {
     core::Guid idle;  // AnimClipForm
-    core::Guid block; // AnimClipForm, its last pose held
+    // AnimClipForm of the raised guard. Its last pose is held, or, with a
+    // "Hold" event, it goes round from there to its end.
+    core::Guid block;
+    core::Guid parry; // AnimClipForm: a blow caught on that guard
     core::Guid heavy; // AnimClipForm of the charged swing; none = the light's
+    core::Guid thrust; // AnimClipForm: an attack begun at a run; none = usual
+    // AnimClipForms, played over WeaponForm.drawSeconds and sheatheSeconds.
+    // The weapon is in the hand from the event "Take" on, until "Stow".
+    core::Guid unsheathe;
+    core::Guid sheathe;
+    // A bow (offHand, projectileSpeed > 0): the clip of the string being
+    // drawn, all of it over a full draw, and the one from the release to the
+    // next arrow on the string, over WeaponForm.nockSeconds. Events say
+    // where an arrow is: "ArrowOut" in the right hand, "Nock" on the string,
+    // "Unnock" back in the hand, "ArrowAway" gone.
+    core::Guid pull;
+    core::Guid loose;
+    // The left hand holds the weapon, the right one draws its string.
+    bool offHand { false };
     // The eye the clips are seen from, in their own rig at rest: a joint
     // (a camera bone, the head) and an offset from it, metres.
     str eyeJoint { "head" };
@@ -211,7 +229,14 @@ struct FirstPersonAnimForm : Form {
     REFLECT_BEGIN(FirstPersonAnimForm, Form)
         REFLECT_FIELD(idle)
         REFLECT_FIELD(block)
+        REFLECT_FIELD(parry)
         REFLECT_FIELD(heavy)
+        REFLECT_FIELD(thrust)
+        REFLECT_FIELD(unsheathe)
+        REFLECT_FIELD(sheathe)
+        REFLECT_FIELD(pull)
+        REFLECT_FIELD(loose)
+        REFLECT_FIELD(offHand)
         REFLECT_FIELD(eyeJoint)
         REFLECT_FIELD(eyeOffset)
         REFLECT_FIELD(viewRaise)

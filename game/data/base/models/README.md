@@ -12,7 +12,8 @@
   UAL1, so its 43 clips play on the UAL1 mannequin (asset guid ...101):
   knockdown / get-up, sword combos, shield, block, farming, zombie...
 - `fp_sword.glb` — the player's own sword clips, made for the eye:
-  `FP_Sword_Guard`, `FP_Sword_CutLeft`, `FP_Sword_CutRight`. Written by
+  guard, cuts, thrust, heavy, block, parry, draw, sheathe; `fp_bow.glb` —
+  the same for a bow: idle, pull, loose, draw, sheathe. Written by
   `tools/scripts/gen_first_person_anims.py` (its keys are the source: edit
   them, not the file); the rig, the closed fingers and the standing legs are
   taken from UAL1 (CC0).

@@ -850,6 +850,10 @@ void NpcCombatController::updateSwing(
                     gameplay::resolveMeleeStrike(
                         attacker, defender, npc.entity,
                         defenderEntity, event, geo, strikeCtx);
+                if (outcome.guard.caught || outcome.guard.perfect) {
+                    gameplay::noteGuardHit(
+                        defenderEntity.get_mut<gameplay::MeleeSwing>());
+                }
                 const str defenderName =
                     entityTarget ? defenderNpc->editorId : str { "you" };
                 if (outcome.guard.perfect) {
