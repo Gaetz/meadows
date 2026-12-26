@@ -163,16 +163,34 @@ private:
     // heated by the burning cells around its trunk, burning with flames,
     // its canopy going through the mask's B channel (the tree shader's
     // leaf fall), regrowing after.
+    static constexpr u32 kCrownStoreys = 3;
+    // The flame jet turned on a tree, against flames all round it (1).
+    static constexpr f32 kJetTreeExposure = 2.0f; // hand-tuned
+    static constexpr f32 kMaxHeatStep = 0.5f;     // seconds
     struct TreeFireEntry {
         Vec3 at { 0.0f };
         f32 scale { 1.0f };
         world::TreeFire state;
-        u32 flames { 0 };      // the trunk and branches
-        u32 crownFlames { 0 }; // the canopy
+        array<u32, 1 + kCrownStoreys> flames {}; // the trunk, the crown's storeys
         u32 sparks { 0 };
         u32 smoke { 0 };
         f32 emberClock { 0.0f };
     };
+
+    static world::TreeShape plantShape(const FireContext& ctx, const Vec3& base,
+                                       f32 scale, u32 variant);
+    // A bush burns with the ground it stands in (tree.vert reads the mask):
+    // only its flames are held here.
+    struct BushFire {
+        u32 emitter { 0 };
+        bool burning { false }; // seen in flames by the last job
+    };
+    static constexpr f32 kBushFlameReach = 60.0f;
+    static constexpr size_t kMaxBushFires = 32;
+    std::unordered_map<u64, BushFire> bushFires;
+    void lightBush(const FireContext& ctx, const Vec3& at, f32 scale, u32 variant,
+                   const data::ParticleForm* flameForm);
+    static void stopTreeFx(const FireContext& ctx, TreeFireEntry& tree);
 
     static u64 treeKey(const Vec3& at) {
         const i64 x = static_cast<i64>(std::llround(at.x * 4.0f));
@@ -206,6 +224,7 @@ private:
     std::unordered_map<u64, f32> propFireHeat; // entity id -> heat 0..1
     vector<BurningProp> burningProps;
     std::unordered_map<u64, TreeFireEntry> treeFires;
+    bool treesBurning { false };
     vector<u8> fireCanopy; // the mask's B channel, composed per landed job
     f32 fireLandClock { 0.0f }; // sim seconds since the last landed job
     // The igniters' tree check, once a second: a tree in a torch's flame

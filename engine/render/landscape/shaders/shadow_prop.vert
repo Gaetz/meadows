@@ -56,7 +56,7 @@ void main() {
     bool dropped = false;
     if (sprig) {
         float fall = max(uSeasonInfo.y * uLeafSeason[int(slot)].a,
-                         fireCanopyAt(aPosScale.xz));
+                         abs(plantBurnAt(isLowPlant(aParams), aPosScale.xz)));
         if (fall > 0.0) {
             float h = fract(sin(dot(aPosScale.xyz + vec3(sprigAt.y),
                                     vec3(12.9898, 78.233, 45.164))) *

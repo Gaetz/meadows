@@ -578,6 +578,7 @@ private:
     // Local water bodies (sea + lakes + rivers): Forms + sandbox bakes,
     // immutable-publish; swim queries and WaterSystem share it.
     sptr<const render::WaterBodies> waterBodies;
+    f32 scriptCastSeconds { 0.0f }; // console `spirit throw <s>`: the key held
     uptr<render::TextureCache> materialTextures; // SRGBA8 + Linear (3D albedo)
     uptr<render::MeshCache> meshCache;
     RenderSnapshot snapshot;

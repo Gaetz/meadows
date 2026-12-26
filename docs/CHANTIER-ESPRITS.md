@@ -176,7 +176,16 @@ garder quand on règle :
   première version retirait les plantes par un masque : rejetée.
 - **E3.e — un arbre ne disparaît jamais** : il chauffe, prend, perd son
   feuillage progressivement par la même règle que l'hiver, reste nu, puis
-  repousse (`TreeFire`, `advanceTreeFire`).
+  repousse (`TreeFire`, `advanceTreeFire`). Il lui faut 7 s de pleines flammes
+  (`treeIgnitionSeconds`), et ce nombre doit rester **sous** la durée de
+  l'herbe (`MaterialGrass.fuel`, 8 s) : à 9 s, aucun arbre ne pouvait prendre.
+  Le **jet de flammes** tourné vers un tronc ou un feuillage le chauffe deux
+  fois plus vite (`flameReachesTree`), même sur un sol nu, et un arbre allumé
+  brûle jusqu'au bout quand le sol s'est éteint.
+- **Buissons, fougères et touffes brûlent avec leur sol** (`plantBurnAt`,
+  `firemask.glsl`) : leur état est celui du masque, donc la repousse et la
+  sauvegarde suivent. Le buisson perd ses feuilles, la fougère se flétrit ;
+  `FireDirector` ne tient que les flammes des buissons proches.
 - **Pluie** : elle ralentit le front, et l'éteint à partir de la moitié de sa
   force. **Sauvegarde** : `FireStateForm`, cellules brûlantes et brûlées ; la
   chaleur des voisines n'est pas gardée. L'état des arbres non plus.

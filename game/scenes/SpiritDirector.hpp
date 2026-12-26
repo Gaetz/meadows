@@ -327,6 +327,15 @@ public:
     // it beside the ground's own fire (it would otherwise reset their
     // contact clock every job, the ground under them being unlit).
     const std::unordered_set<u64>& jetTouched() const { return flameJetTouched; }
+    // The flame jet held right now: what it is turned on heats (the trees,
+    // FireDirector).
+    struct FlameCone {
+        Vec3 origin;
+        Vec3 forward;
+        f32 range;
+    };
+    const std::optional<FlameCone>& flameCone() const { return flameCone_; }
+    static constexpr f32 kFlameJetHalfAngle = 0.28f; // radians, the cone
     // The fire ward is up: no flame reaches the caster.
     bool warded() const { return spiritGlobe.has_value(); }
     // The world's wind FIELD: the weather's global wind (direction and
@@ -373,7 +382,7 @@ public:
     void setWindField(const render::terrain::WindField& field) { laneWind = field; }
     static constexpr f32 kWindFullSpeed = 10.0f; // m/s = a full (1.0) fire wind
     bool fireIdle() const {
-        return !fireGrid && !fireInFlight && fireIgnitions.empty();
+        return !fireGrid && !fireInFlight && fireIgnitions.empty() && !fireWake;
     }
     const vector<u8>& fireScorch() const { return fireMask; }
     const vector<u8>& fireGlow() const { return fireGlowMask; }
@@ -570,8 +579,8 @@ private:
     void updateFlameJet(const SpiritContext& ctx, f32 dt);
     void endFlameJet(const SpiritContext& ctx);
     static constexpr f32 kFlameJetPulse = 0.25f;
-    static constexpr f32 kFlameJetSpeed = 14.0f;     // m/s, the flames' travel
-    static constexpr f32 kFlameJetHalfAngle = 0.28f; // radians, the cone
+    static constexpr f32 kFlameJetSpeed = 14.0f; // m/s, the flames' travel
+    std::optional<FlameCone> flameCone_;
     // Understand x Fire: the cell under the aim (cold / heating / burning /
     // burnt and regrowing), its fuel, the nearest front.
     void castFireReading(const SpiritContext& ctx, const Vec3& at, f32 seconds,

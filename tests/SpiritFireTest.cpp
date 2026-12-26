@@ -1,6 +1,10 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <fstream>
+#include <string>
+
+#include <glm/glm.hpp>
 
 #include "world/spirit/SpiritFire.hpp"
 
@@ -191,4 +195,53 @@ TEST_CASE("fire lane: the save's cells pack, unpack and relight the next job") {
     CHECK(out.stats.burnt == 1);
     CHECK(out.cells.size() == 3);
     CHECK(!out.burning.empty());
+}
+
+TEST_CASE("tree fire: a flame turned on the trunk or the crown reaches it, one beside does not") {
+    TreeShape fir;
+    fir.base = { 0.0f, 10.0f, -8.0f };
+    fir.height = 20.0f;
+    fir.radius = 4.0f;
+    fir.crownStart = 3.0f;
+    const Vec3 eye { 0.0f, 11.6f, 0.0f };
+    const f32 half = 0.28f;
+    CHECK(flameReachesTree(eye, { 0.0f, 0.0f, -1.0f }, 10.0f, half, fir)); // trunk
+    CHECK(flameReachesTree(eye, glm::normalize(Vec3 { 0.0f, 0.8f, -1.0f }), 10.0f,
+                           half, fir)); // crown
+    CHECK_FALSE(flameReachesTree(eye, { 0.0f, 0.0f, 1.0f }, 10.0f, half, fir)); // behind
+    CHECK_FALSE(flameReachesTree(eye, { 1.0f, 0.0f, 0.0f }, 10.0f, half, fir)); // beside
+    CHECK_FALSE(flameReachesTree(eye, { 0.0f, 0.0f, -1.0f }, 4.0f, half, fir)); // short
+    CHECK_FALSE(flameReachesTree(eye, { 0.0f, 1.0f, 0.0f }, 10.0f, half,
+                                 TreeShape { .base = { 0.0f, 10.0f, -30.0f } }));
+    // Aimed flames heat faster than a ring of burning grass.
+    TreeFireParams p;
+    TreeFire ring;
+    TreeFire jet;
+    advanceTreeFire(ring, 1.0f, 1.0f, p);
+    advanceTreeFire(jet, 2.0f, 1.0f, p);
+    CHECK(jet.heat == doctest::Approx(2.0f * ring.heat));
+}
+
+// A meadow's flames last as long as its fuel: a tree that needs more of them
+// than that can never catch from a grass fire.
+TEST_CASE("tree fire: the shipped grass burns long enough to light a tree") {
+    std::ifstream file("game/data/base/spirits.toml");
+    REQUIRE(file.good());
+    const auto number = [&](const str& after, const str& key) {
+        file.clear();
+        file.seekg(0);
+        bool in = after.empty();
+        for (str line; std::getline(file, line);) {
+            in = in || line.find(after) != str::npos;
+            if (in && line.rfind(key + " = ", 0) == 0) {
+                return std::stof(line.substr(key.size() + 3));
+            }
+        }
+        return 0.0f;
+    };
+    const f32 fuel = number("editorId = \"MaterialGrass\"", "fuel");
+    const f32 ignition = number("editorId = \"SpiritFire\"", "treeIgnitionSeconds");
+    CHECK(fuel > 0.0f);
+    CHECK(ignition > 0.0f);
+    CHECK(ignition < 0.95f * fuel);
 }

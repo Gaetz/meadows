@@ -57,7 +57,9 @@ private:
     void drawBatch(engine::FrameContext& frame,
                    const vector<FxInstance>& batch, u32 baseInstance,
                    rhi::PipelineHandle pipeline,
-                   rhi::BindGroupHandle frameGroup);
+                   rhi::BindGroupHandle frameGroup,
+                   rhi::BindGroupHandle sheet = {},
+                   rhi::BindGroupHandle scene = {});
 
     WatchedPipeline alphaPipeline;
     WatchedPipeline additivePipeline;

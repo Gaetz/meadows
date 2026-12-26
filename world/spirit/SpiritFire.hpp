@@ -127,10 +127,23 @@ struct TreeFire {
     f32 timer { 0.0f }; // seconds in the current phase
     bool idle() const { return phase == TreeFirePhase::Cold && heat <= 0.0f && burn <= 0.0f; }
 };
-// `exposure` = the share (0..1) of the cells around the trunk that burn.
-// Returns true the tick the tree catches.
+// `exposure` = the share (0..1) of the cells around the trunk that burn; a
+// flame turned on the tree itself counts for more than 1. Returns true the
+// tick the tree catches.
 bool advanceTreeFire(TreeFire& tree, f32 exposure, f32 dt,
                      const TreeFireParams& params);
+
+// A tree as a flame meets it, metres.
+struct TreeShape {
+    Vec3 base { 0.0f };
+    f32 height { 10.0f };
+    f32 radius { 3.0f };     // the crown's, at its widest
+    f32 crownStart { 3.0f }; // bare trunk below, above the base
+};
+// Does a cone of flames (`halfAngle` radians, `forward` a unit vector) touch
+// the trunk or the crown?
+bool flameReachesTree(const Vec3& origin, const Vec3& forward, f32 range,
+                      f32 halfAngle, const TreeShape& tree);
 
 // The FireStateForm's `cells` text: "x z state fuel regrow ember;" per
 // cell, burning cells first (a cap keeps the record bounded: the burnt

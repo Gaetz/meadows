@@ -2210,6 +2210,7 @@ void LandscapeScene::updateInput(f32 dt, bool uiPaused) {
             vm->tickCoroutines(dt);
         }
         spiritDirector.update(makeSpiritContext(), dt);
+        scriptCastSeconds = glm::max(scriptCastSeconds - dt, 0.0f);
         // The wheel or two keys cycle the spell book (draft UI, no screen
         // open — a modal owns the wheel through the UI system).
         if (!screenStack.modalOpen()) {
@@ -4409,6 +4410,9 @@ void LandscapeScene::createConsole() {
             return "spirit sources cleared";
         }
         if (verb == "throw") { // the spell in hand, as its key does
+            f32 held = 0.0f;
+            in >> held; // seconds the key stays down (a channelled spell)
+            scriptCastSeconds = held;
             spiritDirector.cast(makeSpiritContext());
             return "cast";
         }
@@ -4426,7 +4430,7 @@ void LandscapeScene::createConsole() {
         }
         if (verb != "spawn") {
             return "usage: spirit spawn <Water|...> <x> <z> [rate] "
-                   "[radius] [seconds] | spirit cast <AbilityEditorId> | spirit throw | "
+                   "[radius] [seconds] | spirit cast <AbilityEditorId> | spirit throw [held s] | "
                    "spirit list | spirit clear";
         }
         str kindName;
@@ -6222,7 +6226,8 @@ SpiritContext LandscapeScene::makeSpiritContext() {
         flyCamera.camera.position,
         flyCamera.camera.forward(),
         mode == SceneMode::Play,
-        actionMap.down(engine->getInput(), InputAction::SpiritCast),
+        scriptCastSeconds > 0.0f ||
+            actionMap.down(engine->getInput(), InputAction::SpiritCast),
         policy(),
         heightPatches,
         atmos,

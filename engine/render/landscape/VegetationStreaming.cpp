@@ -377,7 +377,8 @@ bool VegetationSystem::landProps(rhi::Device& device, u64 key, Chunk& chunk,
         const PropFamily family = familyOf(v);
         if (family == PropFamily::Bush || family == PropFamily::Plant ||
             family == PropFamily::Mass) {
-            for (const Instance& instance : props[v]) {
+            for (Instance& instance : props[v]) {
+                instance.params.x = propenc::lowPlantYaw(instance.params.x);
                 chunk.lowPlants.push_back(
                     { static_cast<u32>(packed.size()) +
                           static_cast<u32>(&instance -
@@ -397,7 +398,8 @@ bool VegetationSystem::landProps(rhi::Device& device, u64 key, Chunk& chunk,
         for (const Instance& instance : props[v]) {
             chunk.giProps.push_back(
                 { Vec3 { instance.positionScale },
-                  instance.positionScale.w, kind });
+                  instance.positionScale.w, kind,
+                  static_cast<u8>(v) });
         }
     }
     chunk.rangeFirst[kVariantCount] =

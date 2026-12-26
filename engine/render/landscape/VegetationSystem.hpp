@@ -79,6 +79,16 @@ public:
     const array<Vec3, kTreeVariants>& treeBoundsAll() const {
         return treeBounds;
     }
+    // The same three of any variant (another prop has no bare trunk).
+    Vec3 propBounds(u32 variant) const {
+        if (variant < kTreeVariants) {
+            return treeBounds[variant];
+        }
+        return variant < kVariantCount
+                   ? Vec3 { variantExtents[variant].top,
+                            variantExtents[variant].radial, 0.0f }
+                   : Vec3 { 0.0f };
+    }
     // Bumps whenever a tree variant's full-detail mesh lands (generate,
     // reseed, authored override): the impostor atlas re-bakes on it.
     u64 treeMeshGeneration() const { return meshGeneration; }
@@ -704,6 +714,7 @@ public:
         Vec3 position; // terrain point (prop base)
         f32 scale;     // uniform scale
         u8 kind;       // kFamilies giKind: 0 = tree, 1 = rock-like, 2 = bush
+        u8 variant;    // its mesh (propBounds)
     };
     // Appends props within `halfSpan` (Chebyshev) of `center`, nearest
     // chunks first, until `out` reaches `maxProps`.

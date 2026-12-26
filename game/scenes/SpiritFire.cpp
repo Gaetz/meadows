@@ -64,6 +64,8 @@ void SpiritDirector::updateFlameJet(const SpiritContext& ctx, f32 dt) {
         ctx.fxSim.steerEmitter(jet.emitter, forward * kFlameJetSpeed,
                            jet.range / kFlameJetSpeed);
     }
+    flameCone_ = FlameCone { origin, forward, jet.range };
+    wakeFire(); // a tree heats over bare rock too
     // Whoever stands in the cone burns (the same contact as the field,
     // applied by the FireDirector's contact pass with the ground's fire).
     flameJetTouched.clear();
@@ -114,6 +116,7 @@ void SpiritDirector::endFlameJet(const SpiritContext& ctx) {
         ctx.fxSim.stopEmitter(spiritFlameJet->emitter);
     }
     spiritFlameJet.reset();
+    flameCone_.reset();
     flameJetTouched.clear();
 }
 

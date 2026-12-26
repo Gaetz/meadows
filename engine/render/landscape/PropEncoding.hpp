@@ -17,6 +17,8 @@
 //   textured prop      uv = real texture coordinates; the INSTANCE
 //                      carries the flag (next block).
 // Per INSTANCE (VegetationSystem::Instance::params):
+//   x = yaw; lowPlantYaw(yaw) = two whole turns more, the same yaw: a bush or
+//       a plant, which burns and grows back with the ground it stands in.
 //   z = sway phase; rigidPhase(phase) < 0 = never sways (rocks, scans).
 //   w = fade end (m); texturedFade(fadeEnd) < 0 = textured prop
 //       (|w| stays the fade end).
@@ -39,6 +41,13 @@ inline Vec2 sprigUv(i32 slot, u32 number, f32 u, f32 v) {
                                                     kLeafTileCount - 1)) -
                  u,
              static_cast<f32>(number & 255u) + v * 0.5f };
+}
+
+// Instance yaw lane of a low plant.
+inline constexpr f32 kLowPlantYaw = 12.566371f; // 4 pi
+inline constexpr f32 kLowPlantThreshold = 9.0f;
+constexpr f32 lowPlantYaw(f32 yaw) {
+    return yaw < kLowPlantThreshold ? yaw + kLowPlantYaw : yaw;
 }
 
 // Instance sway-phase lane of a rigid prop.

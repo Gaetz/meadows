@@ -75,7 +75,9 @@ void FxRenderer::ensurePipelines(rhi::Device& device,
 void FxRenderer::drawBatch(engine::FrameContext& frame,
                            const vector<FxInstance>& batch, u32 baseInstance,
                            rhi::PipelineHandle pipeline,
-                           rhi::BindGroupHandle frameGroup) {
+                           rhi::BindGroupHandle frameGroup,
+                           rhi::BindGroupHandle sheet,
+                           rhi::BindGroupHandle scene) {
     if (batch.empty()) {
         return;
     }
@@ -87,6 +89,15 @@ void FxRenderer::drawBatch(engine::FrameContext& frame,
     frame.cmd.setPushConstants(push, sizeof(push));
     frame.cmd.setBindGroup(0, frameGroup);
     frame.cmd.setBindGroup(1, group);
+    // After the pipeline, like every group of a draw's own: the pass-wide
+    // groups share these units, and win when a pipeline is set
+    // (CommandBuffer::setBindGroup).
+    if (sheet.id != 0) {
+        frame.cmd.setBindGroup(2, sheet);
+    }
+    if (scene.id != 0) {
+        frame.cmd.setBindGroup(3, scene);
+    }
     frame.cmd.draw(static_cast<u32>(batch.size()) * 6);
 }
 
@@ -164,23 +175,19 @@ void FxRenderer::draw(engine::FrameContext& frame, ShaderLibrary& shaders,
     // sorted) next; additive last — order-free over the blended layers.
     drawBatch(frame, alpha, static_cast<u32>(base), alphaPipeline,
               frameGroup);
-    if (!flames.empty() && sheetGroup.id() != 0 && flameSheet.id != 0) {
-        frame.cmd.setBindGroup(2, sheetGroup);
-    }
-    if ((!flames.empty() || !haze.empty()) && sceneGroup.id != 0) {
-        // The pre-fx scene snapshot (the water pass's group): its depth
-        // (unit 1) fades the flames where they cross the ground, its
-        // colour (unit 0) is what the haze refracts.
-        frame.cmd.setBindGroup(3, sceneGroup);
-    }
+    // `sceneGroup` is the pre-fx scene snapshot (the water pass's group): its
+    // depth (unit 1) fades the flames where they cross the ground, its colour
+    // (unit 0) is what the haze refracts.
     drawBatch(frame, flames, static_cast<u32>(base + alpha.size() + additive.size()),
               // Flames need their sheet; without one they are plain sprites.
-              flameSheet.id != 0 ? flamePipeline : alphaPipeline, frameGroup);
+              flameSheet.id != 0 ? flamePipeline : alphaPipeline, frameGroup,
+              flameSheet.id != 0 ? sheetGroup.get() : rhi::BindGroupHandle {},
+              sceneGroup);
     if (sceneGroup.id != 0) { // no snapshot (GL without copies): no haze
         drawBatch(frame, haze,
                   static_cast<u32>(base + alpha.size() + additive.size() +
                                    flames.size()),
-                  hazePipeline, frameGroup);
+                  hazePipeline, frameGroup, {}, sceneGroup);
     }
     drawBatch(frame, additive, static_cast<u32>(base + alpha.size()),
               additivePipeline, frameGroup);

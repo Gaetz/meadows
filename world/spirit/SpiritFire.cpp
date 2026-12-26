@@ -79,7 +79,7 @@ render::terrain::FireCellFuel fuelFromWeights(const GroundProps& props,
 
 bool advanceTreeFire(TreeFire& tree, f32 exposure, f32 dt,
                      const TreeFireParams& params) {
-    exposure = glm::clamp(exposure, 0.0f, 1.0f);
+    exposure = glm::max(exposure, 0.0f);
     switch (tree.phase) {
     case TreeFirePhase::Cold:
         if (exposure > 0.0f) {
@@ -117,6 +117,31 @@ bool advanceTreeFire(TreeFire& tree, f32 exposure, f32 dt,
             tree.timer = 0.0f;
         }
         return false;
+    }
+    return false;
+}
+
+bool flameReachesTree(const Vec3& origin, const Vec3& forward, f32 range,
+                      f32 halfAngle, const TreeShape& tree) {
+    constexpr f32 kStep = 0.5f;
+    constexpr f32 kTrunkRadius = 0.5f;
+    // A crown is denser within than at the tips of its widest branches.
+    constexpr f32 kCrownShare = 0.7f;
+    const f32 spread = std::tan(halfAngle);
+    for (f32 t = kStep; t <= range; t += kStep) {
+        const Vec3 p = origin + forward * t;
+        const f32 up = p.y - tree.base.y;
+        const f32 wide = t * spread;
+        if (up < -wide || up > tree.height + wide) {
+            continue;
+        }
+        const f32 radius = up < tree.crownStart ? kTrunkRadius
+                                                : tree.radius * kCrownShare;
+        const Vec2 off { p.x - tree.base.x, p.z - tree.base.z };
+        const f32 reach = radius + wide;
+        if (glm::dot(off, off) <= reach * reach) {
+            return true;
+        }
     }
     return false;
 }

@@ -122,8 +122,18 @@ void main() {
 #endif
     // A burning / burnt tree chars: the russet leaves that remain go
     // dark before they fall, the wood blackens.
-    baseColor = mix(baseColor, vec3(0.05, 0.045, 0.04),
-                    clamp((vBurn - 0.35) * 1.6, 0.0, 0.92));
+    const vec3 kChar = vec3(0.05, 0.045, 0.04);
+    float burnt = abs(vBurn);
+#ifdef PROP_CARDS
+    if (hasCardUv(vCardUv)) {
+        burnt = vBurn; // new leaves are green
+    }
+#endif
+#ifdef PROP_TEXTURED
+    burnt = vBurn;
+#endif
+    float charred = clamp((burnt - 0.35) * 1.6, 0.0, 0.92);
+    baseColor = mix(baseColor, kChar, charred);
 
     // SSDM relief packed in alpha. NEUTRAL is 0.745 — the decode
     // centers at mid height ((a-0.5)*2 - 0.5): packing "flat" at 0.5
@@ -143,7 +153,11 @@ void main() {
         if (texel.a < 0.5) {
             discard;
         }
-        baseColor = texel.rgb * vColor;
+        // A burning plant dries to straw, then chars.
+        baseColor = mix(texel.rgb * vColor,
+                        dot(texel.rgb, vec3(0.4)) * vec3(1.3, 0.85, 0.35),
+                        clamp(vBurn * 2.5, 0.0, 1.0));
+        baseColor = mix(baseColor, kChar, charred);
         vec4 texN = texture(uPropNormal, vPropUv, uAaInfo.z);
         // Scanned props with a merged displacement carry their SSDM
         // height in the normal's alpha (255 = none — the guard).

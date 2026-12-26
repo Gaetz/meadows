@@ -31,6 +31,12 @@ bool isTextured(vec4 params) {
     return params.w < 0.0;
 }
 
+// Instance: a bush or a plant (two whole turns on the yaw).
+const float kLowPlantThreshold = 9.0;
+bool isLowPlant(vec4 params) {
+    return params.x > kLowPlantThreshold;
+}
+
 // Instance: never sways (rocks, scans).
 bool isRigid(vec4 params) {
     return params.z < 0.0;

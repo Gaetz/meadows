@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <map>
+#include <utility>
 
 #include <glm/glm.hpp>
 
@@ -84,6 +85,9 @@ vector<Vec2> FireDirector::placeFlames(const vector<Vec2>& burning,
 
 void FireDirector::update(const FireContext& ctx, f32 simSeconds) {
     SpiritDirector& spirits = ctx.spirits;
+    if (treesBurning) {
+        spirits.wakeFire(); // a tree burns on when the ground is out
+    }
     if (spirits.fireIdle()) {
         return;
     }
@@ -432,6 +436,61 @@ void FireDirector::lightProp(const FireContext& ctx, ecs::Entity entity,
     burningProps.push_back(burning);
 }
 
+world::TreeShape FireDirector::plantShape(const FireContext& ctx, const Vec3& base,
+                                          f32 scale, u32 variant) {
+    const Vec3 bounds = ctx.renderer.propBounds(variant);
+    if (bounds.x <= 0.0f) {
+        return { .base = base }; // its mesh has not landed yet
+    }
+    return { .base = base,
+             .height = bounds.x * scale,
+             .radius = bounds.y * scale,
+             .crownStart = bounds.z * scale };
+}
+
+void FireDirector::lightBush(const FireContext& ctx, const Vec3& at, f32 scale,
+                             u32 variant, const data::ParticleForm* flameForm) {
+    if (!flameForm || !ctx.spirits.fireBurningAt(at.x, at.z)) {
+        return;
+    }
+    const u64 key = treeKey(at);
+    if (const auto it = bushFires.find(key); it != bushFires.end()) {
+        it->second.burning = true;
+        return;
+    }
+    const f32 dist = glm::distance(at, ctx.cameraPosition);
+    if (dist > kBushFlameReach || bushFires.size() >= kMaxBushFires) {
+        return;
+    }
+    const world::TreeShape shape = plantShape(ctx, at, scale, variant);
+    fx::EmitterParams p = gameplay::toEmitterParams(*flameForm);
+    p.duration = 1.0e9f; // stopped when its ground stops burning
+    p.shapeRadius = 0.5f * shape.radius;
+    // Flames a little taller than what burns.
+    const f32 size = glm::clamp(1.3f * shape.height, 0.8f, 3.5f) /
+                     glm::max(p.sizeStart, 0.1f);
+    p.sizeStart *= size;
+    p.sizeEnd *= size;
+    p.rate *= 1.5f;
+    bushFires[key] = { ctx.fxSim.spawn(p, at, static_cast<u32>(key ^ (key >> 32)) ^
+                                                  0xb054u),
+                       true };
+}
+
+void FireDirector::stopTreeFx(const FireContext& ctx, TreeFireEntry& tree) {
+    const auto stop = [&](u32& emitter) {
+        if (emitter != 0) {
+            ctx.fxSim.stopEmitter(emitter);
+            emitter = 0;
+        }
+    };
+    for (u32& emitter : tree.flames) {
+        stop(emitter);
+    }
+    stop(tree.sparks);
+    stop(tree.smoke);
+}
+
 void FireDirector::updateTrees(const FireContext& ctx, f32 landDt) {
     using render::terrain::SpiritKind;
     const world::TreeFireParams& params = ctx.spirits.treeFire();
@@ -447,8 +506,11 @@ void FireDirector::updateTrees(const FireContext& ctx, f32 landDt) {
     const auto* smokeForm = ctx.forms.find<data::ParticleForm>(
         ctx.spirits.smokeParticles(SpiritKind::Fire));
     for (const render::VegetationSystem::GiProp& prop : props) {
+        if (prop.kind == 2) {
+            lightBush(ctx, prop.position, prop.scale, prop.variant, flameForm);
+        }
         if (prop.kind != 0) {
-            continue; // trees only
+            continue; // the rest is the trees'
         }
         // Exposure: the share of the 3x3 cells around the trunk that burn.
         u32 burning = 0;
@@ -460,10 +522,18 @@ void FireDirector::updateTrees(const FireContext& ctx, f32 landDt) {
                 }
             }
         }
-        const f32 exposure =
+        f32 exposure =
             AmbientFxController::nearIgniter(ctx.igniters, prop.position)
                 ? 1.0f
                 : static_cast<f32>(burning) / 9.0f;
+        const world::TreeShape shape = plantShape(ctx, prop.position, prop.scale, prop.variant);
+        if (const auto& cone = ctx.spirits.flameCone();
+            cone && glm::distance(cone->origin, prop.position) <
+                        cone->range + shape.height + shape.radius &&
+            world::flameReachesTree(cone->origin, cone->forward, cone->range,
+                                    SpiritDirector::kFlameJetHalfAngle, shape)) {
+            exposure += kJetTreeExposure;
+        }
         const u64 key = treeKey(prop.position);
         auto it = treeFires.find(key);
         if (it == treeFires.end()) {
@@ -475,41 +545,53 @@ void FireDirector::updateTrees(const FireContext& ctx, f32 landDt) {
         TreeFireEntry& tree = it->second;
         tree.at = prop.position;
         tree.scale = prop.scale;
-        const bool caught = world::advanceTreeFire(tree.state, exposure, landDt, params);
-        // Trunk and branches burn, and the crown with them: the scatter's
-        // mean silhouette (~2.1 m of height per scale unit, the crown's
-        // centre at 70 % of it, its radius ~40 % of it) places the
-        // canopy's flames.
-        const f32 height = 2.12f * tree.scale;
-        const Vec3 trunk = tree.at + Vec3 { 0.0f, 2.0f * tree.scale, 0.0f };
-        const Vec3 crown = tree.at + Vec3 { 0.0f, 0.7f * height, 0.0f };
+        // After an idle spell the clock holds all of it: time to regrow, not
+        // time spent in flames that have only just come.
+        const bool heating = exposure > 0.0f &&
+                             tree.state.phase == world::TreeFirePhase::Cold;
+        const bool caught = world::advanceTreeFire(
+            tree.state, exposure, heating ? glm::min(landDt, kMaxHeatStep) : landDt,
+            params);
+        const f32 crownHeight = shape.height - shape.crownStart;
+        const Vec3 crown =
+            tree.at + Vec3 { 0.0f, shape.crownStart + 0.5f * crownHeight, 0.0f };
         if (caught) {
             const u32 seed = static_cast<u32>(key ^ (key >> 32)) ^ 0x7ee5u;
             if (flameForm) {
+                // The trunk from its foot, then the crown storey by storey,
+                // narrower towards the top.
                 fx::EmitterParams p = gameplay::toEmitterParams(*flameForm);
                 p.duration = params.burnSeconds;
-                p.shapeRadius = 1.2f * tree.scale;
-                p.sizeStart *= 1.6f * tree.scale;
-                p.sizeEnd *= 1.6f * tree.scale;
-                p.rate *= 1.5f;
-                tree.flames = ctx.fxSim.spawn(p, trunk, seed);
-                fx::EmitterParams c = gameplay::toEmitterParams(*flameForm);
-                c.duration = params.burnSeconds;
-                c.shape = fx::EmitterShape::Sphere;
-                c.shapeRadius = 0.4f * height;
-                c.sizeStart *= 1.4f;
-                c.sizeEnd *= 1.4f;
-                c.rate *= 3.0f;
-                tree.crownFlames = ctx.fxSim.spawn(c, crown, seed ^ 0x51ed270bu);
+                p.shapeRadius = 0.7f;
+                p.sizeStart *= 1.8f;
+                p.sizeEnd *= 1.8f;
+                tree.flames[0] = ctx.fxSim.spawn(p, tree.at, seed);
+                const f32 storey = crownHeight / static_cast<f32>(kCrownStoreys);
+                for (u32 i = 0; i < kCrownStoreys; ++i) {
+                    const f32 up = (static_cast<f32>(i) + 0.5f) /
+                                   static_cast<f32>(kCrownStoreys);
+                    fx::EmitterParams c = gameplay::toEmitterParams(*flameForm);
+                    c.duration = params.burnSeconds;
+                    c.shape = fx::EmitterShape::Sphere;
+                    c.shapeRadius = shape.radius * (0.75f - 0.5f * up);
+                    const f32 size = glm::clamp(storey / 3.0f, 0.6f, 2.2f);
+                    c.sizeStart *= size;
+                    c.sizeEnd *= size;
+                    c.rate *= 3.0f;
+                    tree.flames[1 + i] = ctx.fxSim.spawn(
+                        c,
+                        tree.at + Vec3 { 0.0f, shape.crownStart + up * crownHeight -
+                                                   0.5f * c.sizeStart, 0.0f },
+                        seed ^ (0x51ed270bu * (i + 1)));
+                }
             }
             if (sparkForm) {
                 fx::EmitterParams p = gameplay::toEmitterParams(*sparkForm);
                 p.duration = params.burnSeconds;
                 p.shape = fx::EmitterShape::Sphere;
-                p.shapeRadius = 0.45f * height;
+                p.shapeRadius = 0.7f * shape.radius;
                 p.rate *= 3.0f;
-                tree.sparks = ctx.fxSim.spawn(p, crown + Vec3 { 0.0f, 0.15f * height, 0.0f },
-                                              seed ^ 0x9e3779b9u);
+                tree.sparks = ctx.fxSim.spawn(p, crown, seed ^ 0x9e3779b9u);
             }
             if (smokeForm) {
                 fx::EmitterParams p = gameplay::toEmitterParams(*smokeForm);
@@ -517,8 +599,8 @@ void FireDirector::updateTrees(const FireContext& ctx, f32 landDt) {
                 p.rate *= 2.0f;
                 p.sizeStart *= 1.5f;
                 p.sizeEnd *= 1.5f;
-                tree.smoke = ctx.fxSim.spawn(p, crown + Vec3 { 0.0f, 0.3f * height, 0.0f },
-                                             seed ^ 0x2545f491u);
+                tree.smoke = ctx.fxSim.spawn(
+                    p, tree.at + Vec3 { 0.0f, shape.height, 0.0f }, seed ^ 0x2545f491u);
             }
             ctx.cues.emit({ "Cue.Spirit.Fire.Spawn", crown, 1.0f });
         }
@@ -529,22 +611,27 @@ void FireDirector::updateTrees(const FireContext& ctx, f32 landDt) {
                 tree.emberClock = 0.0f;
                 ctx.spirits.ignite(tree.at.x, tree.at.z, 3.0f * tree.scale, 1.0f);
             }
-        } else if (tree.flames != 0 || tree.crownFlames != 0 || tree.sparks != 0 ||
-                   tree.smoke != 0) {
-            for (u32* emitter : { &tree.flames, &tree.crownFlames, &tree.sparks, &tree.smoke }) {
-                if (*emitter != 0) {
-                    ctx.fxSim.stopEmitter(*emitter);
-                    *emitter = 0;
-                }
-            }
+        } else {
+            stopTreeFx(ctx, tree);
         }
     }
+    // The bushes whose ground went out since the last job.
+    for (auto it = bushFires.begin(); it != bushFires.end();) {
+        if (std::exchange(it->second.burning, false)) {
+            ++it;
+            continue;
+        }
+        ctx.fxSim.stopEmitter(it->second.emitter);
+        it = bushFires.erase(it);
+    }
+    treesBurning = false;
     // Drop the states that went cold and whole; compose the canopy mask.
     const render::terraingen::GridSpec& spec = ctx.spirits.fireSpec();
     fireCanopy.assign(spec.cells(), 0);
     const i32 n = static_cast<i32>(spec.n);
     for (auto it = treeFires.begin(); it != treeFires.end();) {
         TreeFireEntry& tree = it->second;
+        treesBurning |= tree.state.phase == world::TreeFirePhase::Burning;
         if (tree.state.idle()) {
             it = treeFires.erase(it);
             continue;
@@ -679,13 +766,14 @@ void FireDirector::reset(const FireContext& ctx) {
     burningProps.clear();
     propFireHeat.clear();
     for (auto& [key, tree] : treeFires) {
-        for (const u32 emitter : { tree.flames, tree.crownFlames, tree.sparks, tree.smoke }) {
-            if (emitter != 0) {
-                ctx.fxSim.stopEmitter(emitter);
-            }
-        }
+        stopTreeFx(ctx, tree);
     }
+    for (const auto& [key, bush] : bushFires) {
+        ctx.fxSim.stopEmitter(bush.emitter);
+    }
+    bushFires.clear();
     treeFires.clear();
+    treesBurning = false;
     fireCanopy.clear();
     fireLandClock = 0.0f;
     npcFireClocks.clear();

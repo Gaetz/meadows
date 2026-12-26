@@ -74,6 +74,16 @@ void main() {
             fade = 0.0;
         }
     }
+    // The fire: a scan that never sways (a stump, a stone) does not burn.
+    float burn = texturedProp && isRigid(aParams)
+                     ? 0.0
+                     : plantBurnAt(isLowPlant(aParams), aPosScale.xz);
+    if (texturedProp) {
+        // A fern has no leaves to drop: it shrivels, as the grass does.
+        float gone = abs(burn);
+        local *= vec3(1.0 - 0.5 * gone, 1.0 - 0.85 * gone, 1.0 - 0.5 * gone);
+        fade *= step(gone, 0.97);
+    }
     vec3 world = aPosScale.xyz + local * (aPosScale.w * fade);
 
     // Gentle canopy sway: same gust field as the grass, scaled by the
@@ -97,10 +107,9 @@ void main() {
     // The fire's own leaf fall (chantier ESPRITS E3.e): a burnt tree's
     // canopy goes progressively, evergreen or not, and returns as the
     // cell regrows — the same collapse rule as winter.
-    float burn = fireCanopyAt(aPosScale.xz);
     bool dropped = false;
     if (sprig) {
-        float fall = max(uSeasonInfo.y * uLeafSeason[int(slot)].a, burn);
+        float fall = max(uSeasonInfo.y * uLeafSeason[int(slot)].a, abs(burn));
         if (fall > 0.0) {
             float h = fract(sin(dot(aPosScale.xyz + vec3(sprigAt.y),
                                     vec3(12.9898, 78.233, 45.164))) *

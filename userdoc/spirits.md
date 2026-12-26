@@ -144,7 +144,9 @@ item). Burnt ground is not forever: a burnt cell regrows over the
 spirit's `regrowSeconds` (dry ground; wet ground up to four times
 faster), its char fading back to green and its grass returning, and it
 can burn again. Trees are never removed by the fire: a tree whose
-surroundings burn heats up (`treeIgnitionSeconds` in full fire), then
+surroundings burn heats up (`treeIgnitionSeconds` in full fire: keep it under
+the `fuel` of `MaterialGrass`, or no meadow fire ever lights a tree; the flame
+jet turned on its trunk or crown heats it twice as fast), then
 burns for `treeBurnSeconds` with flames at its trunk, shedding embers
 around it, its canopy falling progressively like in winter and its wood
 charring; it then stands bare and grows its foliage back over

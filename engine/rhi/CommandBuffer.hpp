@@ -30,6 +30,9 @@ public:
 
     // `index` is the bind-group slot (future Vulkan descriptor-set index).
     // The GL backend ignores it: entries carry explicit binding points.
+    // Bound groups survive a pipeline change: setPipeline binds them again
+    // in SLOT order. Two slots holding the same binding number: the higher
+    // one wins there, so a draw binds its own groups AFTER its pipeline.
     virtual void setBindGroup(u32 index, BindGroupHandle group) = 0;
 
     // Small per-draw constants (Vulkan vkCmdPushConstants), declared by

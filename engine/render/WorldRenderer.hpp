@@ -288,6 +288,9 @@ public:
                       size_t maxProps) const {
         vegetation.collectGiProps(center, halfSpan, out, maxProps);
     }
+    // A prop variant's mesh: height, radius, crown start (per unit of scale;
+    // zero until it lands).
+    Vec3 propBounds(u32 variant) const { return vegetation.propBounds(variant); }
     void requestRegenerate() { regenerateRequested = true; }
     // Variant meshes only (scatter/instances stay) — the tree builder's
     // regen trigger, applied at render()'s safe point.
