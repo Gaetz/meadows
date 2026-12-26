@@ -1120,7 +1120,8 @@ By effect on the image or the frame.
    scene; its cost, that of a pass at the window's size, is to measure.
 10. **Nights**: under an open sky they are black without a torch.
 11. Smaller: glints of torches on stone, the moon as a shadowed light at night,
-    mist lit through a mountain's shadow, caustics.
+    mist lit through a mountain's shadow.
+12. **Water**, in every place it is found: §9.1.
 
 **Frame**
 1. **The main pass on the M1** (§4.2): 22 to 23 ms of a 37 ms frame. What is left
@@ -1144,3 +1145,175 @@ By effect on the image or the frame.
 3. The tonemap without `postFx` on Vulkan (§7), and `AnimPreviewPanel` on a
    configured renderer.
 4. Decide the fate of the GL code (§1.3).
+
+### 9.1 Water: the plan
+Approved by the dev on 2026-12-26, base of the water included: foam and current,
+switched off near the player until then, may come back. A step that is delivered
+leaves this section for §3.6 and `docs/PAYSAGE.md` §1.5. **Next: A0.**
+
+**What is wrong.** Four drawings show the same water in turn, each by its own
+rules:
+
+| | Simulated (within 192 m) | Frozen (up to 4 windows left behind) | Baked, near (`meshRiverRibbon`, `meshLakeSheet`) | Baked, far, 9 km (`collectFarWater`) |
+|---|---|---|---|---|
+| Width of a course | wet cells of 2 m | same | 1.4 x its width | 1.0 x its width |
+| Level of a course | capped by what lies downstream (`cap`, 45 m) | same | baked, no cap | baked, **raised up to 6 m** |
+| Line | follows the ground | same | the course's points | a point every 48 m |
+| Brooks under 4 m | a film of centimetres, discharge x 3 | same | full ribbon | **absent** |
+| Lakes | mask and flooded rim | same | rounded mask | **64 m squares**, raised up to 4 m |
+| Falls | 2 m facets | same | steep ribbon | steep ribbon |
+
+- **The tall panels of water far off** are those squares: one wet texel fills one.
+  On map (0,0) of seed 1337 (bake 174), 56 of 1 188 hang more than 6 m over a
+  void.
+- **Falls of 3 m and more**: 343, 379 and 622 on maps (0,0), (-1,-1), (1,0); 71,
+  119 and 151 of them hold a point of zero width, a hole from afar. Median slope
+  near 40 degrees: cascades on rock, few free falls.
+- The far water is drawn over the near baked one, which wins only where higher.
+- Deep colour and foam are constants (`mDeep`, `mFoam`): no sun, shadow, night or
+  torch. Six sines for waves, no wind direction. A lake mirrors the sky alone.
+  The beach has a flat white band. `watervolume.frag` (spring, jet) is another
+  water altogether.
+
+**The rule, learnt on the cliffs** (one volume at any distance: 0.1 m of gap where
+there were 4 to 5.5): **one shape of the water (`WaterShape`), computed once on the
+final 2 m ground.** The four drawings derive from it; the simulation starts from it
+and departs only for a reason (spell, sculpted ground, rain).
+- A course: a section every 8 m or so: level, left bank, right bank, bed,
+  discharge, speed, and a kind: held, free, fall, dry.
+- A lake: its level and its true outline.
+- **A derived cache** with a version of its own, beside the `.twb`:
+  `kTileBakeVersion` does not move, so no map is baked again, no save warns, and
+  the ground stays the same to the byte.
+- The baked equilibrium in place of the simulation (option D) stays out.
+
+#### A. One volume
+- **A0, measure.** `cooker water-match <gameDir> <mapX> <mapZ> [windows]`, on
+  `WaterBenchTool.cpp`: runs real windows and compares the drawings, per kind of
+  water: gap of level, gap of bank, length wet on one side and dry on the other,
+  sheet over a void. A GPU probe for the water, apart from `copyHizWater`. The
+  views of `tools/scripts/water_views.sh`, plus the same fall and river from 1 500,
+  400, 220, 180 and 20 m, at noon, dusk and night. Three seeds. The targets below
+  are confirmed or corrected here, figures shown to the dev.
+- **A1, lakes, and the end of the panels.** The outline is where the level meets
+  the ground, joined to the lake's core: the flood rule of `pinLakes` becomes a
+  function that simulation and shape both call. From afar, the same outline
+  simplified within a bounded error, **never wider than the true one**. The far
+  water leaves out what the near baked one shows.
+- **A2, courses.** `engine/terrain/WaterShape.{hpp,cpp}`, pure. *Held water*: the
+  cap of `pinRivers` (`passLevel`, `cap`) becomes a shared function. *Free water*
+  (rapids, brooks): a depth from discharge, slope and width, fitted to the kernel
+  with `water-match`; if it misses the target, the kernel itself runs on those
+  reaches when the shape is made. *Banks* where the level meets the ground: the
+  factors 1.4 and 1.0 go. A point of zero width is dry everywhere or wet
+  everywhere. From afar: the same sections, fewer, neither widened nor raised; the
+  **far ground goes down under the water** instead (`terrain::meshHeight`,
+  `MeshWater`, extended to `FarTerrain`). Brooks show while they cover about a
+  pixel. Past the baked maps only the master network exists: it stays approximate
+  and gives way as soon as the map is baked.
+- **A3, the simulation starts from the shape**: reservoirs, first filling and
+  sources read it. `WaterQuery` outside the window too: one swims in what one sees.
+  Sculpted ground and spells hand the place back to the simulation.
+- **A4, the seam.** Over the last 32 m the simulated sheet slides to the shape's
+  level, vertex by vertex, in `extractSnapshot`. The frozen windows go, with their
+  code in `water_surface.glsl`, if the gap is held; decided on the figures.
+
+| Targets, to confirm in A0 | |
+|---|---|
+| Level, held water and lakes | 0.10 m |
+| Level, free water | 0.30 m |
+| Bank, 95 % of the sections | 2 m (one cell) |
+| Wet on one side, dry on the other | under 2 % of the length |
+| Sheet over a void | none |
+
+#### B. Falls, an object apart
+- **One description** (`FallShape`) from the "fall" sections: path from lip to
+  foot, width, discharge, level of the pool. The same from 9 km to its foot, with
+  fewer strands far away.
+- **A place kept for it**: the ribbon skips those sections; the simulation still
+  flows there, but `extractSnapshot` emits no facet.
+- **Corrected near**: the simulation says whether water passes, how much, and where
+  the pool stands. Blended over a second or two, never a jump at 192 m. A fall
+  without water dries up.
+- **Falls only the simulation knows** (runoff, spell): same object, faded in.
+- **Two shapes**, chosen by the slope: the cascade that hugs its rock, the free
+  fall and its arc. Strands that speed up and tear, lit white water, foam and rings
+  at the foot. The spray of `AmbientFxController` reads the same object, not its own
+  thresholds.
+- **Hard rules** on many seeds: foot on the ground or the pool, nothing in the rock
+  nor over a void, the same place near and far.
+
+#### C. The look
+
+| | Simulated | Baked, near and far |
+|---|---|---|
+| Light, ripples, reflections | same code | same code, ripples flattened by the distance |
+| Current | simulated speed, smoothed | the shape's speed |
+| Foam | carried by the water in a texture | from slope and speed, same lace, blended over 64 m |
+| Wet band, light on the bed | simulated level | the shape's, to the end of the map of levels |
+
+- **C1, light and ripples**: body and foam lit by sun, shadows, sky and torches;
+  wave maps made by our own code, scrolled by the wind; a sun glint that stays
+  still far away. `watervolume.frag` joins the common recipe.
+- **C2, reflections** of banks and trees: the sea's mirror moved to the level of the
+  water in view, or a screen march with the sky behind it. Compared, then chosen.
+- **C3, the edge**: a map of the levels round the eye, read by ground and rocks: wet
+  band, caustics.
+- **C4, current and foam**: the current turns the ripples cell by cell without
+  stretching them; foam is born on rapids, behind rocks and under falls.
+- **C5, sea and beach**: a swell in relief after the weather, waves that run up and
+  draw back, sand that stays wet.
+- **C6, magic and finish**: a smooth jet that breaks into drops, a spring that
+  bubbles, rain rings, wakes, the view from below.
+
+**From Skyrim's Community Shaders 2.1.3, ideas only** (GPL-3: neither code nor
+textures): three layers of ripples with their height, near relief by parallax; a lit
+body of water; a bent refraction ray refused when it lands before the surface;
+caustics read twice, the darker kept, at two scales by depth, on the direct sun
+only; the wave map turned per cell of the flow, four cells blended, its mip from the
+unturned coordinates or it shimmers; ground wet by its height over the water. The
+swell, the surf, the carried foam and the falls are ours.
+
+**Order and budget on the M1**
+
+| Step | Aim |
+|---|---|
+| A0, A1 | 0 |
+| A2, A3, A4 | 0 or less |
+| C1 | +0.5 ms |
+| B | +0.3 ms |
+| C2 | 0, net |
+| C3 | +0.4 ms |
+| C4 | +0.4 ms |
+| C5 | +0.5 ms, by the sea |
+| C6 | +0.1 ms |
+| Close: both machines measured, what was put off sorted, docs | — |
+
+Two milliseconds more at the worst place. Each step has its switch, is shown to the
+dev before the next one, and is one commit when he asks for it.
+
+**Contract with the rest**
+- *Sun shadows*: read, as the ground reads them. The water casts none.
+- *GI*: the water neither feeds nor reads it; its ambient is the sky's and the light
+  map's, the room's indoors.
+- *Clustered lights*: read, for the glint and the foam. *Fog*: `applyFog`, unchanged.
+- *Temporal pass*: no motion written; judged while walking, on the window.
+- *Play*: the swell is only seen.
+- *Paid for already* (`docs/PAYSAGE.md` §3.4, §3.5): the colour never reads the raw
+  simulated field; the extent of the water is its geometry, no `discard`.
+- *Data*: looks go to `WaterMaterialParams` and the tuning Form.
+
+**Checked by**: tests of the shape and of the falls' hard rules; `water-match` on
+three seeds, with a test that keeps the gap; `.trg` and `.twb` identical to the byte;
+the views before and after, and a walk across the 192 m line; `gpuperf` at each step.
+
+**Places** (sandbox, seed 1337): `tools/scripts/water_views.sh` shoots them.
+
+| View | Where |
+|---|---|
+| Lake | (1328, 3204), map (0,0), looking to +z |
+| River, 72 m half-width | (4500, 3519), looking downstream to (4560, 3549) |
+| Fall, 18 m, in a gully | foot near (3136, 5103), seen from (3118, 5130) |
+| Falls to add | (1697, 3351) 35 m; (6290, 4674) 23 m; (6041, 2305) 20 m |
+| Beach | (-290, -6368), map (-1,-1), looking to (-330, -6385) |
+| Jet and spring | the same shore, spells `SpiritWaterJet` and `SpiritWater`; the far panels stand behind both pictures |
