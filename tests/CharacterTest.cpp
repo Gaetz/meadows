@@ -1189,3 +1189,51 @@ TEST_CASE("walk, jog and sprint mix without the feet skating") {
         CHECK(slip < outOfStep + 0.02f);
     }
 }
+
+TEST_CASE("each gait of the base game is heard twice a cycle, as a foot "
+          "takes the weight") {
+    const std::filesystem::path rig = "game/data/base/models/UAL1_Standard.glb";
+    if (!std::filesystem::exists(rig)) {
+        MESSAGE("UAL rig absent: case skipped");
+        return;
+    }
+    const auto skeleton = anim::loadGltfSkeleton(rig);
+    REQUIRE(skeleton.has_value());
+    const auto clips = anim::loadGltfAnimations(rig, *skeleton);
+    for (const str name : { "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop",
+                            "Crouch_Fwd_Loop" }) {
+        CAPTURE(name);
+        const auto clip =
+            std::find_if(clips.begin(), clips.end(),
+                         [&](const anim::GltfClip& c) { return c.name == name; });
+        REQUIRE(clip != clips.end());
+        const f32 cycle = clip->clip.duration;
+        const auto ankles = [&](f32 time) {
+            anim::Pose pose;
+            vector<Mat4> model;
+            anim::bindPose(*skeleton, pose);
+            anim::samplePose(clip->clip, std::fmod(time, cycle), pose);
+            anim::modelMatrices(*skeleton, pose, model);
+            const auto at = [&](const char* joint) {
+                return Vec3 { model[static_cast<size_t>(
+                    skeleton->findJoint(joint))][3] };
+            };
+            return std::array<Vec3, 2> { at("foot_l"), at("foot_r") };
+        };
+        const vector<f32> falls = anim::footfalls(*skeleton, clip->clip);
+        REQUIRE(falls.size() == 2);
+        CHECK((falls[1] - falls[0]) / cycle ==
+              doctest::Approx(0.5f).epsilon(0.12));
+        // The foot swung forward until then; from there on it goes back
+        // under the body, as the ground does.
+        size_t landed[2];
+        for (int i = 0; i < 2; ++i) {
+            const auto now = ankles(falls[i]);
+            landed[i] = now[0].y < now[1].y ? 0 : 1;
+            const auto then = ankles(falls[i] + 0.2f * cycle);
+            CHECK(now[landed[i]].z - now[1 - landed[i]].z > 0.1f);
+            CHECK(then[landed[i]].z < now[landed[i]].z - 0.02f);
+        }
+        CHECK(landed[0] != landed[1]);
+    }
+}

@@ -216,6 +216,11 @@ Un seul graphe, `CharacterGraph` (`adventure.toml`), évalué par
   sur le même pas (`gaitPhase`) et jouées à la cadence qui garde le pied au sol.
   **`speed` se MESURE sur le pied posé du clip** : une valeur devinée fait
   glisser les pieds d'un tiers.
+- **On entend un pas quand un pied se pose** (`anim::footfalls`, lu sur le clip par
+  `AnimBridge`), pour les PNJ comme pour le corps du joueur : chaque allure sonne deux
+  fois par cycle, à sa cadence. Des `AnimEventForm` nommés « Footstep » sur un clip
+  remplacent cette lecture. Sans base de personnage cuite, le joueur n'a pas de jambes :
+  ses pas suivent alors la distance (`strideLength`).
 - `stride` allonge le pas d'un clip trop court : le clip accroupi rampe, on
   étire le pas (1,9) plutôt que d'affoler la cadence.
 - **Pieds sur le relief** (`anim::FootPlanter`, rayons lancés par
@@ -395,7 +400,6 @@ Leçons, chacune payée :
 - Pas de côté animés, départs et arrêts.
 - Vêtements ajustés, barbes, coiffures d'époque (celles du pack sont
   contemporaines), expressions du visage.
-- Le bruit de pas du joueur suit la distance (`strideLength`), pas ses pieds.
 
 **Pour le rendu**
 - Bords de cheveux durs ; pas de carte

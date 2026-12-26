@@ -33,6 +33,7 @@
 #include "gameplay/stats/Damage.hpp"
 #include "gameplay/stats/EquipmentStats.hpp"
 #include "gameplay/stats/StatusBuildup.hpp"
+#include "world/scene/AnimBridge.hpp" // kFootstepEvent
 #include "world/scene/Components.hpp"
 
 namespace game {
@@ -1182,10 +1183,9 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
     }
     wasGrounded_ = grounded;
 
-    // The player's own clips fire no events: the
-    // footstep AnimEvent is synthesized every strideLength meters of
-    // grounded travel (NPCs get theirs from their clips' events).
-    if (ctx.eventBus && body_->onGround()) {
+    // No body to walk (no character base on this machine): the footstep
+    // AnimEvent is synthesized from the distance covered on the ground.
+    if (ctx.eventBus && !ctx.bodyFiresSteps && body_->onGround()) {
         strideAccumulator +=
             glm::length(Vec2 { velocity.x, velocity.z }) * dt;
         const f32 stride = glm::max(tuning.feel.strideLength, 0.5f);
@@ -1194,7 +1194,7 @@ void PlayerController::updateLocomotion(f32 dt, const PlayerContext& ctx,
             gameplay::Event step;
             step.kind = gameplay::eventKind(gameplay::events::AnimEvent);
             step.source = ctx.playerEntity;
-            step.name = "Footstep";
+            step.name = world::kFootstepEvent;
             ctx.eventBus->dispatch(step);
         }
     } else if (!body_->onGround()) {

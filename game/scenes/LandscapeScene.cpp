@@ -1062,15 +1062,15 @@ void LandscapeScene::setupGameplay() {
             }
         });
     // Footsteps become MATERIAL cues + noise. "Footstep"
-    // AnimEvents flow from the NPC clips and the player's stride
-    // synthesizer; the material is the terrain splat's verdict (ONE
+    // AnimEvents flow from the gaits of the NPCs and of the player's
+    // body; the material is the terrain splat's verdict (ONE
     // definition of what grows where) — interiors step on wood. The
     // CueTable's hierarchical fallback covers unauthored materials
     // (Cue.Footstep.Snow -> Cue.Footstep).
     eventBus.subscribe(
         gameplay::eventKind("AnimEvent"),
         [this](const gameplay::Event& event) {
-            if (event.name != "Footstep" || !event.source.is_alive() ||
+            if (event.name != world::kFootstepEvent || !event.source.is_alive() ||
                 !event.source.has<world::Transform>()) {
                 return;
             }
@@ -2814,6 +2814,13 @@ void LandscapeScene::updatePlayerBody(f32 dt) {
         }
     }
     playerBody.update(frame, dt);
+    for (u32 left = playerBody.takeSteps(); left > 0; --left) {
+        gameplay::Event step;
+        step.kind = gameplay::eventKind(gameplay::events::AnimEvent);
+        step.source = playerEntity;
+        step.name = world::kFootstepEvent;
+        eventBus.dispatch(step);
+    }
 }
 
 CharacterBenchContext LandscapeScene::makeCharacterBenchContext() {
@@ -6031,7 +6038,8 @@ PlayerContext LandscapeScene::makePlayerContext() {
         interaction,
         playerEncumbrance == gameplay::EncumbranceCategory::Overencumbered,
         [this] { questDirector.syncWantedTag(makeQuestContext()); },
-        &eventBus, // synthesized player footsteps
+        &eventBus,
+        playerBody.walks(), // its feet are the footsteps
         &fxDirector.cues(), // hit/block/parry feedback
         combatRng, // injury rolls on landed hits (§8)
         // D2b: the water surface over a spot — sea + lakes + rivers

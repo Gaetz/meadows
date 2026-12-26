@@ -84,6 +84,12 @@ void layerPose(const Pose& over, const vector<f32>& weights, Pose& inOut);
 f32 gaitPhase(const Skeleton& skeleton, const AnimClip& clip,
               std::string_view leftFoot = "foot_l",
               std::string_view rightFoot = "foot_r");
+// When each foot comes down in a gait that loops, clip seconds in order: the
+// moment it is back near the ground after having been lifted. Empty for a
+// foot that never leaves it, and when the skeleton lacks the feet.
+vector<f32> footfalls(const Skeleton& skeleton, const AnimClip& clip,
+                      std::string_view leftFoot = "foot_l",
+                      std::string_view rightFoot = "foot_r");
 // Local poses -> model-space joint matrices.
 void modelMatrices(const Skeleton& skeleton, const Pose& pose,
                    vector<Mat4>& out);

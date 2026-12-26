@@ -1141,6 +1141,34 @@ TEST_CASE("a blended state mixes gaits in step, at the speed's cadence") {
     CHECK(anim::gaitMixAt(moving.gaits, 0.2f).weight == doctest::Approx(0.0f));
 }
 
+TEST_CASE("a foot is heard when it comes down, not when it wobbles") {
+    const anim::Skeleton skeleton = walker();
+    anim::AnimClip clip;
+    clip.duration = 2.0f;
+    clip.tracks.resize(3);
+    // Up over the first fifth, down by the second, a wobble while it stands;
+    // the other foot half a cycle later.
+    for (int i = 0; i <= 100; ++i) {
+        const f32 share = static_cast<f32>(i) / 100.0f;
+        for (int foot = 1; foot <= 2; ++foot) {
+            const f32 own = glm::fract(share + (foot == 1 ? 0.0f : 0.5f));
+            f32 lift = own < 0.4f ? 0.2f * std::sin(own / 0.4f * 3.1415927f)
+                                  : 0.0f;
+            lift += own > 0.6f && own < 0.7f ? 0.05f : 0.0f;
+            clip.tracks[foot].positionTimes.push_back(share * clip.duration);
+            clip.tracks[foot].positions.push_back({ 0.0f, lift - 1.0f, 0.0f });
+        }
+    }
+    const vector<f32> falls = anim::footfalls(skeleton, clip);
+    REQUIRE(falls.size() == 2);
+    CHECK(falls[0] == doctest::Approx(0.78f).epsilon(0.05));
+    CHECK(falls[1] == doctest::Approx(1.78f).epsilon(0.05));
+
+    // Feet that slide without leaving the ground make no step.
+    CHECK(anim::footfalls(skeleton, stepping(1.0f, 0.3f, 0.1f)).empty());
+    CHECK(anim::footfalls(anim::Skeleton {}, clip).empty());
+}
+
 // --- Feet on the ground ------------------------------------------------------------
 
 namespace {

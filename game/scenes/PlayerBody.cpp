@@ -885,6 +885,9 @@ void PlayerBody::buildLocomotion(const PlayerBodyContext& ctx) {
     }
     baseGraph_ = std::make_unique<anim::GraphDesc>(std::move(*graph));
     base_ = std::make_unique<anim::GraphInstance>(*baseGraph_);
+    base_->setEventSink([this](std::string_view name) {
+        steps_ += name == world::kFootstepEvent ? 1u : 0u;
+    });
 
     waist_ = skeleton_.findJoint("spine_01");
     feet_.bind(skeleton_);
@@ -955,6 +958,7 @@ void PlayerBody::locomotion(const Frame& frame, f32 dt, anim::Pose& out) {
     base_->setParam("jump", frame.jumping ? 1.0f : 0.0f);
     base_->setParam("air", airSeconds_);
     base_->update(dt, backwards_ ? -speed : speed);
+    steps_ = frame.grounded ? steps_ : 0;
     anim::bindPose(skeleton_, out);
     base_->evaluate(out);
     anim::rescaleHips(out, assets_->hips, assets_->reference, skeleton_);
@@ -1134,6 +1138,7 @@ void PlayerBody::destroy(rhi::Device& device) {
     frozen_ = nullptr;
     base_.reset();
     baseGraph_.reset();
+    steps_ = 0;
     airSeconds_ = 0.0f;
     lag_ = lagSpeed_ = Vec2 { 0.0f };
     lookedAt_.reset();

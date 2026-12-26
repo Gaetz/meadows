@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <utility>
 
 #include "engine/anim/FootPlant.hpp"
 #include "engine/anim/Anim.hpp"
@@ -133,6 +134,10 @@ public:
     bool hold(const str& slot, f32 seconds);
 
     void update(const Frame& frame, f32 dt);
+    // The body has legs that walk: its steps are the ones to be heard.
+    bool walks() const { return shown_ && base_ != nullptr; }
+    // Feet that came down on the ground since last asked.
+    u32 takeSteps() { return std::exchange(steps_, 0u); }
     void extract(render::RenderSnapshot& out) const;
     // What the attack does to the view: pitch, yaw, roll in Camera3D's own
     // senses, radians. The clip's, eased from one clip to the next.
@@ -287,6 +292,7 @@ private:
     vector<Mat4> palette_;
     Clip idle_; // empty hands, where the data has no graph for the base
     uptr<anim::GraphDesc> baseGraph_; // `base_` references it
+    u32 steps_ { 0 };
     uptr<anim::GraphInstance> base_;
     vector<f32> weaponLayer_; // per joint: 1 from the upper arms down
     i32 waist_ { -1 };

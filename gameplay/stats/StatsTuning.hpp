@@ -485,9 +485,9 @@ struct PlayerFeelTuningForm : data::Form {
     f32 headArc { 0.16f };
     f32 interactionRange { 3.0f };      // [E] prompt reach (m)
     f32 travelFadeSeconds { 0.3f };     // door/travel fade to black (s)
-    // Footsteps: the first-person player has no walk anim, so they fire
-    // every strideLength meters of grounded travel (NPCs use their
-    // clips' AnimEvents).
+    // Footsteps are heard where the feet of the walk come down. Without a
+    // body to walk (no character base cooked), the player's fire every
+    // strideLength meters of grounded travel.
     f32 strideLength { 2.2f };
     // Swimming — speed vs jog, and the drowning tick once energy is gone
     // (the SwimCost effect drains it, data).

@@ -32,8 +32,13 @@ namespace world {
 using ClipResolver = std::function<std::optional<anim::AnimClip>(
     const core::Guid& asset, const str& animationName)>;
 
+// The timeline event of a foot coming down (sound by ground, noise).
+inline constexpr const char* kFootstepEvent = "Footstep";
+
 // `skeleton` = the one the resolved clips play on: the gaits of a blended
-// state are lined up on its feet (without it they are mixed as they come).
+// state are lined up on its feet (without it they are mixed as they come),
+// and fire kFootstepEvent where those come down, unless the clip's own
+// AnimEventForms say when.
 std::optional<anim::GraphDesc> buildAnimGraph(
     const data::FormDatabase& forms, const core::Guid& graphId,
     const ClipResolver& resolveClip,

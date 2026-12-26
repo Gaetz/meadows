@@ -136,8 +136,10 @@ The player's body plays the same graph, on four parameters: `speed` (m/s),
 `crouch` (1 = bent low), `jump` (1 = in a jump of his own) and `air`
 (seconds off the ground). NPCs feed `speed` only.
 
-Timeline events (`AnimEventForm` children of a clip: footsteps, hit
-frames) are the animation→gameplay bridge.
+Timeline events (`AnimEventForm` children of a clip: hit frames, effects)
+are the animation→gameplay bridge. A gait needs none for its footsteps: they
+are heard where its feet come down, read off the clip. To place them
+yourself, give the clip `AnimEventForm`s named `Footstep`.
 
 The rest of a character's sheet is child records and appended fields on
 the same `ActorForm`:

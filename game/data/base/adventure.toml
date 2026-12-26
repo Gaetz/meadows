@@ -210,26 +210,9 @@ editorId = "CharRun"
 asset = "2b5e7d10-0000-4000-8000-0000000000e0"
 animationName = "Jog_Fwd_Loop"
 
-# Footsteps on the walk cycle — the anim->gameplay timeline bridge (fired
-# through the event sink; audio-by-material joins in the "vivant" chantier).
-[[records]]
-form = "2b5e7d10-0000-4000-8000-0000000000e4"
-type = "AnimEventForm"
-new = true
-[records.fields]
-parent = "2b5e7d10-0000-4000-8000-0000000000e2"
-time = 0.25
-name = "Footstep"
-
-[[records]]
-form = "2b5e7d10-0000-4000-8000-0000000000e5"
-type = "AnimEventForm"
-new = true
-[records.fields]
-parent = "2b5e7d10-0000-4000-8000-0000000000e2"
-time = 0.75
-name = "Footstep"
-
+# The steps are heard where the feet of a gait come down, read off the clip
+# (world/scene/AnimBridge). AnimEventForm children named "Footstep" replace
+# them on the clip they belong to.
 [[records]]
 form = "2b5e7d10-0000-4000-8000-0000000000f0"
 type = "AnimGraphForm"

@@ -156,6 +156,60 @@ f32 gaitPhase(const Skeleton& skeleton, const AnimClip& clip,
     return glm::fract(std::atan2(sine, cosine) / 6.2831853f);
 }
 
+vector<f32> footfalls(const Skeleton& skeleton, const AnimClip& clip,
+                      std::string_view leftFoot, std::string_view rightFoot) {
+    vector<f32> falls;
+    const array<i32, 2> feet { skeleton.findJoint(leftFoot),
+                               skeleton.findJoint(rightFoot) };
+    if (feet[0] < 0 || feet[1] < 0 || clip.duration <= 0.0f) {
+        return falls;
+    }
+    constexpr u32 kSamples = 64;
+    // Past this share of the foot's rise it is in the air; back within so
+    // many metres of its lowest it has landed. Two bounds, so a wobble near
+    // the ground is no step.
+    constexpr f32 kLifted = 0.5f;
+    constexpr f32 kLanded = 0.015f;
+    constexpr f32 kLeastRise = 0.02f; // m; less is a shuffle on the spot
+    array<array<f32, kSamples>, 2> heights;
+    Pose pose;
+    vector<Mat4> model;
+    for (u32 i = 0; i < kSamples; ++i) {
+        bindPose(skeleton, pose);
+        samplePose(clip, clip.duration * static_cast<f32>(i) / kSamples, pose);
+        modelMatrices(skeleton, pose, model);
+        for (size_t side = 0; side < 2; ++side) {
+            heights[side][i] = model[static_cast<size_t>(feet[side])][3].y;
+        }
+    }
+    for (const array<f32, kSamples>& height : heights) {
+        const auto [lowest, highest] =
+            std::minmax_element(height.begin(), height.end());
+        const f32 rise = *highest - *lowest;
+        if (rise < kLeastRise) {
+            continue;
+        }
+        const f32 landed = *lowest + std::min(kLanded, 0.25f * rise);
+        const u32 top = static_cast<u32>(highest - height.begin());
+        bool lifted = true;
+        for (u32 k = 1; k <= kSamples; ++k) {
+            const f32 before = height[(top + k - 1) % kSamples];
+            const f32 now = height[(top + k) % kSamples];
+            lifted |= now > *lowest + kLifted * rise;
+            if (!lifted || now > landed) {
+                continue;
+            }
+            lifted = false;
+            const f32 part = (before - landed) / std::max(before - now, 1.0e-6f);
+            const f32 at = static_cast<f32>(top + k - 1) +
+                           glm::clamp(part, 0.0f, 1.0f);
+            falls.push_back(glm::fract(at / kSamples) * clip.duration);
+        }
+    }
+    std::sort(falls.begin(), falls.end());
+    return falls;
+}
+
 void modelMatrices(const Skeleton& skeleton, const Pose& pose,
                    vector<Mat4>& out) {
     out.resize(skeleton.joints.size());

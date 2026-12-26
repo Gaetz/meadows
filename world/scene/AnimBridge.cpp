@@ -81,10 +81,26 @@ std::optional<anim::GraphDesc> buildFromForms(const GraphForms& source,
         return index;
     };
 
+    // A gait is heard where its feet come down, read off the clip. Records
+    // that say when have the last word.
+    const auto addFootsteps = [&](u32 clip) {
+        vector<anim::AnimEvent>& events = desc.clipEvents[clip];
+        const auto isStep = [](const anim::AnimEvent& event) {
+            return event.name == kFootstepEvent;
+        };
+        if (!skeleton || std::any_of(events.begin(), events.end(), isStep)) {
+            return;
+        }
+        for (const f32 at : anim::footfalls(*skeleton, desc.clips[clip])) {
+            events.push_back({ at, kFootstepEvent });
+        }
+    };
+
     for (const data::AnimStateForm* state : source.states(graphId)) {
         vector<anim::GraphGait> gaits;
         for (const data::AnimGaitForm* gait : source.gaits(state->id)) {
             if (const auto clip = clipFor(gait->clip)) {
+                addFootsteps(*clip);
                 gaits.push_back(
                     { *clip, std::max(gait->speed, 0.01f),
                       skeleton ? anim::gaitPhase(*skeleton, desc.clips[*clip])

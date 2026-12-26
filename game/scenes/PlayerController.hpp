@@ -77,9 +77,10 @@ struct PlayerContext {
                          //   equipMods site — it also feeds the tick)
     std::function<void()> syncWantedTag; // Crime.Wanted mirror stays with the
                                          //   scene's quest/crime wiring
-    // The player has no walk clip — footsteps fire as
-    // "AnimEvent"/Footstep on the bus every strideLength meters walked.
     gameplay::EventBus* eventBus { nullptr };
+    // The body's own feet fire the "AnimEvent"/Footstep (PlayerBody). When
+    // it has none to show, one is fired every strideLength meters walked.
+    bool bodyFiresSteps { false };
     // Feedback cues (hit/block/parry) — the FxDirector's registry.
     gameplay::CueRegistry* cues { nullptr };
     // Injury rolls on landed hits (§8 seeded — the scene's combat RNG).
